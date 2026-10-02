@@ -320,6 +320,35 @@ fn bench_realtime_level(path: &str, n_steps: usize) {
     bench_phases(&world, sim.layers(), 20);
 }
 
+/// Step 9.6-5: Ember Front's stress map with two computers playing
+/// ("watch": the title hands the mode in as persistent "mode"). Every step
+/// is a turn-based step; the measured steps are the ones a computer
+/// decides on (its `on_turn` scores every cell its unit can reach) and
+/// the ones its orders play out in. Also reports how many orders were
+/// carried out in the measured steps.
+fn bench_tactics_watch(path: &str, n_steps: usize) {
+    let Ok(data) = LevelData::load(path) else {
+        eprintln!("skipping {path} (not found — run from the repo root)");
+        return;
+    };
+    let mut world = World::new();
+    let mut persistent = BTreeMap::new();
+    persistent.insert("mode".to_string(), rhai::Dynamic::from("watch".to_string()));
+    persistent.insert("fog".to_string(), rhai::Dynamic::from(false));
+    let mut sim = Simulation::new(data);
+    sim.set_level_source(Box::new(FsSource));
+    let logs = sim.on_start(&mut world, 80, 24, &mut persistent);
+    if load_problems(path, &logs) {
+        return;
+    }
+    let orders = |sim: &Simulation| {
+        sim.globals().get("history").and_then(|h| h.clone().into_array().ok()).map_or(0, |a| a.len())
+    };
+    let costs = run_realtime(&mut world, &mut sim, &mut persistent, 10, n_steps);
+    let units = world.tags.values().filter(|t| t.name == "unit").count();
+    report(&format!("{} (two computers, {} units, {} orders carried out)", path, units, orders(&sim)), costs);
+}
+
 fn percentile(sorted: &[Duration], p: f64) -> Duration {
     if sorted.is_empty() {
         return Duration::ZERO;
@@ -531,4 +560,6 @@ fn main() {
     // Step 9.5-5: the shooter's stress level — ~240 wandering enemies and a
     // ring of bullets, 300+ live entities — stepped in real time.
     bench_realtime_level("demos/shooter/stress.level", steps);
+    // Step 9.6-5: the tactics stress map — 120 units, two computers.
+    bench_tactics_watch("demos/tactics/great_war.level", steps.max(600));
 }

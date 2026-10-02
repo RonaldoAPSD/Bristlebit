@@ -287,6 +287,8 @@ filtering entirely; `false` by default.
 
 `get_tile_tag(x,y)` → `String` (Step 8-1) — the tag of the static tile covering (x, y) — the topmost layer's that has one — or `""` if none. Unlike the queries above it answers for non-solid cells too (floors). Accepts int or float coordinates. Interactive tiles are still entities: use `get_entity_at`/`get_tag` for those.
 
+`get_tile_sprite(x,y,layer)` → `String` (Step 9.6-5) — the tileset region the static tile on `layer` (0 Background, 1 Main, 2 Foreground) at (x, y) shows, as `"tileset:region"` (the form `tile_def`'s `sprite` takes), or `""` for a glyph tile, an empty cell, a cell off the map or a layer that doesn't exist. Lets a script read a map painted with imported regions, which carry no tags: Ember Front finds its starting units and its buildings by the regions they're painted with (`demos/tactics/scripts/game.rhai`'s `painted`). Accepts int or float coordinates.
+
 > **`get_angle_to` is deterministic; a script's own `.cos()`/`.sin()` on its
 > result usually isn't.** As of Phase 6 Step 12 (docs/ember2d-phase6-plan.md,
 > §5.2 H2) `get_angle_to` no longer calls the platform's `atan2` — it uses a
@@ -1104,6 +1106,7 @@ Rhai (`go` is one) and can't name a function.
 | 9 | Step 9-4: `load_level(path, spawn)`; exit targets `path#spawn`; `get_spawn_point("player")` now returns the player's start | **No** — additive. Level format v7 (`spawns`) is a level-file change, not an API one; older levels are migrated when they load. |
 | 9 | Step 9-5: `project.ron`'s `world_cell` — `get_mouse_world_x/y` divide by it | **No** — additive; a project without `world_cell` behaves exactly as before. |
 | 9 | Step 9-7: `set_size`, `set_flip`, `set_sprite`, `play_project_clip`/`play_project_clip_once`, `set_y_sort` | **No** — additive. |
+| 9.6 | Step 9.6-5: `get_tile_sprite` | **No** — additive. |
 | 9.6 | Step 9.6-4: `set_local`, `get_local`, `has_local`, `clear_local`, `get_level_width`, `get_level_height` | **No** — additive. |
 | 9.6 | Step 9.6-3: `highlight_cell`, `highlight_cells`, `draw_world` | **No** — additive, presentation only. |
 | 9.6 | Step 9.6-2: `move_range`, `move_path`, `compute_fov_from`, `set_fov_terrain` | **No** — additive. A save gains the view's terrain-fog flag (`serde(default)`). |

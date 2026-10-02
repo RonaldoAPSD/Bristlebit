@@ -1,8 +1,9 @@
 // tests/tactics_queries.rs — Step 9.6-2 (docs/ember2d-master-plan.md
 // §5.8.6): weighted movement (`move_range`, `move_path`) priced by tile
 // tags, with enemy (`block`) and ally (`pass`) cells; an army's combined
-// view (`compute_fov_from`); terrain fog (`set_fov_terrain`). Driven
-// through `Simulation` on a map the script paints with 9.5-1's tile API.
+// view (`compute_fov_from`); terrain fog (`set_fov_terrain`); and (Step
+// 9.6-5) the region a tile shows (`get_tile_sprite`). Driven through
+// `Simulation` on a map the script paints with 9.5-1's tile API.
 
 mod common;
 
@@ -53,10 +54,20 @@ struct H {
 }
 
 fn project(tag: &str, src: &str) -> H {
+    project_with(tag, src, &[])
+}
+
+/// `project`, with more files in the project folder: `(path, contents)`.
+fn project_with(tag: &str, src: &str, files: &[(&str, &str)]) -> H {
     let dir = common::test_temp_dir().join(format!("tactics_queries_{tag}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("player.rhai"), src).unwrap();
+    for (path, contents) in files {
+        let p = dir.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, contents).unwrap();
+    }
     let mut data = LevelData::empty(7, 3);
     data.tiles.clear();
     data.seed = 3;
@@ -218,6 +229,44 @@ fn an_armys_view_is_every_units_view_together() {
     assert!(warns[0].contains("2 viewer(s) skipped"));
 }
 
+/// Step 9.6-5: `get_tile_sprite` names the region a cell's tile shows on
+/// one layer — how Ember Front reads a map painted with imported regions
+/// that carry no tags.
+#[test]
+fn a_tiles_sprite_region_is_read_per_layer() {
+    let src = r##"fn on_start(id, ctx) {
+        ctx.tile_def("plain", #{ glyph: ".", tag: "plain" });
+        ctx.tile_def("fort", #{ glyph: "c", sprite: "battle:blue_city", layer: 1 });
+        ctx.tile_def("flag", #{ glyph: "f", layer: 1 });
+        ctx.tilemap_resize(5, 1);
+        ctx.tile_fill(0, 0, 5, 1, "plain");
+        ctx.tile_set(1, 0, "fort");
+        ctx.tile_set(2, 0, "flag");
+    }
+    fn on_update(id, ctx) {
+        if ctx.has_global("done") { return; }
+        ctx.set_global("done", true);
+        let s = [];
+        for q in [[1, 0, 1], [1, 0, 0], [2, 0, 1], [3, 0, 1], [9, 0, 1], [1, 0, 300], [1, 0, -1]] {
+            s.push(ctx.get_tile_sprite(q[0], q[1], q[2]));
+        }
+        s.push(ctx.get_tile_sprite(1.4, 0.2, 1));
+        ctx.set_global("sprites", s);
+    }"##;
+    // The tileset `tile_def` checks the region against (no image needed).
+    let battle = r#"(name: "battle", image: "battle.png", cell_w: 16, cell_h: 16, columns: 1, rows: 1,
+        regions: [(name: "blue_city", col: 0, row: 0, w: 1, h: 1)])"#;
+    let h = project_with("sprite", src, &[("assets/tilesets/battle.ron", battle)]);
+    // The fort's region on its own layer; nothing for the plain under it, a
+    // glyph tile, an empty cell, a cell off the map or a layer that isn't
+    // one; a float is the cell it falls in.
+    assert_eq!(
+        h.s("sprites"),
+        r#"["battle:blue_city", "", "", "", "", "", "", "battle:blue_city"]"#
+    );
+    assert!(h.problems().is_empty(), "{:#?}", h.problems());
+}
+
 #[test]
 fn terrain_fog_is_saved_on_the_view_and_survives_a_recompute() {
     let src = r##"fn on_start(id, ctx) {
@@ -231,7 +280,8 @@ fn terrain_fog_is_saved_on_the_view_and_survives_a_recompute() {
     let fov = h.world.fov.as_ref().expect("fog is on");
     assert!(fov.terrain_shown());
     assert!(fov.is_visible(1, 0) && !fov.is_visible(3, 0));
-    let saved: ember2d_sim::fov::FovMap = ron::de::from_str(&ron::to_string(&**fov).unwrap()).unwrap();
+    let saved: ember2d_sim::fov::FovMap =
+        ron::de::from_str(&ron::to_string(&**fov).unwrap()).unwrap();
     assert!(saved.terrain_shown());
     assert!(h.problems().is_empty(), "{:#?}", h.problems());
 }

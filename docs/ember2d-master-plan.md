@@ -6035,7 +6035,7 @@ tilemap and entities. Tests: draw-list order and clearing; live check at
   forecast (45% / 2% on a mountain) and the HP digit afterwards; the
   level opened in the editor with its palette.
 
-#### `[ ]` 9.6-5 — The demo, part 2: computer opponent, stress, tutorial
+#### `[x]` 9.6-5 — The demo, part 2: computer opponent, stress, tutorial
 - A computer opponent (either side, or both for a demo match), using the
   same command stream as a player.
 - A title scene (Hotseat / vs Computer / Watch), a pause scene with save
@@ -6046,6 +6046,70 @@ tilemap and entities. Tests: draw-list order and clearing; live check at
 - `tests/tactics_*.rs`: a seeded AI-vs-AI match played to the end twice
   with identical results, recorded as its command stream — the baseline
   Phase 10 replays across two simulated peers.
+
+**Landed as:**
+- **The computer** is `commander.rhai` itself: `set_controller(id, "ai")`
+  and its `on_turn` runs every step. One decision a step — the next
+  unmoved unit (id order) scores every cell it can reach (an attack by the
+  damage it trades in unit cost, a capture by the building, otherwise
+  closeness to a goal plus cover) and submits through the same
+  `order_move`/`order_build` a player's orders go through, then
+  `hold_turn()` while it plays out; then it builds; then End turn. It sees
+  through fog (a simple opponent, not a fair one).
+- **Orders are the game:** the director records every order it carries out
+  in the global `history` (`["move", u, x, y, act, target]`, `["build", x,
+  y, kind]`, `["end"]`). The order check no longer looks at fog
+  (`targets_from(..., sighted)` is `false` for the check, `true` only for
+  the cursor and menus): each screen's view differs, the rules can't.
+- **Two bugs the AI found:** (1) a script's writes land after its pass, so
+  in the step an order finished the AI read the board as it was and
+  ordered the same unit twice — the director records `free_tick` (the frame
+  an order or a turn start finished) and the AI decides only on a later
+  frame; (2) in Watch, two AI commanders tie on turn rank, and the one due
+  when it wasn't its side's turn held the turn forever — it now passes
+  (returns without `hold_turn`).
+- **Title, pause, Continue:** `title.level` (Twin Bridges as scenery, the
+  project's start level), `scripts/title.rhai`: Hot seat / Versus computer
+  / Watch the computer / Map (Twin Bridges, Great War) / Fog (remembered
+  in `ember_front_options.sav` via `save_data`) / Continue / Quit — the
+  choice handed over as persistent `mode`, `map`, `fog`.
+  `scenes/pause.rhai`: Resume / Save game (`ember_front.sav`) / Title
+  screen / Quit.
+- **Great War** (`great_war.level`, 60×40, 60 units an army, every
+  building kind): the stress map. A map bigger than the screen scrolls —
+  `place_camera` follows the unit carrying out an order, else the cursor.
+  `bench_sim` (`bench_tactics_watch`, two computers, fog off, `--release`):
+  0.354 ms/step p50, 8.47 ms p95 (the steps where the computer decides:
+  one unit's every reachable cell scored), 6.5k allocs/step, 120 units.
+  Live, Watch on Great War: 76 FPS in a debug build (F3), the camera
+  following each move.
+- **Engine addition:** `get_tile_sprite(x, y, layer)` → `"tileset:region"`
+  (`scripting/tactics.rs`), so the director reads units and buildings by
+  the region they were painted with; tags stay the fallback. That's what
+  lets the tutorial's map be painted from imported regions alone, with
+  tags only on the five terrain entries. 268 functions.
+- **Found by the tutorial replay:** `map_file()`'s fallback names the
+  demo's map, so a reader's own map (F5 on it, "R: play again") must
+  change it — documented in the tutorial; `title.rhai`'s camera bounds
+  were Twin Bridges' size — now the level's own; a reader's title level
+  shows its Player — `title.rhai` hides it.
+- **Tests:** `tests/tactics_ai.rs` — the computer takes red's turn (7
+  orders, a build) and hands back on day 2; two computers play 4 days
+  twice with the same orders and the same board (83 orders, 18 attacks),
+  and that history fed back as a hot-seat game's orders is accepted order
+  for order and ends on the same board. `tactics_demo.rs` gains a map
+  painted with regions alone; the shared harness moved to
+  `tests/tactics/mod.rs`. `tactics_queries.rs` gains
+  `a_tiles_sprite_region_is_read_per_layer`. The editor round-trip test
+  covers all 11 demo levels. 731 workspace tests; clippy 187, no new
+  warnings.
+- **Tutorial:** `docs/tutorials/tactics.md`, replayed in a fresh project
+  (`Projects/Front`) through the GUI: wizard, 16×16 cells, the tileset
+  imported with 28 named regions, five tagged terrain entries, a 16×10
+  map painted on three layers, the director/commander tiles and the
+  Player wired in the Inspector — hot seat played (move, Wait, End turn,
+  red's curtain and fog); then a title level and Versus computer (red
+  moved, built and handed back).
 
 **Phase 9.6 gate:** §0.5, the tutorial replayed in a fresh project, a full
 hotseat match and a full match against the computer live; tag `v0.5.12`.

@@ -170,6 +170,24 @@ impl ScriptCtx {
 }
 
 impl ScriptCtx {
+    /// Step 9.6-5: the tileset region a cell's tile on `layer` shows, as
+    /// `"tileset:region"` (the form `tile_def`'s `sprite` key takes), or
+    /// `""` for a glyph tile or an empty cell. What lets a script read a
+    /// map painted with imported tileset regions without each palette entry
+    /// needing a tag: Ember Front finds the starting units and the
+    /// buildings by the regions they're painted with.
+    pub fn get_tile_sprite(&mut self, x: Dynamic, y: Dynamic, layer: i64) -> String {
+        let (Some(x), Some(y), Ok(layer)) = (cell(&x), cell(&y), u8::try_from(layer)) else {
+            return String::new();
+        };
+        let s = self.inner.borrow();
+        s.tilemaps
+            .values()
+            .find_map(|m| m.get(layer, x, y).and_then(|t| t.sprite.as_ref()))
+            .map(|r| format!("{}:{}", r.tileset, r.region))
+            .unwrap_or_default()
+    }
+
     /// Step 9.6-4: the level's width in cells, as the level file says.
     pub fn get_level_width(&mut self) -> i64 {
         self.inner.borrow().level_size.0
@@ -181,6 +199,7 @@ impl ScriptCtx {
 }
 
 pub(super) fn register(engine: &mut rhai::Engine) {
+    engine.register_fn("get_tile_sprite", ScriptCtx::get_tile_sprite); // Step 9.6-5
     engine.register_fn("get_level_width", ScriptCtx::get_level_width);
     engine.register_fn("get_level_height", ScriptCtx::get_level_height);
     engine.register_fn("move_range", ScriptCtx::move_range);

@@ -41,6 +41,7 @@ fn every_demo_level_round_trips_through_the_editor_unchanged() {
         }
     }
     // The RPG's four, the roguelike's title + generated dungeon (9.5-3),
-    // the shooter's arena, the tactics skirmish (9.6-4).
-    assert!(checked >= 8, "every demo's levels were checked ({checked})");
+    // the shooter's arena + stress level (9.5-5), the tactics skirmish
+    // (9.6-4), title and Great War (9.6-5).
+    assert!(checked >= 11, "every demo's levels were checked ({checked})");
 }

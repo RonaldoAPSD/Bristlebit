@@ -12,11 +12,14 @@
 // THE BOARD. The level is painted in the editor:
 //   - layer 0: terrain, by tag (plain, road, bridge, forest, mountain, river,
 //     sea) — text characters;
-//   - layer 1: buildings, sprites tagged city / factory (neutral) or
-//     city_blue, factory_red, hq_blue, ... (owned);
-//   - layer 2: the starting armies, sprites tagged blue_infantry, red_tank,
-//     ... — on the first frame this script turns each into a unit entity
-//     and clears the tile.
+//   - layer 1: buildings, painted with the tileset regions blue_city,
+//     neutral_factory, red_hq, ... (or tagged city, factory_blue, ...);
+//   - layer 2: the starting armies, painted with the regions blue_infantry,
+//     red_tank, ... (or tagged so) — on the first frame this script turns
+//     each into a unit entity and clears the tile.
+// A painted cell is read by the region it shows (`get_tile_sprite`), so a
+// map made with imported regions works with no tags at all; the tags are
+// the fallback (and what the shipped palette also sets).
 //
 // THE STATE (globals): "side" (whose turn), "day", "funds_blue"/"funds_red",
 // "own_X_Y" (who owns the building at X,Y), "cap_X_Y" (capture points left),
@@ -117,10 +120,11 @@ fn on_start(id, ctx) {
     // unit painted on a factory hides the factory's tag until it's gone.
     let w = ctx.get_level_width();
     let h = ctx.get_level_height();
+    let kinds = unit_table();
     for y in 0..h {
         for x in 0..w {
-            let parts = ctx.get_tile_tag(x, y).split("_");
-            if parts.len() == 2 && (parts[0] == "blue" || parts[0] == "red") {
+            let parts = painted(ctx, x, y, 2).split("_");
+            if parts.len() == 2 && (parts[0] == "blue" || parts[0] == "red") && kinds.contains(parts[1]) {
                 spawn_unit(ctx, parts[0], parts[1], x, y, false);
                 ctx.tile_clear_layer(x, y, 2);
             }
@@ -128,9 +132,26 @@ fn on_start(id, ctx) {
     }
 
     // The commanders: the Player is blue (player 0), the red_cmd tile red.
-    ctx.set_var(ctx.find_by_tag("player"), "side", "blue");
+    // The title's mode hands one or both to the computer: "cpu" (red),
+    // "watch" (both — and no fog, so the whole match shows).
+    let blue = ctx.find_by_tag("player");
     let red = ctx.find_by_tag("red_cmd");
+    ctx.set_var(blue, "side", "blue");
     if red >= 0 { ctx.set_var(red, "side", "red"); }
+    let mode = if ctx.has_persistent("mode") { ctx.get_persistent("mode") } else { "hotseat" };
+    if mode == "cpu" || mode == "watch" {
+        ctx.set_controller(red, "ai");
+        ctx.set_global("vs_cpu", true);
+    }
+    if mode == "watch" {
+        ctx.set_controller(blue, "ai");
+        ctx.set_global("watch", true);
+    }
+    // Every order carried out, as the command that would make it —
+    // `["move", unit, x, y, act, target]`, `["build", x, y, kind]`,
+    // `["end"]`. Replaying it as a player's orders makes the same game
+    // (tests/tactics_ai.rs), which is what Phase 10's two machines rely on.
+    ctx.set_global("history", []);
 
     ctx.set_global("side", "blue");
     ctx.set_global("day", 1);
@@ -146,20 +167,39 @@ fn on_start(id, ctx) {
         let saved = ctx.load_data("ember_front_options.sav");
         if type_of(saved) == "map" && saved.contains("fog") { saved.fog } else { true }
     };
-    ctx.set_global("fog", fog);
+    ctx.set_global("fog", fog && mode != "watch");
 
 }
 
-/// Every building on the map and its owner (from its tag: city, city_blue,
-/// hq_red, ...) — once, on the first frame, after the unit tiles are gone.
+/// What a cell's tile on `layer` was painted as: the tileset region's name
+/// (`blue_tank`, `neutral_city`), else the tile's tag.
+fn painted(ctx, x, y, layer) {
+    let r = ctx.get_tile_sprite(x, y, layer);
+    if r != "" { r.split(":")[1] } else { ctx.get_tile_tag(x, y) }
+}
+
+/// Every building on the map, its kind ("kind_X_Y") and its owner
+/// ("own_X_Y") — from the region it's painted with (`blue_city`,
+/// `neutral_factory`) or its tag (`city_blue`, `factory`) — once, on the
+/// first frame, after the unit tiles are gone.
 fn scan_buildings(ctx) {
     let props = [];
     for y in 0..ctx.get_level_height() {
         for x in 0..ctx.get_level_width() {
-            let parts = ctx.get_tile_tag(x, y).split("_");
-            if parts[0] == "city" || parts[0] == "factory" || parts[0] == "hq" {
-                props.push([x, y, parts[0]]);
-                ctx.set_global("own_" + x + "_" + y, if parts.len() == 2 { parts[1] } else { "neutral" });
+            let parts = painted(ctx, x, y, 1).split("_");
+            let kind = "";
+            let owner = "neutral";
+            if parts.len() == 2 && ["city", "factory", "hq"].contains(parts[1]) {
+                kind = parts[1];
+                owner = parts[0];
+            } else if ["city", "factory", "hq"].contains(parts[0]) {
+                kind = parts[0];
+                if parts.len() == 2 { owner = parts[1]; }
+            }
+            if kind != "" {
+                props.push([x, y, kind]);
+                ctx.set_global("own_" + x + "_" + y, owner);
+                ctx.set_global("kind_" + x + "_" + y, kind);
             }
         }
     }
@@ -197,10 +237,12 @@ fn cell_y(ctx, u) { (ctx.get_y(u) + 0.5).floor().to_int() }
 fn shown(hp) { (hp + 9) / 10 }
 fn other(side) { if side == "blue" { "red" } else { "blue" } }
 
-/// The terrain kind at (x, y): its tag without an owner.
+/// The terrain kind at (x, y): a building's kind, else its tag (without
+/// an owner).
 fn terrain_at(ctx, x, y) {
-    let tag = ctx.get_tile_tag(x, y);
-    tag.split("_")[0]
+    let k = "kind_" + x + "_" + y;
+    if ctx.has_global(k) { return ctx.get_global(k); }
+    ctx.get_tile_tag(x, y).split("_")[0]
 }
 
 fn units_of(ctx, side) {
@@ -257,8 +299,10 @@ fn on_update(id, ctx) {
     if !ctx.has_global("winner") {
         let key = side + "#" + day;
         if ctx.get_global("turn_started") != key {
+            if ctx.get_global("turn_started") != "" { record(ctx, ["end"]); }
             start_turn(ctx, side, day);
             ctx.set_global("turn_started", key);
+            ctx.set_global("free_tick", tick);
         } else if ctx.get_global("busy") == true {
             carry_out(ctx, tick);
         }
@@ -278,6 +322,26 @@ fn place_camera(ctx) {
     let w = ctx.get_level_width();
     let h = ctx.get_level_height();
     ctx.set_camera_bounds(0, -1, w, h + 1);
+    // A map bigger than the screen scrolls: to the unit carrying out an
+    // order, else to this screen's cursor. The board's visible part is left
+    // of the panel (from text column 51), so the point followed sits that
+    // much left of the screen's centre.
+    let cols = ctx.get_viewport_width() / 2;
+    if w <= 25 && h + 1 <= ctx.get_viewport_height() { return; }
+    let fx = 0;
+    let fy = 0;
+    if ctx.get_global("busy") == true && ctx.get_global("order").kind == "move" {
+        let u = ctx.get_global("order").unit;
+        fx = cell_x(ctx, u);
+        fy = cell_y(ctx, u);
+    } else if ctx.has_local("cx") {
+        fx = ctx.get_local("cx");
+        fy = ctx.get_local("cy");
+    } else {
+        return;
+    }
+    let shift = (cols - 25) / 2;
+    ctx.set_camera_target(fx.to_float() + 0.5 + shift.to_float(), fy.to_float() + 0.5);
 }
 
 /// The start of `side`'s turn: income, healing on its own buildings, its
@@ -303,7 +367,7 @@ fn start_turn(ctx, side, day) {
         win(ctx, other(side));
     }
     // Hot seat with fog: cover the screen until the next player is ready.
-    if ctx.get_global("fog") == true && !ctx.has_global("vs_cpu") {
+    if ctx.get_global("fog") == true && !ctx.has_global("vs_cpu") && !ctx.has_global("watch") {
         ctx.set_local("curtain", side);
     }
 }
@@ -317,7 +381,9 @@ fn carry_out(ctx, tick) {
         let cost = ctx.get_global("UNITS")[kind].cost;
         let _f = ctx.add_global("funds_" + o.side, -cost);
         spawn_unit(ctx, o.side, kind, o.x, o.y, true);
+        record(ctx, o.cmd);
         ctx.set_global("busy", false);
+        ctx.set_global("free_tick", tick);
         return;
     }
     let u = o.unit;
@@ -345,9 +411,22 @@ fn carry_out(ctx, tick) {
     } else if o.act == "capture" {
         capture(ctx, u, o.dx, o.dy);
     }
+    // "free_tick": the frame this order (or a turn's start) finished. Its
+    // changes land after this pass — a commander deciding in this same
+    // step would read the units as they were before it — so the computer
+    // waits until a later frame (commander.rhai's `ai_turn`).
     ctx.set_var(u, "moved", true);
     ctx.set_tint(u, "#808080", "Reset");
+    record(ctx, o.cmd);
     ctx.set_global("busy", false);
+    ctx.set_global("free_tick", tick);
+}
+
+/// Adds one carried-out order to "history" (only this script writes it).
+fn record(ctx, cmd) {
+    let h = ctx.get_global("history");
+    h.push(cmd);
+    ctx.set_global("history", h);
 }
 
 fn attack(ctx, att, def) {
@@ -438,7 +517,11 @@ fn side_name(side) { if side == "blue" { "BLUE" } else { "RED" } }
 fn draw_hud(ctx, side, day) {
     let vw = ctx.get_viewport_width();
     let vh = ctx.get_viewport_height();
-    ctx.fill_rect(0, 0, vw, 1, " ", "White", "#101820");
+    // The panel's ground (a big map would show through it otherwise).
+    ctx.fill_rect(51, 1, vw - 51, vh - 1, " ", "White", "#0c0e14");
+    // Only as wide as the stats: the right of row 0 is where F3's debug
+    // bar (the frame rate) shows.
+    ctx.fill_rect(0, 0, 42, 1, " ", "White", "#101820");
     let funds = ctx.get_global("funds_" + side).to_int();
     ctx.draw_hud(1, 0, "DAY " + day, "White", "#101820");
     ctx.draw_hud(9, 0, side_name(side) + " ARMY", side_colour(side), "#101820");

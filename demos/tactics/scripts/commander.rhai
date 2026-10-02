@@ -6,6 +6,12 @@
 // the project's Alternating turn order: an order doesn't end the turn
 // (move one unit, then another); "End turn" does (`act`).
 //
+// Either can be the computer instead (the title's "vs Computer" / "Watch":
+// `set_controller(id, "ai")`). Then `on_turn` runs every step without being
+// asked: it picks one unit's order by a score, makes it through the very
+// same `order_move`/`order_build` a player's orders go through, and holds
+// its turn (`hold_turn`) so each order plays out before the next.
+//
 // THE SPLIT, and why it matters for Phase 10:
 //   - `on_input` is this screen's: it moves the cursor and the menus and
 //     keeps all that in LOCALS (`set_local`) — never saved, never part of
@@ -25,7 +31,10 @@
 fn cell_x(ctx, u) { (ctx.get_x(u) + 0.5).floor().to_int() }
 fn cell_y(ctx, u) { (ctx.get_y(u) + 0.5).floor().to_int() }
 fn shown(hp) { (hp + 9) / 10 }
-fn terrain_at(ctx, x, y) { ctx.get_tile_tag(x, y).split("_")[0] }
+fn terrain_at(ctx, x, y) {
+    let k = "kind_" + x + "_" + y;
+    if ctx.has_global(k) { ctx.get_global(k) } else { ctx.get_tile_tag(x, y).split("_")[0] }
+}
 fn my_side(ctx, id) { if ctx.has_var(id, "side") { ctx.get_var(id, "side") } else { "" } }
 fn dist(ax, ay, bx, by) { (ax - bx).abs() + (ay - by).abs() }
 
@@ -64,8 +73,11 @@ fn in_cells(cells, x, y) {
 }
 
 /// The enemies `u` could attack standing at (x, y). Artillery fires only
-/// from where it started the turn.
-fn targets_from(ctx, u, x, y) {
+/// from where it started the turn. `sighted`: only ones this screen can
+/// see — for the cursor and menus. The order check passes `false`: fog is
+/// what one screen shows, and an order must be judged the same on every
+/// machine (Phase 10), whatever each one's view.
+fn targets_from(ctx, u, x, y, sighted) {
     let s = stats(ctx, u);
     let moved = x != cell_x(ctx, u) || y != cell_y(ctx, u);
     if s.min > 1 && moved { return []; }
@@ -77,7 +89,7 @@ fn targets_from(ctx, u, x, y) {
         let ox = cell_x(ctx, o);
         let oy = cell_y(ctx, o);
         let d = dist(x, y, ox, oy);
-        if d >= s.min && d <= s.max && chart[ctx.get_var(o, "kind")] > 0 && ctx.is_in_fov(ox, oy) {
+        if d >= s.min && d <= s.max && chart[ctx.get_var(o, "kind")] > 0 && (!sighted || ctx.is_in_fov(ox, oy)) {
             out.push(o);
         }
     }
@@ -274,7 +286,7 @@ fn menu_items(ctx, side, mode) {
     let x = ctx.get_local("dx");
     let y = ctx.get_local("dy");
     let out = [];
-    if targets_from(ctx, u, x, y).len() > 0 { out.push("Attack"); }
+    if targets_from(ctx, u, x, y, true).len() > 0 { out.push("Attack"); }
     if can_capture(ctx, u, x, y) { out.push("Capture"); }
     out.push("Wait");
     out
@@ -296,7 +308,7 @@ fn choose(id, ctx, side, mode, item) {
         let x = ctx.get_local("dx");
         let y = ctx.get_local("dy");
         if item == "Attack" {
-            ctx.set_local("targets", targets_from(ctx, u, x, y));
+            ctx.set_local("targets", targets_from(ctx, u, x, y, true));
             ctx.set_local("tsel", 0);
             ctx.set_local("mode", "target");
         } else {
@@ -310,64 +322,210 @@ fn choose(id, ctx, side, mode, item) {
 
 fn on_turn(id, ctx) {
     let side = my_side(ctx, id);
+    let ai = ctx.get_controller(id) == "ai";
     let a = ctx.command_action();
     if ctx.has_global("winner") {
-        if a == "restart" { ctx.load_level("skirmish.level"); }
+        if a == "restart" { ctx.load_level(map_file(ctx)); }
+        if ai { ctx.hold_turn(); }
         return;
     }
-    if ctx.get_global("busy") == true || side == "" || ctx.get_global("side") != side { return; }
+    if ai {
+        ai_turn(ctx, side);
+        return;
+    }
+    if side == "" || ctx.get_global("busy") == true || ctx.get_global("side") != side { return; }
     if a == "end" {
-        let next = if side == "blue" { "red" } else { "blue" };
-        ctx.set_global("side", next);
-        if next == "blue" { ctx.set_global("day", ctx.get_global("day").to_int() + 1); }
-        ctx.act(100.0);
+        end_turn(ctx, side);
     } else if a == "move" {
-        order_move(ctx, side);
+        order_move(ctx, side, param(ctx, 0), param(ctx, 1), param(ctx, 2), param(ctx, 3), param(ctx, 4));
     } else if a == "build" {
-        order_build(ctx, side);
+        order_build(ctx, side, param(ctx, 0), param(ctx, 1), param(ctx, 2));
     }
 }
 
-fn order_move(ctx, side) {
-    let u = ctx.command_param(0).to_int();
-    let dx = ctx.command_param(1).to_int();
-    let dy = ctx.command_param(2).to_int();
-    let act = ctx.command_param(3).to_int();
-    let target = ctx.command_param(4).to_int();
-    if !ctx.find_all_by_tag("unit").contains(u) { return; }
-    if ctx.get_var(u, "side") != side || ctx.get_var(u, "moved") == true { return; }
+fn param(ctx, i) { ctx.command_param(i).to_int() }
+
+/// The map being played (the title chooses it), for "play again".
+fn map_file(ctx) {
+    if ctx.has_persistent("map") { ctx.get_persistent("map") } else { "skirmish.level" }
+}
+
+fn end_turn(ctx, side) {
+    let next = if side == "blue" { "red" } else { "blue" };
+    ctx.set_global("side", next);
+    if next == "blue" { ctx.set_global("day", ctx.get_global("day").to_int() + 1); }
+    ctx.act(100.0);
+}
+
+/// Unit `u` moves to (dx, dy) — along the cheapest route within its move,
+/// never onto another unit — then waits (act 0), attacks `target` (1, in
+/// range from there; artillery only if it didn't move) or captures (2).
+/// `true` if the order stands; the director carries it out.
+fn order_move(ctx, side, u, dx, dy, act, target) {
+    if !ctx.find_all_by_tag("unit").contains(u) { return false; }
+    if ctx.get_var(u, "side") != side || ctx.get_var(u, "moved") == true { return false; }
     let ux = cell_x(ctx, u);
     let uy = cell_y(ctx, u);
     let path = [];
     if dx != ux || dy != uy {
         path = ctx.move_path(ux, uy, dx, dy, stats(ctx, u).move, costs_for(ctx, u), move_opts(ctx, u));
-        if path.is_empty() { return; }
+        if path.is_empty() { return false; }
     }
     let what = "wait";
     if act == 1 {
-        if !targets_from(ctx, u, dx, dy).contains(target) { return; }
+        if !targets_from(ctx, u, dx, dy, false).contains(target) { return false; }
         what = "attack";
     } else if act == 2 {
-        if !can_capture(ctx, u, dx, dy) { return; }
+        if !can_capture(ctx, u, dx, dy) { return false; }
         what = "capture";
     }
-    ctx.set_global("order", #{ kind: "move", unit: u, path: path, dx: dx, dy: dy, act: what, target: target });
+    ctx.set_global("order", #{
+        kind: "move", unit: u, path: path, dx: dx, dy: dy, act: what, target: target,
+        cmd: ["move", u, dx, dy, act, target],
+    });
     ctx.set_global("walk", 0);
     ctx.set_global("busy", true);
+    true
 }
 
-fn order_build(ctx, side) {
-    let x = ctx.command_param(0).to_int();
-    let y = ctx.command_param(1).to_int();
-    let i = ctx.command_param(2).to_int();
+/// A unit of BUILD kind `i` at `side`'s empty factory at (x, y), if it can
+/// pay.
+fn order_build(ctx, side, x, y, i) {
     let kinds = ctx.get_global("BUILD");
-    if i < 0 || i >= kinds.len() { return; }
-    if ctx.get_global("own_" + x + "_" + y) != side || terrain_at(ctx, x, y) != "factory" { return; }
-    if unit_at(ctx, x, y) >= 0 { return; }
+    if i < 0 || i >= kinds.len() { return false; }
+    if ctx.get_global("own_" + x + "_" + y) != side || terrain_at(ctx, x, y) != "factory" { return false; }
+    if unit_at(ctx, x, y) >= 0 { return false; }
     let cost = ctx.get_global("UNITS")[kinds[i]].cost;
-    if cost > ctx.get_global("funds_" + side).to_int() { return; }
-    ctx.set_global("order", #{ kind: "build", side: side, x: x, y: y, unit_kind: kinds[i] });
+    if cost > ctx.get_global("funds_" + side).to_int() { return false; }
+    ctx.set_global("order", #{ kind: "build", side: side, x: x, y: y, unit_kind: kinds[i], cmd: ["build", x, y, i] });
     ctx.set_global("busy", true);
+    true
+}
+
+// ── The computer: the same orders, chosen by a score ─────────────────────
+//
+// One decision a step, while the previous order plays out in between: each
+// unit in id order (so a match is the same every time), then the
+// factories, then End turn. It sees through fog — a simple opponent, not a
+// fair one.
+
+fn ai_turn(ctx, side) {
+    // Before the board is read: wait.
+    if side == "" || !ctx.has_global("props") {
+        ctx.hold_turn();
+        return;
+    }
+    // Due, but it's the other army's turn (two computers tie on turn order,
+    // so the first one up may be the wrong one): pass the turn on, don't
+    // hold it — holding would wait forever.
+    if ctx.get_global("side") != side { return; }
+    if ctx.get_global("busy") == true {
+        ctx.hold_turn();
+        return;
+    }
+    // The last order (or the turn's start) finished this very step: its
+    // changes aren't visible to this pass yet. Decide next frame.
+    let free = if ctx.has_global("free_tick") { ctx.get_global("free_tick").to_int() } else { -1 };
+    if ctx.get_global("tick").to_int() <= free {
+        ctx.hold_turn();
+        return;
+    }
+    for u in ctx.find_all_by_tag("unit") {
+        if ctx.get_var(u, "side") != side || ctx.get_var(u, "moved") == true { continue; }
+        let c = ai_choose(ctx, side, u);
+        if !order_move(ctx, side, u, c[0], c[1], c[2], c[3]) {
+            order_move(ctx, side, u, cell_x(ctx, u), cell_y(ctx, u), 0, -1);
+        }
+        ctx.hold_turn();
+        return;
+    }
+    let b = ai_build(ctx, side);
+    if b.len() == 3 && order_build(ctx, side, b[0], b[1], b[2]) {
+        ctx.hold_turn();
+        return;
+    }
+    end_turn(ctx, side);
+}
+
+fn def_stars(ctx, x, y) {
+    let s = ctx.get_global("DEF")[terrain_at(ctx, x, y)];
+    if s == () { 0 } else { s }
+}
+
+/// Where a unit wants to be: every enemy, and (for a unit that captures)
+/// every building that isn't its side's.
+fn ai_goals(ctx, side, cap, foes) {
+    let goals = [];
+    for f in foes { goals.push([f[1], f[2]]); }
+    if cap {
+        for p in ctx.get_global("props") {
+            if ctx.get_global("own_" + p[0] + "_" + p[1]) != side { goals.push([p[0], p[1]]); }
+        }
+    }
+    goals
+}
+
+/// `u`'s best order, `[x, y, act, target]`: every cell it can reach, scored —
+/// an attack by the damage it trades (in unit cost), a capture by what the
+/// building is, otherwise by how close it gets to a goal and the cover
+/// there. Ties keep the first found (row order), so it's the same each run.
+fn ai_choose(ctx, side, u) {
+    let s = stats(ctx, u);
+    let ux = cell_x(ctx, u);
+    let uy = cell_y(ctx, u);
+    let hp = ctx.get_var(u, "hp").to_int();
+    let chart = ctx.get_global("DMG")[ctx.get_var(u, "kind")];
+    let units = ctx.get_global("UNITS");
+    let foes = [];
+    for o in ctx.find_all_by_tag("unit") {
+        if ctx.get_var(o, "side") != side { foes.push([o, cell_x(ctx, o), cell_y(ctx, o)]); }
+    }
+    let goals = ai_goals(ctx, side, s.cap, foes);
+    let best = [ux, uy, 0, -1];
+    let best_score = -1000000;
+    for c in reach(ctx, u) {
+        let x = c[0];
+        let y = c[1];
+        if s.min == 1 || (x == ux && y == uy) {
+            for f in foes {
+                let d = dist(x, y, f[1], f[2]);
+                if d < s.min || d > s.max || chart[ctx.get_var(f[0], "kind")] == 0 { continue; }
+                let fhp = ctx.get_var(f[0], "hp").to_int();
+                let fc = forecast(ctx, u, hp, x, y, f[0], fhp);
+                let score = 1000 + fc[0] * units[ctx.get_var(f[0], "kind")].cost / 100 - fc[1] * s.cost / 100;
+                if fc[0] >= fhp { score += 600; }
+                if score > best_score { best_score = score; best = [x, y, 1, f[0]]; }
+            }
+        }
+        if can_capture(ctx, u, x, y) {
+            let score = 1200;
+            if terrain_at(ctx, x, y) == "hq" { score += 3000; }
+            if x == ux && y == uy { score += 400; }
+            if score > best_score { best_score = score; best = [x, y, 2, -1]; }
+        }
+        let near = 9999;
+        for g in goals {
+            let d = dist(x, y, g[0], g[1]);
+            if d < near { near = d; }
+        }
+        let score = -near * 10 + def_stars(ctx, x, y);
+        if score > best_score { best_score = score; best = [x, y, 0, -1]; }
+    }
+    best
+}
+
+/// What to build, `[x, y, kind]`, at the first free factory — the best unit
+/// the funds buy — or `[]`.
+fn ai_build(ctx, side) {
+    let funds = ctx.get_global("funds_" + side).to_int();
+    let pick = if funds >= 7000 { 3 } else if funds >= 6000 { 4 } else if funds >= 3000 { 1 } else if funds >= 1000 { 0 } else { -1 };
+    if pick < 0 { return []; }
+    for p in ctx.get_global("props") {
+        if p[2] == "factory" && ctx.get_global("own_" + p[0] + "_" + p[1]) == side && unit_at(ctx, p[0], p[1]) < 0 {
+            return [p[0], p[1], pick];
+        }
+    }
+    []
 }
 
 // ── Drawing this commander's view, on its own turn ───────────────────────
@@ -398,7 +556,7 @@ fn draw_selection(ctx, u, mode, cx, cy) {
         // What it could hit from anywhere it can reach.
         let seen = [];
         for c in r {
-            for t in targets_from(ctx, u, c[0], c[1]) {
+            for t in targets_from(ctx, u, c[0], c[1], true) {
                 if !seen.contains(t) { seen.push(t); ctx.highlight_cell(cell_x(ctx, t), cell_y(ctx, t), "#ff3030", 0.5); }
             }
         }

@@ -6,227 +6,10 @@
 // scripts and tileset; the shipped map is checked to load and play.
 
 mod common;
+mod tactics;
 
-use ember2d::level_source::FsLevelSource;
 use ember2d::prelude::*;
-use ember2d_sim::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use ember2d_sim::level::{ActorRecord, TileRecord};
-use ember2d_sim::scripting::{LogEntry, LogLevel};
-use ember2d_sim::simulation::{Simulation, StepInput};
-use ember2d_sim::tileset::SpriteRef;
-use std::collections::BTreeMap;
-
-const DEMO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/tactics");
-
-struct H {
-    sim: Simulation,
-    world: World,
-    persistent: BTreeMap<String, rhai::Dynamic>,
-    logs: Vec<LogEntry>,
-    frame: u32,
-}
-
-fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for e in std::fs::read_dir(from).unwrap().flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            copy_dir(&p, &to.join(e.file_name()));
-        } else {
-            std::fs::copy(&p, to.join(e.file_name())).unwrap();
-        }
-    }
-}
-
-/// A project dir with the demo's scripts and tileset, fog switched off
-/// (so every unit is visible to the rules' fog check) unless `fog` — the
-/// choice is handed in as the persistent "fog", as the title screen does.
-fn project(tag: &str, fog: bool) -> std::path::PathBuf {
-    let dir = common::test_temp_dir().join(format!("tactics_{tag}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    copy_dir(&std::path::Path::new(DEMO).join("scripts"), &dir.join("scripts"));
-    copy_dir(&std::path::Path::new(DEMO).join("assets"), &dir.join("assets"));
-    // The title screen hands the game its options as persistent values.
-    std::fs::write(dir.join("fog"), if fog { "on" } else { "off" }).unwrap();
-    dir
-}
-
-/// A board from rows of terrain (`.` plain, `%` forest, `n` neutral city,
-/// `b`/`r` owned cities, `P`/`Q` factories, `H`/`K` HQs) and units.
-fn board(dir: &std::path::Path, rows: &[&str], units: &[(i32, i32, &str)]) -> LevelData {
-    let (w, h) = (rows[0].len(), rows.len());
-    let mut data = LevelData::empty(w, h);
-    data.tiles.clear();
-    for (y, row) in rows.iter().enumerate() {
-        for (x, c) in row.chars().enumerate() {
-            let (x, y) = (x as i32, y as i32);
-            let tag = if c == '%' { "forest" } else { "plain" };
-            data.tiles.push(TileRecord::new(
-                x,
-                y,
-                0,
-                c,
-                Color::White,
-                Color::Reset,
-                false,
-                false,
-                tag,
-            ));
-            let b = match c {
-                'n' => Some(("city", "neutral_city")),
-                'b' => Some(("city_blue", "blue_city")),
-                'r' => Some(("city_red", "red_city")),
-                'P' => Some(("factory_blue", "blue_factory")),
-                'Q' => Some(("factory_red", "red_factory")),
-                'H' => Some(("hq_blue", "blue_hq")),
-                'K' => Some(("hq_red", "red_hq")),
-                _ => None,
-            };
-            if let Some((tag, region)) = b {
-                let mut t =
-                    TileRecord::new(x, y, 1, 'B', Color::White, Color::Reset, false, false, tag);
-                t.sprite = Some(SpriteRef::new("battle", region));
-                data.tiles.push(t);
-            }
-        }
-    }
-    for &(x, y, tag) in units {
-        let mut t = TileRecord::new(x, y, 2, 'u', Color::White, Color::Reset, false, false, tag);
-        t.sprite = Some(SpriteRef::new("battle", tag));
-        data.tiles.push(t);
-    }
-    let mut d = TileRecord::new(0, 0, 2, ' ', Color::White, Color::Reset, false, false, "director");
-    d.script = Some("scripts/game.rhai".into());
-    data.tiles.push(d);
-    let mut r = TileRecord::new(
-        w as i32 - 1,
-        0,
-        2,
-        ' ',
-        Color::White,
-        Color::Reset,
-        false,
-        false,
-        "red_cmd",
-    );
-    r.script = Some("scripts/commander.rhai".into());
-    r.actor = Some(ActorRecord { player: Some(1), physics: false, ..ActorRecord::default() });
-    data.tiles.push(r);
-    data.player.script = Some("scripts/commander.rhai".into());
-    data.player.tag = "player".into();
-    data.spawns.insert("player".into(), (0.0, h as f32 - 1.0));
-    data.path = dir.join("board.level").to_string_lossy().into_owned();
-    data
-}
-
-impl H {
-    fn load(data: LevelData) -> Self {
-        let fog = std::path::Path::new(&data.path).with_file_name("fog");
-        let fog = std::fs::read_to_string(fog).map(|s| s == "on").unwrap_or(true);
-        let mut sim = Simulation::new(data);
-        sim.set_level_source(Box::new(FsLevelSource));
-        let mut world = World::new();
-        let mut persistent = BTreeMap::new();
-        persistent.insert("fog".to_string(), rhai::Dynamic::from(fog));
-        let logs = sim.on_start(&mut world, 89, 26, &mut persistent);
-        let mut h = H { sim, world, persistent, logs, frame: 0 };
-        h.run(3);
-        h
-    }
-
-    fn step(&mut self, cmds: &[Command]) {
-        let input = InputSnapshot::default();
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: cmds,
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: self.frame as f32 / 60.0,
-                viewport_w: 89,
-                viewport_h: 26,
-            },
-            &mut self.persistent,
-        );
-        self.frame += 1;
-        self.logs.extend(out.logs);
-    }
-
-    fn run(&mut self, n: usize) {
-        for _ in 0..n {
-            self.step(&[]);
-        }
-    }
-
-    fn commander(&self, side: &str) -> EntityId {
-        let tag = if side == "blue" { "player" } else { "red_cmd" };
-        self.world.find_by_tag(tag).unwrap()
-    }
-
-    /// Submit an order as `side`'s commander, then let it play out.
-    fn order(&mut self, side: &str, action: &str, params: &[f64]) {
-        let actor = self.commander(side);
-        let c = Command { actor, action: action.into(), params: params.to_vec(), cost: None };
-        self.step(&[c]);
-        self.run(60);
-    }
-
-    fn unit_at(&self, x: i32, y: i32) -> Option<EntityId> {
-        self.world.tags.iter().find_map(|(&id, t)| {
-            let p = self.world.get_global_position(id);
-            (t.name == "unit" && (p.x.round() as i32, p.y.round() as i32) == (x, y)).then_some(id)
-        })
-    }
-
-    fn var(&self, id: EntityId, key: &str) -> rhai::Dynamic {
-        self.world.vars[&id].values.get(key).cloned().unwrap_or(rhai::Dynamic::UNIT)
-    }
-
-    fn hp(&self, id: EntityId) -> i64 {
-        let v = self.var(id, "hp");
-        v.as_int().unwrap_or_else(|_| v.as_float().unwrap() as i64)
-    }
-
-    fn g(&self, key: &str) -> String {
-        self.sim.globals().get(key).map(|v| v.to_string()).unwrap_or_default()
-    }
-
-    fn num(&self, key: &str) -> i64 {
-        let v = self.sim.globals().get(key).cloned().unwrap_or(rhai::Dynamic::UNIT);
-        v.as_int().ok().or(v.as_float().ok().map(|f| f as i64)).unwrap_or(-1)
-    }
-
-    fn units(&self) -> usize {
-        self.world.tags.values().filter(|t| t.name == "unit").count()
-    }
-
-    fn clean(&self) {
-        let bad: Vec<_> = self
-            .logs
-            .iter()
-            .filter(|l| l.level != LogLevel::Info)
-            .map(|l| l.text.clone())
-            .collect();
-        assert!(bad.is_empty(), "{bad:#?}");
-    }
-}
-
-fn mv(
-    h: &mut H,
-    side: &str,
-    from: (i32, i32),
-    to: (i32, i32),
-    act: i64,
-    target: Option<(i32, i32)>,
-) {
-    let u = h.unit_at(from.0, from.1).expect("a unit to move") as f64;
-    let t = target.and_then(|(x, y)| h.unit_at(x, y)).map(|t| t as f64).unwrap_or(-1.0);
-    h.order(side, "move", &[u, to.0 as f64, to.1 as f64, act as f64, t]);
-}
+use tactics::*;
 
 #[test]
 fn the_shipped_map_loads_and_blue_moves_first() {
@@ -386,4 +169,24 @@ fn the_same_orders_make_the_same_game() {
     assert_eq!(a, play("det_b"));
     // Blue: 6000, less 1000 for the infantry, plus day 2's 6000. Red: 6000.
     assert!(a.iter().any(|s| s.ends_with("blue 11000 6000")), "{a:#?}");
+}
+
+/// Step 9.6-5: a map painted with imported tileset regions and no tags on
+/// its units or buildings (as the tutorial paints one) plays the same — the
+/// director reads cells by the region they show (`get_tile_sprite`).
+#[test]
+fn a_map_painted_with_regions_alone_plays() {
+    let dir = project("regions", false);
+    let mut data = board(&dir, &["Hn....QK"], &[(1, 0, "blue_infantry"), (6, 0, "red_tank")]);
+    for t in data.tiles.iter_mut().filter(|t| t.layer > 0 && t.sprite.is_some()) {
+        t.tag.clear();
+    }
+    let mut h = H::load(data);
+    assert_eq!(h.units(), 2, "both units found by their regions");
+    assert_eq!(h.g("own_0_0"), "blue", "the blue HQ, by its region");
+    assert_eq!(h.g("own_1_0"), "neutral");
+    assert_eq!(h.g("kind_6_0"), "factory");
+    mv(&mut h, "blue", (1, 0), (1, 0), 2, None); // capture the city
+    assert_eq!(h.num("cap_1_0"), 10);
+    h.clean();
 }

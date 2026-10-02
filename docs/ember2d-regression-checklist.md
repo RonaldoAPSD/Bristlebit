@@ -372,6 +372,18 @@ Only until visual scripting is shelved. Afterwards, confirm old levels with grap
       army, blue's units hidden in fog, blue's buildings dimmed
 - [ ] Capture and Build live (covered by `tactics_demo.rs`; checked live
       at the gate)
+- [✓] Step 9.6-5: the title (`demos/tactics/title.level`, the project's
+      start level): Hot seat / Versus computer / Watch / Map (Twin Bridges,
+      Great War) / Fog on-off (remembered next run) / Continue / Quit
+- [✓] Step 9.6-5: Versus computer — end blue's turn and red's computer
+      moves every unit, builds and hands back (day 2) in a second or two
+- [✓] Step 9.6-5: Watch on Great War (60x40, 120 units) — the camera
+      follows the unit moving; F3 shows the frame rate in the HUD bar's
+      right half (76 FPS in a debug build)
+- [✓] Step 9.6-5: Escape > Save game > Title screen > Continue restores the
+      board, funds and whose turn it is
+- [✓] Step 9.6-5: `docs/tutorials/tactics.md` replayed in a fresh project
+      (painted and wired in the editor; hot seat and versus computer play)
 
 ## 12. Turn-based mode
 
