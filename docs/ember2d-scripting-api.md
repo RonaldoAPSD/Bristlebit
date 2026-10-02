@@ -335,6 +335,30 @@ How far a unit can go, and the way there, when terrain costs differ
 
 See `ember2d/tests/tactics_queries.rs`.
 
+### World overlays (Step 9.6-3)
+`highlight_cell(x,y,colour)` · `highlight_cell(x,y,colour,alpha)` · `highlight_cells(cells,colour)` · `highlight_cells(cells,colour,alpha)` · `draw_world(x,y,glyph,fg,bg)`
+
+Drawn in world cells, every frame, over the map and under the units:
+a move range, an attack range, a route, a cursor.
+
+- `highlight_cell` tints a cell with a see-through colour (`alpha` 0 to
+  1, default 0.45). `highlight_cells` does it for a whole list of
+  `[x, y, …]` — `move_range`'s result as it comes.
+- `draw_world` puts a glyph in a cell. A `"Reset"` background is no
+  background at all, so the glyph sits on a highlight.
+- **Order:** overlays draw at layer order 11 — over the Background and
+  Main tile layers and anything at layer order 10 or below, under the
+  Player (15), Foreground tiles (20) and any entity at 11 or more. Give
+  units a layer order of 12 or so (`spawn_entity`'s draw-order argument).
+- **Lifetime:** like the HUD, cleared when the frame's `on_update` pass
+  starts and drawn until the next one, so redraw them every frame in
+  `on_update`; one drawn in `on_input` or `on_turn` is gone before it's
+  seen. At most 16,384 a frame.
+- Coordinates may be floats (the cell they fall in). Presentation only:
+  nothing here changes the simulation.
+
+See `ember2d/tests/world_overlays.rs`.
+
 ### Tiles (Step 9.5-1)
 `tile_def(name, #{…})` · `tilemap_resize(w,h)` · `tile_set(x,y,name)` · `tile_set_layer(x,y,layer,name)` · `tile_fill(x,y,w,h,name)` · `tile_fill_layer(x,y,w,h,layer,name)` · `tile_clear(x,y)` · `tile_clear_layer(x,y,layer)` · `tile_clear_rect(x,y,w,h)` · `tile_clear_rect_layer(x,y,w,h,layer)` · `get_tile(x,y,layer)` → `String`
 
@@ -1057,6 +1081,7 @@ Rhai (`go` is one) and can't name a function.
 | 9 | Step 9-4: `load_level(path, spawn)`; exit targets `path#spawn`; `get_spawn_point("player")` now returns the player's start | **No** — additive. Level format v7 (`spawns`) is a level-file change, not an API one; older levels are migrated when they load. |
 | 9 | Step 9-5: `project.ron`'s `world_cell` — `get_mouse_world_x/y` divide by it | **No** — additive; a project without `world_cell` behaves exactly as before. |
 | 9 | Step 9-7: `set_size`, `set_flip`, `set_sprite`, `play_project_clip`/`play_project_clip_once`, `set_y_sort` | **No** — additive. |
+| 9.6 | Step 9.6-3: `highlight_cell`, `highlight_cells`, `draw_world` | **No** — additive, presentation only. |
 | 9.6 | Step 9.6-2: `move_range`, `move_path`, `compute_fov_from`, `set_fov_terrain` | **No** — additive. A save gains the view's terrain-fog flag (`serde(default)`). |
 | 9.6 | Step 9.6-1: `set_controller`, `get_controller`, `get_player_slot`, `hold_turn`; `ActorRecord::player`; local players ordered by player number at equal turn times | **No** — additive. A level or save without the new field reads as before; with one local player the turn order is unchanged. |
 | 9.5 | Step 9.5-5: `save_data`, `load_data`; lifecycle functions a script doesn't define are no longer called | **No** — additive; skipping an undefined function changes nothing a script can observe. |

@@ -329,6 +329,24 @@ impl WgpuBackend {
         self.height
     }
 
+    /// Step 9.6-3: give the instance just pushed an alpha below 1 — a
+    /// see-through quad (`Renderer::fill_world_cell`). The pipeline blends
+    /// by alpha already; every other draw stays fully opaque.
+    pub fn set_last_alpha(&mut self, alpha: f32) {
+        if let Some(last) = self.instances.last_mut() {
+            last.color_fg[3] = alpha.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Step 9.6-3: no background behind the glyph just pushed — the shader
+    /// discards a background with alpha 0, so whatever is under the cell
+    /// shows through (an overlay mark over a highlight).
+    pub fn clear_last_bg(&mut self) {
+        if let Some(last) = self.instances.last_mut() {
+            last.color_bg = [0.0, 0.0, 0.0, 0.0];
+        }
+    }
+
     /// Drop `id` from the uploaded-texture cache, so the next
     /// `upload_texture` call for it re-uploads from scratch instead of
     /// silently skipping (Phase 7 Part 2d, docs/ember2d-phase7-plan.md) —

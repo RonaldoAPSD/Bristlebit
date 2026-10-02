@@ -114,6 +114,9 @@ pub struct ScriptEngine {
     /// silently drop the second attach's own init.
     pub(super) pending_on_start: Vec<EntityId>,
     pub pending_hud_draws: Vec<HudDraw>,
+    /// Step 9.6-3: this frame's world-space overlays (overlay.rs) — kept
+    /// and cleared exactly like `pending_hud_draws`.
+    pub pending_overlays: Vec<super::overlay::WorldOverlay>,
     /// Step 9-1 (docs/ember2d-master-plan.md §5.8): the HUD scene scripts
     /// draw, kept apart from the level's own so a paused level's HUD stays
     /// up under a scene — see `run_scene_pass` (scripting/scene.rs).
@@ -199,6 +202,7 @@ impl ScriptEngine {
             timers: BTreeMap::new(),
             pending_on_start: Vec::new(),
             pending_hud_draws: Vec::new(),
+            pending_overlays: Vec::new(),
             pending_scene_hud_draws: Vec::new(),
             scene_view: Rc::new(Vec::new()),
             editor_preview: false,
@@ -245,7 +249,7 @@ impl ScriptEngine {
         if self.ast_cache.contains_key(path) {
             return true;
         }
-        match self.engine.compile_file(path.into()) {
+        match self.compile_script_file(path) {
             Ok(ast) => {
                 if let Ok(meta) = fs::metadata(path) {
                     if let Ok(t) = meta.modified() {
@@ -260,6 +264,22 @@ impl ScriptEngine {
                 false
             }
         }
+    }
+
+    /// R121: what `compile_file` did, minus a leading byte-order mark —
+    /// reads the file, strips the BOM (`level_source::strip_bom`), compiles
+    /// it and names the AST after the path, as `compile_file` would. The
+    /// error text keeps `compile_file`'s shape for an unreadable file.
+    #[allow(clippy::disallowed_methods)]
+    fn compile_script_file(&self, path: &str) -> Result<AST, String> {
+        let text = fs::read_to_string(path)
+            .map_err(|e| format!("Cannot open script file '{path}': {e}"))?;
+        let mut ast = self
+            .engine
+            .compile(crate::level_source::strip_bom(&text))
+            .map_err(|e| e.to_string())?;
+        ast.set_source(path);
+        Ok(ast)
     }
 
     /// True only if `err` is Rhai's report that the optional lifecycle
@@ -479,8 +499,9 @@ impl ScriptEngine {
         // text vanished the instant a `PauseMenuState` was pushed on top,
         // since nothing ever refilled the queue while paused. Clearing here
         // instead means a skipped pass just leaves last frame's draws
-        // rendering unchanged.
+        // rendering unchanged. Step 9.6-3: world overlays the same way.
         self.pending_hud_draws.clear();
+        self.pending_overlays.clear();
         let mut ctx_state =
             ScriptState::from_snapshot(snapshot, world.next_id, std::mem::take(persistent), args);
         ctx_state.timers = std::mem::take(&mut self.timers);
@@ -563,7 +584,7 @@ impl ScriptEngine {
             let Ok(meta) = fs::metadata(&path) else { continue };
             let Ok(t) = meta.modified() else { continue };
             if self.mod_times.get(&path).map(|old| t > *old).unwrap_or(false) {
-                match self.engine.compile_file(path.clone().into()) {
+                match self.compile_script_file(&path) {
                     Ok(ast) => {
                         self.cache_ast(path.clone(), ast);
                         self.mod_times.insert(path.clone(), t);

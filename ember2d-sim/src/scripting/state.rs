@@ -390,6 +390,8 @@ pub(super) struct ScriptState {
     pub(super) pending_colors: Vec<(i64, String, String)>,
     pub(super) pending_textures: Vec<(i64, Option<String>)>,
     pub(super) pending_hud_draws: Vec<HudDraw>,
+    /// Step 9.6-3: `highlight_cell`/`draw_world` (overlay.rs).
+    pub(super) pending_overlays: Vec<super::overlay::WorldOverlay>,
     pub(super) pending_particles: Vec<ParticleRequest>,
     pub(super) clear_hud: bool,
     pub(super) despawn_queue: Vec<i64>,
@@ -644,6 +646,7 @@ impl ScriptState {
             pending_colors: Vec::new(),
             pending_textures: Vec::new(),
             pending_hud_draws: Vec::new(),
+            pending_overlays: Vec::new(),
             pending_particles: Vec::new(),
             clear_hud: false,
             despawn_queue: Vec::new(),

@@ -47,6 +47,15 @@ pub trait LevelSource {
     fn load_level(&self, path: &str) -> Result<LevelData, String>;
 }
 
+/// R121 (docs/ember2d-master-plan.md §3.2): `text` without a leading UTF-8
+/// byte-order mark. Some Windows editors save one; neither Rhai nor RON
+/// accepts it, so a script or level saved that way failed with an error
+/// that pointed at nothing visible. Every place the engine reads a script,
+/// a level or `project.ron` passes the text through here first.
+pub fn strip_bom(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
+}
+
 /// `Simulation`'s default — see this module's own header comment for why
 /// "does nothing, reports not found" is the correct default rather than a
 /// working one.

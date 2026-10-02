@@ -265,6 +265,10 @@ impl ScriptEngine {
             state.clips.insert(name, clip);
         }
         self.pending_hud_draws.append(&mut state.pending_hud_draws);
+        // Step 9.6-3: capped across the whole frame, like one pass's.
+        let room = super::overlay::MAX_OVERLAYS.saturating_sub(self.pending_overlays.len());
+        state.pending_overlays.truncate(room);
+        self.pending_overlays.append(&mut state.pending_overlays);
         self.pending_sounds.append(&mut state.pending_sounds);
         self.pending_spatial_sounds.append(&mut state.pending_spatial_sounds);
         if state.pending_music.is_some() {

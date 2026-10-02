@@ -41,6 +41,7 @@ pub(super) fn register_all(engine: &mut Engine) {
     super::data::register(engine); // Step 9.5-5
     super::players::register(engine); // Step 9.6-1
     super::tactics::register(engine); // Step 9.6-2
+    super::overlay::register(engine); // Step 9.6-3
     engine.register_fn("get_x", ScriptCtx::get_x);
     engine.register_fn("get_y", ScriptCtx::get_y);
     engine.register_fn("get_position", ScriptCtx::get_position);

@@ -19,6 +19,7 @@ mod ui_draw;
 // Step 9-1: apply_outcome/flush_audio — see that file's header.
 mod outcome;
 mod render;
+mod overlay_draw; // Step 9.6-3
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -561,7 +562,14 @@ impl GameState for PlayState {
         let draw_list = DrawList::from_world_in(world, Some(view));
         let slack = cull_slack(render_camera.cells_per_unit());
         let (w_pad, h_pad) = (slack.0 as usize, slack.1 as usize);
+        // Step 9.6-3: script overlays go in where OVERLAY_Z falls.
+        let overlays = self.sim.pending_overlays();
+        let mut overlays_drawn = overlays.is_empty();
         for cmd in draw_list.commands {
+            if !overlays_drawn && cmd.z >= ember2d_sim::scripting::OVERLAY_Z {
+                overlay_draw::draw_world_overlays(renderer, &render_camera, overlays);
+                overlays_drawn = true;
+            }
             let mut world_pos = overrides.position(cmd.id).unwrap_or(cmd.world_pos);
             let mut tint = overrides.tint(cmd.id).unwrap_or(cmd.tint);
             if cmd.dim {
@@ -643,6 +651,9 @@ impl GameState for PlayState {
             }
         }
 
+        if !overlays_drawn {
+            overlay_draw::draw_world_overlays(renderer, &render_camera, overlays);
+        }
         for p in &self.particles {
             let world_pos = Vec2::new(p.x, p.y);
             let screen = render_camera.world_to_screen(world_pos);

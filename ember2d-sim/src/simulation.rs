@@ -571,6 +571,11 @@ impl Simulation {
     pub fn pending_hud_draws(&self) -> &[HudDraw] {
         &self.script_engine.pending_hud_draws
     }
+    /// Step 9.6-3: this frame's world-space overlays (`ctx.highlight_cell`,
+    /// `draw_world`), cleared and refilled like `pending_hud_draws`.
+    pub fn pending_overlays(&self) -> &[crate::scripting::WorldOverlay] {
+        &self.script_engine.pending_overlays
+    }
 
     pub fn take_audio_requests(&mut self) -> AudioRequests {
         AudioRequests {

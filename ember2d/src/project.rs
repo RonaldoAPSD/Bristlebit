@@ -243,7 +243,8 @@ impl ProjectData {
     pub fn load(folder: &str) -> Result<Self, Box<dyn std::error::Error>> {
         let path = format!("{}/project.ron", folder);
         let content = fs::read_to_string(path)?;
-        Ok(ron::de::from_str(&content)?)
+        // R121: a byte-order mark some editors write isn't RON.
+        Ok(ron::de::from_str(ember2d_sim::level_source::strip_bom(&content))?)
     }
 
     /// Get the display name for a project folder.

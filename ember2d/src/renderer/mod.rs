@@ -37,6 +37,7 @@ pub mod draw_log;
 
 #[path = "text.rs"]
 mod text;
+mod overlay; // Step 9.6-3: fill_world_cell
 
 use std::io;
 use std::sync::Arc;

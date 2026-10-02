@@ -427,6 +427,7 @@ determinism/contract violation with no visible symptom yet · **S4** debt.
 | R118 | S3 | `bench_sim` timed the shipped roguelike levels with every one of their scripts failing to compile — the demo scripts' paths resolved wrongly in the bench (the R115 path bug) and the bench never looked at its load log. So floor2's "0.009 ms/step, 70–76 allocs" (8-1 through 9-5, §6.4 and the `v0.5.9` row) measured a level with no scripts running; the real cost is 0.057 ms, 343 allocs. 8-1's own win (the snapshot 26.5 → 0.041 ms) doesn't depend on scripts and stands. Found in the Phase 9 gate when 9-6's path fix made the number jump | `ember2d-sim/examples/bench_sim.rs` | `[x]` Phase 9 gate — any warning or error at a scenario's `on_start` reports it NOT MEASURED instead of timing it (`load_problems`); every scenario loads clean today |
 | R119 | S2 | A lifecycle function that ended on a value disabled its script. Rhai returns a function's last expression, so `on_collide` ending in `if hit { ctx.add_global("coins", 1); }` returned a number; `call_lifecycle_fn` called it as `call_fn::<()>`, which rejects that ("Output type incorrect: f64 (expecting ())"), logged it as an error and switched the script off — after its writes had been queued, so the first coin was taken and then nothing more ran (the HUD vanished). Any script a beginner writes can end this way. Found replaying the first-project tutorial (9.5-6) | `ember2d-sim/src/scripting/engine.rs` (`call_lifecycle_fn`) | `[x]` 9.5-6 (`d1fb91a`) — called as `call_fn::<Dynamic>` and the value dropped; no lifecycle function has a result the engine reads. Test `r119_a_lifecycle_function_may_end_on_a_value` (`scripting/safety_tests.rs`), failing before the fix with that exact error |
 | R120 | S2 | An exported game didn't play. File > Export Game copies the executable into `<Name>_Export/` and writes a `.standalone` marker, but nothing read the marker: started with no arguments, the exported program opened the editor's start screen. Found replaying the first-project tutorial (9.5-6) | `ember2d-app/src/main.rs`; `ember2d-editor/src/editor/impl_state/export.rs` (the marker) | `[x]` 9.5-6 (`d1fb91a`) — new `ember2d-app/src/standalone.rs`: with no arguments and the marker beside the executable, `main` plays the project's start level (else its first level by name) and makes that folder the working directory, so saves land beside the game. Arguments still win. Tests `r120_an_exported_game_starts_on_its_start_level`, `r120_without_a_start_level_the_first_level_by_name`, `r120_an_unmarked_folder_is_not_a_game`. Live: CoinGrab exported through the OS folder picker, then `CoinGrab.exe` launched from another directory played the level |
+| R121 | S2 | A script, level or `project.ron` saved with a UTF-8 byte-order mark failed to load: Rhai and RON both reject the mark, and the error ("Compile '...'") pointed at nothing visible. Some Windows editors save that way, and PowerShell's `Set-Content -Encoding utf8` does. Found in Step 9.6-3's live check, when a script edited from PowerShell stopped compiling | `ember2d-sim/src/scripting/engine.rs` (`compile`, hot reload), `ember2d-sim/src/level.rs` (`LevelData::load`), `ember2d/src/project.rs` | `[x]` 9.6-3 (`PENDING`) — new `level_source::strip_bom`; scripts are read and compiled through `compile_script_file` (strip, compile, name the AST after the path, as `compile_file` did), and level and project loads strip it too. Tests `r121_a_script_level_and_project_saved_with_a_bom_all_load`, `r121_strip_bom_only_removes_a_leading_mark`. Live: the BOM'd script compiles and runs |
 
 ### 3.3 Editor defects carried from the Phase 7 plan (E-series)
 
@@ -5921,7 +5922,7 @@ under `Alternating` with two commanders, a command that doesn't call
 - **Live:** nothing visible to check until the demo uses it — the
   terrain fog and the move ranges are checked live in 9.6-4.
 
-#### `[ ]` 9.6-3 — World-space overlays
+#### `[x]` 9.6-3 — World-space overlays (`PENDING`)
 Move ranges (blue), attack ranges (red), the path preview and the cursor
 are drawn every frame over the terrain and under the units. Painting tiles
 on a layer covers the units; `draw_hud` is screen-space. A per-frame
@@ -5929,6 +5930,34 @@ world-space overlay call (cell, colour, optional glyph, a blend or a
 background tint), cleared each frame like the HUD, drawn between the
 tilemap and entities. Tests: draw-list order and clearing; live check at
 16×16 and 8×16 cells.
+- **Landed as:**
+  - `scripting/overlay.rs`: `highlight_cell(x, y, colour[, alpha])`,
+    `highlight_cells(cells, colour[, alpha])` (takes `move_range`'s
+    result), `draw_world(x, y, glyph, fg, bg)`. Queued like the HUD: the
+    frame's `on_update` pass clears them, at most 16,384 a frame.
+  - Drawn at `OVERLAY_Z` = 11 (`PlayState::render` inserts them where
+    that falls in its sorted list): over Background/Main terrain (0, 10),
+    under the Player (15), Foreground (20) and units at 11 or more.
+  - Renderer: `fill_world_cell` (new `renderer/overlay.rs` — `mod.rs` is
+    at the limit) is the white texture tinted, with the instance alpha set
+    below 1 (`WgpuBackend::set_last_alpha`); the pipeline already blended
+    by alpha. A mark with a `Reset` background has none at all
+    (`clear_last_bg`), so it sits on a highlight.
+  - **Found on the way:** R121 (a BOM'd script failed to compile).
+  - **Noted, not changed:** a glyph *entity* with a `Reset` background
+    still draws the default background colour, opaque (the tank `T` in
+    the screenshots), as glyphs always have. Harmless on the black floors
+    of the ASCII demos and the tactics demo's units are sprites; worth
+    revisiting in Phase 11.
+- **Tests:** `tests/world_overlays.rs` (3): queued and redrawn per frame,
+  one from `on_input` gone, the cap; R121's two. 719 workspace tests;
+  clippy 187, no new warnings.
+- **Live:** a scratch level at 8×16 and at 16×16 cells: terrain, a blue
+  move range from `move_range` (52 cells, through the forest at cost 2,
+  stopping at the river), red attack cells, a 5-step route of `*` marks
+  from `move_path` and an `X` cursor; the tank drawn over its own
+  highlight; terrain fog drawing the whole map and hiding the red unit
+  outside the blue army's view (9.6-2's live check).
 
 #### `[ ]` 9.6-4 — The demo, part 1: a playable hotseat skirmish
 `demos/tactics/`, built in the editor:

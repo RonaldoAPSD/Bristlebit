@@ -632,7 +632,7 @@ impl LevelData {
 
         // Parse the RON string. The type annotation tells ron what Rust type
         // to deserialize into — it uses LevelData's Deserialize impl.
-        let mut level: LevelData = ron::de::from_str(&content)?;
+        let mut level: LevelData = ron::de::from_str(crate::level_source::strip_bom(&content))?;
         level.path = path.to_string();
 
         // R8 (7A-4, docs/ember2d-master-plan.md): a level from an OLDER
