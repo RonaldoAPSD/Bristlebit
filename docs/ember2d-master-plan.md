@@ -5959,7 +5959,7 @@ tilemap and entities. Tests: draw-list order and clearing; live check at
   highlight; terrain fog drawing the whole map and hiding the red unit
   outside the blue army's view (9.6-2's live check).
 
-#### `[x]` 9.6-4 — The demo, part 1: a playable hotseat skirmish (`PENDING`)
+#### `[x]` 9.6-4 — The demo, part 1: a playable hotseat skirmish (`99e3ca0`)
 `demos/tactics/`, built in the editor:
 - A map painted in ASCII terrain (plains, forest, mountain, river, road,
   sea, cities, factories, HQs); unit sprites from the Kenney pack plus my
