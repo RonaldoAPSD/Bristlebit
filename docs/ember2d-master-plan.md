@@ -188,6 +188,7 @@ start screen's New/Open Project browsers start from.
 | 8 | Tilemap, assets, animation authoring | `[x]` `v0.5.9` at `9b1d19e` — A.15 |
 | 9 | Scene and UI layer + RPG demo | `[x]` `v0.5.10` at `afa6201` — A.16 |
 | 9.5 | Demo expansion as engine stress tests | `[x]` `v0.5.11` — A.17 (all six steps, the Visual Style removal `cccd508`, and the gate pass) |
+| 9.6 | Tactics skirmish: the 2-player demo | `[ ]` — §5.8.6 (planned 2026-10-01) |
 | 10 | Networked 2-player | `[ ]` — §5.9 |
 | 11 | Presets, cleanup, 0.6.0 | `[ ]` — §5.10 |
 
@@ -198,7 +199,10 @@ where that phase really ended; only `v0.5.11` carries a version bump (the
 workspace jumps 0.5.7-d → 0.5.11). `main` is fast-forwarded to `v0.5.11`.
 
 What's left, in plan order:
-- **Phase 10 — Networked 2-player** (§5.9, tag `v0.5.12`): six steps,
+- **Phase 9.6 — Tactics skirmish, the 2-player demo** (§5.8.6, tag
+  `v0.5.12`): planned 2026-10-01 at the user's request, so Phase 10 has a
+  game to play over the network. 9.6-1 first.
+- **Phase 10 — Networked 2-player** (§5.9, tag `v0.5.13`): six steps,
   10-1 loopback transport and desync detector first. 10-2 changes
   `EntityId` and bumps the save format; ask before it (public shape).
 - **Phase 11 — Presets, cleanup, 0.6.0** (§5.10): the New Project
@@ -5798,6 +5802,111 @@ stress targets met; tag `v0.5.11`.
 
 ---
 
+### 5.8.6 `[ ]` Phase 9.6 — Tactics skirmish: the 2-player demo
+
+Planned 2026-10-01. The user asked for a 2-player demo before Phase 10, so
+networking has a real game to carry, and one that stresses something the
+three demos don't. Their picks, from options offered: a **tactics skirmish**
+(turn-based grid war in the Advance Wars mould: Phase 10's first online
+target, 10-4, is exactly "a tactical level"), **full skirmish rules**
+(funds from owned cities, factories building units, capture, HQ capture
+or annihilation to win), and a **mix of styles** — ASCII terrain, Kenney
+CC0 sprite units (the Tiny Battle pack if its licence and contents fit;
+team colours by tint).
+
+Local first: two players share one keyboard and mouse (hotseat), with a
+"pass to the other player" screen between turns so fog of war means
+something, and a computer opponent for solo play.
+
+**Design rule for the whole phase: every player action is a command.**
+Selecting, moving, attacking, capturing, building and ending a turn go
+through `submit` in `on_input` and are applied in `on_turn`. Phase 10 then
+only has to carry the command stream between machines, and a match
+recorded as commands replays exactly — the 9.6-5 AI-vs-AI test becomes
+Phase 10's no-desync baseline.
+
+What the engine already has: `get_path`/`reachable_within` (7.5-6),
+FOV (9.5-2), the tile API (9.5-1), menus and dialogue (9-3), the sprite
+API (9-7), scenes (9-1), the command boundary (5e) and `TurnModel::
+Alternating` (5f). The gaps below are what a tactics game needs on top.
+Every addition is additive (no `API_VERSION` bump, no level-format bump);
+approving the phase is the sign-off, as for 9.5.
+
+#### `[ ]` 9.6-1 — Two local players
+`Controller::Local(n)` has existed since Phase 5 but nothing ever builds a
+second one (Step 5g, "pluralizing the player", was never done), and
+`make_actor` only makes AI actors. Each side is a **commander** actor:
+under `Alternating` with two commanders, a command that doesn't call
+`act()` keeps the turn (move several units), and "end turn" calls it.
+- A script and inspector way to say which player drives an actor
+  (`make_actor` with a controller, or `set_controller(id, "player", n)` /
+  `"ai"`), and `get_controller(id)`.
+- `on_input` runs for whichever local actor is due, whatever its slot;
+  `InputSnapshot` stays shared (hotseat).
+- Saves keep controllers. Tests: two local commanders alternate, a
+  command without `act()` keeps the turn, an AI commander takes its turn
+  unprompted, save round trip.
+
+#### `[ ]` 9.6-2 — Tactics queries
+- **Weighted movement.** Movement range and paths with a cost per tile
+  tag or tile def (forest 2, mountain 3, river impassable for wheels), a
+  budget, and blocker rules (enemy units block, allies can be passed
+  through but not stopped on). Returns each reachable cell with its cost;
+  the path variant returns the cheapest route. Integer costs, so it stays
+  deterministic.
+- **An army's fog.** Add several viewers to one view (each unit's sight),
+  rather than `compute_fov`'s single origin.
+- **Terrain-always-visible fog.** A mode where the map is always drawn and
+  only units outside the combined view are hidden (Advance Wars fog),
+  beside today's roguelike mode.
+- Tests: golden costs on a small map, allies passable but not endable,
+  combined view equals the union of single views, the new fog mode's draw
+  list.
+
+#### `[ ]` 9.6-3 — World-space overlays
+Move ranges (blue), attack ranges (red), the path preview and the cursor
+are drawn every frame over the terrain and under the units. Painting tiles
+on a layer covers the units; `draw_hud` is screen-space. A per-frame
+world-space overlay call (cell, colour, optional glyph, a blend or a
+background tint), cleared each frame like the HUD, drawn between the
+tilemap and entities. Tests: draw-list order and clearing; live check at
+16×16 and 8×16 cells.
+
+#### `[ ]` 9.6-4 — The demo, part 1: a playable hotseat skirmish
+`demos/tactics/`, built in the editor:
+- A map painted in ASCII terrain (plains, forest, mountain, river, road,
+  sea, cities, factories, HQs); unit sprites from the Kenney pack plus my
+  own extra frames if needed, `CREDITS.md`.
+- Units: infantry, mech, recon, tank, artillery, anti-air (data tables in
+  the script: cost, move, move type, range, damage chart, sight).
+- Cursor by keyboard and mouse; select a unit, see its range, pick a
+  destination, walk the path (animated), then a menu: Attack (with a
+  damage forecast) / Capture / Wait.
+- Counterattacks, terrain defense, artillery's indirect fire, unit HP as
+  1–10.
+- Cities and factories: funds each turn, build units at factories,
+  capture over two turns, HQ capture or a wiped-out army ends the match.
+- Hotseat: the turn-change screen, fog per side.
+- Tests: a scripted headless match of a few turns (move, attack, capture,
+  build, win).
+
+#### `[ ]` 9.6-5 — The demo, part 2: computer opponent, stress, tutorial
+- A computer opponent (either side, or both for a demo match), using the
+  same command stream as a player.
+- A title scene (Hotseat / vs Computer / Watch), a pause scene with save
+  and Continue.
+- A large stress map (about 60×40, 100+ units); AI turn time measured in
+  `bench_sim` and live.
+- `docs/tutorials/tactics.md`, replayed in a fresh project as acceptance.
+- `tests/tactics_*.rs`: a seeded AI-vs-AI match played to the end twice
+  with identical results, recorded as its command stream — the baseline
+  Phase 10 replays across two simulated peers.
+
+**Phase 9.6 gate:** §0.5, the tutorial replayed in a fresh project, a full
+hotseat match and a full match against the computer live; tag `v0.5.12`.
+
+---
+
 ### 5.9 `[ ]` Phase 10 — Networked 2-player
 
 *(Old Phase 9, renumbered. Prerequisites now explicit.)*
@@ -5836,7 +5945,7 @@ Ring buffer of binary snapshots, predict/rollback, input delay tuning.
 Steam networking, `matchbox`/WebRTC, or a relay. Budget real time for NAT
 traversal.
 
-**Phase 10 gate:** §0.5 plus the 10-4 done-when; tag `v0.5.12` (was `v0.5.11` before Phase 9.5 was added).
+**Phase 10 gate:** §0.5 plus the 10-4 done-when; tag `v0.5.13` (was `v0.5.11` before Phase 9.5 was added, `v0.5.12` before Phase 9.6).
 
 ---
 
@@ -6043,7 +6152,8 @@ the commit message. "Appearance unchanged" is a claim that needs evidence.
 | `v0.5.9` | Phase 8 | 2026-10-01, at `9b1d19e` | 538 | 192 at `--all-targets`, zero new across 8-1..8-4 | floor2 0.009 ms/step, 70 allocs/step (`bench_sim --release`) | local only — CI still blocked by the account billing lock (R37/R40) |
 | `v0.5.10` | Phase 9 | 2026-10-01, at `afa6201` | 641 | 188 at `--all-targets`, zero new across 9-1..9-8 | floor2 0.058 ms/step, 343 allocs/step, scripts running (R118 corrected the earlier 0.009) | local only — CI still blocked by the account billing lock (R37/R40) |
 | `v0.5.11` | Phase 9.5 | 2026-10-01 (the tag commit; versions bumped to 0.5.11) | 695 | 187 at `--all-targets`, zero new across 9.5-1..9.5-6 | floor2 fixture 0.056 ms/step, 323 allocs/step; shooter stress 2.70 ms/step, 293 entities | local only — CI still blocked by the account billing lock (R37/R40) |
-| `v0.5.12` | Phase 10 | | | | | |
+| `v0.5.12` | Phase 9.6 | | | | | |
+| `v0.5.13` | Phase 10 | | | | | |
 | `v0.6.0` | Phase 11 | | | | | |
 
 `main` is fast-forwarded to `claude` at every tag. Version numbers in the
