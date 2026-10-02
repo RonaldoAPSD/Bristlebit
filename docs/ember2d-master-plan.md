@@ -5959,7 +5959,7 @@ tilemap and entities. Tests: draw-list order and clearing; live check at
   highlight; terrain fog drawing the whole map and hiding the red unit
   outside the blue army's view (9.6-2's live check).
 
-#### `[ ]` 9.6-4 — The demo, part 1: a playable hotseat skirmish
+#### `[x]` 9.6-4 — The demo, part 1: a playable hotseat skirmish (`PENDING`)
 `demos/tactics/`, built in the editor:
 - A map painted in ASCII terrain (plains, forest, mountain, river, road,
   sea, cities, factories, HQs); unit sprites from the Kenney pack plus my
@@ -5976,6 +5976,64 @@ tilemap and entities. Tests: draw-list order and clearing; live check at
 - Hotseat: the turn-change screen, fog per side.
 - Tests: a scripted headless match of a few turns (move, attack, capture,
   build, win).
+- **Landed as:** **Ember Front**, `demos/tactics/` (project TurnBased,
+  Alternating, 16×16 world cells):
+  - `skirmish.level` "Twin Bridges", 24×16: a mirrored map (river down the
+    middle, two bridges, forests, mountains, three neutral cities), seven
+    units a side. Painted by layer: terrain characters on 0, building
+    sprites on 1 (tagged `city`, `factory_blue`, `hq_red`, ...), the
+    starting armies on 2 (tagged `blue_tank`, ...). Written by a scratch
+    generator in the editor's own format; `editor_demo_levels.rs` now
+    includes it. `project.palette.ron` (27 tagged entries) is shipped, like
+    the RPG's.
+  - `assets/tilesets/battle.png` + `.ron`: Kenney's Tiny Battle (CC0),
+    38 named regions (units, buildings, digits, cursor), `CREDITS.md`.
+  - `scripts/game.rhai`, the **director** (a scripted tile): the rule
+    tables (six units, ten terrains, the damage chart) as globals; turns
+    the unit tiles into unit entities (with an HP-digit child) and reads
+    the buildings a frame later (a unit painted on a factory hides its
+    tag until cleared); each turn's start (income 1000 a building,
+    healing 20 on your own buildings, rout); and **carries out every
+    order** — walks the route a cell every four frames, then attack
+    (whole-number damage formula, counter-attack when adjacent and both
+    direct), capture (20 points, the unit's HP each time; the building's
+    tile changes owner; HQ wins), or wait. Fog: terrain fog from the
+    watching army's units and buildings, every frame. HUD: day, army,
+    funds, the winner banner, the hand-over curtain.
+  - `scripts/commander.rhai`, the **commanders** (the Player is blue,
+    player 0; the `red_cmd` tile is red, "driven by player 1"):
+    `on_input` is the cursor (keys and mouse) and menus, all in locals;
+    each decision is an order (`move [unit, x, y, action, target]`,
+    `build [x, y, kind]`, `end`). `on_turn` checks the order against the
+    rules (path within the move budget, the target in range and visible,
+    capturable, affordable) and hands it to the director. `on_update`
+    draws the range, the attack cells, the route, the menus and the
+    forecast — only on its own turn.
+  - Menus are drawn with `draw_menu`, not the engine's `menu_open`: an
+    engine menu is saved with the game, so a menu one player opened would
+    make two networked machines differ.
+- **Engine additions:** `set_local`/`get_local`/`has_local`/`clear_local`
+  (`scripting/locals.rs`): this screen's state, written at once, never
+  saved — what a cursor and menus need so Phase 10's machines don't
+  differ. `get_level_width`/`get_level_height`. 267 functions.
+- **Found and fixed on the way:** a Rhai `default` parameter name
+  (reserved); `get_mouse_x/y` return floats (a menu row from one indexed an
+  array with a float); the camera ignores a target when the level is
+  smaller than the view and pins the view's corner to the bounds' — the
+  board is placed with bounds instead.
+- **Tests:** `tests/tactics_demo.rs` (8), all by orders fed in as external
+  commands (as Phase 10 will): the shipped map loads (14 units, funds,
+  terrain fog); a move walks the route, a unit moves once, bad orders are
+  refused; an attack's exact damage and counter (tank on infantry in a
+  forest: 60 and 1); artillery only from where it stood (63, no
+  counter); a two-turn capture that then pays; building with the funds
+  there are; HQ capture and rout win; the same orders twice give the same
+  game. 727 workspace tests; clippy 187, no new warnings.
+- **Live:** a hot-seat turn with the mouse: the curtain, the tank's range
+  and route, the action menu, the walk, "(done this turn)", End turn,
+  red's curtain and red's fogged view; on a scratch board, an attack's
+  forecast (45% / 2% on a mountain) and the HP digit afterwards; the
+  level opened in the editor with its palette.
 
 #### `[ ]` 9.6-5 — The demo, part 2: computer opponent, stress, tutorial
 - A computer opponent (either side, or both for a demo match), using the

@@ -102,6 +102,9 @@ pub struct ScriptEngine {
     /// Values are `TimerState` (Step 7.5-8, D22 fix), not a raw `f64`
     /// sentinel — see that type's own doc comment (scripting/types.rs).
     pub(super) timers: BTreeMap<EntityId, BTreeMap<String, TimerState>>,
+    /// Step 9.6-4: `set_local`'s store — this screen's, never saved
+    /// (locals.rs). Every pass's `ScriptState` shares it.
+    pub(super) locals: super::locals::LocalStore,
     /// Entities `apply_ctx` just attached a script to via `ctx.set_script`
     /// (Step 7.5-5, docs/ember2d-master-plan.md §5.6) — drained by the next
     /// `run_scripts` call, which calls each one's `on_start` before this
@@ -131,6 +134,9 @@ pub struct ScriptEngine {
     /// Step 9-5: glyph cells per world unit at zoom 1 — see
     /// `Simulation::set_world_cell_scale`.
     pub(super) world_cell_scale: (f32, f32),
+    /// Step 9.6-4: the level's size in cells, for `get_level_width`/
+    /// `get_level_height` (set by `Simulation::new`).
+    pub(super) level_size: (i64, i64),
     /// Step 9-6 (docs/ember2d-master-plan.md §5.8): the level's path and
     /// the `LevelSource` it was loaded through — what `resolve_path` uses
     /// so a script's `set_script("scripts/bullet.rhai")` finds the file
@@ -200,6 +206,7 @@ impl ScriptEngine {
             hot_reload_counter: 0,
             layers,
             timers: BTreeMap::new(),
+            locals: Default::default(),
             pending_on_start: Vec::new(),
             pending_hud_draws: Vec::new(),
             pending_overlays: Vec::new(),
@@ -209,6 +216,7 @@ impl ScriptEngine {
             camera_view: Default::default(),
             ui_view: Rc::new(Default::default()),
             world_cell_scale: (1.0, 1.0),
+            level_size: (0, 0),
             path_base: None,
             pending_sounds: Vec::new(),
             pending_spatial_sounds: Vec::new(),

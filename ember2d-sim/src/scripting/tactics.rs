@@ -169,7 +169,20 @@ impl ScriptCtx {
     }
 }
 
+impl ScriptCtx {
+    /// Step 9.6-4: the level's width in cells, as the level file says.
+    pub fn get_level_width(&mut self) -> i64 {
+        self.inner.borrow().level_size.0
+    }
+    /// Step 9.6-4: the level's height in cells.
+    pub fn get_level_height(&mut self) -> i64 {
+        self.inner.borrow().level_size.1
+    }
+}
+
 pub(super) fn register(engine: &mut rhai::Engine) {
+    engine.register_fn("get_level_width", ScriptCtx::get_level_width);
+    engine.register_fn("get_level_height", ScriptCtx::get_level_height);
     engine.register_fn("move_range", ScriptCtx::move_range);
     engine.register_fn("move_range", ScriptCtx::move_range_opts);
     engine.register_fn("move_path", ScriptCtx::move_path);

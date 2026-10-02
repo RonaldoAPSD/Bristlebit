@@ -121,6 +121,10 @@ impl ScriptEngine {
         }
     }
 
+    /// Step 9.6-4: the level's size in cells (`get_level_width`/`height`).
+    pub fn set_level_size(&mut self, w: i64, h: i64) {
+        self.level_size = (w, h);
+    }
     /// Step 9-5: see `Simulation::set_world_cell_scale`.
     pub fn set_world_cell_scale(&mut self, scale: (f32, f32)) {
         self.world_cell_scale = scale;
@@ -138,6 +142,8 @@ impl ScriptEngine {
         state.ui = self.ui_ctx();
         // Step 9.5-5: `load_data` reads through the same source as paths.
         state.data_source = self.path_base.as_ref().map(|(_, s)| std::rc::Rc::clone(s));
+        state.locals = std::rc::Rc::clone(&self.locals); // Step 9.6-4
+        state.level_size = self.level_size;
     }
 }
 

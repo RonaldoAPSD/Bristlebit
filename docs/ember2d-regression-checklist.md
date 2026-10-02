@@ -355,6 +355,24 @@ Only until visual scripting is shelved. Afterwards, confirm old levels with grap
 - [✓] File > Export Game through the OS folder picker; the exported
       program plays the level
 
+### Phase 9.6 — Ember Front, the tactics demo (`cargo run -- demos/tactics/skirmish.level`, Step 9.6-4)
+
+- [✓] The board: ASCII terrain under sprite buildings and units, the map
+      left of the panel, row 0 under the HUD bar; both armies in team
+      colours; a "BLUE ARMY'S TURN" curtain first (hot seat with fog)
+- [✓] Enter or a click dismisses it; arrows, WASD or the mouse move the
+      cursor; the panel names the terrain (with defence) and the unit under
+      it
+- [✓] Selecting a unit shows its move range (blue), what it could hit
+      (red) and the route to the cursor (`*`); choosing a cell opens Attack
+      / Capture / Wait; the unit walks the route and greys out
+- [✓] Attack shows the damage forecast (and the counter), then deals it;
+      HP below 10 shows as a digit on the unit
+- [✓] An empty cell opens End turn; red's curtain, then red's view: its own
+      army, blue's units hidden in fog, blue's buildings dimmed
+- [ ] Capture and Build live (covered by `tactics_demo.rs`; checked live
+      at the gate)
+
 ## 12. Turn-based mode
 
 **Corrected in Step 4k: promoted to the primary play-mode section** —

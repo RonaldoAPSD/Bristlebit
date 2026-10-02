@@ -430,6 +430,8 @@ pub(super) struct ScriptState {
     /// Step 9-5: glyph cells per world unit at zoom 1 (`(1, 1)` unless the
     /// project's world cell isn't 8×16) — `get_mouse_world_x/y` divide by it.
     pub(super) cell_scale: (f32, f32),
+    /// Step 9.6-4: the level's size in cells.
+    pub(super) level_size: (i64, i64),
     /// Step 9-3 (docs/ember2d-master-plan.md §5.8): menus and dialogue as
     /// they stood when this pass began, plus this pass's widget requests.
     pub(super) ui: super::widgets::UiCtx,
@@ -442,6 +444,8 @@ pub(super) struct ScriptState {
     /// Step 9.5-5: `save_data` requests, and where `load_data` reads.
     pub(super) pending_data_saves: Vec<(String, rhai::Dynamic)>,
     pub(super) data_source: Option<Rc<dyn crate::level_source::LevelSource>>,
+    /// Step 9.6-4: this screen's locals (locals.rs), shared with the engine.
+    pub(super) locals: super::locals::LocalStore,
     pub(super) pending_shake: Option<ShakeState>,
     pub(super) pending_visibility: Vec<(i64, bool)>,
     pub(super) pending_z_order: Vec<(i64, i32)>,
@@ -669,12 +673,14 @@ impl ScriptState {
             pending_camera: Default::default(),
             camera_view: Default::default(),
             cell_scale: (1.0, 1.0),
+            level_size: (0, 0),
             ui: Default::default(),
             sprite_ops: Vec::new(),
             tile_ops: Vec::new(),
             fov_ops: Vec::new(),
             pending_data_saves: Vec::new(),
             data_source: None,
+            locals: Default::default(),
             pending_shake: None,
             pending_visibility: Vec::new(),
             pending_z_order: Vec::new(),

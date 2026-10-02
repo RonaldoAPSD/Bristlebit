@@ -367,9 +367,12 @@ impl Simulation {
     pub fn new(level: LevelData) -> Self {
         let seed = level.seed;
         let layers = LayerRegistry::new(&level.collision_layers);
+        let mut script_engine = ScriptEngine::new(seed, layers.clone());
+        // Step 9.6-4: what `get_level_width`/`get_level_height` answer.
+        script_engine.set_level_size(level.width as i64, level.height as i64);
         Simulation {
             level,
-            script_engine: ScriptEngine::new(seed, layers.clone()),
+            script_engine,
             scheduler: TurnScheduler::new(),
             globals: BTreeMap::new(),
             clips: BTreeMap::new(),

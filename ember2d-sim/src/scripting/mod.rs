@@ -22,6 +22,7 @@ mod data;
 mod players;
 mod tactics;
 mod overlay;
+mod locals;
 mod state;
 mod types;
 
@@ -32,6 +33,7 @@ pub use widgets::DIALOGUE_MARGIN_COLS;
 pub use sprite::SpriteOp;
 pub use tiles::TileOp;
 pub use players::MAX_LOCAL_PLAYERS;
+pub use locals::MAX_LOCALS;
 pub use overlay::{WorldOverlay, DEFAULT_TINT_ALPHA, MAX_OVERLAYS, OVERLAY_Z};
 pub use fov_api::FovOp;
 pub use camera::{CameraSettings, CameraTarget, CameraWrites, MAX_ZOOM, MIN_ZOOM};

@@ -19,7 +19,7 @@ fn ron(level: &LevelData) -> String {
 fn every_demo_level_round_trips_through_the_editor_unchanged() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos");
     let mut checked = 0;
-    for demo in ["rpg", "roguelike", "shooter"] {
+    for demo in ["rpg", "roguelike", "shooter", "tactics"] {
         let dir = std::path::Path::new(root).join(demo);
         let mut files: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
@@ -41,6 +41,6 @@ fn every_demo_level_round_trips_through_the_editor_unchanged() {
         }
     }
     // The RPG's four, the roguelike's title + generated dungeon (9.5-3),
-    // the shooter's arena.
-    assert!(checked >= 7, "every demo's levels were checked ({checked})");
+    // the shooter's arena, the tactics skirmish (9.6-4).
+    assert!(checked >= 8, "every demo's levels were checked ({checked})");
 }

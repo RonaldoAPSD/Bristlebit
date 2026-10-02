@@ -335,6 +335,29 @@ How far a unit can go, and the way there, when terrain costs differ
 
 See `ember2d/tests/tactics_queries.rs`.
 
+### This screen's state (Step 9.6-4)
+`set_local(key,value)` · `get_local(key)` · `has_local(key)` · `clear_local(key)`
+
+What the person at this screen is doing — a cursor, a menu's highlighted
+row, whether a hand-over screen is still up — rather than what has
+happened in the game.
+
+- **Written at once**, unlike every other write: nothing in the game reads
+  them, so there's no pass order to protect. `get_local` of a missing key
+  is `()`.
+- **Never saved, never part of the game.** Globals are saved with the game
+  and, in a networked match (Phase 10), would differ between the two
+  machines the moment one player moved a cursor. Locals are this screen's
+  alone. A new level starts with none. At most 4,096 keys.
+- **Don't feed them into the game.** A local can decide what's drawn and
+  which order a script submits (`submit`); the order is what changes the
+  game, the same way on every machine.
+
+`get_level_width()` · `get_level_height()` — the level's size in cells, as
+its file says (Step 9.6-4).
+
+See `demos/tactics/scripts/commander.rhai` for both in use.
+
 ### World overlays (Step 9.6-3)
 `highlight_cell(x,y,colour)` · `highlight_cell(x,y,colour,alpha)` · `highlight_cells(cells,colour)` · `highlight_cells(cells,colour,alpha)` · `draw_world(x,y,glyph,fg,bg)`
 
@@ -1081,6 +1104,7 @@ Rhai (`go` is one) and can't name a function.
 | 9 | Step 9-4: `load_level(path, spawn)`; exit targets `path#spawn`; `get_spawn_point("player")` now returns the player's start | **No** — additive. Level format v7 (`spawns`) is a level-file change, not an API one; older levels are migrated when they load. |
 | 9 | Step 9-5: `project.ron`'s `world_cell` — `get_mouse_world_x/y` divide by it | **No** — additive; a project without `world_cell` behaves exactly as before. |
 | 9 | Step 9-7: `set_size`, `set_flip`, `set_sprite`, `play_project_clip`/`play_project_clip_once`, `set_y_sort` | **No** — additive. |
+| 9.6 | Step 9.6-4: `set_local`, `get_local`, `has_local`, `clear_local`, `get_level_width`, `get_level_height` | **No** — additive. |
 | 9.6 | Step 9.6-3: `highlight_cell`, `highlight_cells`, `draw_world` | **No** — additive, presentation only. |
 | 9.6 | Step 9.6-2: `move_range`, `move_path`, `compute_fov_from`, `set_fov_terrain` | **No** — additive. A save gains the view's terrain-fog flag (`serde(default)`). |
 | 9.6 | Step 9.6-1: `set_controller`, `get_controller`, `get_player_slot`, `hold_turn`; `ActorRecord::player`; local players ordered by player number at equal turn times | **No** — additive. A level or save without the new field reads as before; with one local player the turn order is unchanged. |
