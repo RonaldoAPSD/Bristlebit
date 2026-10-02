@@ -5878,7 +5878,7 @@ under `Alternating` with two commanders, a command that doesn't call
   **driven by** cycled computer → player 0 → player 1 (each one undo
   step), saved as `player: Some(1)`.
 
-#### `[x]` 9.6-2 — Tactics queries (`PENDING`)
+#### `[x]` 9.6-2 — Tactics queries (`9294ca2`)
 - **Weighted movement.** Movement range and paths with a cost per tile
   tag or tile def (forest 2, mountain 3, river impassable for wheels), a
   budget, and blocker rules (enemy units block, allies can be passed
