@@ -6035,7 +6035,7 @@ tilemap and entities. Tests: draw-list order and clearing; live check at
   forecast (45% / 2% on a mountain) and the HP digit afterwards; the
   level opened in the editor with its palette.
 
-#### `[x]` 9.6-5 — The demo, part 2: computer opponent, stress, tutorial
+#### `[x]` 9.6-5 — The demo, part 2: computer opponent, stress, tutorial (`f783c49`)
 - A computer opponent (either side, or both for a demo match), using the
   same command stream as a player.
 - A title scene (Hotseat / vs Computer / Watch), a pause scene with save
