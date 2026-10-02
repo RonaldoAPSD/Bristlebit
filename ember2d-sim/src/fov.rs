@@ -44,6 +44,12 @@ pub struct FovMap {
     pub height: u32,
     visible: Vec<u64>,
     explored: Vec<u64>,
+    /// Step 9.6-2: "terrain fog" (`set_fov_terrain(true)`, Advance Wars
+    /// style) — the map is always drawn, dimmed out of view, and only
+    /// units outside the view are hidden. Off: the roguelike's fog, where
+    /// an unexplored cell isn't drawn at all. Absent from older saves.
+    #[serde(default)]
+    terrain: bool,
 }
 
 /// How an entity is drawn while FOV is on and its cell isn't in view.
@@ -71,7 +77,22 @@ impl FovVisibility {
 impl FovMap {
     pub fn new(origin: (i32, i32), width: u32, height: u32) -> Self {
         let words = (width as usize * height as usize).div_ceil(64);
-        FovMap { origin, width, height, visible: vec![0; words], explored: vec![0; words] }
+        FovMap {
+            origin,
+            width,
+            height,
+            visible: vec![0; words],
+            explored: vec![0; words],
+            terrain: false,
+        }
+    }
+
+    /// Step 9.6-2: is the terrain always drawn (terrain fog)?
+    pub fn terrain_shown(&self) -> bool {
+        self.terrain
+    }
+    pub fn set_terrain_shown(&mut self, on: bool) {
+        self.terrain = on;
     }
 
     fn index(&self, x: i32, y: i32) -> Option<usize> {
@@ -108,7 +129,19 @@ impl FovMap {
     /// away (a disc, not a square), walls blocking sight. Replaces the
     /// visible set; adds to the explored one.
     pub fn compute(&mut self, map: Option<&Tilemap>, ox: i32, oy: i32, radius: i32) {
+        self.clear_view();
+        self.add_view(map, ox, oy, radius);
+    }
+
+    /// Step 9.6-2: nothing in view (what's explored stays explored).
+    pub fn clear_view(&mut self) {
         self.visible.iter_mut().for_each(|w| *w = 0);
+    }
+
+    /// Step 9.6-2: `compute`, without clearing what's already in view —
+    /// one more viewer added to the view, as an army sees with all its
+    /// units (`compute_fov_from`).
+    pub fn add_view(&mut self, map: Option<&Tilemap>, ox: i32, oy: i32, radius: i32) {
         let radius = radius.clamp(0, MAX_FOV_RADIUS);
         self.mark(ox, oy);
         let opaque = |x: i32, y: i32| match map {

@@ -134,7 +134,13 @@ impl<'w> DrawList<'w> {
                         if !f.is_visible(cx, cy) {
                             match world.fov_visibility_of(id) {
                                 FovVisibility::Hide => return None,
-                                FovVisibility::Remember if !f.is_explored(cx, cy) => return None,
+                                // Step 9.6-2: terrain fog shows the map
+                                // everywhere, so a remembered thing too.
+                                FovVisibility::Remember
+                                    if !f.is_explored(cx, cy) && !f.terrain_shown() =>
+                                {
+                                    return None
+                                }
                                 FovVisibility::Remember => dim = true,
                                 FovVisibility::Always => {}
                             }
@@ -158,7 +164,9 @@ impl<'w> DrawList<'w> {
         for (&map_id, map) in &world.tilemaps {
             for (z, x, y, source, tint, sprite_cell) in map.visible_cells(view) {
                 let dim = match fov {
-                    Some(f) if !f.is_explored(x, y) => continue,
+                    // Step 9.6-2: terrain fog draws every cell, dimmed
+                    // out of view; the roguelike's fog skips unseen ones.
+                    Some(f) if !f.is_explored(x, y) && !f.terrain_shown() => continue,
                     Some(f) => !f.is_visible(x, y),
                     None => false,
                 };
@@ -626,6 +634,57 @@ mod sprite_tests {
         );
         world.fov = None;
         assert_eq!(DrawList::from_world(&world).commands.iter().filter(|c| c.dim).count(), 0, "fog off");
+    }
+
+    /// Step 9.6-2: terrain fog draws every cell (dimmed out of view) and
+    /// remembers things it never saw, but still hides units out of view.
+    #[test]
+    fn terrain_fog_shows_the_whole_map_and_hides_only_units() {
+        use ember2d_sim::components::{TileDef, Tilemap};
+        use ember2d_sim::fov::FovMap;
+        use ember2d_sim::layers::LayerRegistry;
+        use std::rc::Rc;
+        let plain = TileDef {
+            glyph: '.',
+            fg: Color::Green,
+            bg: Color::Reset,
+            solid: false,
+            tag: "plain".into(),
+            collider_layer: String::new(),
+            texture: None,
+            sprite: None,
+            src: None,
+            name: String::new(),
+        };
+        let mut map = Tilemap::new((0, 0), 10, 1);
+        let p = map.intern(&plain).unwrap();
+        for x in 0..10 {
+            map.set_cell(0, x, 0, p);
+        }
+        map.refresh(&LayerRegistry::new(&[]));
+        let mut world = World::new();
+        let map_id = world.spawn();
+        world.add_tilemap(map_id, map.clone());
+        let thing = |world: &mut World, x: f32| {
+            let id = world.spawn();
+            world.add_transform(id, Transform::new(x, 0.0));
+            world.add_sprite(id, Sprite::glyph('T', Color::Red, Color::Reset, 15));
+            id
+        };
+        let enemy = thing(&mut world, 8.0);
+        world.add_actor(enemy, ember2d_sim::components::Actor::ai(100));
+        let city = thing(&mut world, 9.0); // not an actor: remembered
+        let mut fov = FovMap::new((0, 0), 10, 1);
+        fov.set_terrain_shown(true);
+        fov.compute(Some(&map), 1, 0, 2);
+        world.fov = Some(Rc::new(fov));
+        let list = DrawList::from_world(&world);
+        let cells: Vec<_> = list.commands.iter().filter(|c| c.id == map_id).collect();
+        assert_eq!(cells.len(), 10, "every cell is drawn");
+        assert!(cells.iter().any(|c| c.world_pos.x == 2.0 && !c.dim), "in view: bright");
+        assert!(cells.iter().any(|c| c.world_pos.x == 7.0 && c.dim), "out of view: dimmed");
+        assert!(!list.commands.iter().any(|c| c.id == enemy), "a unit out of view is hidden");
+        assert!(list.commands.iter().any(|c| c.id == city && c.dim), "a building is shown, dimmed");
     }
 
     #[test]

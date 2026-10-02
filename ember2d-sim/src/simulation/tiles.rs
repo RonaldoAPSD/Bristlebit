@@ -160,10 +160,10 @@ impl Simulation {
         }
     }
 
-    /// Step 9.5-2: `compute_fov`/`fov_reset`/`set_fov_visibility`. The
-    /// view covers the level's tilemap grid (or the level, with no map);
-    /// a map resized or grown since (a new floor) starts a fresh view —
-    /// what was explored belonged to the old grid.
+    /// Step 9.5-2: `compute_fov`/`fov_reset`/`set_fov_visibility`; Step
+    /// 9.6-2: `compute_fov_from` (an army's view) and `set_fov_terrain`.
+    /// The view covers the level's tilemap grid (or the level, with no
+    /// map); see `ensure_fov`.
     pub(super) fn apply_fov_ops(
         &mut self,
         world: &mut World,
@@ -180,31 +180,55 @@ impl Simulation {
                         world.fov_visibility.insert(id, v);
                     }
                 }
-                FovOp::Compute(x, y, r) => {
-                    let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else { continue };
-                    let r = r.clamp(0, crate::fov::MAX_FOV_RADIUS as i64) as i32;
-                    let map = world.tilemaps.values().next().cloned();
-                    let (origin, w, h) = match &map {
-                        Some(m) => (m.origin, m.width, m.height),
-                        None => (
-                            (0, 0),
-                            self.level.width.clamp(1, 2048) as u32,
-                            self.level.height.clamp(1, 2048) as u32,
-                        ),
-                    };
-                    let fits = world
-                        .fov
-                        .as_ref()
-                        .is_some_and(|f| (f.origin, f.width, f.height) == (origin, w, h));
-                    if !fits {
-                        world.fov = Some(Rc::new(FovMap::new(origin, w, h)));
-                    }
+                FovOp::Compute(x, y, r) => self.fov_compute(world, &[(x, y, r)]),
+                FovOp::ComputeMany(viewers) => self.fov_compute(world, &viewers),
+                FovOp::Terrain(on) => {
+                    self.ensure_fov(world);
                     if let Some(fov) = world.fov.as_mut() {
-                        Rc::make_mut(fov).compute(map.as_deref(), x, y, r);
+                        Rc::make_mut(fov).set_terrain_shown(on);
                     }
                 }
             }
         }
+    }
+
+    /// The view as everything these viewers (x, y, radius) see — one
+    /// (`compute_fov`) or a whole army (`compute_fov_from`, Step 9.6-2).
+    fn fov_compute(&mut self, world: &mut World, viewers: &[(i64, i64, i64)]) {
+        let map = self.ensure_fov(world);
+        let Some(fov) = world.fov.as_mut() else { return };
+        let fov = Rc::make_mut(fov);
+        fov.clear_view();
+        for &(x, y, r) in viewers {
+            let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else { continue };
+            let r = r.clamp(0, crate::fov::MAX_FOV_RADIUS as i64) as i32;
+            fov.add_view(map.as_deref(), x, y, r);
+        }
+    }
+
+    /// Makes sure `World::fov` covers the level's tilemap grid (or the
+    /// level, with no map) and hands back that map. A map resized or grown
+    /// since (a new floor) starts a fresh view — what was explored belonged
+    /// to the old grid — keeping its terrain-fog setting.
+    fn ensure_fov(&mut self, world: &mut World) -> Option<Rc<crate::components::Tilemap>> {
+        let map = world.tilemaps.values().next().cloned();
+        let (origin, w, h) = match &map {
+            Some(m) => (m.origin, m.width, m.height),
+            None => (
+                (0, 0),
+                self.level.width.clamp(1, 2048) as u32,
+                self.level.height.clamp(1, 2048) as u32,
+            ),
+        };
+        let fits =
+            world.fov.as_ref().is_some_and(|f| (f.origin, f.width, f.height) == (origin, w, h));
+        if !fits {
+            let terrain = world.fov.as_ref().is_some_and(|f| f.terrain_shown());
+            let mut fresh = FovMap::new(origin, w, h);
+            fresh.set_terrain_shown(terrain);
+            world.fov = Some(Rc::new(fresh));
+        }
+        map
     }
 
     /// The level's tilemap — the first one `World` holds — covering at

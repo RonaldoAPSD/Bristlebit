@@ -5878,7 +5878,7 @@ under `Alternating` with two commanders, a command that doesn't call
   **driven by** cycled computer → player 0 → player 1 (each one undo
   step), saved as `player: Some(1)`.
 
-#### `[ ]` 9.6-2 — Tactics queries
+#### `[x]` 9.6-2 — Tactics queries (`PENDING`)
 - **Weighted movement.** Movement range and paths with a cost per tile
   tag or tile def (forest 2, mountain 3, river impassable for wheels), a
   budget, and blocker rules (enemy units block, allies can be passed
@@ -5893,6 +5893,33 @@ under `Alternating` with two commanders, a command that doesn't call
 - Tests: golden costs on a small map, allies passable but not endable,
   combined view equals the union of single views, the new fog mode's draw
   list.
+- **Landed as:**
+  - `ember2d-sim/src/movement.rs`: a Dijkstra over a cost closure, whole
+    numbers only, ties broken by (cost, row, column) and a fixed
+    neighbour order, so a range and a route are the same on every
+    machine. Budget capped at 1024, 65,536 cells per query.
+  - `scripting/tactics.rs`: `move_range(x, y, budget, costs[, opts])` →
+    `[[x, y, cost], …]` (start included, row order) and
+    `move_path(x, y, tx, ty, budget, costs[, opts])` → the cells stepped
+    onto. `costs` prices tile tags (`"*"` for the rest; 0 or less can't
+    be entered; unlisted solid cells can't either); `opts.block` (enemies)
+    and `opts.pass` (allies: crossed, not stopped on). Float coordinates
+    are the cell they fall in.
+  - FOV: `FovMap::add_view`/`clear_view` (`compute` is the two together);
+    `compute_fov_from([[x, y, r], …])` replaces the view with every
+    viewer's; `set_fov_terrain(on)` — the map always drawn (dimmed out of
+    view), units out of view hidden, `"remember"` things shown dimmed
+    even unseen. A flag on `FovMap` (`serde(default)`), kept when a new
+    grid starts a fresh view. 256 functions.
+- **Tests:** `movement.rs` (5): costs and budget, walls, allies, the
+  cheaper route and stable ties, the bounded huge budget.
+  `tests/tactics_queries.rs` (5): a range priced by tag, enemies blocking
+  and allies crossed, paths (cheapest, over budget, river, float
+  coordinates, `"*"` on a solid), an army's view and the warning, terrain
+  fog saved. `render.rs`: terrain fog's draw list. 714 workspace tests;
+  clippy 187, no new warnings.
+- **Live:** nothing visible to check until the demo uses it — the
+  terrain fog and the move ranges are checked live in 9.6-4.
 
 #### `[ ]` 9.6-3 — World-space overlays
 Move ranges (blue), attack ranges (red), the path preview and the cursor

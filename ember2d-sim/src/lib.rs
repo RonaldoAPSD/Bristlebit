@@ -67,6 +67,7 @@ pub mod layers;
 pub mod level;
 pub mod level_source;
 pub mod math;
+pub mod movement;
 pub mod save;
 pub mod scheduler;
 pub mod scripting;

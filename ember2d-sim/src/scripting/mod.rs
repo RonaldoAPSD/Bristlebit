@@ -20,6 +20,7 @@ mod tiles;
 mod fov_api;
 mod data;
 mod players;
+mod tactics;
 mod state;
 mod types;
 

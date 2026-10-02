@@ -24,6 +24,11 @@ use super::api::ScriptCtx;
 pub enum FovOp {
     /// Recompute what's visible from (x, y) out to radius `r`.
     Compute(i64, i64, i64),
+    /// Step 9.6-2: recompute the view as everything any of these viewers
+    /// (x, y, r) sees.
+    ComputeMany(Vec<(i64, i64, i64)>),
+    /// Step 9.6-2: terrain fog on or off.
+    Terrain(bool),
     /// Forget everything explored and turn fog of war off.
     Reset,
     Visibility(i64, FovVisibility),
@@ -54,6 +59,41 @@ impl ScriptCtx {
     // overload (see `tile_set_layer_fi` in tiles.rs).
     fn compute_fov_fi(&mut self, x: f64, y: f64, radius: i64) {
         self.compute_fov(cell(x), cell(y), radius);
+    }
+
+    /// Step 9.6-2: the view of a whole army — everything any viewer in
+    /// `viewers` (`[[x, y, radius], ...]`, ints or floats) sees. Replaces
+    /// the view like `compute_fov`; an empty list leaves nothing in view.
+    /// A malformed entry is skipped with a warning.
+    pub fn compute_fov_from(&mut self, viewers: rhai::Array) {
+        let mut list = Vec::with_capacity(viewers.len());
+        let mut bad = 0;
+        for v in &viewers {
+            let parsed = v.read_lock::<rhai::Array>().and_then(|a| {
+                let n = |i: usize| -> Option<i64> {
+                    let d = a.get(i)?;
+                    d.as_int().ok().or_else(|| d.as_float().ok().map(cell))
+                };
+                Some((n(0)?, n(1)?, n(2)?))
+            });
+            match parsed {
+                Some(t) => list.push(t),
+                None => bad += 1,
+            }
+        }
+        let mut s = self.inner.borrow_mut();
+        if bad > 0 {
+            s.fov_ops.push(FovOp::Bad(format!(
+                "compute_fov_from: {bad} viewer(s) skipped — each one is [x, y, radius]"
+            )));
+        }
+        s.fov_ops.push(FovOp::ComputeMany(list));
+    }
+
+    /// Step 9.6-2: terrain fog — the map always drawn (dimmed out of view),
+    /// only units outside the view hidden. Turns fog of war on.
+    pub fn set_fov_terrain(&mut self, on: bool) {
+        self.inner.borrow_mut().fov_ops.push(FovOp::Terrain(on));
     }
 
     /// Is (x, y) in view? `true` everywhere while fog of war is off.
@@ -114,4 +154,6 @@ pub(super) fn register(engine: &mut rhai::Engine) {
     engine.register_fn("is_explored", ScriptCtx::is_explored_f);
     engine.register_fn("fov_reset", ScriptCtx::fov_reset);
     engine.register_fn("set_fov_visibility", ScriptCtx::set_fov_visibility);
+    engine.register_fn("compute_fov_from", ScriptCtx::compute_fov_from); // Step 9.6-2
+    engine.register_fn("set_fov_terrain", ScriptCtx::set_fov_terrain);
 }

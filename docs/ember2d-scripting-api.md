@@ -309,6 +309,32 @@ filtering entirely; `false` by default.
 
 `reachable_within(id,budget)` → `[[x,y],…]` (Step 7.5-6) — every cell reachable from `id`'s own current position within `budget` orthogonal steps (a plain BFS; no `diagonal`/`mask` option — every solid blocks, matching `is_solid_at`). Never includes `id`'s own starting cell. An unknown `id` or `budget <= 0` returns `[]`. The tactical-RPG movement-range preview the old refactor plan's open question 4 asked for.
 
+### Weighted movement (Step 9.6-2)
+`move_range(x,y,budget,costs)` · `move_range(x,y,budget,costs,opts)` → `[[x,y,cost],…]` · `move_path(x,y,tx,ty,budget,costs)` · `move_path(x,y,tx,ty,budget,costs,opts)` → `[[x,y],…]`
+
+How far a unit can go, and the way there, when terrain costs differ
+(`reachable_within` counts every cell as one step).
+
+- **`costs`** maps a tile tag (what `get_tile_tag` reads) to the cost of
+  entering a cell with that tag: a whole number, at least 1. Zero, a
+  negative number or a non-number means it can't be entered (a river for
+  a tank). `"*"` prices every tag the map doesn't list; without it, an
+  unlisted tag costs 1 unless the cell is solid, which can't be entered.
+  `#{ plain: 1, forest: 2, mountain: 3, river: 0 }`.
+- **`opts`** (optional): `block` — cells nobody can enter (`[[x, y], …]`,
+  the enemy's units); `pass` — cells that can be walked through but not
+  stopped on (your own units). Units are entities, not tiles, so they
+  block nothing unless listed here.
+- `move_range` lists every reachable cell with its cheapest cost, the
+  starting cell included (cost 0), row by row. `move_path` gives the
+  cheapest route as the cells stepped onto, ending at the target; `[]` if
+  it's out of budget, can't be entered or is a `pass` cell.
+- Coordinates may be floats (`ctx.get_x(unit)`): the cell they fall in.
+  The budget is capped at 1024. Ties always resolve the same way (lowest
+  cost, then top row, then left column), so two machines agree.
+
+See `ember2d/tests/tactics_queries.rs`.
+
 ### Tiles (Step 9.5-1)
 `tile_def(name, #{…})` · `tilemap_resize(w,h)` · `tile_set(x,y,name)` · `tile_set_layer(x,y,layer,name)` · `tile_fill(x,y,w,h,name)` · `tile_fill_layer(x,y,w,h,layer,name)` · `tile_clear(x,y)` · `tile_clear_layer(x,y,layer)` · `tile_clear_rect(x,y,w,h)` · `tile_clear_rect_layer(x,y,w,h,layer)` · `get_tile(x,y,layer)` → `String`
 
@@ -352,7 +378,7 @@ Coordinates and layers accept ints or floats (floats floor to a cell); the singl
 `ember2d/tests/tile_script.rs`.
 
 ### Field of view (Step 9.5-2)
-`compute_fov(x,y,radius)` · `is_in_fov(x,y)` → `bool` · `is_explored(x,y)` → `bool` · `fov_reset()` · `set_fov_visibility(id,mode)`
+`compute_fov(x,y,radius)` · `compute_fov_from(viewers)` · `set_fov_terrain(on)` · `is_in_fov(x,y)` → `bool` · `is_explored(x,y)` → `bool` · `fov_reset()` · `set_fov_visibility(id,mode)`
 
 Fog of war, opt-in.
 
@@ -385,6 +411,19 @@ Fog of war, opt-in.
 - **Grid and saves.** The view covers the level's tilemap grid. A
   `tilemap_resize` (a new floor) starts a fresh one; a new level starts
   with none. The explored map is part of a save.
+
+**An army's view (Step 9.6-2).** `compute_fov_from([[x, y, r], …])`
+makes the view everything any of those viewers sees — each unit with its
+own sight range. Like `compute_fov` it replaces the view; `[]` leaves
+nothing in view, and an entry that isn't `[x, y, r]` is skipped with a
+warning.
+
+**Terrain fog (Step 9.6-2).** `set_fov_terrain(true)` switches to the
+fog of war of a war game: the whole map is always drawn, dimmed outside
+the view; units out of view (`"hide"`) still disappear, and
+`"remember"` things (a city) are drawn dimmed even where never seen. Off
+(the default) is the roguelike's fog, where an unseen cell isn't drawn.
+It turns fog on, and a save keeps it.
 
 `compute_fov` also takes float coordinates with an int radius
 (`compute_fov(ctx.get_x(id), ctx.get_y(id), 8)`). See
@@ -1018,6 +1057,7 @@ Rhai (`go` is one) and can't name a function.
 | 9 | Step 9-4: `load_level(path, spawn)`; exit targets `path#spawn`; `get_spawn_point("player")` now returns the player's start | **No** — additive. Level format v7 (`spawns`) is a level-file change, not an API one; older levels are migrated when they load. |
 | 9 | Step 9-5: `project.ron`'s `world_cell` — `get_mouse_world_x/y` divide by it | **No** — additive; a project without `world_cell` behaves exactly as before. |
 | 9 | Step 9-7: `set_size`, `set_flip`, `set_sprite`, `play_project_clip`/`play_project_clip_once`, `set_y_sort` | **No** — additive. |
+| 9.6 | Step 9.6-2: `move_range`, `move_path`, `compute_fov_from`, `set_fov_terrain` | **No** — additive. A save gains the view's terrain-fog flag (`serde(default)`). |
 | 9.6 | Step 9.6-1: `set_controller`, `get_controller`, `get_player_slot`, `hold_turn`; `ActorRecord::player`; local players ordered by player number at equal turn times | **No** — additive. A level or save without the new field reads as before; with one local player the turn order is unchanged. |
 | 9.5 | Step 9.5-5: `save_data`, `load_data`; lifecycle functions a script doesn't define are no longer called | **No** — additive; skipping an undefined function changes nothing a script can observe. |
 | 9.5 | Step 9.5-3: `make_actor`, `set_random_seed`; the project setting `ai_turns_per_step` | **No** — additive; a project without the setting resolves one actor per step, exactly as before. |
