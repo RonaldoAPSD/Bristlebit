@@ -5832,7 +5832,7 @@ Alternating` (5f). The gaps below are what a tactics game needs on top.
 Every addition is additive (no `API_VERSION` bump, no level-format bump);
 approving the phase is the sign-off, as for 9.5.
 
-#### `[x]` 9.6-1 — Two local players (`PENDING`)
+#### `[x]` 9.6-1 — Two local players (`4204820`)
 `Controller::Local(n)` has existed since Phase 5 but nothing ever builds a
 second one (Step 5g, "pluralizing the player", was never done), and
 `make_actor` only makes AI actors. Each side is a **commander** actor:
