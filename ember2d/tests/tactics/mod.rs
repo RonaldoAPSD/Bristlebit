@@ -125,6 +125,12 @@ impl H {
     /// As the title starts a match: `mode` is "hotseat", "cpu" (red is the
     /// computer) or "watch" (both are).
     pub fn load_mode(data: LevelData, mode: &str) -> Self {
+        Self::load_days(data, mode, None)
+    }
+
+    /// `load_mode`, with the title's day limit (`None`: the director's
+    /// default, 30).
+    pub fn load_days(data: LevelData, mode: &str, days: Option<i64>) -> Self {
         let fog = std::path::Path::new(&data.path).with_file_name("fog");
         let fog = std::fs::read_to_string(fog).map(|s| s == "on").unwrap_or(true);
         let mut sim = Simulation::new(data);
@@ -133,6 +139,9 @@ impl H {
         let mut persistent = BTreeMap::new();
         persistent.insert("fog".to_string(), rhai::Dynamic::from(fog));
         persistent.insert("mode".to_string(), rhai::Dynamic::from(mode.to_string()));
+        if let Some(d) = days {
+            persistent.insert("days".to_string(), rhai::Dynamic::from(d));
+        }
         let logs = sim.on_start(&mut world, 89, 26, &mut persistent);
         let mut h = H { sim, world, persistent, logs, frame: 0 };
         h.run(3);

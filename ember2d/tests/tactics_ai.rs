@@ -1,15 +1,21 @@
 // tests/tactics_ai.rs — Step 9.6-5 (docs/ember2d-master-plan.md §5.8.6):
 // Ember Front's computer opponent, and the property Phase 10 is built on:
-// a match is its orders. Two computers play the shipped map; the same
-// match comes out twice; and its order history (the director's "history"
-// global — every order carried out, as the command that makes it), fed
-// back as a hot-seat game's player orders, rebuilds the same board.
+// a match is its orders. Two computers play the shipped map to the end
+// (R122's day limit decides it if nothing else does); the same match comes
+// out twice; and its order history (the director's "history" global —
+// every order carried out, as the command that makes it), fed back as a
+// hot-seat game's player orders, rebuilds the same board and the same
+// result.
 
 mod common;
 mod tactics;
 
 use ember2d::prelude::*;
 use tactics::*;
+
+/// The day limit the computer match is played to (the shipped default is
+/// 30; 8 keeps the test quick and still ends the match by the rules).
+const DAYS: i64 = 8;
 
 fn skirmish(tag: &str, fog: bool) -> LevelData {
     let dir = project(tag, fog);
@@ -34,7 +40,8 @@ fn ends(h: &H) -> usize {
     history(h).iter().filter(|c| c[0] == "end").count()
 }
 
-/// What decides who's winning: every unit, both treasuries, every owner.
+/// What decides who's winning: every unit, both treasuries, every owner,
+/// and the result.
 fn board_state(h: &H) -> Vec<String> {
     let mut out: Vec<String> = h
         .world
@@ -57,6 +64,7 @@ fn board_state(h: &H) -> Vec<String> {
         .collect();
     owners.sort();
     out.extend(owners);
+    out.push(format!("winner {} ({})", h.g("winner"), h.g("how")));
     out
 }
 
@@ -81,11 +89,11 @@ fn the_computer_takes_its_turn_and_hands_back() {
     h.clean();
 }
 
-/// Two computers on the shipped map, until `days` days are over.
-fn watch(tag: &str, days: usize) -> (Vec<Vec<String>>, Vec<String>, H) {
-    let mut h = H::load_mode(skirmish(tag, false), "watch");
-    for _ in 0..40_000 {
-        if ends(&h) >= days * 2 || !h.g("winner").is_empty() {
+/// Two computers on the shipped map, played until the match is over.
+fn watch(tag: &str) -> (Vec<Vec<String>>, Vec<String>, H) {
+    let mut h = H::load_days(skirmish(tag, false), "watch", Some(DAYS));
+    for _ in 0..80_000 {
+        if !h.g("winner").is_empty() {
             break;
         }
         h.run(1);
@@ -96,19 +104,19 @@ fn watch(tag: &str, days: usize) -> (Vec<Vec<String>>, Vec<String>, H) {
 
 #[test]
 fn a_computer_match_is_the_same_twice_and_replays_from_its_orders() {
-    let days = 4;
-    let (hist, state, a) = watch("watch_a", days);
-    assert!(ends(&a) >= days * 2 || !a.g("winner").is_empty(), "the match got somewhere");
+    let (hist, state, a) = watch("watch_a");
+    assert!(!a.g("winner").is_empty(), "the match ended ({} turns)", ends(&a));
+    assert!(ends(&a) <= DAYS as usize * 2, "within the day limit");
     assert!(hist.iter().filter(|c| c[0] == "move").count() > 30, "{} orders", hist.len());
     let fights = hist.iter().filter(|c| c[0] == "move" && c[4] == "1").count();
-    let (hist_b, state_b, b) = watch("watch_b", days);
+    let (hist_b, state_b, b) = watch("watch_b");
     assert_eq!(hist, hist_b, "the same orders");
     assert_eq!(state, state_b, "the same board");
     a.clean();
     b.clean();
 
     // The same orders, now as a hot-seat game's: the same board.
-    let mut r = H::load_mode(skirmish("watch_replay", false), "hotseat");
+    let mut r = H::load_days(skirmish("watch_replay", false), "hotseat", Some(DAYS));
     let mut side = "blue";
     for cmd in &hist {
         let params: Vec<f64> = cmd[1..].iter().map(|p| p.parse::<f64>().unwrap()).collect();
@@ -118,7 +126,12 @@ fn a_computer_match_is_the_same_twice_and_replays_from_its_orders() {
         }
     }
     assert_eq!(history(&r), hist, "every order was accepted again");
-    assert_eq!(board_state(&r), state, "the replay ends on the same board");
+    assert_eq!(board_state(&r), state, "the replay ends on the same board, the same result");
     r.clean();
-    eprintln!("watched {days} days: {} orders, {fights} attacks", hist.len());
+    eprintln!(
+        "watched to the end: {} ({}), {} orders, {fights} attacks",
+        a.g("winner"),
+        a.g("how"),
+        hist.len()
+    );
 }

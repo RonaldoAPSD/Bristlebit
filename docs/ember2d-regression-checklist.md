@@ -370,8 +370,12 @@ Only until visual scripting is shelved. Afterwards, confirm old levels with grap
       HP below 10 shows as a digit on the unit
 - [✓] An empty cell opens End turn; red's curtain, then red's view: its own
       army, blue's units hidden in fog, blue's buildings dimmed
-- [ ] Capture and Build live (covered by `tactics_demo.rs`; checked live
-      at the gate)
+- [✓] Capture and Build live (Phase 9.6 gate: a full hot-seat match and a
+      full match against the computer, each to "BLUE ARMY WINS")
+- [✓] R122: the day limit — the title's "Day limit" row (30/50/20/Off,
+      remembered); "DAY 3/30" in the HUD; past it the banner names the
+      winner and why ("Day limit: more buildings" / "a stronger army" /
+      "A DRAW")
 - [✓] Step 9.6-5: the title (`demos/tactics/title.level`, the project's
       start level): Hot seat / Versus computer / Watch / Map (Twin Bridges,
       Great War) / Fog on-off (remembered next run) / Continue / Quit

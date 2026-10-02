@@ -124,6 +124,7 @@ fn taking_the_hq_or_the_last_unit_wins() {
     h.order("red", "end", &[]);
     mv(&mut h, "blue", (5, 0), (5, 0), 2, None);
     assert_eq!(h.g("winner"), "blue");
+    assert_eq!(h.g("how"), "HQ captured");
 
     let dir = project("rout", false);
     let mut h =
@@ -134,7 +135,61 @@ fn taking_the_hq_or_the_last_unit_wins() {
     mv(&mut h, "blue", (1, 0), (1, 0), 1, Some((3, 0)));
     assert_eq!(h.units(), 1, "the infantry is gone");
     assert_eq!(h.g("winner"), "blue", "red has nothing left");
+    assert_eq!(h.g("how"), "Army routed");
     h.clean();
+}
+
+/// One R122 case: a tag, the board, its units, the winner, and why.
+type LimitCase<'a> = (&'a str, &'a [&'a str], &'a [(i32, i32, &'a str)], &'a str, &'a str);
+
+/// R122: two evenly matched armies could fight for ever (two computers on
+/// Twin Bridges were still trading units at the river on day 199). After
+/// the day limit the match is decided: more buildings, then the army worth
+/// more (cost x health), else a draw.
+#[test]
+fn r122_a_match_ends_at_the_day_limit_on_buildings_then_army_value() {
+    let cases: [LimitCase; 3] = [
+        // Blue holds a city as well as its HQ: more buildings, though red's
+        // tank is worth more.
+        (
+            "limit_held",
+            &["Hb...K"],
+            &[(1, 0, "blue_infantry"), (4, 0, "red_tank")],
+            "blue",
+            "Day limit: more buildings",
+        ),
+        // Even buildings: the tank (7000) beats the infantry (1000).
+        (
+            "limit_worth",
+            &["H....K"],
+            &[(1, 0, "blue_infantry"), (4, 0, "red_tank")],
+            "red",
+            "Day limit: a stronger army",
+        ),
+        (
+            "limit_draw",
+            &["H....K"],
+            &[(1, 0, "blue_infantry"), (4, 0, "red_infantry")],
+            "draw",
+            "Day limit: even",
+        ),
+    ];
+    for (tag, rows, units, winner, how) in cases {
+        let dir = project(tag, false);
+        let mut h = H::load_days(board(&dir, rows, units), "hotseat", Some(2));
+        for day in 1..=2 {
+            assert_eq!(h.g("winner"), "", "{tag}: still on, day {day}");
+            h.order("blue", "end", &[]);
+            h.order("red", "end", &[]);
+        }
+        assert_eq!(h.g("winner"), winner, "{tag}");
+        assert_eq!(h.g("how"), how, "{tag}");
+        assert_eq!(h.num("day"), 3, "{tag}: decided as day 3 began");
+        // Over is over: no more orders are taken.
+        h.order("blue", "end", &[]);
+        assert_eq!(h.g("side"), "blue", "{tag}");
+        h.clean();
+    }
 }
 
 #[test]

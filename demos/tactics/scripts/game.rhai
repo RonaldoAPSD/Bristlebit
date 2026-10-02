@@ -21,9 +21,11 @@
 // map made with imported regions works with no tags at all; the tags are
 // the fallback (and what the shipped palette also sets).
 //
-// THE STATE (globals): "side" (whose turn), "day", "funds_blue"/"funds_red",
+// THE STATE (globals): "side" (whose turn), "day", "days" (the day limit, 0
+// for none), "funds_blue"/"funds_red",
 // "own_X_Y" (who owns the building at X,Y), "cap_X_Y" (capture points left),
-// "order"/"busy"/"walk" (the order being carried out), "winner". Units are
+// "order"/"busy"/"walk" (the order being carried out), "winner" ("blue",
+// "red" or "draw") and "how" (what ended the match). Units are
 // entities tagged "unit" with vars side, kind, hp (0-100), moved, capturing.
 // The rule tables (UNITS, COSTS, DEF, DMG, BUILD) are globals too, written
 // once here, so the commanders read the same numbers.
@@ -94,6 +96,12 @@ fn build_order() { ["infantry", "mech", "recon", "tank", "artillery", "antiair"]
 fn income() { 1000 }
 fn capture_points() { 20 }
 fn heal() { 20 }
+/// After this many days the match is decided on what each army holds
+/// (`decide`). Two evenly matched armies can trade units across a river
+/// for ever (two computers on Twin Bridges were still at it on day 199,
+/// R122), so every match needs an end. The title can change it; 0 is no
+/// limit.
+fn day_limit() { 30 }
 
 // ── Setup ────────────────────────────────────────────────────────────────
 
@@ -159,15 +167,19 @@ fn on_start(id, ctx) {
     ctx.set_global("funds_red", 0);
     ctx.set_global("busy", false);
     ctx.set_global("turn_started", "");
-    // Fog of war: as the title screen chose (persistent "fog"), else as
-    // last saved in the options file, else on.
+    // Fog of war and the day limit: as the title screen chose (persistent
+    // "fog", "days"), else as last saved in the options file, else the
+    // defaults (fog on, `day_limit()`).
+    let saved = ctx.load_data("ember_front_options.sav");
+    if type_of(saved) != "map" { saved = #{}; }
     let fog = if ctx.has_persistent("fog") {
         ctx.get_persistent("fog")
-    } else {
-        let saved = ctx.load_data("ember_front_options.sav");
-        if type_of(saved) == "map" && saved.contains("fog") { saved.fog } else { true }
-    };
+    } else if saved.contains("fog") { saved.fog } else { true };
     ctx.set_global("fog", fog && mode != "watch");
+    let days = if ctx.has_persistent("days") {
+        ctx.get_persistent("days")
+    } else if saved.contains("days") { saved.days } else { day_limit() };
+    ctx.set_global("days", days.to_int());
 
 }
 
@@ -281,8 +293,36 @@ fn damage(ctx, att, att_hp, def, def_hp) {
     base * shown(att_hp) * (100 - stars * shown(def_hp)) / 1000
 }
 
-fn win(ctx, side) {
+/// The match is over: `side` ("blue", "red" or "draw") and what did it.
+fn win(ctx, side, how) {
     ctx.set_global("winner", side);
+    ctx.set_global("how", how);
+}
+
+/// The day limit has passed: the army holding more buildings wins; else
+/// the one whose units are worth more (cost x health, whole numbers); else
+/// it's a draw.
+fn decide(ctx) {
+    let held = #{ blue: 0, red: 0 };
+    for p in ctx.get_global("props") {
+        let o = ctx.get_global("own_" + p[0] + "_" + p[1]);
+        if o == "blue" || o == "red" { held[o] += 1; }
+    }
+    if held.blue != held.red {
+        win(ctx, if held.blue > held.red { "blue" } else { "red" }, "Day limit: more buildings");
+        return;
+    }
+    let units = ctx.get_global("UNITS");
+    let worth = #{ blue: 0, red: 0 };
+    for u in ctx.find_all_by_tag("unit") {
+        let s = ctx.get_var(u, "side");
+        worth[s] += units[ctx.get_var(u, "kind")].cost * ctx.get_var(u, "hp").to_int() / 100;
+    }
+    if worth.blue != worth.red {
+        win(ctx, if worth.blue > worth.red { "blue" } else { "red" }, "Day limit: a stronger army");
+        return;
+    }
+    win(ctx, "draw", "Day limit: even");
 }
 
 // ── Each frame ───────────────────────────────────────────────────────────
@@ -300,7 +340,12 @@ fn on_update(id, ctx) {
         let key = side + "#" + day;
         if ctx.get_global("turn_started") != key {
             if ctx.get_global("turn_started") != "" { record(ctx, ["end"]); }
-            start_turn(ctx, side, day);
+            let limit = ctx.get_global("days").to_int();
+            if limit > 0 && day > limit {
+                decide(ctx);
+            } else {
+                start_turn(ctx, side, day);
+            }
             ctx.set_global("turn_started", key);
             ctx.set_global("free_tick", tick);
         } else if ctx.get_global("busy") == true {
@@ -364,7 +409,7 @@ fn start_turn(ctx, side, day) {
         }
     }
     if mine.is_empty() && day > 1 {
-        win(ctx, other(side));
+        win(ctx, other(side), "Army routed");
     }
     // Hot seat with fog: cover the screen until the next player is ready.
     if ctx.get_global("fog") == true && !ctx.has_global("vs_cpu") && !ctx.has_global("watch") {
@@ -467,7 +512,7 @@ fn check_rout(ctx, side, gone) {
     for u in units_of(ctx, side) {
         if u != gone { return; }
     }
-    win(ctx, other(side));
+    win(ctx, other(side), "Army routed");
 }
 
 fn capture(ctx, u, x, y) {
@@ -486,7 +531,7 @@ fn capture(ctx, u, x, y) {
     ctx.set_var(u, "capturing", ());
     ctx.tile_set_layer(x, y, 1, kind + "_" + side);
     ctx.emit_particles(x.to_float(), y.to_float(), "+", if side == "blue" { "#60a0ff" } else { "#ff6060" });
-    if kind == "hq" { win(ctx, side); }
+    if kind == "hq" { win(ctx, side, "HQ captured"); }
 }
 
 // ── Fog and the HUD ──────────────────────────────────────────────────────
@@ -523,18 +568,28 @@ fn draw_hud(ctx, side, day) {
     // bar (the frame rate) shows.
     ctx.fill_rect(0, 0, 42, 1, " ", "White", "#101820");
     let funds = ctx.get_global("funds_" + side).to_int();
-    ctx.draw_hud(1, 0, "DAY " + day, "White", "#101820");
-    ctx.draw_hud(9, 0, side_name(side) + " ARMY", side_colour(side), "#101820");
-    ctx.draw_hud(21, 0, "Funds " + funds, "#ffd040", "#101820");
-    if ctx.get_global("fog") == true { ctx.draw_hud(36, 0, "FOG", "#9090a0", "#101820"); }
+    let limit = ctx.get_global("days").to_int();
+    // "DAY 3/30" with a day limit (past it, the day the match ended on).
+    let shown_day = if limit > 0 && day > limit { limit } else { day };
+    let of = if limit > 0 { "/" + limit } else { "" };
+    ctx.draw_hud(1, 0, "DAY " + shown_day + of, "White", "#101820");
+    ctx.draw_hud(11, 0, side_name(side) + " ARMY", side_colour(side), "#101820");
+    ctx.draw_hud(22, 0, "Funds " + funds, "#ffd040", "#101820");
+    if ctx.get_global("fog") == true { ctx.draw_hud(37, 0, "FOG", "#9090a0", "#101820"); }
 
     if ctx.has_global("winner") {
         let w = ctx.get_global("winner");
-        let x = vw / 2 - 14;
-        ctx.fill_rect(x, 8, 28, 6, " ", "White", "#181010");
-        ctx.draw_box(x, 8, 28, 6, side_colour(w), "#181010");
-        ctx.draw_hud(x + 7, 10, side_name(w) + " ARMY WINS", side_colour(w), "#181010");
-        ctx.draw_hud(x + 5, 12, "R: play again", "#c0c0c0", "#181010");
+        let col = if w == "draw" { "#d0d0d0" } else { side_colour(w) };
+        let title = if w == "draw" { "A DRAW" } else { side_name(w) + " ARMY WINS" };
+        let how = ctx.get_global("how");
+        let x = vw / 2 - 15;
+        ctx.fill_rect(x, 8, 30, 7, " ", "White", "#181010");
+        ctx.draw_box(x, 8, 30, 7, col, "#181010");
+        ctx.draw_hud(x + 15 - title.len() / 2, 10, title, col, "#181010");
+        if type_of(how) == "string" {
+            ctx.draw_hud(x + 15 - how.len() / 2, 11, how, "#a0a0a0", "#181010");
+        }
+        ctx.draw_hud(x + 8, 13, "R: play again", "#c0c0c0", "#181010");
         return;
     }
     // The hand-over curtain (hot seat with fog): nothing of the board shows.

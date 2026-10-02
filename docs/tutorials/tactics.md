@@ -219,6 +219,13 @@ The rules are tables at the top of `game.rhai` (`unit_table`,
 commanders read the same numbers. Change a unit's `move` or `cost` there
 and both armies follow.
 
+A match is won by capturing the enemy HQ or destroying its last unit. Two
+evenly matched armies can also trade units across a river for ever, so
+there's a **day limit** (`day_limit()`, 30 days; the title can change
+it). When it passes, `decide` gives the match to the army holding more
+buildings, then to the one whose units are worth more, else calls it a
+draw. The banner says which.
+
 ## 7. Orders: the one way to change the game
 
 This is the idea the whole game is built around. A commander script
@@ -355,9 +362,9 @@ Then make the title level:
 ![Your title](img/tactics/09_title.png)
 
 The title stores the choice as **persistent** values, which survive
-`load_level`: `mode` (`"hotseat"`, `"cpu"` or `"watch"`), `map` and `fog`.
-The fog choice is also written to an options file with `save_data`, so
-it's remembered next time.
+`load_level`: `mode` (`"hotseat"`, `"cpu"` or `"watch"`), `map`, `fog`
+and `days` (the day limit). Fog and the day limit are also written to an
+options file with `save_data`, so they're remembered next time.
 
 For the pause menu, **File > New Scene**, name it `pause`, and replace its
 text with `demos/tactics/scenes/pause.rhai`. **Save game** calls

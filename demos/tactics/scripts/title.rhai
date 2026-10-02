@@ -6,16 +6,29 @@
 //   "mode" — "hotseat" (two players at one screen), "cpu" (you are blue,
 //            the computer red) or "watch" (two computers);
 //   "map"  — the level to load;
-//   "fog"  — fog of war on or off (also kept in ember_front_options.sav,
-//            so it's remembered next time).
+//   "fog"  — fog of war on or off;
+//   "days" — the day limit (0: none); after it, the army holding more
+//            buildings wins (scripts/game.rhai's `decide`).
+// Fog and the day limit are also kept in ember_front_options.sav, so
+// they're remembered next time.
 // Continue loads ember_front.sav, which the pause menu's Save writes.
 
 fn maps() { [["Twin Bridges", "skirmish.level"], ["Great War", "great_war.level"]] }
 
+/// The day limits the title cycles through (0: none).
+fn limits() { [30, 50, 20, 0] }
+
 fn items(ctx) {
     let m = maps()[ctx.get_global("map_i")];
     let fog = if ctx.get_global("fog") { "On" } else { "Off" };
-    ["Hot seat (2 players)", "Versus computer", "Watch the computer", "Map: " + m[0], "Fog of war: " + fog, "Continue", "Quit"]
+    let d = ctx.get_global("days");
+    let days = if d == 0 { "Off" } else { d.to_string() };
+    ["Hot seat (2 players)", "Versus computer", "Watch the computer", "Map: " + m[0],
+     "Fog of war: " + fog, "Day limit: " + days, "Continue", "Quit"]
+}
+
+fn save_options(ctx) {
+    ctx.save_data("ember_front_options.sav", #{ fog: ctx.get_global("fog"), days: ctx.get_global("days") });
 }
 
 fn open_menu(id, ctx, selected) {
@@ -27,7 +40,9 @@ fn on_start(id, ctx) {
     // Nobody plays on the title: the level's Player stays out of sight.
     ctx.set_visible(ctx.find_by_tag("player"), false);
     let saved = ctx.load_data("ember_front_options.sav");
-    ctx.set_global("fog", if type_of(saved) == "map" && saved.contains("fog") { saved.fog } else { true });
+    if type_of(saved) != "map" { saved = #{}; }
+    ctx.set_global("fog", if saved.contains("fog") { saved.fog } else { true });
+    ctx.set_global("days", if saved.contains("days") { saved.days.to_int() } else { limits()[0] });
     ctx.set_global("map_i", 0);
     // The scenery under the HUD row, as the director places a match's map.
     ctx.set_camera_bounds(0, -1, ctx.get_level_width(), ctx.get_level_height() + 1);
@@ -38,6 +53,7 @@ fn on_start(id, ctx) {
 fn start(ctx, mode) {
     ctx.set_persistent("mode", mode);
     ctx.set_persistent("fog", ctx.get_global("fog"));
+    ctx.set_persistent("days", ctx.get_global("days"));
     let file = maps()[ctx.get_global("map_i")][1];
     ctx.set_persistent("map", file);
     ctx.load_level(file);
@@ -53,6 +69,10 @@ fn on_update(id, ctx) {
     ctx.draw_hud(x + 2, 22, "Up/Down to choose, Enter to start", "#a0a0b0", "#101018");
     if ctx.has_global("tried_continue") {
         ctx.draw_hud(x + 1, 20, " No saved game yet - start one. ", "Black", "Yellow");
+    }
+    if ctx.has_var(id, "save") {
+        ctx.remove_var(id, "save");
+        save_options(ctx);
     }
     if ctx.has_var(id, "reopen") {
         let sel = ctx.get_var(id, "reopen");
@@ -78,14 +98,21 @@ fn on_update(id, ctx) {
     } else if sel == 4 {
         let fog = !ctx.get_global("fog");
         ctx.set_global("fog", fog);
-        ctx.save_data("ember_front_options.sav", #{ fog: fog });
         ctx.set_var(id, "reopen", 4);
+        // The globals land after this pass: save next frame.
+        ctx.set_var(id, "save", true);
     } else if sel == 5 {
+        let l = limits();
+        let i = l.index_of(ctx.get_global("days"));
+        ctx.set_global("days", l[(i + 1) % l.len()]);
+        ctx.set_var(id, "reopen", 5);
+        ctx.set_var(id, "save", true);
+    } else if sel == 6 {
         // A missing save leaves us here; the menu comes back.
         ctx.load_game("ember_front.sav");
         ctx.set_global("tried_continue", true);
-        ctx.set_var(id, "reopen", 5);
-    } else if sel == 6 {
+        ctx.set_var(id, "reopen", 6);
+    } else if sel == 7 {
         ctx.quit_game();
     } else {
         ctx.set_var(id, "reopen", 0);

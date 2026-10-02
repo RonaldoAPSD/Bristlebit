@@ -188,7 +188,7 @@ start screen's New/Open Project browsers start from.
 | 8 | Tilemap, assets, animation authoring | `[x]` `v0.5.9` at `9b1d19e` — A.15 |
 | 9 | Scene and UI layer + RPG demo | `[x]` `v0.5.10` at `afa6201` — A.16 |
 | 9.5 | Demo expansion as engine stress tests | `[x]` `v0.5.11` — A.17 (all six steps, the Visual Style removal `cccd508`, and the gate pass) |
-| 9.6 | Tactics skirmish: the 2-player demo | `[ ]` — §5.8.6 (planned 2026-10-01) |
+| 9.6 | Tactics skirmish: the 2-player demo | `[~]` — §5.8.6: all five steps and the gate pass done (R122 found and fixed there); awaiting the user's OK to tag `v0.5.12` |
 | 10 | Networked 2-player | `[ ]` — §5.9 |
 | 11 | Presets, cleanup, 0.6.0 | `[ ]` — §5.10 |
 
@@ -200,8 +200,10 @@ workspace jumps 0.5.7-d → 0.5.11). `main` is fast-forwarded to `v0.5.11`.
 
 What's left, in plan order:
 - **Phase 9.6 — Tactics skirmish, the 2-player demo** (§5.8.6, tag
-  `v0.5.12`): planned 2026-10-01 at the user's request, so Phase 10 has a
-  game to play over the network. 9.6-1 first.
+  `v0.5.12`): done — 9.6-1..9.6-5 and the gate pass (R122, the day limit,
+  found and fixed there). Untagged until the user says so. The user asked
+  to stop here ("Stop when you finish the demo"): Phase 10 starts only when
+  they say.
 - **Phase 10 — Networked 2-player** (§5.9, tag `v0.5.13`): six steps,
   10-1 loopback transport and desync detector first. 10-2 changes
   `EntityId` and bumps the save format; ask before it (public shape).
@@ -234,7 +236,7 @@ An exported game's window is still titled "Ember2D", not the game's name
 | Dependencies | wgpu 30.0.1, winit 0.30.13, kira 0.12.4, glam 0.33.7, rand 0.8.6, gilrs 0.11.2, rhai 1.24.0, fontdue 0.9.4 (unchanged since `v0.5.7b`) — new this gate: `arboard` 3.6.1 (7C-8, OS clipboard) | `Cargo.lock` |
 | Both demos launch | `cargo run -- demos/roguelike/floor2.level` and `-- demos/shooter/arena.level` — both confirmed live, screenshots taken (HUD/HP/enemies/player rendering; §0.5 item 6) | manual, this gate |
 
-### 2.4 Stress and demo numbers (Phase 9.5 gate, 2026-10-01)
+### 2.4 Stress and demo numbers (Phase 9.5 gate, 2026-10-01; tactics and the totals, Phase 9.6 gate)
 
 | Scenario | Number | Where measured |
 |---|---|---|
@@ -243,8 +245,10 @@ An exported game's window is still titled "Ember2D", not the game's name
 | Shooter stress level, headless debug | about 3.4 ms/step, 310 entities | `cargo test -p ember2d --test shooter_siege` |
 | Roguelike `dungeon.level` (a generated floor, FOV, monsters) | 0.074 ms/step p50, 435 allocs/step | `bench_sim --release` |
 | Classic floor2 fixture | 0.056 ms/step p50, 323 allocs/step | `bench_sim --release` |
+| Tactics, Great War watched (two computers, 120 units; Phase 9.6) | 0.354 ms/step p50, 8.47 ms p95 (the steps where the computer scores a unit's moves), 6.5k allocs/step; live 76 FPS in a debug build | `bench_sim --release`; `cargo run -- demos/tactics/title.level`, F3 |
+| Tactics, a computer match to the end (8-day limit, Twin Bridges) | 189 orders, identical twice and replayed from its orders, 3.5 s headless debug | `cargo test -p ember2d --test tactics_ai` |
 | 200×200 tilemap + 50 actors (synthetic) | 0.307 ms/step p50 | `bench_sim --release` |
-| Tests | 695 pass, 1 ignored (the roguelike balance bot) | `cargo test --workspace` |
+| Tests | 732 pass, 1 ignored (the roguelike balance bot) | `cargo test --workspace` |
 | Clippy | 187 at `--all-targets` | `cargo clippy --workspace --all-targets` |
 | Registered script functions | 245 (`API_VERSION` 7) | `scripts/check.ps1` doc check |
 
@@ -428,6 +432,7 @@ determinism/contract violation with no visible symptom yet · **S4** debt.
 | R119 | S2 | A lifecycle function that ended on a value disabled its script. Rhai returns a function's last expression, so `on_collide` ending in `if hit { ctx.add_global("coins", 1); }` returned a number; `call_lifecycle_fn` called it as `call_fn::<()>`, which rejects that ("Output type incorrect: f64 (expecting ())"), logged it as an error and switched the script off — after its writes had been queued, so the first coin was taken and then nothing more ran (the HUD vanished). Any script a beginner writes can end this way. Found replaying the first-project tutorial (9.5-6) | `ember2d-sim/src/scripting/engine.rs` (`call_lifecycle_fn`) | `[x]` 9.5-6 (`d1fb91a`) — called as `call_fn::<Dynamic>` and the value dropped; no lifecycle function has a result the engine reads. Test `r119_a_lifecycle_function_may_end_on_a_value` (`scripting/safety_tests.rs`), failing before the fix with that exact error |
 | R120 | S2 | An exported game didn't play. File > Export Game copies the executable into `<Name>_Export/` and writes a `.standalone` marker, but nothing read the marker: started with no arguments, the exported program opened the editor's start screen. Found replaying the first-project tutorial (9.5-6) | `ember2d-app/src/main.rs`; `ember2d-editor/src/editor/impl_state/export.rs` (the marker) | `[x]` 9.5-6 (`d1fb91a`) — new `ember2d-app/src/standalone.rs`: with no arguments and the marker beside the executable, `main` plays the project's start level (else its first level by name) and makes that folder the working directory, so saves land beside the game. Arguments still win. Tests `r120_an_exported_game_starts_on_its_start_level`, `r120_without_a_start_level_the_first_level_by_name`, `r120_an_unmarked_folder_is_not_a_game`. Live: CoinGrab exported through the OS folder picker, then `CoinGrab.exe` launched from another directory played the level |
 | R121 | S2 | A script, level or `project.ron` saved with a UTF-8 byte-order mark failed to load: Rhai and RON both reject the mark, and the error ("Compile '...'") pointed at nothing visible. Some Windows editors save that way, and PowerShell's `Set-Content -Encoding utf8` does. Found in Step 9.6-3's live check, when a script edited from PowerShell stopped compiling | `ember2d-sim/src/scripting/engine.rs` (`compile`, hot reload), `ember2d-sim/src/level.rs` (`LevelData::load`), `ember2d/src/project.rs` | `[x]` 9.6-3 (`52b376a`) — new `level_source::strip_bom`; scripts are read and compiled through `compile_script_file` (strip, compile, name the AST after the path, as `compile_file` did), and level and project loads strip it too. Tests `r121_a_script_level_and_project_saved_with_a_bom_all_load`, `r121_strip_bom_only_removes_a_leading_mark`. Live: the BOM'd script compiles and runs |
+| R122 | S2 | Ember Front had no end for evenly matched armies: two computers on Twin Bridges were still trading units across the river on day 199 (both factories rebuilding every turn on equal income), so 9.6-5's "an AI-vs-AI match played to the end" could not happen and the test only ran 4 days. Found in the Phase 9.6 gate, running a computer match headlessly to see how it ends | `demos/tactics/scripts/game.rhai`, `scripts/title.rhai` | `[x]` Phase 9.6 gate (GATEHASH) — a day limit, the genre's own rule: after N days (`day_limit()`, 30; the title cycles 30/50/20/Off, remembered in the options file with the fog) the army holding more buildings wins, then the one whose units are worth more (cost x health, whole numbers), else a draw (`decide`); the banner says how a match ended ("HQ captured", "Army routed", "Day limit: ..."), the HUD shows "DAY 3/30". Test `r122_a_match_ends_at_the_day_limit_on_buildings_then_army_value` (buildings, army value, draw); `tactics_ai.rs` now plays the computer match to its end (an 8-day limit: red on army value, 189 orders, 50 attacks), twice identical, and replays it from its orders to the same board and result. A 30-day computer match on Twin Bridges ends at the start of day 31 |
 
 ### 3.3 Editor defects carried from the Phase 7 plan (E-series)
 
@@ -6113,6 +6118,29 @@ tilemap and entities. Tests: draw-list order and clearing; live check at
 
 **Phase 9.6 gate:** §0.5, the tutorial replayed in a fresh project, a full
 hotseat match and a full match against the computer live; tag `v0.5.12`.
+
+**Gate pass (2026-10-01):**
+- **Live, a full hot-seat match** on a 10x6 scratch board (both HQs, a
+  factory each, a neutral city), driven with the mouse from the first
+  curtain to the banner: blue's infantry captures red's HQ (20 points, 10 a
+  turn), the tank attacks from the city (forecast 67% / counter 1%, red's
+  infantry left at HP 4), blue builds an infantry, both curtains, red
+  builds, blue's day 2 (funds 2000 - 1000 + 2000 = 3000), the second
+  capture: "BLUE ARMY WINS".
+- **Live, a full match against the computer** from the title (the same
+  board listed first): the computer's turn (it built and moved its mech)
+  was over in under 0.3 s; the HQ capture wins on day 2; **R** plays the
+  same map again (the title's persistent `map`).
+- **Found: R122** — two computers never finished a match (day 199 at the
+  river). Fixed with a day limit; live, a 1-day limit on the same board
+  ends "BLUE ARMY WINS — Day limit: a stronger army" with "DAY 1/1" in
+  the HUD, and the title shows the new "Day limit" row.
+- The tutorial was replayed in 9.6-5 (`Projects/Front`); the shipped
+  title, Versus computer on Twin Bridges, Watch on Great War (76 FPS
+  debug, the camera following) and Save/Continue were checked live there.
+- §0.5: 732 tests (1 ignored, the roguelike balance bot); clippy 187,
+  no new warnings; `check.ps1`; replay x3. Bench (`--release`): Great War
+  watch 0.354 ms/step p50, 8.47 ms p95 (§2.4).
 
 ---
 
