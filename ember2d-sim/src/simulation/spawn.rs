@@ -169,6 +169,13 @@ impl Simulation {
                 // Step 7.5-6: same copy-not-fold reasoning as the three
                 // fields above.
                 actor.physics = ar.physics;
+                // Step 9.6-1: a tile actor a local player drives (a second
+                // side's commander). Slots past the last are the computer's.
+                if let Some(n) =
+                    ar.player.filter(|&n| i64::from(n) < crate::scripting::MAX_LOCAL_PLAYERS)
+                {
+                    actor.controller = crate::components::Controller::Local(n);
+                }
                 world.add_actor(id, actor);
             }
 

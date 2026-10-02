@@ -109,6 +109,20 @@ impl EditorState {
                 });
                 true
             }
+            // Step 9.6-1: computer -> player 0 -> player 1 -> computer. A
+            // script can name players up to 7; two cover a hotseat game.
+            (InspTarget::Tile { gx, gy }, ActorController) => {
+                self.edit_tile(gx, gy, |t| {
+                    if let Some(a) = t.actor.as_mut() {
+                        a.player = match a.player {
+                            None => Some(0),
+                            Some(0) => Some(1),
+                            Some(_) => None,
+                        };
+                    }
+                });
+                true
+            }
             (InspTarget::Tile { gx, gy }, ActorPhysics) => {
                 self.edit_tile(gx, gy, |t| {
                     if let Some(a) = t.actor.as_mut() {

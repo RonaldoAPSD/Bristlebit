@@ -489,6 +489,35 @@ scheduling functions:
   changes or a scene pauses. Each extra turn gets a fresh snapshot, so
   every monster sees the moves the ones before it made.
 
+**Two players (Step 9.6-1).** The Player is always **player 0**. A second
+local player drives an actor of its own, usually a "commander" that moves
+a whole side:
+- `set_controller(id, "player", n)` — local player `n` (0 to 7) drives
+  actor `id`: its `on_input` runs whenever it's due, exactly like the
+  Player's. Both players read the same keyboard and mouse (hotseat).
+  `set_controller(id, "ai")` hands it back to the computer.
+  `set_controller(id, kind)` means player 0 for `"player"`. Deferred,
+  applied after the same pass's `make_actor`, so
+  `make_actor(b, 100); set_controller(b, "player", 1);` in one pass works.
+  An entity that isn't an actor is left alone; an unknown kind or a slot
+  out of range is a warning.
+- `get_controller(id)` → `"player"`, `"ai"`, `"remote"` (Phase 10) or
+  `""` (not an actor). `get_player_slot(id)` → the player number, or -1.
+- In the editor, an actor tile's Inspector row **driven by** cycles
+  computer, player 0, player 1 (`ActorRecord::player` in the level file).
+- **Turn order.** At an equal turn time, player 0 goes before player 1,
+  and every player before the computer. Under `Alternating`, two
+  commanders take turns: a command that doesn't call `act()` keeps the
+  turn (move one unit, then another), and the command that ends the turn
+  calls it.
+- `hold_turn()`, inside `on_turn` — this turn isn't over: the same actor
+  goes again next step, and no other actor in between. A local actor's
+  turn already lasts until it calls `act()`; this gives a computer actor
+  the same, so a computer commander can move one unit per step (animated)
+  instead of its whole army in one frame. `act()` wins if both are called.
+
+See `ember2d/tests/two_players.rs`.
+
 **`TurnModel` (Step 7.5-7): what `act`'s cost defaults to when a script
 doesn't call it at all.** A project selects one via `ProjectData::turn_model`
 (`project.ron`); it never needs a scripting-API call of its own — a script
@@ -989,6 +1018,7 @@ Rhai (`go` is one) and can't name a function.
 | 9 | Step 9-4: `load_level(path, spawn)`; exit targets `path#spawn`; `get_spawn_point("player")` now returns the player's start | **No** — additive. Level format v7 (`spawns`) is a level-file change, not an API one; older levels are migrated when they load. |
 | 9 | Step 9-5: `project.ron`'s `world_cell` — `get_mouse_world_x/y` divide by it | **No** — additive; a project without `world_cell` behaves exactly as before. |
 | 9 | Step 9-7: `set_size`, `set_flip`, `set_sprite`, `play_project_clip`/`play_project_clip_once`, `set_y_sort` | **No** — additive. |
+| 9.6 | Step 9.6-1: `set_controller`, `get_controller`, `get_player_slot`, `hold_turn`; `ActorRecord::player`; local players ordered by player number at equal turn times | **No** — additive. A level or save without the new field reads as before; with one local player the turn order is unchanged. |
 | 9.5 | Step 9.5-5: `save_data`, `load_data`; lifecycle functions a script doesn't define are no longer called | **No** — additive; skipping an undefined function changes nothing a script can observe. |
 | 9.5 | Step 9.5-3: `make_actor`, `set_random_seed`; the project setting `ai_turns_per_step` | **No** — additive; a project without the setting resolves one actor per step, exactly as before. |
 | 9.5 | Step 9.5-2: `compute_fov`, `is_in_fov`, `is_explored`, `fov_reset`, `set_fov_visibility` | **No** — additive; a level that never calls `compute_fov` draws exactly as before. A save gains `World::fov`/`fov_visibility` (`serde(default)`). |

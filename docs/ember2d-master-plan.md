@@ -5832,7 +5832,7 @@ Alternating` (5f). The gaps below are what a tactics game needs on top.
 Every addition is additive (no `API_VERSION` bump, no level-format bump);
 approving the phase is the sign-off, as for 9.5.
 
-#### `[ ]` 9.6-1 — Two local players
+#### `[x]` 9.6-1 — Two local players (`PENDING`)
 `Controller::Local(n)` has existed since Phase 5 but nothing ever builds a
 second one (Step 5g, "pluralizing the player", was never done), and
 `make_actor` only makes AI actors. Each side is a **commander** actor:
@@ -5846,6 +5846,37 @@ under `Alternating` with two commanders, a command that doesn't call
 - Saves keep controllers. Tests: two local commanders alternate, a
   command without `act()` keeps the turn, an AI commander takes its turn
   unprompted, save round trip.
+- **Landed as:**
+  - `scripting/players.rs`: `set_controller(id, "player", n)` (0–7) /
+    `set_controller(id, "ai")` / `set_controller(id, kind)`,
+    `get_controller(id)` (`"player"`/`"ai"`/`"remote"`/`""`),
+    `get_player_slot(id)` (-1 if none), and `hold_turn()`. Requests apply
+    after the same pass's `make_actor`; a non-actor is left alone; a bad
+    kind or slot is a warning. 250 functions.
+  - **`hold_turn()` (not in the plan text, needed for 9.6-5):** an AI
+    actor's turn always ended after one `on_turn`, so a computer army
+    would move in one frame. A held turn keeps the actor at the front,
+    and the step's AI batch (`ai_turns_per_step`) stops there, so it's
+    one `on_turn` per step. `act()` wins.
+  - **Turn order:** `controller_rank` now ranks local players by number
+    (player 0 before player 1 at an equal due time, both before the
+    computer, remote after), so a painted commander with a lower id
+    doesn't go first. One local player behaves exactly as before.
+    `TurnScheduler::set_controller` re-ranks an actor that changed hands,
+    keeping its due time.
+  - `ActorRecord::player: Option<u8>` (serde default, skipped when
+    `None`; no format bump): a tile actor driven by a local player.
+    Inspector Actor section: a **driven by** row cycling computer,
+    player 0, player 1.
+- **Tests:** `tests/two_players.rs` (5): commanders alternating with
+  moves that keep the turn; an AI commander holding its turn one move per
+  step even with 256 AI turns allowed; the getters and both warnings; a
+  painted player-1 commander (and the field's save/old-level shape); a
+  saved world keeping controllers. Scheduler: player order, re-ranking.
+  Inspector: the row. 703 workspace tests; clippy 187, no new warnings.
+- **Live:** the classic floor 1 in the editor; a tile made an actor,
+  **driven by** cycled computer → player 0 → player 1 (each one undo
+  step), saved as `player: Some(1)`.
 
 #### `[ ]` 9.6-2 — Tactics queries
 - **Weighted movement.** Movement range and paths with a cost per tile

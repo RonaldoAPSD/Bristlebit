@@ -86,11 +86,17 @@ pub enum TurnModel {
 /// (enemies included) before the player — would let AI act before the
 /// player's very first input ever arrives, on the very first round where
 /// everyone starts at the same due time.
+///
+/// Step 9.6-1: local players also rank by player number, so in a two-player
+/// game player 0 goes first whichever commander has the lower id (a painted
+/// tile spawns before the Player). Remote players (Phase 10) the same, after
+/// the computer, as before.
 fn controller_rank(c: Controller) -> u8 {
+    const LAST_SLOT: u8 = (crate::scripting::MAX_LOCAL_PLAYERS - 1) as u8;
     match c {
-        Controller::Local(_) => 0,
-        Controller::Ai => 1,
-        Controller::Remote(_) => 2,
+        Controller::Local(n) => n.min(LAST_SLOT),
+        Controller::Ai => LAST_SLOT + 1,
+        Controller::Remote(n) => LAST_SLOT + 2 + n.min(LAST_SLOT),
     }
 }
 
@@ -148,6 +154,21 @@ impl TurnScheduler {
         if let Some(Reverse((due, _, _))) = self.queue.pop() {
             self.queue.push(Reverse((due + cost.max(1), controller_rank(controller), actor)));
         }
+    }
+
+    /// Step 9.6-1: `actor` changed hands (`ctx.set_controller`) — keep its
+    /// place in the round, only its tiebreak rank changes (a local player
+    /// still goes before the computer at an equal due time). Nothing for
+    /// an actor that isn't queued.
+    pub fn set_controller(&mut self, actor: EntityId, controller: Controller) {
+        let entries: Vec<_> = std::mem::take(&mut self.queue)
+            .into_iter()
+            .map(|Reverse((due, rank, id))| {
+                let rank = if id == actor { controller_rank(controller) } else { rank };
+                Reverse((due, rank, id))
+            })
+            .collect();
+        self.queue = entries.into_iter().collect();
     }
 
     /// R7 (7A-3, docs/ember2d-master-plan.md): exports the exact (actor,
@@ -288,5 +309,37 @@ mod tests {
             Some(1),
             "an entry with no resolvable controller must be skipped, not guessed at"
         );
+    }
+
+    /// Step 9.6-1: at an equal due time player 0 goes before player 1
+    /// whatever their ids, and both before the computer.
+    #[test]
+    fn local_players_go_in_player_order_then_the_computer() {
+        let mut s = TurnScheduler::new();
+        s.insert(3, Controller::Ai);
+        s.insert(5, Controller::Local(1));
+        s.insert(9, Controller::Local(0));
+        assert_eq!(s.peek(), Some(9));
+        s.advance(9, Controller::Local(0), ALTERNATING_COST);
+        assert_eq!(s.peek(), Some(5));
+        s.advance(5, Controller::Local(1), ALTERNATING_COST);
+        assert_eq!(s.peek(), Some(3));
+    }
+
+    /// Step 9.6-1: handing an actor to another controller keeps its place
+    /// in the round and changes only the tiebreak.
+    #[test]
+    fn set_controller_keeps_the_due_time_and_changes_the_rank() {
+        let mut s = TurnScheduler::new();
+        s.insert(1, Controller::Local(0));
+        s.insert(2, Controller::Ai);
+        s.advance(1, Controller::Local(0), ALTERNATING_COST); // 1 is due later now
+        assert_eq!(s.peek(), Some(2));
+        s.set_controller(2, Controller::Local(1));
+        assert_eq!(s.snapshot().iter().find(|(id, _)| *id == 2).map(|e| e.1), Some(0));
+        assert_eq!(s.peek(), Some(2), "still due first");
+        s.set_controller(1, Controller::Ai);
+        s.set_controller(99, Controller::Ai); // not queued: nothing happens
+        assert_eq!(s.snapshot().len(), 2);
     }
 }

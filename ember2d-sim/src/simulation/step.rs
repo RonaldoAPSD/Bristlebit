@@ -192,11 +192,14 @@ impl Simulation {
         );
         self.apply_script_result(world, res, persistent, &mut logs, &mut outcome);
 
+        // Step 9.6-1: an AI actor that held its turn this step is done until
+        // the next one — the batch below mustn't run it again.
+        let mut held = false;
         if let Some(front) = front {
             let has_command =
                 turn_commands.get(&(front as i64)).map(|c| !c.action.is_empty()).unwrap_or(false);
             if !is_local || has_command {
-                self.run_actor_turn(
+                let consumed = self.run_actor_turn(
                     world,
                     world_snapshot,
                     front,
@@ -212,6 +215,7 @@ impl Simulation {
                     &mut logs,
                     &mut outcome,
                 );
+                held = !is_local && !consumed;
             }
         }
 
@@ -222,14 +226,20 @@ impl Simulation {
         // of waiting at 60 fps). Each extra turn gets a fresh snapshot: the
         // last one changed the world. A level change or a pause ends it.
         let mut turns = u32::from(outcome.turn_triggered);
-        while turns < self.ai_turns_per_step && outcome.pending_level.is_none() && !self.world_paused() {
+        while !held
+            && turns < self.ai_turns_per_step
+            && outcome.pending_level.is_none()
+            && !self.world_paused()
+        {
             let Some(next) = self.scheduler.peek() else { break };
             if !matches!(world.actors.get(&next).map(|a| a.controller), Some(Controller::Ai)) {
                 break;
             }
             let snapshot =
                 std::rc::Rc::new(WorldSnapshot::build(world, &self.layers, &self.level.spawns));
-            self.run_actor_turn(
+            // Step 9.6-1: an AI actor that held its turn (`hold_turn`) comes
+            // back next step, not again in this one.
+            let consumed = self.run_actor_turn(
                 world,
                 snapshot,
                 next,
@@ -245,6 +255,9 @@ impl Simulation {
                 &mut logs,
                 &mut outcome,
             );
+            if !consumed {
+                break;
+            }
             turns += 1;
         }
 
@@ -254,8 +267,9 @@ impl Simulation {
     }
 
     /// Runs `actor`'s `on_turn`, applies the result, and — unless a `Local`
-    /// actor's action was rejected — advances `self.scheduler` and marks
-    /// this step as having consumed a turn.
+    /// actor's action was rejected, or an AI actor held its turn (Step
+    /// 9.6-1, `ctx.hold_turn`) — advances `self.scheduler` and marks this
+    /// step as having consumed a turn. Returns whether it did.
     #[allow(clippy::too_many_arguments)]
     fn run_actor_turn(
         &mut self,
@@ -273,7 +287,7 @@ impl Simulation {
         animating: &[EntityId],
         logs: &mut Vec<LogEntry>,
         outcome: &mut StepOutcome,
-    ) {
+    ) -> bool {
         // Step 7.5-7 (docs/ember2d-master-plan.md §5.6): captured before
         // `commands` moves into `run_on_turn` below — `TurnModel::ActionCost`'s
         // own fallback (see the cost computation further down) needs this
@@ -305,6 +319,7 @@ impl Simulation {
             animating,
         );
         let act_cost = res.act_cost;
+        let hold = res.hold_turn;
         self.apply_script_result(world, res, persistent, logs, outcome);
 
         // An AI actor's turn always counts; a Local actor's turn counts only
@@ -313,7 +328,9 @@ impl Simulation {
         // bump costs nothing). Guarded on the scheduler's front still being
         // `actor`: `apply_script_result` above may already have removed it
         // (a self-despawn during its own on_turn).
-        let consumed = !is_local || act_cost.is_some();
+        // Step 9.6-1: `hold_turn` gives an AI actor the same "not over yet"
+        // a local actor has by not calling `act`; `act` still wins.
+        let consumed = (!is_local && !hold) || act_cost.is_some();
         if consumed && self.scheduler.peek() == Some(actor) {
             let controller =
                 world.actors.get(&actor).map(|a| a.controller).unwrap_or(Controller::Ai);
@@ -337,6 +354,7 @@ impl Simulation {
                 self.turn_number += 1;
             }
         }
+        consumed
     }
 
     /// The late phase: resolve solid collisions and exit triggers from this
@@ -511,9 +529,17 @@ impl Simulation {
             self.scheduler.remove(id);
         }
         // Step 9.5-3: a `make_actor` joins the turn order — due now, like
-        // every actor at level start.
+        // every actor at level start. Step 9.6-1: under whoever controls it
+        // by now (a `set_controller` in the same pass already applied), and
+        // an actor that changed hands keeps its place but not its rank.
         for &id in &res.actors_added {
-            self.scheduler.insert(id, crate::components::Controller::Ai);
+            let c = world.actors.get(&id).map(|a| a.controller).unwrap_or(Controller::Ai);
+            self.scheduler.insert(id, c);
+        }
+        for &(id, c) in &res.controllers_changed {
+            if !res.actors_added.contains(&id) {
+                self.scheduler.set_controller(id, c);
+            }
         }
         if let Some(level_path) = res.pending_level {
             match self.load_transition(&level_path) {

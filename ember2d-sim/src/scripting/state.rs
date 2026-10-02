@@ -139,6 +139,8 @@ pub struct WorldSnapshot {
     /// `Actor::tint_aware`/`tint_asleep`'s own doc comment for why these
     /// live outside `stats`. Lookup-only, same as `actor_speeds`.
     pub(super) actor_tints: HashMap<i64, (Color, Color)>,
+    /// Step 9.6-1: who drives each actor, backing `get_controller`.
+    pub(super) actor_controllers: BTreeMap<i64, crate::components::Controller>,
     /// Read-only per-entity `Vars` snapshot (Step 7.5-3, docs/ember2d-
     /// master-plan.md §5.6) backing `ctx.get_var`/`has_var` — frozen at the
     /// start of the pass, same as every other field here, so a `set_var`
@@ -256,6 +258,8 @@ impl WorldSnapshot {
             }
             actor_tints.insert(eid, (actor.tint_aware, actor.tint_asleep));
         }
+        let actor_controllers =
+            world.actors.iter().map(|(id, a)| (*id as i64, a.controller)).collect();
         for (id, tag) in &world.tags {
             let eid = *id as i64;
             // Phase 6 Step 4: one allocation (`Rc::from`), then two cheap
@@ -302,6 +306,7 @@ impl WorldSnapshot {
             actor_speeds,
             actor_stats,
             actor_tints,
+            actor_controllers,
             vars,
             layers: layers.clone(),
             spawns: spawns.clone(),
@@ -484,6 +489,8 @@ pub(super) struct ScriptState {
     pub(super) pending_speed: Vec<(i64, u32)>,
     /// Step 9.5-3: `make_actor` requests, in call order.
     pub(super) pending_actors: Vec<(i64, u32)>,
+    /// Step 9.6-1: `set_controller` requests and `hold_turn` (players.rs).
+    pub(super) players: super::players::PlayersState,
     /// `ctx.animate_move`/`animate_flash`/`animate_shake`'s write queue
     /// (Phase 5.5 Part 3, docs/ember2d-phase5.5-plan.md) — drained into
     /// `ScriptUpdateResult::animations`, same shape as `pending_particles`.
@@ -682,6 +689,7 @@ impl ScriptState {
             pending_act_cost: None,
             pending_speed: Vec::new(),
             pending_actors: Vec::new(),
+            players: Default::default(),
             pending_animations: Vec::new(),
             animating: Vec::new(),
             scene: Default::default(),

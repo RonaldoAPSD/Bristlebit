@@ -179,6 +179,7 @@ fn actor_rows(rows: &mut Vec<InspRow>, t: &TileRecord) {
     let Some(a) = &t.actor else { return };
     rows.push(value_row("speed", Some(a.speed.to_string()), ActorSpeed));
     rows.push(check(a.physics, "physics (walls block it)", ActorPhysics));
+    rows.push(value_row("driven by", Some(controller_label(a.player)), ActorController));
     rows.push(value_row("tint aware", Some(color_to_name(a.tint_aware)), TintAware));
     rows.push(value_row("tint asleep", Some(color_to_name(a.tint_asleep)), TintAsleep));
     rows.push(InspRow::Label("  stats:".to_string()));
@@ -187,6 +188,14 @@ fn actor_rows(rows: &mut Vec<InspRow>, t: &TileRecord) {
         rows.push(field(format!("    {k} = {}", format_number(*v)), ActorStat(i), RowStyle::Value));
     }
     rows.push(field("    + add stat", ActorStatAdd, RowStyle::Unset));
+}
+
+/// Step 9.6-1: the "driven by" row's value — `ActorRecord::player`.
+pub fn controller_label(player: Option<u8>) -> String {
+    match player {
+        None => "computer".to_string(),
+        Some(n) => format!("player {n}"),
+    }
 }
 
 /// How far the rows can scroll: everything past what fits under the two
@@ -322,6 +331,22 @@ mod tests {
         assert!(f.contains(&InspectorField::ActorStat(1)));
         assert!(f.contains(&InspectorField::ActorStatAdd));
         assert!(f.contains(&InspectorField::TintAsleep));
+        assert!(f.contains(&InspectorField::ActorController));
+    }
+
+    /// Step 9.6-1: the "driven by" row names the actor's player.
+    #[test]
+    fn the_driven_by_row_names_the_computer_or_a_player() {
+        assert_eq!(controller_label(None), "computer");
+        assert_eq!(controller_label(Some(1)), "player 1");
+        let mut t = TileRecord::new(1, 1, 1, 'B', Color::Blue, Color::Reset, false, false, "blue");
+        t.actor = Some(ActorRecord { player: Some(1), ..ActorRecord::default() });
+        let rows = inspector_rows(&InspSubject::Tile(&t));
+        let row = rows.iter().find_map(|r| match r {
+            InspRow::Field { text, field: InspectorField::ActorController, .. } => Some(text.trim()),
+            _ => None,
+        });
+        assert_eq!(row, Some("driven by  player 1"));
     }
 
     #[test]

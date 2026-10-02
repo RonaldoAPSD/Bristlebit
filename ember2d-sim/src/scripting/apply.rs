@@ -184,6 +184,18 @@ impl ScriptEngine {
                 actors_added.push(id);
             }
         }
+        // Step 9.6-1: `set_controller` — after `make_actor`, so one pass can
+        // make an actor and hand it to a player. A non-actor is left alone.
+        let mut controllers_changed = Vec::new();
+        for (id, c) in std::mem::take(&mut state.players.pending) {
+            if let Some(actor) = world.actors.get_mut(&(id as EntityId)) {
+                actor.controller = c;
+                controllers_changed.push((id as EntityId, c));
+            }
+        }
+        for msg in std::mem::take(&mut state.players.warnings) {
+            log.push(LogEntry::warn(msg));
+        }
         for (id, speed) in state.pending_speed.drain(..) {
             if let Some(actor) = world.actors.get_mut(&(id as EntityId)) {
                 actor.speed = speed;
@@ -386,6 +398,8 @@ impl ScriptEngine {
             // layer registry and the tileset loader they need.
             tile_ops: std::mem::take(&mut state.tile_ops),
             actors_added,
+            controllers_changed,
+            hold_turn: std::mem::take(&mut state.players.hold_turn),
             data_saves: std::mem::take(&mut state.pending_data_saves),
             fov_ops: std::mem::take(&mut state.fov_ops), // Step 9.5-2
         };

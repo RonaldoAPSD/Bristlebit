@@ -131,6 +131,12 @@ pub struct ScriptUpdateResult {
     /// Step 9.5-3: entities `make_actor` just made actors — `Simulation`
     /// adds them to its turn scheduler.
     pub actors_added: Vec<EntityId>,
+    /// Step 9.6-1: actors whose controller `set_controller` changed —
+    /// `Simulation` re-ranks them in its turn scheduler.
+    pub controllers_changed: Vec<(EntityId, crate::components::Controller)>,
+    /// Step 9.6-1: `hold_turn()` was called — an AI actor's `on_turn`
+    /// doesn't end its turn (players.rs).
+    pub hold_turn: bool,
     /// Step 9.5-5: `save_data` requests — written with `pending_save`.
     pub data_saves: Vec<(String, rhai::Dynamic)>,
 }

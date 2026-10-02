@@ -222,6 +222,9 @@ pub enum InspectorField {
     ActorToggle,
     ActorSpeed,
     ActorPhysics,
+    /// Step 9.6-1: who drives the actor — cycles computer, player 0,
+    /// player 1.
+    ActorController,
     TintAware,
     TintAsleep,
     /// The `n`th stat, in key order.

@@ -24,14 +24,15 @@ use crate::color::Color;
 /// Who supplies this actor's commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Controller {
-    /// A local player, indexed by slot. Slot 0 is the only one anything
-    /// constructs today — Step 5g (pluralizing the player) is what would
-    /// ever produce a second one.
+    /// A local player, indexed by slot. The Player is slot 0; since Step
+    /// 9.6-1 a script (`ctx.set_controller(id, "player", n)`) or a level
+    /// tile (`ActorRecord::player`) can give an actor to another local
+    /// player — a second side's commander in a hotseat game.
     Local(u8),
     /// Anything scripted — every enemy in the roguelike.
     Ai,
-    /// A remote peer, indexed by slot. Phase 9's netcode; nothing
-    /// constructs this today.
+    /// A remote peer, indexed by slot. Phase 10's netcode; nothing
+    /// constructs this yet.
     Remote(u8),
 }
 

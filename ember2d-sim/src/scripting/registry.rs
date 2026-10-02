@@ -39,6 +39,7 @@ pub(super) fn register_all(engine: &mut Engine) {
     super::tiles::register(engine); // Step 9.5-1
     super::fov_api::register(engine); // Step 9.5-2
     super::data::register(engine); // Step 9.5-5
+    super::players::register(engine); // Step 9.6-1
     engine.register_fn("get_x", ScriptCtx::get_x);
     engine.register_fn("get_y", ScriptCtx::get_y);
     engine.register_fn("get_position", ScriptCtx::get_position);
