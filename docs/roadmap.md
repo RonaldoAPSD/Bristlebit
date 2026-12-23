@@ -1,0 +1,230 @@
+# Ember2D roadmap to 1.0
+
+**Now:** v0.5.11 on `claude`. **Next step:** 1-0. **Written:** 2026-12-22.
+
+This file holds what to do next and how far along it is. How the engine is
+built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
+
+Markers: `[ ]` not started, `[~]` in progress, `[x]` done. Update the marker in
+the same commit as the code, and start the commit message with the step number.
+What each chat did is in [log.md](log.md); the agreed screens are in [ui](ui/README.md); the logo is in `branding/`.
+
+Ember2D 1.0 is an easy way for people to make 2D games, in ASCII or with sprites, whether or not they can program. This plan gets there in seven phases, starting with the fixes. It replaces the old phase numbers and the old master plan.
+
+R-numbers are entries in the defect register.
+
+## What 1.0 must do
+
+- **Any common 2D genre:** roguelike, RPG, tactics, shooter and platformer each have a working example.
+- **Two looks, one engine:** every one of those can be made in ASCII, in sprites, or mixed.
+- **Three ways to build:** events for people who do not program, a node graph for visual thinkers, and scripts for full control.
+- **Safe to rely on:** no lost work, complete saves, and projects that still open in later versions.
+
+## The seven phases
+
+Each phase ends with something playable that proves it worked.
+
+| Phase | Version | What it adds | Proof |
+| --- | --- | --- | --- |
+| **1. Fix the foundation** | 0.6 | Bugs, complete saves, one clock, player slots, a settled script API, a UI kit, smaller exports | Save at any moment, reload, and the game continues identically |
+| **2. Any genre, both looks** | 0.7 | ASCII and sprite looks, platformer movement, controls, effects | One platformer, playable in both looks |
+| **3. Events** | 0.8 | Event pages, commands, switches, a database | The RPG demo's town rebuilt with no scripts |
+| **4. Tactics** | 0.9 | Team turns, terrain costs, move ranges | A small tactics battle, playable start to finish |
+| **5. Easy to use** | 0.10 | Templates, the new editor layout, the new node graph | A first-time user finishes a small game |
+| **6. Online** | 0.11 | Two-player turn-based games | That battle, played on two computers |
+| **7. Release** | 1.0 | Frozen formats, export polish, help and samples | A stranger can download it and start |
+
+Phase 2 comes before Phase 3, so events are built once, with both looks and named controls already in place.
+
+## One chat per step
+
+Use a new chat for each step, not each phase. Phase 1 alone has 14 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
+
+**To start a step:**
+
+```
+Start the next Ember2D step. Read CLAUDE.md, the newest entry in docs/log.md, and the next unfinished step in docs/roadmap.md (a step marked [~] comes first), plus the parts of docs/design.md, docs/defects.md and docs/ui that it needs. Check that the working tree is clean and the tests pass. Then tell me in plain words what you will change, how we will know it is done, and anything I need to decide. Wait for my go-ahead before writing code. Do only this step.
+```
+
+**To end a step, finished or not:**
+
+```
+Close out this step. Run its "Done when" check, the tests and scripts/check.ps1, and show me the real results. Then update the marker and the Next step line in docs/roadmap.md, remove fixed defects from docs/defects.md and add new ones, and update docs/design.md if the design changed. Add an entry to docs/log.md, including what I should try by hand when the phase ends. Commit with the step number first, push, and tell me whether the GitHub checks passed. If anything is unfinished, mark the step [~] and say exactly where you stopped.
+```
+
+**To end a phase, in its own chat:**
+
+```
+Close out this phase. Go through the Phase gate in docs/roadmap.md one line at a time and show me the result of each. List every defect still open for this phase. Collect every "try by hand" note from docs/log.md and the checklist into one short list for me to test, and fix what I report. Do not change the version, tag anything or touch main until I say the phase is done.
+```
+
+**When your own testing is finished, in that same chat:**
+
+```
+The phase is done. Bump the version, add a log entry, commit and tag it, then fast-forward main to claude and push both, as the end of the Phase gate says. Set the Next step line in docs/roadmap.md to the first step of the next phase.
+```
+
+## Phase 1: Fix the foundation
+
+This phase adds almost nothing a player would notice. It makes everything after it cheaper, because events, saves and online play all rest on the same state and the same clock.
+
+| Step | Change | Done when |
+| --- | --- | --- |
+| `[ ]` **1-0** | Rename the engine to Bristlebit everywhere, following [rename.md](rename.md) | No file, folder or screen shows the old name, and every test still passes |
+| `[ ]` **1-1** | Repository: `main` fast-forwarded to `claude`, Rust version pinned, code formatted once, CI repaired, and the hedgehog icon from `branding/` on the program and the editor window (R40, R53, R150, R151) | CI passes on Windows and Linux, and the taskbar shows the hedgehog |
+| `[ ]` **1-2** | Lost work and crashes: R123, R124, R140, R152, R153, R157, R163, R164, R165 | Each has a named test, and closing with unsaved work asks first |
+| `[ ]` **1-3** | Wrong behaviour: R129 to R136, R138 | Each has a named test |
+| `[ ]` **1-4** | Node graph bugs: R143 to R146 | A counter, a score and a dice roll work as graphs |
+| `[ ]` **1-5** | One `SimState` holding the whole game: R126, R127, R139 | Save, reload, run 500 ticks: identical to never having saved |
+| `[ ]` **1-6** | One `tick` at 60 a second in both time modes: R125, R128, R148 | A 5-second timer takes 5 seconds at 30, 60 and 144 Hz |
+| `[ ]` **1-7** | Player slots, with menus per player: R142, R147 | Two simulations with the slots swapped stay identical |
+| `[ ]` **1-8** | Fixed view size with whole-number scaling | A 640×360 project shows the same area at 720p, 1080p, 1440p and 4K |
+| `[ ]` **1-9** | One `PlaySession`; files handled outside the simulation: R141 | The editor preview and the exported game share the same code |
+| `[ ]` **1-10** | Script API settled: writes in order, errors stop one entity, shared script files: R137, R149 | The three demos run on the new API version |
+| `[ ]` **1-11** | A small UI kit for the editor and for games, with the Inspector rebuilt on it | The Inspector works by mouse and keyboard, and an idle editor draws nothing |
+| `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
+| `[ ]` **1-13** | The panel system: five places around the work area, two panels stacked on one side, a preview while dragging, panels that shrink to the edge, and a saved layout. Stats is removed. Needs 1-11 (R98, R158, R159, R162) | A dropped panel is always visible, and closing and reopening the editor brings back the same layout |
+
+Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. Each step is its own commit, and the engine runs after every one.
+
+## Phase 2: Any genre, both looks
+
+A look decides how things are drawn, never how they behave. The same platformer should run in ASCII and in sprites with no change to its rules.
+
+| Step | Change | Done when |
+| --- | --- | --- |
+| `[ ]` **2-1** | A project look: ASCII, Sprites or Mixed, chosen in New Project and changeable later | Switching the look redraws a level and changes nothing else |
+| `[ ]` **2-2** | Named controls such as "jump", bound to keyboard, mouse and gamepad, and rebindable by players | Every demo works on a gamepad, menus included |
+| `[ ]` **2-3** | Rotation and transparency for sprites and glyphs | Both can be set from scripts and the inspector |
+| `[ ]` **2-4** | A movement body: gravity, floor, wall and ceiling contact, one-way platforms, slopes | A script can ask "am I on the floor?" |
+| `[ ]` **2-5** | Ready-made behaviours: grid walk, free walk, platformer, follow, patrol, projectile | A character walks and jumps with no script |
+| `[ ]` **2-6** | A HUD in pixels, with images, bars and the game's own fonts; a text-cell HUD stays available | A health bar with an icon, and an ASCII one |
+| `[ ]` **2-7** | Settings for players: volume, music fades, fullscreen, text entry, bigger text, and less shaking and flashing | A ready-made options menu any game can use |
+| `[ ]` **2-8** | Better particles, parallax backgrounds and screen fades | Each works in both looks |
+| `[ ]` **2-9** | The platformer demo and its tutorial | It is fun to play in both looks |
+
+## Phase 3: Events
+
+This is how people will make games without programming. An event is a list of plain commands, such as "show text" or "give item", attached to something on the map.
+
+| Step | Change | Done when |
+| --- | --- | --- |
+| `[ ]` **3-1** | One action catalogue: each engine action described once, with its inputs and help text | The script reference is generated from it |
+| `[ ]` **3-2** | Definitions and the Database screen: characters, enemies, items, skills, and tables you add yourself | A goblin is defined once and placed many times |
+| `[ ]` **3-3** | Named switches and variables, plus switches that belong to one object | An opened chest stays open after leaving the map and after reloading |
+| `[ ]` **3-4** | The event runner, inside `SimState` | Saving halfway through a conversation resumes on the same line |
+| `[ ]` **3-5** | The event editor: pages, conditions, triggers and a command list. Every line a player reads gets an ID, so it can be translated later | An NPC with a yes/no choice takes no typing beyond its lines |
+| `[ ]` **3-6** | Shared events and cutscenes: move routes, camera moves, waits | A short scene with two characters plays through |
+| `[ ]` **3-7** | Emberfall's town rebuilt with events, and a "no code" tutorial | `npc.rhai` (183 lines) is deleted and nothing is lost |
+| `[ ]` **3-8** | First outside test: someone who does not program makes a small scene with events while you watch and say nothing | What confused them is written down and goes into Phase 5 |
+
+Events are not only for RPGs. Triggers include entering an area, a timer, a stat such as health reaching zero and a named signal, so a platformer checkpoint or a boss door is an event too.
+
+## Phase 4: Tactics
+
+| Step | Change | Done when |
+| --- | --- | --- |
+| `[ ]` **4-1** | Team turns: act with any unit on your side, then end the turn | Works beside the three existing turn models |
+| `[ ]` **4-2** | Terrain costs, shared by pathfinding and movement range | Forest slows a unit in both |
+| `[ ]` **4-3** | Range and target selection with mouse or gamepad | Move, attack and cancel feel right |
+| `[ ]` **4-4** | Enemy decisions: score each move, pick the best | Enemies use terrain and focus weak units |
+| `[ ]` **4-5** | A tactics sample with made-up units: one map, three units a side | The sample plays start to finish with no engine code written just for it |
+
+## Phase 5: Easy to use
+
+| Step | Change | Done when |
+| --- | --- | --- |
+| `[ ]` **5-1** | Every open file is a document with its own undo, save and unsaved mark | One place decides what happens on close, rename and overwrite |
+| `[ ]` **5-2** | The whole editor moved to the UI kit and the new layout, with Map, Events, Graph, Script and Data tabs. The Hierarchy lists every object, the Console scrolls and filters, and the four big dialogs and the pop-up text boxes are gone (R160, R161) | It matches the agreed screens, and common edits need no typed commands |
+| `[ ]` **5-3** | Templates per genre and look | New Project gives something playable at once |
+| `[ ]` **5-4** | The node graph rebuilt on the action catalogue, with typed wires and errors on the node | It can do everything scripts can call |
+| `[ ]` **5-5** | Autotiling | Walls and grass edges draw themselves |
+| `[ ]` **5-6** | Messages, tooltips, command search, and the leftover editor defects | The defect register has no open editor rows |
+| `[ ]` **5-7** | A test with someone who has never used it | They finish the first tutorial without help |
+| `[ ]` **5-8** | The start screen and New Project rebuilt on the UI kit in the editor's own look: recent projects, samples, unsaved work and update notices; one New Project page with template, look, name and folder (R80, R105, R154 to R156) | The last project opens in one click, and a new one is made without leaving the page |
+| `[ ]` **5-9** | A safety net: autosave, crash recovery, an error log, and projects that record their engine version and are backed up before an upgrade | Ending the program mid-edit loses at most a minute of work |
+| `[ ]` **5-10** | Better testing inside the editor: pause, step, speed, a watch panel, and play from any spot | A stuck event can be found without reading a script |
+| `[ ]` **5-11** | Files and editor settings: sound import and preview, art credits, ASCII animation clips, themes and changeable shortcuts | A sound goes from the desktop to an event without leaving the editor |
+
+## Phase 6: Online
+
+| Step | Change | Done when |
+| --- | --- | --- |
+| `[ ]` **6-1** | A pretend network inside one program, with a check that both sides match | A mismatch is caught and reported |
+| `[ ]` **6-2** | Entity IDs that are never reused; compact snapshots | A player can reconnect mid-game |
+| `[ ]` **6-3** | Turn-based play over that network, with host and guest | The battle finishes at 150 ms delay with no mismatch |
+| `[ ]` **6-4** | A player hosts: the game runs on their computer, shows up in a list on the same network, and can be joined by address. Addresses are saved, so friends' games show in the same list. Hosting over the internet uses port forwarding, with in-game steps for it. Co-op and versus | Two computers on one network find each other, and two homes play a full battle by address |
+| `[ ]` **6-5** | The developer's own server: a small separate program that passes messages between players. They join with an invite code like FOREST-42 or from a list of open games | Two homes play a full battle by code and from the list with no router changes, and a player who drops out gets back in |
+| `[ ]` **6-6** | Online settings in the project: off, a player hosts, the developer's server, or both. The developer also picks a game list, invite codes, or both. Each has a ready-made lobby | A project changes from one to the other without touching an event or a script |
+
+The developer chooses how players connect, for each game. If Phase 6 has to shrink, 6-5 can move to after 1.0 and games still have 6-4.
+
+## Phase 7: Release
+
+| Step | Change | Done when |
+| --- | --- | --- |
+| `[ ]` **7-1** | Freeze project, level, save and script formats, with upgrades for older files | A 0.8 project opens in 1.0 |
+| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder, licence notices included, and an optional "Made with Ember2D" screen that is on by default | It runs on a computer without Ember2D |
+| `[ ]` **7-3** | Help inside the editor, plus the five sample games | Every action has a help entry |
+| `[ ]` **7-4** | README, website or store page, licences for bundled art and sound | A stranger can download and start |
+| `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |
+| `[ ]` **7-6** | An updater for people who download directly. It is a separate small program, asks first, and is never part of an exported game | An older version updates itself in one click, and a failed update leaves the old one working |
+| `[ ]` **7-7** | Cleanup: dead code, stale comments, a final speed check | The ASCII demo holds 60 frames a second on a 2-core computer, and a release candidate is tagged |
+| `[ ]` **7-8** | Public test: the release candidate goes on itch.io, and what people report gets fixed | Two weeks pass with no open S1 or S2 defect, then 1.0 is tagged |
+
+After 1.0: real-time online play, more than two players online, a translation screen, a Steam release, browser and mobile export, lighting and custom shaders, physics joints, and add-ons made by other people.
+
+## Decisions
+
+Settled by Pichu on 22 December 2026. Do not ask about these again. If one has to change, only the steps listed change with it.
+
+| Decision | Affects |
+| --- | --- |
+| Looks and platformer movement come before events | Phases 2 and 3 |
+| Events come before the rebuilt node graph | 3-5, 5-4 |
+| Scripts can share files. This replaces the September decision | 1-10 |
+| `on_input` may only send commands and open menus | 1-7; the shooter's player script is rewritten |
+| Definitions are in 1.0: define a thing once, place it many times. This replaces putting off prefabs | 3-2 |
+| Projects from 0.8 onward open in 1.0. The demos are converted by hand before that | 7-1 |
+| Players can switch between ASCII and sprites only if the developer allows it. It is off by default | 2-1, 2-7 |
+| Game text is stored so it can be translated. The translation screen comes after 1.0 | 3-1, 3-5 |
+| Ember2D ships a tactics sample with made-up units. Private games and their designs are never named in this repo | 4-5 |
+| Online play in 1.0 is turn-based, for two players | Phase 6 |
+| The developer picks how players connect. Ember2D does not run a shared server | 6-4 to 6-6 |
+| Ember2D is released on itch.io and GitHub. Steam can come later | 7-4, 7-5 |
+| Exported games show a "Made with Ember2D" screen by default, and the developer can turn it off | 7-2 |
+| Scripts open only in the Script tab, never beside the map. There is no script panel | 1-13, 5-2 |
+| The engine is called Bristlebit. RonaldoAPSD owns it, and NanoMoose Network (NMN) publishes it | 1-0, 7-4 |
+
+## Where the old phases went
+
+The old plan is [archived](archive/ember2d-master-plan.md). Code comments that
+name a step such as `7A-5` or a section such as `§5.4` refer to it.
+
+| Old | New |
+| --- | --- |
+| Phase 10: networking | Phase 6, with player slots and complete saves moved to Phase 1 |
+| Phase 11: presets, cleanup, prefabs | 5-3, 7-7 and 3-2 |
+| Phase 7E: editor features | Phase 5 |
+
+## Phase gate
+
+A phase is finished when all of these are true:
+
+1. `cargo build --workspace --bins --examples` and `cargo test --workspace` pass.
+2. `cargo clippy --workspace --all-targets` shows no new warnings since the last gate.
+3. `scripts/check.ps1` (Windows) and `scripts/check.sh` (Linux) pass.
+4. `cargo test --test replay` passes three times, each in a fresh process.
+5. The checklist sections the phase touched are run by hand and ticked.
+6. Every demo plays from start to finish.
+7. The phase's own proof works.
+
+Then bump the version, tag it, fast-forward `main` to `claude`, and push both.
+
+## Ideas for later
+
+Not part of any step. Promote an idea to a step or delete it.
+
+- A spatial index shared by collisions, raycasts and pathfinding (from R92).
+- Dropping image files from the desktop into the editor.
+- Skipping collision checks between two objects that never move.

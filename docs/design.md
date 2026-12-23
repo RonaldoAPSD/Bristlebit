@@ -1,0 +1,373 @@
+# Ember2D design
+
+How the engine is built, what is changing, and the rules it must keep.
+**Written:** 2026-12-22, against `842701f` (v0.5.11). When a step changes the
+design, update this file in the same commit.
+
+- "Today" sections describe the code as it is.
+- "Proposed" sections describe where [roadmap.md](roadmap.md) is taking it.
+
+Ember2D's foundation is sound and should stay: four crates, a simulation with no window or GPU in it, and scripts as the way games are built. What needs redesign before 1.0 is ownership. Game state, the order of a step and player identity are each spread over several places, and most of the serious bugs in the December review come from that.
+
+This design proposes eight changes. The first four are the ones networking and tactics games depend on, so they come before new features.
+
+It describes the `claude` branch at `842701f` (v0.5.11). R-numbers refer to [defects.md](defects.md).
+
+## The engine today
+
+Four crates, about 66,000 lines with tests. An arrow means "depends on", and nothing points back up.
+
+```mermaid
+flowchart TD
+  app["ember2d-app<br/>starts the program, switches editor and play"]
+  editor["ember2d-editor<br/>level grid, scripts, tilesets, clips, export"]
+  engine["ember2d<br/>main loop, renderer, input, audio, PlayState"]
+  sim["ember2d-sim<br/>World, Simulation, ScriptEngine, content formats"]
+  app --> editor
+  app --> engine
+  editor --> engine
+  editor --> sim
+  engine --> sim
+```
+
+Three ideas carry the engine:
+
+- **Games are data plus scripts.** A project is a folder of levels, Rhai scripts, tilesets and clips. No engine code knows which genre it is running.
+- **Scripts never touch the world directly.** They read a snapshot and queue changes, which are applied after the pass. Every script in a pass therefore sees the same world.
+- **The simulation is repeatable.** The same level, seed and input give the same result, and the replay test checks it.
+
+## How one step runs
+
+Half of the game's rule order lives outside the simulation. Steps 1, 3 and 5 decide when rules run, and all three sit in the crate that also owns the window.
+
+```mermaid
+flowchart TD
+  subgraph host["ember2d (window side)"]
+    s1["1. Pick a clock (engine.rs)"]
+    s2["2. Claim input (sim.rs)"]
+    s3["3. Check animations (play.rs)"]
+    s5["5. Physics and collisions (sim.rs)"]
+    s7["7. Draw and change state"]
+  end
+  subgraph rules["ember2d-sim (rules)"]
+    s4["4. Simulation::step<br/>menus, clips, scenes, on_input, on_update, on_turn"]
+    s6["6. Simulation::late_step<br/>walls, exits, on_collide"]
+  end
+  s1 --> s2 --> s3 --> s4 --> s5 --> s6 --> s7
+```
+
+- **Step 1:** real time runs 60 fixed steps a second; turn mode runs one step per drawn frame.
+- **Step 3:** if the next actor is still animating, step 4 is skipped this time.
+- **Step 5:** physics runs in real time only; in turn mode, collisions run only after a turn was taken.
+
+In turn mode, the scheduler picks the actor with the earliest due time. A player's `on_input` queues a command, `on_turn` carries it out, and the cost of the action sets when that actor is due again.
+
+## Where game state lives
+
+A running game is spread over five owners, and a save copies some of them by hand. Anything missing from the last column is lost or reset after loading.
+
+| Owner | What it holds | In a save? |
+| --- | --- | --- |
+| `World` | Entities, components, tilemaps, field of view, exits | Yes |
+| `Simulation` | Scheduler, globals, clips, turn number, scenes, menus | Yes |
+| `Simulation` | Step count, camera settings | No (R126) |
+| `ScriptEngine` | Random generator | No (R126) |
+| `ScriptEngine` | Timers, scripts waiting for `on_start`, disabled scripts | No (losing timers is documented) |
+| `ScriptEngine` | Code generated from node graphs | No (R127) |
+| `Engine` | Persistent values shared between levels | Yes |
+| `PlayState` | Animations in progress, buffered key presses | No, and it can delay the rules |
+
+A script call reads and writes in two halves:
+
+- **Reads** come from a `WorldSnapshot`, rebuilt each step and again for each extra AI turn in that step.
+- **Writes** go into 42 separate `pending_…` fields. They are applied one kind at a time: all spawns, then all velocities, then all positions, and so on. The order a script made its calls in is lost between kinds.
+
+## Where the design strains
+
+Eight weak points explain most of the open defects. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
+
+| Weak point | What it causes |
+| --- | --- |
+| **State has no single owner.** Each new field must be copied into the save by hand. | R126, R127, R139; a desync check would also miss things |
+| **The step is split across crates and has two clocks.** | R125 (turn timers follow the frame rate), R128 (saving mid-turn gives a free turn) |
+| **Rules know who is at this keyboard.** `Local` and `Remote` are different kinds of actor. | R142 (two machines disagree on turn order) |
+| **Menus belong to the whole game (new).** One keyboard drives one set of menus stored in the simulation. | Two online players would share a cursor |
+| **The screen leaks into the rules (partly new).** Scripts can read the camera and window size, and an unfinished animation delays the next turn by real time. | Different monitors can give different results |
+| **Two copies of the play loop.** The editor and the standalone game each load levels and saves separately. | R123, R124; each fix is needed twice |
+| **An entity can be described three ways:** `TileRecord`, `PlayerRecord`, and script spawn calls. | No clean home for a large cast of units |
+| **The editor has no idea of a "document".** `EditorState` has 95 fields, and the unsaved flag is set by hand in 65 places. | R164, R124, R132 |
+
+## Proposed design
+
+The simulation becomes one function over one state. The crates stay as they are; what moves is who owns what.
+
+```mermaid
+flowchart TD
+  host["Host: window, network, replay or test"]
+  subgraph tick["Simulation::tick, 60 a second in both time modes"]
+    order["1. Commands from each slot<br/>2. Timers and clips<br/>3. Scenes, then on_update<br/>4. Next turn, if due<br/>5. Physics and collisions<br/>6. on_collide and level exits<br/>7. Save or change level, last"]
+    state["SimState<br/>world, scheduler, counts, random, timers,<br/>globals, persistent values, scenes, camera, clips"]
+    order --- state
+  end
+  out["Presentation and files"]
+  uses["Save, reconnect, desync check, replay test"]
+  host -->|TickInput| order
+  order -->|TickOutput| out
+  state --> uses
+```
+
+### Core: before new features
+
+**1. One `SimState`.** Move every value that affects the game into one serializable struct. `ScriptEngine` keeps only compiled scripts and its Rhai engine. Saving writes the struct, with a version number, so a new field is saved without anyone remembering to add it. *Closes R126, R127, R139.*
+
+**2. One `tick`, one clock.** Move the order from `ember2d/src/sim.rs` into the simulation and run it 60 times a second in both modes. Turn mode still skips physics. Saves and level changes happen last, after the turn is paid for. *Closes R125, R128.*
+
+**3. Player slots.** Replace `Local` and `Remote` with `Player(slot)`, and add a `team` to each actor. The host knows which slot is yours. `on_input` may only submit commands or open that player's own menus, so commands are the only thing sent over a network. *Closes R142.*
+
+**4. Rules never see the screen.** Give each project a fixed view size, such as 640×360. Count animation waits in ticks inside the simulation. Scripts then read the same numbers on every machine.
+
+### Around the core: each one stands alone
+
+**5. One `PlaySession`, with files on the host side.** The editor preview and the standalone game share one object that starts, loads and switches levels. It loads the next level fully before letting go of the current one. All reading goes through `LevelSource`, and all writing uses a temporary file and a rename. *Closes R123, R140, R141, and the preview half of R124.*
+
+**6. Entity definitions.** One named record describes a thing: sprite, collider, script, stats, team. A placed tile, the player start and `ctx.spawn("goblin", x, y)` all point at it, with optional overrides. This is the unit catalogue and most of prefabs.
+
+**7. A script contract worth freezing.** Put all writes in one ordered list, so calls apply in the order they were made. Allow shared script files, so one damage formula serves the forecast, the attack and the enemy AI. One script error stops that entity, not every entity using the script. *Closes R137.*
+
+**8. Editor documents.** Level, script, palette and project settings each become a document with a path, an unsaved flag, undo and a save. Closing, renaming and overwriting are then checked in one place. *Closes R164, R132, and the rest of R124.*
+
+### What should not change
+
+- **The four crates and the no-window rule.** They held up for over 200 commits.
+- **`World` as plain ordered maps.** An ECS library would add speed you do not need: 293 entities cost 2.7 ms a step, and most of that is script time.
+- **Snapshot reads.** They cost 0.29 ms in the same test and keep scripts predictable.
+- **The tilemap, scene stack, own editor chrome and own renderer.** All are working and tested.
+
+The order of work is in [roadmap.md](roadmap.md). Changes 1 to 5 and 7 are its Phase 1, change 6 is part of Phase 3, and change 8 is part of Phase 5.
+
+## Making games: three ways in, two looks out
+
+People can build with events, a node graph or scripts, and mix them in one project. All three use the same actions, so none of them falls behind when the engine grows.
+
+```mermaid
+flowchart TD
+  events["Events"] --> cat
+  graph1["Node graph"] --> cat
+  scripts["Scripts (Rhai)"] --> cat
+  cat["Action catalogue<br/>each action described once"] --> state["SimState"]
+  state --> ascii["ASCII look"]
+  state --> sprites["Sprite look"]
+```
+
+### Looks
+
+A look is a project setting that chooses how things are drawn. It never changes speed, collisions or turn order, so one game can be played in either look.
+
+- **Most of the data exists.** A placed tile already stores a character and can also store a sprite. Today the sprite replaces the character when the level loads; the change is to keep both.
+- **Units stay the same.** Gravity, jump height and speed are measured in world cells, never in pixels or characters.
+- **ASCII gets its own choices:** tall or square cells, and smooth movement or stepping from cell to cell. A roguelike suits stepping and a platformer suits smooth.
+- **Mixed stays possible.** Each object can override the project's look.
+
+### Events
+
+An event belongs to an object, an area or the whole project. It has one or more pages, and each page has conditions, an appearance, a trigger and a list of commands. When several pages qualify, the highest-numbered one is used, as in [RPG Maker](https://rpgmakerofficial.com/product/MZ_help-en/01_09_03.html), so its users will feel at home.
+
+| Part | First version |
+| --- | --- |
+| Triggers | Action button, touch, enter area, automatic, background, timer, signal, a stat reaching a set value |
+| Conditions | Switch, variable, the object's own switch, item held, definition present |
+| Talking | Show text, show choices, enter text or a number |
+| Flow | If/else, loop, wait, call a shared event, stop |
+| Memory | Set switch, set variable, give or take item |
+| World | Move along a route, change level, create, remove, change appearance or behaviour |
+| Presentation | Sound, music, camera move, shake, fade |
+| Advanced | Send signal, open scene, run script, save |
+
+Three design rules make events dependable:
+
+1. **Events are run directly, not turned into scripts.** A Rhai function cannot pause halfway, but "show text, then wait" must. The runner keeps its place in the list instead.
+2. **That place is part of `SimState`.** Saving mid-conversation, replays and online play then work without extra code.
+3. **An object's own switches are stored by level and object,** outside the level itself. That is why an opened chest stays open when you come back.
+
+## UI kit
+
+The engine gets its own small set of UI parts, shared by the editor and by games. It adds no new libraries: it builds on `UiPainter`, which already draws text, images and framed panels in the `ember2d` crate.
+
+One call places a control, draws it and reports what the user did. Today those are three pieces of code in different files.
+
+| Group | In 1.0 |
+| --- | --- |
+| Layout | Row, column, split, scroll area, folding section, tabs |
+| Controls | Label, button, checkbox, choice, number, slider, text field, dropdown |
+| Showing data | List, tree, table, image, progress bar |
+| On top | Menu, tooltip, dialog, message |
+| Shared behaviour | Mouse, keyboard and gamepad focus, copy and paste, drag and drop, themes, UI scale |
+
+That is 23 parts. The editor alone also needs docking panels, the script editor and the node canvas, which stay outside the kit so that games do not carry them.
+
+**Left out of 1.0:** rich text, animation, charts, typing for languages that need an input method, and screen reader support. The last two matter for a public tool, so they come first after 1.0.
+
+### Keeping it light and solid
+
+These are targets, not measurements.
+
+- **Light:** nothing is redrawn when nothing changed. Only rows in view are laid out, so a list of 10,000 items costs the same as one of 20.
+- **Small:** at most 200 KB added to an exported game.
+- **Solid:** no size, text or value can crash it, which is the R165 kind of bug. Every part has tests that run without a window.
+- **Limited:** a new part goes in only when two screens need it.
+
+## Panels
+
+Each panel has one job, and each job has one panel. There are six, in fixed places around the work area.
+
+| Place | Its job | Panels |
+| --- | --- | --- |
+| Left, top | What is in it | Hierarchy |
+| Left, bottom | What you can add | Palette on the map, Commands for events, Nodes for graphs |
+| Middle | What you work on | Map, event, graph, script, table, tileset, clip, settings, help |
+| Bottom | Things to look up | Files, Console, Watch |
+| Right | What you picked | Inspector |
+
+Watch is new: switches, variables, speed and turns while the game runs. The Commands and Nodes lists are the Palette with other contents, not extra panels. In the Data tab, the left side holds the tables and their rows.
+
+What goes away:
+
+- **Stats.** It counts tiles by tag, so tiles with no tag all show the same number.
+- **The Script Editor panel, and the palette, tileset, clip and project dialogs.** They become tabs in the middle, or part of the Inspector. A script opens only in the Script tab, never beside the map.
+- **Pop-up text boxes.** Values are typed in the row itself.
+- **The Layers and Theme menus.** Layers move to the tool strip, and themes to Editor Settings.
+
+Rules for the panel system:
+
+1. **Only a panel you can see takes the keyboard, the mouse or the wheel.** One function answers "which panel is here", and it uses the panels that were drawn.
+2. **A side can hold two panels stacked, or several as tabs.** Today it can only hold tabs.
+3. **A dropped panel becomes the visible one.** A preview shows where it will land before you let go.
+4. **Text is always cut at the panel's edge, and every list scrolls.**
+5. **The layout is saved for each tab.** Reset Layout puts it back.
+
+## Online play
+
+Online play is off until the developer turns it on in project settings. They then choose one way to connect, or both.
+
+|  | A player hosts | The developer's server |
+| --- | --- | --- |
+| Who runs it | The host's own computer | A small server the developer runs |
+| How players join | A list of games on the same network plus saved addresses, or a new address typed in | An invite code such as FOREST-42, a list of open games, or both, as the developer chooses. Works from anywhere |
+| Setup | None for the developer. Over the internet, the host sets up port forwarding once, with steps shown in the game. A few providers do not allow it, and those hosts need the server option | The developer keeps the server running. Players set up nothing |
+| When it stops working | When the host leaves | When the server is off |
+
+Three rules keep the two choices the same underneath:
+
+1. **Both carry the same messages.** Players send commands, and every computer runs the same simulation. Only the connection differs, so events and scripts cannot tell which one is in use.
+2. **The server never runs the game.** It gives out codes, can list open games, and passes messages along. One server program works for every Ember2D game, and it stays small.
+3. **The network code stays out of the simulation.** It lives on the host side, beside the window and the files.
+
+Both refuse to connect players whose game versions differ. Both treat everything that arrives as untrusted: a command is checked against the rules before it runs. Codes run out when a game ends, and the server limits how fast anyone can guess them.
+
+## Exported games
+
+Today an exported game contains the whole editor. Export copies the running Ember2D program, renames it and adds a marker file that tells it to start as a game.
+
+A trial build with the editor left out shows what can be saved. Sizes are for the program alone, on Linux, before any game files.
+
+| Build | Size | Zipped |
+| --- | --- | --- |
+| Ember2D, which is what games ship with today | 20.6 MB | 7.8 MB |
+| Game player: editor removed | 18.3 MB | 6.9 MB |
+| Game player: also fully optimised, and reading only PNG and JPEG images | 14.0 MB | 5.7 MB |
+
+The roguelike's title screen ran from the smallest build. Sizes exclude debug information, which adds about 7 MB on Linux if it is left in.
+
+- **The editor is only a small part of the size.** Graphics, scripting, sound and windowing are most of it, and every game needs them.
+- **Speed barely changes.** The editor's code does not run during a game, so removing it saves disk space, not processor time.
+- **Optional parts could go further.** A game with no sound or no gamepad support could leave those out, but each option is one more version to test. Measure first.
+
+## Gaps for other kinds of 2D game
+
+Top-down, grid and turn-based games are well covered. Platformers, physics games and effects-heavy games are not. These gaps apply to both looks, because characters and sprites already share one renderer.
+
+| Gap | Today | Games it blocks | Priority |
+| --- | --- | --- | --- |
+| Platformer movement | Velocity and box collisions; no gravity, ground check, one-way platforms or slopes | Platformers, metroidvanias | High |
+| Input actions | Scripts name physical keys; no rebinding, mouse wheel or text entry | All, for players who need other controls | High |
+| Player settings | Scripts cannot set volume, fade music or go fullscreen | Any released game | High |
+| Sprite rotation and transparency | The renderer can rotate; sprites have no angle or alpha | Shooters, racing, most effects | High, small |
+| HUD in pixels, with images | HUD draws on the character grid, text and boxes only | Anything with icons or portraits | High |
+| Particles, parallax, screen fades | Particles are single characters; the others do not exist | Polish in every genre | Medium |
+| Autotiling | Each wall or grass edge is placed by hand | Large sprite maps | Medium |
+| Circle shapes, bouncing, joints | Boxes only | Pinball, physics puzzles | Low |
+| Lighting and custom shaders | One built-in shader | Horror, stylised looks | Low |
+| Web and mobile export | Export copies the program for the current system | Browser and phone games | After 1.0 |
+
+Phase 2 covers the High rows and the effects. Its platformer demo, playable in both looks, is the proof.
+
+## Visual scripting
+
+The node graph runs, but simple graphs fail in ways a beginner cannot diagnose. It was last changed in September (step 7.5-12), which made the generated code safer without adding nodes. No demo uses it.
+
+### Broken now
+
+The first, second and fourth were confirmed by running small graphs through the simulation, and the third by connecting nodes in the graph code.
+
+- **Variables forget their value every step.** A counter that should reach 5 stays at 1, because each variable is reset to 0 whenever the script runs.
+- **Adding to an unset global stops the script.** A score counter fails on its first step with `Function not found: + ((), f64)`.
+- **Two events cannot lead to the same node.** Connecting the second one silently removes the first.
+- **Number nodes do not fit whole-number inputs.** A 1 to 6 dice roll built with them stops the script.
+- **Graph scripts stop working after loading a save (R127).**
+
+### Missing
+
+There are 63 kinds of node, which reach about 55 of the 188 differently named script functions. Nothing covers sprites, animation clips, turns, tiles, menus, scenes, gamepads or pathfinding. There are no loops or reusable functions, and actions such as Set Position only affect the graph's own entity.
+
+### Proposed redesign
+
+1. **Fix the five bugs first.** Store graph variables with `set_var`, so they last and are saved.
+2. **Describe each script function once:** name, inputs, types, category and help text. Build the Rhai registration, the node and the documentation from that entry, so new functions get a node without extra work.
+3. **Type the connections.** Colour them by type, convert numbers automatically and refuse wires that cannot work.
+4. **Add a Target input, loops, and the `on_input` and `on_turn` events.**
+5. **Show errors on the node that caused them,** with live values while previewing.
+6. **Rebuild one demo with graphs only.** That is the test that it works.
+
+In the plan, item 1 is steps 1-4 and 1-5, item 2 is step 3-1, and the rest is step 5-4.
+
+The claims about today's engine come from reading the code, the review's tests and the graph tests above. Nothing was changed in the repository, and none of the proposed changes has been prototyped.
+
+## Rules the engine must keep
+
+Each rule names what enforces it. A rule marked with a step is not true yet.
+
+### The simulation is repeatable
+
+| Rule | Enforced by |
+| --- | --- |
+| No looping over a `HashMap` or `HashSet`; lookups are fine | `ember2d-sim/clippy.toml`, review |
+| Random numbers come only from the seeded generator | `ember2d-sim/Cargo.toml` leaves out system randomness |
+| No clocks, files or printing inside `ember2d-sim` | `scripts/check.*`; script loading and saves still break this until 1-9 |
+| No `sin`, `cos`, `atan2`, `exp` or `powf`; use `math::atan2_approx` | Review |
+| Sort floats with `total_cmp` | Review |
+| Drawing never affects the rules | True for particles and shake; animations and view size from 1-6 and 1-8 |
+| Every value that affects the game is in `SimState` | From 1-5, by the save-and-continue test |
+
+### The simulation stands alone
+
+`ember2d-sim` depends on serde, ron, rhai and rand, and nothing else.
+`scripts/check.sh` fails if that changes.
+
+### Scripts are a contract
+
+- `ember2d-scripting-api.md` lists every function, updated in the commit that changes it.
+- A breaking change raises `API_VERSION` and says how to update a script.
+- A script can never crash, hang or close the editor.
+- Setting something on a missing entity does nothing; reading returns the documented default.
+
+### Looks and genres are never special cases
+
+- No rule asks which look or genre a project uses.
+- New genre features are parts anyone can use, not modes.
+
+### The editor never loses work
+
+- Anything that destroys work asks first. R164 and R124 break this until 1-2.
+- Clicks on menus and panels never reach the canvas.
+- Panels never draw over open menus.
+- Every clickable thing is registered when it is drawn (`UiFrame`).

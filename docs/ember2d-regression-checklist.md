@@ -1,8 +1,7 @@
 # Ember2D — Regression Checklist
 
 **Written against:** the `claude` branch — current phase/step status lives
-in `docs/ember2d-master-plan.md` §2, not duplicated here (R36,
-docs/ember2d-master-plan.md §3.2).
+in `docs/roadmap.md`, not duplicated here.
 **Purpose:** the definition of "working" for everything automated tests
 still can't see — editor interactions, visual rendering, and anything
 needing a live window. **Corrected in Step 4k**: Phase 4 added real
@@ -183,7 +182,7 @@ completely separate system — checked in §8 instead.)*
 
 ## 10. Editor — node graph
 
-Only until visual scripting is shelved. Afterwards, confirm old levels with graphs still load.
+Visual scripting stays: roadmap step 1-4 fixes its bugs and 5-4 rebuilds it.
 
 - [✓] Graph editor opens for a tile; add/drag/connect/delete nodes (8 gate, 2026-10-01)
 - [ ] Inline parameter editing; node copy/paste
@@ -468,14 +467,8 @@ Exercise at least one function from every API group (see `ember2d-scripting-api.
 
 ## 14. Known defects
 
-**Corrected in 7A-6** (docs/ember2d-master-plan.md §5.1, R36): this used to
-keep its own copy of every defect's fixed/unfixed status, which is exactly
-the kind of duplicate bookkeeping that drifted from the tree (this table
-had gone stale itself before the fix). `docs/ember2d-master-plan.md` §3 is
-the one defect register — D1–D22, R1–R40, E1–E6, each with a status marker
-(`[x]` fixed, `[~]` in progress, `[ ]` not started, `[-]` dropped) and the
-commit or step that fixes it. Check a row there before assuming a manual
-test failure is a new regression rather than a known, already-tracked one.
+`docs/defects.md` is the one list of open bugs. Check it before assuming a
+manual test failure is new.
 
 ## 15. Determinism / replay gate (Phase 5 Step 5h+)
 
