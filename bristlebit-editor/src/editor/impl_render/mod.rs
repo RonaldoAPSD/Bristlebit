@@ -660,6 +660,19 @@ impl EditorState {
             );
         }
 
+        if let EditorMode::Question(q) = &self.mode {
+            ui::draw_question(
+                &mut painter,
+                self.font.as_mut(),
+                &self.theme,
+                &self.theme_chrome_tex,
+                q,
+                screen_w,
+                screen_h,
+                &mut self.ui_frame,
+            );
+        }
+
         if let EditorMode::ContextMenu(cm) = &self.mode {
             ui::draw_context_menu(
                 &mut painter,

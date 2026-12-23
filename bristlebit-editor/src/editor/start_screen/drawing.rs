@@ -177,6 +177,7 @@ pub(super) fn draw_text_step(
     info: &str,
     hint: &str,
     buffer: &str,
+    problem: Option<&str>,
 ) {
     let wiz_x = (sw.saturating_sub(WIZ_W)) / 2;
     let wiz_y = 5;
@@ -224,7 +225,12 @@ pub(super) fn draw_text_step(
         format!("{}|", buffer)
     };
     renderer.draw_str(wiz_x + 4, wiz_y + 5, &display, Color::Black, Color::White);
-    renderer.draw_str(wiz_x + 3, wiz_y + 8, info, Color::DarkGrey, Color::Black);
+    // What is wrong with the text takes the place of what it is for.
+    let (note, note_fg) = match problem {
+        Some(problem) => (keep_tail(font, problem, field_w), Color::Yellow),
+        None => (info.to_string(), Color::DarkGrey),
+    };
+    renderer.draw_str(wiz_x + 3, wiz_y + 8, &note, note_fg, Color::Black);
     draw_hint_bar(renderer, font, sw, sh, hint);
 }
 
@@ -660,11 +666,11 @@ pub(super) fn draw_browser(
                             ProjectData::name_for(&fb_path.join(name).to_string_lossy())
                         )
                     } else {
-                        // Extract filename only for display
-                        std::path::Path::new(name)
-                            .file_name()
-                            .map(|n| n.to_string_lossy().to_string())
-                            .unwrap_or_else(|| name.to_string())
+                        // A level shows its path inside the project, since
+                        // two subfolders can hold levels of the same name.
+                        let path = std::path::Path::new(name);
+                        let shown = path.strip_prefix(fb_path).unwrap_or(path).to_string_lossy();
+                        keep_tail(font, &shown, item_w.saturating_sub(2))
                     };
                     (disp, Color::White, Color::Black, Color::White, Color::DarkBlue)
                 }

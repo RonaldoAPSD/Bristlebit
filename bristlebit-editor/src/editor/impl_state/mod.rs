@@ -15,6 +15,7 @@
 use super::commands::Command;
 use super::palette::same_paint;
 use super::panel::PanelId;
+use super::questions::AfterSave;
 use super::ui::{bresenham, transform_offset, ToolbarAction};
 use super::EditorMode;
 use super::EditorState;
@@ -26,13 +27,17 @@ impl EditorState {
     /// Actually perform a level switch, replacing this whole `EditorState`
     /// with a freshly loaded one while keeping project context (7C-6,
     /// master plan §5.3) — shared by `file_and_script.rs`'s direct-switch
-    /// path (nothing unsaved, so no confirmation needed) and
-    /// `input/modal.rs`'s `ConfirmSwitchLevel` "Yes" handler (there was
-    /// something to lose, so the user already confirmed). On load
+    /// path (nothing unsaved, so no question needed) and
+    /// `questions.rs`'s "Save before switching level?" (there was
+    /// something to lose, so the user has already answered). On load
     /// failure, `self` is simply left as it was — there's nothing else to
     /// fall back to.
     pub(super) fn switch_to_level(&mut self, path: &str) {
-        if let Ok(mut ns) = EditorState::load(path) {
+        let loaded = EditorState::load(path);
+        if let Err(e) = &loaded {
+            self.console_log.push(LogEntry::error(e.clone()));
+        }
+        if let Ok(mut ns) = loaded {
             ns.project_folder = self.project_folder.clone();
             ns.project_name = self.project_name.clone();
             ns.panels = self.panels.clone();
@@ -60,6 +65,13 @@ impl EditorState {
             self.prefs = ns.prefs;
             self.prefs_store = ns.prefs_store;
             self.ui_space = ns.ui_space;
+            // The project's own things, which do not change with the level
+            // (R166). Without these the palette went back to the built-in
+            // one, and its next save wrote that over the project's.
+            self.palette = ns.palette;
+            self.palette_saved = ns.palette_saved;
+            self.sprites = ns.sprites;
+            self.world_cell = ns.world_cell;
             // R104 (§3 in the master plan): the click that got us here —
             // the "Switch Level?" modal's [ YES ], which sits over the
             // canvas — is usually still held for a few frames, and the
@@ -71,7 +83,9 @@ impl EditorState {
         }
     }
 
-    pub(super) fn save(&mut self) {
+    /// Saves the level. `false` when it could not be written; the reason is
+    /// then in the message bar and the level is still marked unsaved.
+    pub(super) fn save(&mut self) -> bool {
         let mut data = self.grid.to_level_data();
         self.migrate_graph_sidecars(&mut data);
         match data.save(&self.save_path) {
@@ -103,17 +117,43 @@ impl EditorState {
         // grew an untracked file next to it even when nothing about the
         // palette changed. `save_palette()` now only runs from the palette
         // editor's own explicit "Save & Close" / delete actions.
+        !self.unsaved
     }
 
     // `migrate_graph_sidecars` moved to `graph_sidecars.rs` (7D-3, master
     // plan §5.4) — see that file's own header comment.
 
-    pub(super) fn save_palette(&mut self) {
-        if let Some(ref folder) = self.project_folder {
-            let path = format!("{}/project.palette.ron", folder);
-            if let Err(e) = self.palette.save(&path) {
-                eprintln!("Failed to save palette: {}", e);
-            }
+    /// Saves the palette into the project. `false` when it could not be.
+    pub(super) fn save_palette(&mut self) -> bool {
+        let Some(ref folder) = self.project_folder else { return false };
+        let path = format!("{}/project.palette.ron", folder);
+        if let Err(e) = self.palette.save(&path) {
+            self.console_log.push(LogEntry::error(format!("Failed to save palette: {e}")));
+            self.save_message = Some(format!("Save FAILED: {e}"));
+            self.save_message_timer = 0;
+            return false;
+        }
+        self.palette_saved = self.palette.tiles_text();
+        true
+    }
+
+    /// Whether the palette's tiles differ from the project's saved ones. By
+    /// comparing, not by a flag, so undoing an edit counts as no change.
+    /// Without a project there is nowhere to save a palette, so there is
+    /// nothing to ask about.
+    pub(super) fn palette_unsaved(&self) -> bool {
+        self.project_folder.is_some() && self.palette.tiles_text() != self.palette_saved
+    }
+
+    /// Opens a script from the Files panel. Unsaved edits to the script that
+    /// is open now are asked about first; if it is the same one, it is shown
+    /// as it is instead of being read again over the edits.
+    pub(super) fn open_script(&mut self, name: &str) {
+        if self.script_unsaved && self.script_path.as_deref() == Some(name) {
+            self.mode = EditorMode::Script;
+            self.focused_panel = Some(PanelId::ScriptEditor);
+        } else if !self.ask_to_save(AfterSave::OpenScript { name: name.to_string() }) {
+            self.load_script(name);
         }
     }
 
@@ -459,7 +499,8 @@ impl EditorState {
         };
     }
 
-    pub(super) fn save_script(&mut self) {
+    /// Saves the open script. `false` when it could not be written.
+    pub(super) fn save_script(&mut self) -> bool {
         if let (Some(ref folder), Some(ref name)) = (&self.project_folder, &self.script_path) {
             let path = format!("{}/{}", folder, name);
             // R109: the file's own line endings and final newline, as loaded.
@@ -467,8 +508,10 @@ impl EditorState {
             if self.script_trailing_newline {
                 content.push_str(self.script_eol);
             }
-            if let Err(e) = std::fs::write(&path, content) {
+            if let Err(e) = bristlebit_sim::save::write_file(&path, content) {
                 self.console_log.push(LogEntry::error(format!("Failed to save script: {}", e)));
+                self.save_message = Some(format!("Save FAILED: {}", e));
+                self.save_message_timer = 0;
             } else {
                 self.script_unsaved = false;
                 self.save_message = Some(format!("Saved script: {}", name));
@@ -476,6 +519,7 @@ impl EditorState {
                 self.check_script_syntax();
             }
         }
+        !self.script_unsaved
     }
 
     // `make_player_tile_record` (a `TileRecord` copy of the player for
@@ -505,8 +549,6 @@ impl EditorState {
     }
 
     pub(super) fn dispatch_toolbar_action(&mut self, action: ToolbarAction) {
-        use super::commands::UndoStack;
-        use super::grid::LevelGrid;
         use super::TextInputPurpose;
         match action {
             ToolbarAction::SetTool(tool) => {
@@ -595,13 +637,6 @@ impl EditorState {
             ToolbarAction::ProjectSettings => {
                 self.open_project_settings();
             }
-            ToolbarAction::NewLevel => {
-                self.grid = LevelGrid::new(super::DEFAULT_LEVEL_W, super::DEFAULT_LEVEL_H);
-                self.undo = UndoStack::new();
-                self.unsaved = false;
-                self.save_message = Some("New level created".to_string());
-                self.save_message_timer = 0;
-            }
             ToolbarAction::NewScript => {
                 self.prompt_buffer.clear();
                 self.mode = EditorMode::Prompt(TextInputPurpose::NewScriptName);
@@ -661,6 +696,9 @@ impl EditorState {
 // `export.rs`'s own header comment for why (Phase 7 Part 1f, this file's
 // 600-line budget).
 mod export;
+
+// New Level, Rename Level and Save As: see `level_files.rs`.
+mod level_files;
 
 // `migrate_graph_sidecars` lives in its own file too (7D-3, master plan
 // §5.4) — see `graph_sidecars.rs`'s own header comment.

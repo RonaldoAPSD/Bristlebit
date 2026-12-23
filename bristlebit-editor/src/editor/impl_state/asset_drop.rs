@@ -73,17 +73,6 @@ impl EditorState {
         true
     }
 
-    /// Topmost panel actually DRAWN at `(px, py)` (points) — unlike
-    /// `PanelManager::panel_at`, a docked panel hidden behind another tab
-    /// doesn't count.
-    fn drawn_panel_at(&self, px: f32, py: f32) -> Option<PanelId> {
-        self.panels
-            .in_draw_order()
-            .into_iter()
-            .rev()
-            .find(|&id| self.panels.get(id).contains(px, py))
-    }
-
     /// Where a drag released at the mouse would land — `Some(None)` for the
     /// palette, `Some(Some(cell))` for a canvas cell, `None` for nowhere.
     /// Also what the drag ghost uses to show the target while dragging.
@@ -95,7 +84,7 @@ impl EditorState {
             return None;
         }
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-        match self.drawn_panel_at(px, py) {
+        match self.panels.panel_at(px, py) {
             Some(PanelId::Palette) => Some(None),
             Some(PanelId::Viewport) => self
                 .mouse_to_grid(mouse.pixel_x, mouse.pixel_y)

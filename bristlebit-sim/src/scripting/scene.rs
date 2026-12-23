@@ -193,9 +193,13 @@ impl ScriptCtx {
             .map(|s| s.data.clone())
             .unwrap_or(Dynamic::UNIT)
     }
-    /// Leave play mode and close the game.
+    /// Close the game. In an editor preview the game is only the preview, so
+    /// this goes back to the editor (R124): closing the program there would
+    /// take the level being edited with it.
     pub fn quit_game(&mut self) {
-        self.inner.borrow_mut().scene.flow = Some(FlowRequest::Quit);
+        let mut state = self.inner.borrow_mut();
+        let preview = state.scene.editor_preview;
+        state.scene.flow = Some(if preview { FlowRequest::ToEditor } else { FlowRequest::Quit });
     }
     /// Return to the editor (a no-op outside an editor preview — check
     /// `is_editor_preview()`).

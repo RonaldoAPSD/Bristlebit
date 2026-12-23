@@ -13,16 +13,11 @@ use super::ui::{self, ToolKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalPurpose {
-    /// Only shown when `self.unsaved` — see `handle_file_browser_click`'s
-    /// own comment (7C-6, master plan §5.3): a switch that would lose
-    /// nothing isn't destructive, so it proceeds straight through instead
-    /// of asking.
-    ConfirmSwitchLevel { path: String },
     /// Always shown, unconditionally — a new level's own name prompt (and
     /// the auto-save it triggers) is easy to click into by mistake before
     /// realizing the current level is about to be replaced (7C-6, master
     /// plan §5.3, CLAUDE.md's "Development Rules": "new level... confirms
-    /// first," no `unsaved` qualifier there, unlike level switch above).
+    /// first," no `unsaved` qualifier there, unlike a level switch).
     ConfirmNewLevel,
     /// Always shown, unconditionally — deleting a file is irreversible
     /// (no undo stack entry, unlike everything else this phase's own step
@@ -166,6 +161,9 @@ pub enum EditorMode {
     },
     Prompt(TextInputPurpose),
     Modal(Modal),
+    /// Something is about to lose work: see editor/questions.rs. Unlike the
+    /// other overlays, it goes back to the mode it interrupted.
+    Question(super::questions::Question),
     ContextMenu(ui::ContextMenu),
     /// Step 8-2: the tileset importer dialog. Its in-progress state is
     /// `EditorState::tileset_import` (edited every frame, so a field, not a
@@ -213,6 +211,7 @@ impl EditorMode {
             EditorMode::ColorPicker { .. } => "Color ",
             EditorMode::Prompt(_) => "Prompt",
             EditorMode::Modal(_) => "Modal ",
+            EditorMode::Question(_) => "Ask   ",
             EditorMode::ContextMenu(_) => "Menu  ",
             EditorMode::TilesetImport => "Import",
             EditorMode::ClipEditor => "Clips ",

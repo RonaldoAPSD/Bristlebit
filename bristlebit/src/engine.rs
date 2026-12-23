@@ -179,6 +179,16 @@ pub trait GameState {
         None
     }
 
+    /// The user wants to close the window. `true` lets it close. A state with
+    /// unsaved work returns `false`, asks its own question, and closes later
+    /// with `Transition::Quit` if the answer allows it (R124).
+    ///
+    /// The engine asks only the state on top. A play preview has nothing to
+    /// save, so it says yes, and `app.rs` then asks the editor beneath it.
+    fn close_requested(&mut self) -> bool {
+        true
+    }
+
     /// Drains this state's own script log for the caller to hand to
     /// whatever comes next on the stack (7C-7, master plan §5.3, R18) —
     /// needed because `Engine`'s stack stores `Box<dyn GameState>` with no
@@ -400,7 +410,11 @@ impl Engine {
 
         loop {
             self.poll_events();
-            if self.input.quit_requested {
+            // Cleared first: a state that says "not yet" must not be asked
+            // again on every following frame.
+            if std::mem::take(&mut self.input.quit_requested)
+                && self.state_stack.last_mut().is_none_or(|top| top.close_requested())
+            {
                 return Ok(Some(Transition::Quit));
             }
 

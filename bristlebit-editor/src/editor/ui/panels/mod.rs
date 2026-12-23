@@ -27,6 +27,7 @@ mod inspector;
 mod modals;
 mod palette_panel;
 mod project_settings_panel;
+mod question;
 
 pub use chrome::*;
 pub use clip_editor_panel::*;
@@ -37,3 +38,4 @@ pub use inspector::*;
 pub use modals::*;
 pub use palette_panel::*;
 pub use project_settings_panel::*;
+pub use question::*;

@@ -78,6 +78,10 @@ place to notice if it doesn't.
 - [ ] Project name falls back to folder name when `project.ron` is missing
 - [✓] `project.palette.ron` loads if present (8 gate, 2026-10-01)
 - [✓] Escape exits cleanly — Esc backs out of every wizard/browser screen; the main menu itself has no Esc (its Quit item exits cleanly) (8 gate, 2026-10-01)
+- [ ] New Project with a name in use says so and asks for another; a free name
+      then carries on in the same folder (R152)
+- [ ] Opening a project whose levels are in subfolders lists them, and its
+      `project.ron` is unchanged (R153)
 
 ## 4. Editor — painting and tools
 
@@ -179,6 +183,15 @@ completely separate system — checked in §8 instead.)*
 - [✓] Grid overlay, physics overlay, help screen toggles; Escape closes help — the grid draws under tiles (R100) (8 gate, 2026-10-01)
 - [✓] Console shows script log; auto-opens on errors (8 gate, 2026-10-01)
 - [✓] (8 gate, 2026-10-01: Save, New Script, Close Project — found R106, Close Project quit the app after an `--editor <level>` launch, fixed) Save, Save-As, New, Open, Close Project — **known gap, see D18** (§14): saving scrambles the level's tile order (`LevelGrid.tiles` is a `HashMap`, not sorted before writing `LevelData.tiles`). Not a reason to fail this item — tile *content* survives correctly, only *order* is unspecified — but don't use an editor-saved level to check for a clean diff, (The classic roguelike floors are test fixtures in `bristlebit/tests/fixtures/classic_roguelike/` since Step 9.5-3; their generator is retired.)
+- [ ] With unsaved work, the window's close button, Close Project, switching
+      level and opening another script all ask first. Escape changes nothing,
+      and each unsaved file has its own tick box (R124, R167)
+- [ ] The close button during an F5 preview goes back to the editor and asks;
+      Quit Game in a preview goes back to the editor (R124)
+- [ ] New Level, Rename Level and Save As with a name in use offer a free name,
+      Rename and Replace (R164)
+- [ ] With the Console in front of an open script, typing leaves the script
+      alone (R157)
 
 ## 10. Editor — node graph
 

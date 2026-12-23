@@ -21,6 +21,7 @@ mod impl_state;
 pub mod importer;
 mod input;
 mod mode;
+pub mod questions;
 pub mod sprites;
 mod theme_loader;
 
@@ -150,6 +151,9 @@ pub struct EditorState {
     pub(super) font_raster_scale: f32,
     pub(super) grid: LevelGrid,
     pub(super) palette: TilePalette,
+    /// The palette's tiles as the project's file has them, as text: see
+    /// `palette_unsaved`.
+    pub(super) palette_saved: String,
     pub(super) undo: UndoStack,
     pub(super) save_path: String,
     pub(super) unsaved: bool,
@@ -400,6 +404,7 @@ impl EditorState {
         let (theme, theme_chrome_tex, theme_font, theme_code_font) =
             load_editor_theme_named(DEFAULT_THEME, 1.0);
         let placeholder_metrics = ui::ChromeMetrics::from_theme(&theme);
+        let palette = TilePalette::default_palette();
         EditorState {
             theme,
             theme_chrome_tex,
@@ -411,7 +416,8 @@ impl EditorState {
             menu_hover_item: None,
             font_raster_scale: 1.0,
             grid: LevelGrid::new(DEFAULT_LEVEL_W, DEFAULT_LEVEL_H),
-            palette: TilePalette::default_palette(),
+            palette_saved: palette.tiles_text(),
+            palette,
             undo: UndoStack::new(),
             save_path: if save_path.is_empty() {
                 "level.level".to_string()
@@ -539,9 +545,14 @@ impl EditorState {
     /// so far the world cell the canvas draws with. No (or a broken)
     /// `project.ron` keeps the glyph cell.
     pub(super) fn load_project_settings(&mut self) {
+        use bristlebit::project::ProjectData;
         let Some(folder) = self.project_folder.as_deref() else { return };
-        if let Ok(project) = bristlebit::project::ProjectData::load(folder) {
-            self.world_cell = project.play_settings().world_cell_px();
+        match ProjectData::load(folder) {
+            Ok(project) => self.world_cell = project.play_settings().world_cell_px(),
+            Err(e) if ProjectData::exists_in(folder) => self.console_log.push(LogEntry::error(
+                format!("project.ron can't be read, so the defaults are used: {e}"),
+            )),
+            Err(_) => {} // a folder of levels with no settings is fine
         }
     }
 
@@ -585,6 +596,7 @@ impl EditorState {
                 }
             }
         }
+        self.palette_saved = self.palette.tiles_text();
         // Step 8-2: the palette's sprite thumbnails (and the canvas's
         // sprite tiles) draw from the project's tilesets — loaded alongside
         // it, on every path that opens a project.
@@ -596,13 +608,26 @@ impl EditorState {
     /// R14 (7A-2, docs/bristlebit-master-plan.md) — see `EditorFocus`'s own
     /// doc comment for why this is derived rather than a stored field.
     pub(crate) fn focus(&self) -> EditorFocus {
-        if matches!(self.mode, EditorMode::Script)
-            || self.focused_panel == Some(PanelId::ScriptEditor)
-        {
+        if matches!(self.mode, EditorMode::Script) || self.docked_script_has_keyboard() {
             EditorFocus::ScriptPanel
         } else {
             EditorFocus::Canvas
         }
+    }
+
+    /// Whether typing goes to the docked script panel. It has to have been
+    /// clicked, still be on screen rather than closed or behind another tab
+    /// (R157), and have no dialog or prompt open over it.
+    pub(crate) fn docked_script_has_keyboard(&self) -> bool {
+        self.focused_panel == Some(PanelId::ScriptEditor)
+            && self.panels.is_drawn(PanelId::ScriptEditor)
+            && matches!(
+                self.mode,
+                EditorMode::Paint(_)
+                    | EditorMode::Inspect
+                    | EditorMode::Select { .. }
+                    | EditorMode::Paste
+            )
     }
 
     pub fn new_from_result(result: bristlebit::project::StartResult) -> Result<Self, String> {
@@ -621,9 +646,15 @@ impl EditorState {
             Some(template) => {
                 std::fs::create_dir_all(&result.project_folder)
                     .map_err(|e| format!("Cannot create '{}': {}", result.project_folder, e))?;
-                ProjectData::new(&result.project_name, result.gameplay_loop)
-                    .save(&result.project_folder)
-                    .map_err(|e| format!("Cannot write project.ron: {}", e))?;
+                // R153: a project with no levels yet comes this way too, when
+                // it is opened. Its settings are never written over, not even
+                // when they can't be read.
+                let has_settings = ProjectData::exists_in(&result.project_folder);
+                if !has_settings {
+                    ProjectData::new(&result.project_name, result.gameplay_loop)
+                        .save(&result.project_folder)
+                        .map_err(|e| format!("Cannot write project.ron: {}", e))?;
+                }
                 let mut editor = EditorState::new(&result.level_path);
                 editor.grid.name = result.project_name.clone();
                 editor.project_folder = Some(result.project_folder);
@@ -676,6 +707,10 @@ impl GameState for EditorState {
     }
     fn take_transition(&mut self) -> Option<Transition> {
         self.pending_transition.take()
+    }
+    /// R124: "Save before closing?" when anything is unsaved.
+    fn close_requested(&mut self) -> bool {
+        !self.ask_to_save(questions::AfterSave::CloseWindow)
     }
 
     // 7C-7 (master plan §5.3, R18): reuses the existing `receive_log`.

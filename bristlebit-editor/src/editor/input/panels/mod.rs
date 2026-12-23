@@ -107,11 +107,11 @@ impl EditorState {
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
             let hit = self.ui_frame.hit(px, py);
 
-            // Tabs (switch active panel in dock) — matches the old
-            // `tab_at`'s early return, which skipped focus tracking
-            // entirely for a tab click.
+            // Tabs (switch active panel in dock). The keyboard goes with
+            // the tab: it must not stay with the panel now behind it (R157).
             if let Some(WidgetId::Tab(tid)) = hit {
                 self.panels.set_active(tid);
+                self.focused_panel = Some(tid);
                 self.ignore_drag = true;
                 return true;
             }

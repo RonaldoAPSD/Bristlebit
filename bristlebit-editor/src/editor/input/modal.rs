@@ -59,9 +59,6 @@ impl EditorState {
     /// matching every path above) since there's nothing else to restore to.
     fn confirm_modal(&mut self, modal: Modal) {
         match modal.purpose {
-            crate::editor::ModalPurpose::ConfirmSwitchLevel { path } => {
-                self.switch_to_level(&path);
-            }
             // 7C-6 (master plan §5.3): confirming proceeds exactly to
             // where the un-confirmed "New Level" menu click used to go
             // directly — see `handle_menu_dropdown_click`'s own comment

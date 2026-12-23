@@ -5,6 +5,8 @@ use crate::world::{EntityId, World};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
 
 /// Encapsulates the entire serializable state of a game session.
 #[derive(Serialize, Deserialize)]
@@ -112,7 +114,7 @@ impl SaveState {
     #[allow(clippy::disallowed_methods)]
     pub fn save_to_file(&self, path: &str) -> Result<(), String> {
         let ron = self.to_ron()?;
-        fs::write(path, ron).map_err(|e| e.to_string())
+        write_file(path, ron).map_err(|e| e.to_string())
     }
 
     // (Step 9.5-5's `write_data_file` is below, outside this impl.)
@@ -137,7 +139,70 @@ impl SaveState {
 pub fn write_data_file(path: &str, value: &rhai::Dynamic) -> Result<(), String> {
     let text = ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default())
         .map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    write_file(path, text).map_err(|e| e.to_string())
+}
+
+/// Writes a whole file so that a crash or a full disk part-way through can
+/// never cost the old one (R140). The new contents go to a temporary file in
+/// the same folder first; only when they are safely on disk does that file
+/// take the real one's name, which the system does in a single step.
+///
+/// Every file the engine and the editor save goes through here. On an error
+/// the old file is untouched and the temporary one is removed.
+///
+/// Exempt from `disallowed-methods` like the callers above: this is a save
+/// format's own entry point, never something a running step reads back.
+#[allow(clippy::disallowed_methods)]
+pub fn write_file(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<()> {
+    let path = path.as_ref();
+    // Through a link to the file it names, so that the link stays a link.
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let name = target
+        .file_name()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not a file name"))?;
+    let old = fs::metadata(&target).ok().map(|m| m.permissions());
+    if old.as_ref().is_some_and(|p| p.readonly()) {
+        // Swapping would get round the lock on some systems; respect it.
+        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the file is read-only"));
+    }
+
+    // The process number keeps two running copies out of each other's way.
+    let mut temp_name = std::ffi::OsString::from(".");
+    temp_name.push(name);
+    temp_name.push(format!(".{}.tmp", std::process::id()));
+    let temp = target.with_file_name(temp_name);
+
+    let written = (|| {
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(contents.as_ref())?;
+        file.sync_all()?;
+        drop(file);
+        if let Some(permissions) = old {
+            fs::set_permissions(&temp, permissions)?;
+        }
+        replace(&temp, &target)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    written
+}
+
+/// Gives `temp` the name `target`. Windows refuses while another program has
+/// the file open, which a virus scanner does for a moment after a file is
+/// written, so a refusal is tried again a few times before it counts.
+fn replace(temp: &Path, target: &Path) -> io::Result<()> {
+    let mut result = fs::rename(temp, target);
+    for _ in 0..5 {
+        match &result {
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                result = fs::rename(temp, target);
+            }
+            _ => break,
+        }
+    }
+    result
 }
 
 #[cfg(test)]
@@ -156,5 +221,26 @@ mod tests {
             .expect("a SaveState RON with no globals/clips keys must still deserialize");
         assert!(restored.globals.is_empty());
         assert!(restored.clips.is_empty());
+    }
+
+    /// R140: a file is replaced whole, never emptied and refilled. A second
+    /// name for the same file (a hard link) shows which one happened: the old
+    /// contents survive under it only if the old file was left alone.
+    #[test]
+    #[allow(clippy::disallowed_methods)] // reading back what it wrote
+    fn r140_saving_replaces_the_file_instead_of_writing_over_it() {
+        let dir = std::env::temp_dir().join(format!("bristlebit-r140-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (file, old) = (dir.join("a.sav"), dir.join("old.sav"));
+        let path = file.to_string_lossy().into_owned();
+        write_data_file(&path, &rhai::Dynamic::from("first".to_string())).unwrap();
+        std::fs::hard_link(&file, &old).unwrap();
+        write_data_file(&path, &rhai::Dynamic::from("second".to_string())).unwrap();
+        assert!(std::fs::read_to_string(&file).unwrap().contains("second"));
+        assert!(std::fs::read_to_string(&old).unwrap().contains("first"), "written over in place");
+        let names = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(names, 2, "the temporary copy is gone");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -42,9 +42,9 @@ impl EditorState {
         };
         // Step 9-6: the wheel scrolls the Inspector's rows, clamped to the
         // subject's own row count (`ui::inspector_rows`, what draws them).
-        if self.panels.visible(PanelId::Inspector) && mouse.wheel_y != 0.0 && mouse.in_bounds {
+        if mouse.wheel_y != 0.0 && mouse.in_bounds {
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            if self.panels.get(PanelId::Inspector).contains(px, py) {
+            if self.panels.panel_at(px, py) == Some(PanelId::Inspector) {
                 let rows = match (self.hierarchy_sel, insp_tile_pos) {
                     (Some(HierarchySelection::Player), _) => {
                         ui::inspector_rows(&ui::InspSubject::Player(&self.grid.player)).len()
@@ -64,13 +64,12 @@ impl EditorState {
                     (self.inspector_scroll as i32 + step).clamp(0, max as i32) as usize;
             }
         }
-        if self.panels.visible(PanelId::Inspector) && mouse.left_just_pressed() && mouse.in_bounds {
+        if mouse.left_just_pressed() && mouse.in_bounds {
             // 7D-3 checkpoint 7 (master plan §5.4): logical -> points, the
             // input choke point every chrome hit-test in this file goes
             // through.
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            let p = self.panels.get(PanelId::Inspector);
-            if p.contains(px, py) {
+            if self.panels.panel_at(px, py) == Some(PanelId::Inspector) {
                 let hit = self.ui_frame.hit(px, py);
                 self.ignore_drag = true;
 

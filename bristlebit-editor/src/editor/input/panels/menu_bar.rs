@@ -5,6 +5,7 @@
 // "did this section consume the input" convention every extracted section
 // follows.
 
+use super::super::super::questions::AfterSave;
 use super::super::super::ui::WidgetId;
 use super::super::super::ui::{self, MenuKind, ToolbarAction};
 use super::super::super::EditorMode;
@@ -91,7 +92,9 @@ impl EditorState {
             if let Some(action) = action {
                 match action {
                     ToolbarAction::CloseProject => {
-                        self.pending_transition = Some(bristlebit::engine::Transition::ToStart);
+                        if !self.ask_to_save(AfterSave::CloseProject) {
+                            self.pending_transition = Some(bristlebit::engine::Transition::ToStart);
+                        }
                         return true;
                     }
                     ToolbarAction::RenameLevel => {

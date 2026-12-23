@@ -232,7 +232,7 @@ impl ProjectData {
         let path = format!("{}/project.ron", folder);
         let config = ron::ser::PrettyConfig::new().depth_limit(2).new_line("\n".to_string());
         let text = ron::ser::to_string_pretty(self, config)?;
-        fs::write(path, text)?;
+        bristlebit_sim::save::write_file(path, text)?;
         Ok(())
     }
 
@@ -285,6 +285,40 @@ impl ProjectData {
             .collect();
         files.sort();
         files
+    }
+
+    /// The project's levels wherever they are: the ones beside `project.ron`
+    /// or, when there are none, the ones in its subfolders (R153). Full
+    /// paths, sorted.
+    ///
+    /// Only a folder that has a `project.ron` is searched below its top, so
+    /// that picking a whole drive by mistake does not read all of it.
+    pub fn all_levels_in(folder: &str) -> Vec<String> {
+        /// How many folders deep a level can be.
+        const DEEPEST: usize = 6;
+        fn search(folder: &str, depth: usize, found: &mut Vec<String>) {
+            found.extend(ProjectData::levels_in(folder));
+            let Ok(entries) = fs::read_dir(folder) else { return };
+            for entry in entries.filter_map(|e| e.ok()) {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                // `file_type` does not follow links, so a link cannot loop.
+                let is_dir = entry.file_type().is_ok_and(|t| t.is_dir());
+                if is_dir && depth < DEEPEST && !name.starts_with('.') {
+                    search(&format!("{folder}/{name}"), depth + 1, found);
+                }
+            }
+        }
+        let mut levels = ProjectData::levels_in(folder);
+        if levels.is_empty() && ProjectData::exists_in(folder) {
+            search(folder, 0, &mut levels);
+            levels.sort();
+        }
+        levels
+    }
+
+    /// Whether `folder` has a `project.ron`, readable or not.
+    pub fn exists_in(folder: &str) -> bool {
+        std::path::Path::new(folder).join("project.ron").exists()
     }
 
     /// Scan `dir` for subdirectories that look like Bristlebit projects.

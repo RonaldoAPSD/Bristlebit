@@ -168,5 +168,6 @@ pub(in crate::editor) fn write_tileset(
     let ron_path = dir.join(format!("{}.ron", data.name));
     let text = ron::ser::to_string_pretty(data, ron::ser::PrettyConfig::new().depth_limit(3))
         .map_err(|e| e.to_string())?;
-    std::fs::write(&ron_path, text).map_err(|e| format!("{}: {e}", ron_path.display()))
+    bristlebit_sim::save::write_file(&ron_path, text)
+        .map_err(|e| format!("{}: {e}", ron_path.display()))
 }

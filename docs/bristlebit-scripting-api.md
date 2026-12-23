@@ -879,7 +879,9 @@ so floor 10 of a run is the same floor 10 however the run got there.
 ### HUD
 `draw_hud(x,y,text,fg,bg)` · `draw_box(x,y,w,h,fg,bg)` · `fill_rect(x,y,w,h,ch,fg,bg)` · `draw_panel(x,y,w,h,title,fg,bg)` · `draw_menu(x,y,w,options,selected,fg,bg,sel_fg,sel_bg)` · `clear_hud()`
 
-Screen space, in cells. Cleared each frame.
+Screen space, in cells. Cleared each frame. Positions and sizes may be
+anything, below zero included: whatever falls off the screen is cut, and a
+box with no width or height draws nothing.
 
 ### Menus and dialogue
 `menu_open(items)` → id · `menu_open(items, opts)` → id · `menu_selection(id)` → int · `menu_closed(id)` → bool · `menu_close(id)` · `draw_dialogue(text, speaker)` → id · `dialogue_advance()` · `dialogue_open()` → bool · `dialogue_done(id)` → bool · `close_dialogue()` · `wrap_text(text, width)` → array of lines
@@ -958,9 +960,9 @@ script and its own hidden entity (the `id` its functions receive, so
 - `pop_scene()` removes the top scene and its entity (there is no
   `on_exit`; clean up before popping). `current_scene()` is the top
   scene's name, `""` when only the level runs.
-- `quit_game()` closes the game; `return_to_editor()` goes back to the
-  editor, and only works in an editor preview (F5) — check
-  `is_editor_preview()`.
+- `quit_game()` closes the game. In an editor preview (F5) the game is only
+  the preview, so it goes back to the editor. `return_to_editor()` does that
+  too, and does nothing outside a preview — check `is_editor_preview()`.
 - **Timing:** a pushed scene gets `on_start` the next step, and its first
   `on_update` the step after that — so `on_update` always sees what
   `on_start` set (R110). A scene whose script fails is closed, with an
@@ -1100,6 +1102,7 @@ Rhai (`go` is one) and can't name a function.
 | 7.5 | Step 7.5-3 (docs/bristlebit-master-plan.md §5.6): `set_var`/`get_var`/`has_var`/`remove_var`/`add_var` added — real per-entity state (a new `Vars` component), replacing the `"hp_" + id`-style global-key-concatenation convention | **No** — purely additive: five new functions backed by a new component; every existing function's shape and behavior is unchanged. |
 | 7.5 | Step 7.5-4 (docs/bristlebit-master-plan.md §5.6): `get_stat`/`get_tint_aware`/`get_tint_asleep` added — numeric stats and an aware/asleep tint pair authored per actor tile via `TileRecord.actor.stats`/`tint_aware`/`tint_asleep`, letting `demos/roguelike/scripts/enemy.rhai` replace the near-duplicate `enemy_rat.rhai`/`enemy_boss.rhai` | **No** — purely additive: three new functions backed by new `ActorRecord`/`Actor` fields; every existing function's shape and behavior is unchanged. |
 | 8 | Step 8-1 (docs/bristlebit-master-plan.md §5.7): static tiles become cells of one `Tilemap` entity; `is_tilemap(id)` and `get_tile_tag(x,y)` added | **No bump** — no signature or return shape changed and `is_solid_at`/`get_path`/`reachable_within` answer identically (pinned by `bristlebit/tests/tilemap_equivalence.rs` against the real floor2). But an *identity* changed: `get_entity_at`/`find_entities_in_rect`/`raycast`/`on_collide`'s `other` now return the tilemap's id where they used to return a wall's, so a script recognising walls by `has_tag(hit, "wall")` needs `is_tilemap(hit)`. Every shipped script that did (`bullet.rhai`, the only one) was updated in the same step. |
+| 1-2 | `quit_game()` in an editor preview goes back to the editor instead of closing the program; `load_game` of a save whose level is missing logs an error instead of closing the program; HUD boxes with a negative or huge size are cut at the screen's edge instead of crashing | **No bump** — an exported game behaves as before, and no working script could rely on the crashes. |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |

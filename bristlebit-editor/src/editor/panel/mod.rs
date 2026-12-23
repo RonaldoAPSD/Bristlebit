@@ -374,20 +374,24 @@ impl PanelManager {
         order.into_iter().map(|(_, id)| id).collect()
     }
 
-    /// Topmost visible panel that contains pixel `(px, py)`. Also used for
-    /// general focus tracking — not migrated to `UiFrame` (Part 1d); see
-    /// `Panel::contains`'s own doc comment for why this one was never
-    /// prone to E5-style drift in the first place.
-    pub fn panel_at(&self, px: f32, py: f32) -> Option<PanelId> {
-        self.panels
-            .iter()
-            .filter(|p| p.visible && p.contains(px, py))
-            .max_by_key(|p| p.z)
-            .map(|p| p.id)
+    /// Whether `id` is on screen: open, and not behind another tab.
+    pub fn is_drawn(&self, id: PanelId) -> bool {
+        self.in_draw_order().contains(&id)
     }
 
+    /// The panel the user sees at pixel `(px, py)`. The one answer to "which
+    /// panel is here" for clicks, focus, the wheel and drops: a docked panel
+    /// behind another tab has the same rect as the one in front, and must
+    /// never be given anything meant for it (R157). Not migrated to `UiFrame`
+    /// (Part 1d); see `Panel::contains`'s own doc comment for why this one was
+    /// never prone to E5-style drift.
+    pub fn panel_at(&self, px: f32, py: f32) -> Option<PanelId> {
+        self.in_draw_order().into_iter().rev().find(|&id| self.get(id).contains(px, py))
+    }
+
+    /// Whether a panel other than the Viewport is at `(px, py)`.
     pub fn is_point_on_panel(&self, px: f32, py: f32) -> bool {
-        self.panels.iter().any(|p| p.visible && p.id != PanelId::Viewport && p.contains(px, py))
+        self.panel_at(px, py).is_some_and(|id| id != PanelId::Viewport)
     }
 
     pub fn get_docked_panels(&self, side: DockSide) -> Vec<PanelId> {

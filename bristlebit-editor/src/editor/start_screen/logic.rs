@@ -23,7 +23,32 @@ fn default_projects_dir() -> std::path::PathBuf {
     dir
 }
 
+/// Whether a new project can't be made at `folder` because something is
+/// already there. An empty folder is free.
+fn is_taken(folder: &std::path::Path) -> bool {
+    match std::fs::read_dir(folder) {
+        Ok(mut entries) => entries.next().is_some(),
+        Err(_) => folder.exists(), // a file, or a folder we may not look into
+    }
+}
+
 impl StartScreen {
+    /// New Project's folder is chosen: `dir/<name>`. Goes on to the last step,
+    /// or back to the name when that folder is taken (R152). There is no
+    /// "replace" here on purpose: it could wipe out a whole project.
+    fn choose_project_folder(&mut self, dir: std::path::PathBuf) {
+        let folder = dir.join(self.auto_folder());
+        if is_taken(&folder) {
+            self.name_taken_in = Some(dir);
+            self.screen = Screen::NewName;
+            return;
+        }
+        self.name_taken_in = None;
+        self.folder_buf = folder.to_string_lossy().into_owned();
+        self.template_sel = 0;
+        self.screen = Screen::NewTemplate;
+    }
+
     pub(super) fn auto_folder(&self) -> String {
         if self.name_buf.is_empty() {
             return "untitled_project".to_string();
@@ -81,7 +106,7 @@ impl StartScreen {
 
     pub(super) fn open_project(&mut self, folder: &str, _quit: &mut bool) {
         let name = ProjectData::name_for(folder);
-        let levels = ProjectData::levels_in(folder);
+        let levels = ProjectData::all_levels_in(folder);
         let config = ProjectData::load(folder)
             .unwrap_or_else(|_| ProjectData::new(name.clone(), GameplayLoop::RealTime));
 
@@ -133,6 +158,12 @@ impl StartScreen {
     }
 
     pub(super) fn confirm_template(&mut self, _quit: &mut bool) {
+        // Looked at again, because the folder may have been filled since.
+        if is_taken(std::path::Path::new(&self.folder_buf)) {
+            self.name_taken_in = Some(self.fb_path.clone());
+            self.screen = Screen::NewName;
+            return;
+        }
         let tmpl =
             if self.template_sel == 0 { StartTemplate::Empty } else { StartTemplate::BasicRoom };
         let folder = self.folder_buf.clone();
@@ -192,6 +223,7 @@ impl StartScreen {
                     match self.menu_cursor {
                         0 => {
                             self.name_buf.clear();
+                            self.name_taken_in = None;
                             self.screen = Screen::NewName;
                         }
                         1 => {
@@ -220,8 +252,13 @@ impl StartScreen {
                     self.screen = Screen::MainMenu;
                 }
                 if input.just_pressed(Key::Enter) && !self.name_buf.is_empty() {
-                    self.loop_sel = 0;
-                    self.screen = Screen::NewLoop;
+                    // Only the name was wrong, so don't ask the rest again.
+                    if let Some(dir) = self.name_taken_in.clone() {
+                        self.choose_project_folder(dir);
+                    } else {
+                        self.loop_sel = 0;
+                        self.screen = Screen::NewLoop;
+                    }
                 }
             }
             Screen::NewLoop => {
@@ -275,13 +312,7 @@ impl StartScreen {
                     if let Some(entry) = self.fb_entries.get(self.fb_cursor) {
                         match entry.as_str() {
                             "\x00SELECT" => {
-                                self.folder_buf = self
-                                    .fb_path
-                                    .join(self.auto_folder())
-                                    .to_string_lossy()
-                                    .into_owned();
-                                self.template_sel = 0;
-                                self.screen = Screen::NewTemplate;
+                                self.choose_project_folder(self.fb_path.clone());
                             }
                             "\x00PARENT" => {
                                 if let Some(parent) = self.fb_path.parent() {

@@ -1,12 +1,11 @@
 // editor/input/text.rs — Text input handling for level editor.
 
 use super::super::commands::Command;
-use super::super::commands::UndoStack;
+use super::super::questions::NameAction;
 use super::super::ui::ToolKind;
 use super::super::EditorMode;
 use super::super::EditorState;
 use super::super::TextInputPurpose;
-use super::super::{DEFAULT_LEVEL_H, DEFAULT_LEVEL_W};
 use bristlebit::input::Key;
 use bristlebit_sim::scripting::LogEntry;
 
@@ -45,45 +44,22 @@ impl EditorState {
             // which overrides this with a transition into `PlaceSpawn`.
             self.mode = EditorMode::Paint(ToolKind::Paint);
             match purpose {
+                // These three put a level under a name, which may be in use:
+                // see impl_state/level_files.rs.
                 TextInputPurpose::LevelName => {
                     if !buffer.is_empty() {
-                        self.grid.name = buffer.clone();
-                        self.unsaved = true;
-
-                        // Found live by the user (2026-09-12): renaming a
-                        // level only ever updated `grid.name` (the
-                        // in-memory/title-bar display name) — the file on
-                        // disk, and `save_path`, kept the old name
-                        // forever, so the File Browser and the level's
-                        // own displayed name silently drifted apart. If a
-                        // file already exists at the old `save_path`,
-                        // rename it alongside; either way, `save_path`
-                        // itself always moves to match so the next save
-                        // lands at the new name instead of the old one.
-                        if let Some(parent) = std::path::Path::new(&self.save_path).parent() {
-                            let new_path = parent
-                                .join(format!("{}.level", buffer))
-                                .to_string_lossy()
-                                .into_owned();
-                            if new_path != self.save_path {
-                                if std::path::Path::new(&self.save_path).exists() {
-                                    if let Err(e) = std::fs::rename(&self.save_path, &new_path) {
-                                        self.console_log.push(LogEntry::error(format!(
-                                            "Failed to rename level file: {}",
-                                            e
-                                        )));
-                                    }
-                                }
-                                self.save_path = new_path;
-                                self.refresh_project_files();
-                            }
-                        }
+                        self.request_level_name(NameAction::RenameLevel, buffer);
                     }
                 }
                 TextInputPurpose::SaveAs => {
                     if !buffer.is_empty() {
-                        self.save_path = buffer;
-                        self.save();
+                        self.request_level_name(NameAction::SaveAs, buffer);
+                    }
+                }
+                TextInputPurpose::NewLevelName => {
+                    let name = buffer.trim();
+                    if !name.is_empty() {
+                        self.request_level_name(NameAction::NewLevel, name.to_string());
                     }
                 }
                 TextInputPurpose::ScriptPath { gx, gy } => {
@@ -278,46 +254,6 @@ impl EditorState {
                         self.undo.push(Command::UpdatePlayer { before, after: after.clone() });
                         self.grid.player = after;
                         self.unsaved = true;
-                    }
-                }
-                TextInputPurpose::NewLevelName => {
-                    let name = buffer.trim().to_string();
-                    if !name.is_empty() {
-                        let file_name = format!("{}.level", name);
-                        let path = if let Some(ref folder) = self.project_folder {
-                            format!("{}/{}", folder, file_name)
-                        } else {
-                            file_name
-                        };
-                        self.save();
-                        let mut new_grid =
-                            crate::editor::grid::LevelGrid::new(DEFAULT_LEVEL_W, DEFAULT_LEVEL_H);
-                        new_grid.name = name.clone();
-                        match new_grid.to_level_data().save(&path) {
-                            Ok(()) => {
-                                self.grid = new_grid;
-                                self.undo = UndoStack::new();
-                                self.save_path = path.clone();
-                                self.unsaved = false;
-                                self.save_message = Some(format!("New level: {}", path));
-                                self.save_message_timer = 0;
-                                // Found live by the user (2026-09-12):
-                                // the new level was written to disk
-                                // but never appeared in the File
-                                // Browser until something else (a
-                                // folder navigation) happened to
-                                // refresh it — every other file-
-                                // creating action (New Script,
-                                // confirming a level switch, this
-                                // same prompt's context-menu twin)
-                                // already calls this.
-                                self.refresh_project_files();
-                            }
-                            Err(e) => {
-                                self.save_message = Some(format!("Error: {}", e));
-                                self.save_message_timer = 0;
-                            }
-                        }
                     }
                 }
                 TextInputPurpose::TileColliderLayer { gx, gy } => {

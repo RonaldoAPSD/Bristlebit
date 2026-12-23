@@ -22,6 +22,24 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-2 Lost work and crashes, 2026-12-23, done
+
+- **Changed:** closing the window, Close Project, switching level and opening another script ask
+  about unsaved work. A level name in use is never taken without asking. New Project refuses a
+  taken name, and opening a project never resets its `project.ron`. Files are swapped in whole. A
+  save with no level, and any HUD size, no longer stop the game. Hidden panels get no input.
+- **Decided (Pichu):** `quit_game()` in an F5 preview goes back to the editor. New Project has no
+  Replace and no suggested name: it says the name exists and asks for another.
+- **Found on the way, fixed:** switching level reset the palette to the built-in one (R166). Close
+  Project and opening a script dropped edits (R167). The docked script swallowed tab clicks.
+- **Checked:** 767 tests passed and 1 ignored; replay three times; `check.ps1`. On Windows, by
+  screenshot: the save box from the editor and from a preview, `quit_game()` in a preview, a taken
+  level name, a taken project name, and boxes of absurd sizes. **Linux was not tested.**
+- **Try by hand:** the new lines in sections 3 and 9 of the checklist.
+- **Not done:** R163's fix has never run on Linux, so its row stays, now under 1-14.
+- **Next chat should know:** 1-3 is next. Ask before losing work with `ask_to_save`
+  (`questions.rs`), and write files with `save::write_file`. HUD positions are signed now.
+
 ### 1-1 Repository, 2026-12-23, done
 
 - **Changed:** Rust is pinned to 1.98.1 in `rust-toolchain.toml`. The code is formatted, in a

@@ -611,8 +611,9 @@ impl LevelData {
         // Serialize self to a RON string.
         let ron_string = ron::ser::to_string_pretty(self, config)?;
 
-        // Write the string to the file, creating it if it doesn't exist.
-        fs::write(path, ron_string)?;
+        // Write the string to the file, creating it if it doesn't exist. The
+        // old file stays whole until the new one is on disk (R140).
+        crate::save::write_file(path, ron_string)?;
 
         Ok(())
     }

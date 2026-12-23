@@ -418,3 +418,39 @@ fn on_update(id, ctx) { ctx.draw_hud(1, 1, "SCENE HUD", "White", "Reset"); }
     assert_eq!(h.sim.scene_hud_draws().len(), 0, "the popped scene's HUD is gone");
     h.assert_no_errors();
 }
+
+/// Step 1-2: in an F5 preview `quit_game()` ends the preview, not the editor
+/// the preview was started from. A game played on its own still closes (the
+/// `builtin_quit` case above).
+#[test]
+fn r124_quit_game_in_an_editor_preview_goes_back_to_the_editor() {
+    let mut h = Harness::new("preview_quit", "fn on_update(id, ctx) { ctx.quit_game(); }", &[]);
+    h.sim.set_editor_preview(true);
+    let out = h.step(&[]);
+    assert_eq!(out.flow, Some(FlowRequest::ToEditor));
+    h.assert_no_errors();
+}
+
+/// R123: a save names the level it was made in. When that file is gone the
+/// load is refused with an error in the log, and the running game carries on.
+#[test]
+fn r123_loading_a_save_whose_level_is_missing_keeps_the_game_running() {
+    let h = Harness::new("missing_level", "", &[]);
+    let save = h.dir.join("game.sav").to_string_lossy().replace('\\', "/");
+    let script = format!(
+        r#"fn on_update(id, ctx) {{
+            if ctx.has_global("saved") {{ ctx.load_game("{save}"); }}
+            else {{ ctx.save_game("{save}"); ctx.set_global("saved", true); }}
+        }}"#
+    );
+    let level = h.dir.join("level.level");
+    let mut h = Harness::new("missing_level", &script, &[]);
+    LevelData::empty(20, 10).save(&level.to_string_lossy()).unwrap();
+    h.step(&[]);
+    assert!(h.step(&[]).pending_load.is_some(), "a good save loads");
+
+    std::fs::remove_file(&level).unwrap();
+    assert!(h.step(&[]).pending_load.is_none(), "there is no level to load it into");
+    let error = h.logs.iter().find(|l| l.level == LogLevel::Error).expect("an error is logged");
+    assert!(error.text.contains("level.level"), "it names the level: {}", error.text);
+}

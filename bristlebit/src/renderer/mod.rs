@@ -197,13 +197,12 @@ impl Renderer {
     pub fn new(window: Arc<Window>) -> io::Result<Self> {
         // ── WGPU Initialization ───────────────────────────────────────────
 
-        // 7B-1: InstanceDescriptor no longer implements Default (wgpu 30) —
-        // new_without_display_handle() is the documented equivalent (we
-        // don't need a platform display handle; that's only for GLES on
-        // Wayland, and this project doesn't ship a GLES backend).
+        // The display is only used by OpenGL on Linux, which is what a
+        // computer without a Vulkan driver falls back to. Without it, that
+        // fallback cannot draw to our window and the engine never starts (R163).
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::all(),
-            ..wgpu::InstanceDescriptor::new_without_display_handle()
+            ..wgpu::InstanceDescriptor::new_with_display_handle(Box::new(Arc::clone(&window)))
         });
 
         // wgpu 0.19+ accepts Arc<Window> as SurfaceTarget
@@ -235,7 +234,13 @@ impl Renderer {
             match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
                 label: None,
                 required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::default(),
+                // Ask for what the engine uses, not for a modern card: one
+                // small uniform, one texture and no compute work, which any
+                // OpenGL ES 3.0 driver has (R163). Texture size is the
+                // exception, since big sprite sheets are common: that is
+                // whatever this card can do.
+                required_limits:
+                    wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
                 experimental_features: wgpu::ExperimentalFeatures::disabled(),
                 memory_hints: wgpu::MemoryHints::default(),
                 trace: wgpu::Trace::Off,
@@ -557,21 +562,8 @@ impl Renderer {
         fg: Color,
         bg: Color,
     ) {
-        if w < 2 || h < 2 {
-            return;
-        }
-        for col in (x + 1)..(x + w - 1) {
-            self.draw_char(col, y, '-', fg, bg);
-            self.draw_char(col, y + h - 1, '-', fg, bg);
-        }
-        for row in (y + 1)..(y + h - 1) {
-            self.draw_char(x, row, '|', fg, bg);
-            self.draw_char(x + w - 1, row, '|', fg, bg);
-        }
-        self.draw_char(x, y, '+', fg, bg);
-        self.draw_char(x + w - 1, y, '+', fg, bg);
-        self.draw_char(x, y + h - 1, '+', fg, bg);
-        self.draw_char(x + w - 1, y + h - 1, '+', fg, bg);
+        let [x, y, w, h] = [x, y, w, h].map(|v| i64::try_from(v).unwrap_or(i64::MAX));
+        crate::ui::outline(self, x, y, w, h, fg, bg);
     }
 
     pub fn draw_rect_filled(
@@ -584,11 +576,8 @@ impl Renderer {
         fg: Color,
         bg: Color,
     ) {
-        for row in y..(y + h) {
-            for col in x..(x + w) {
-                self.draw_char(col, row, ch, fg, bg);
-            }
-        }
+        let [x, y, w, h] = [x, y, w, h].map(|v| i64::try_from(v).unwrap_or(i64::MAX));
+        crate::ui::fill(self, x, y, w, h, ch, fg, bg); // stops at the screen's edge (R165)
     }
 
     pub fn present(&mut self) -> io::Result<()> {

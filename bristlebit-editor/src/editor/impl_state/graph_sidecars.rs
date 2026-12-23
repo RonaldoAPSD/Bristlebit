@@ -86,7 +86,7 @@ impl EditorState {
             // stable sidecar name across repeated saves.
             let filename = format!("{}_graph_{}_{}_{}.rhai", stem, tile.x, tile.y, tile.layer);
             let sidecar_path = dir.join(&filename);
-            if let Err(e) = std::fs::write(&sidecar_path, source) {
+            if let Err(e) = bristlebit_sim::save::write_file(&sidecar_path, source) {
                 eprintln!("Failed to write graph sidecar '{}': {}", sidecar_path.display(), e);
                 continue;
             }

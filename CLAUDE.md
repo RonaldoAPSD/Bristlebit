@@ -97,6 +97,8 @@ cargo test --workspace
 | Editor docking | bristlebit-editor/src/editor/panel/mod.rs |
 | Editor pixel-space UI (`UiRect`, `UiFrame`) | bristlebit-editor/src/editor/ui/rect.rs, ui/frame.rs |
 | Editor panels & UI | bristlebit-editor/src/editor/ui/ |
+| "Save before closing?" and "That name is taken" | bristlebit-editor/src/editor/questions.rs, impl_state/level_files.rs, ui/panels/question.rs |
+| Writing files safely | bristlebit-sim/src/save.rs (`write_file`) |
 | Editor input | bristlebit-editor/src/editor/input/ |
 | Node graph (data + codegen) | bristlebit-sim/src/graph/ |
 | Node graph editor UI | bristlebit-editor/src/editor/graph_ui.rs |

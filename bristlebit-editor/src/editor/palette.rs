@@ -299,6 +299,12 @@ impl TilePalette {
         }
     }
 
+    /// The tiles as text, to tell whether they have changed. Leaves out which
+    /// one is selected and which groups are folded: those are not work.
+    pub fn tiles_text(&self) -> String {
+        ron::to_string(&self.tiles).unwrap_or_default()
+    }
+
     /// Save the palette to a RON file.
     pub fn save(&self, path: &str) -> Result<(), String> {
         let pretty = ron::ser::PrettyConfig::default()
@@ -306,7 +312,7 @@ impl TilePalette {
             .separate_tuple_members(true)
             .enumerate_arrays(true);
         let s = ron::ser::to_string_pretty(self, pretty).map_err(|e| e.to_string())?;
-        std::fs::write(path, s).map_err(|e| e.to_string())?;
+        bristlebit_sim::save::write_file(path, s).map_err(|e| e.to_string())?;
         Ok(())
     }
 

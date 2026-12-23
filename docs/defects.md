@@ -2,8 +2,8 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R166**. Rows R123 to R142, R164 and R165 come from the December 2026 review
-of `842701f`. R121 and R122 are older, fixed defects from Phase 9.6; they and the rest of
+number is **R169**. Rows R123 to R142 come from the December 2026 review
+of `842701f`. R166 and R167 were found and fixed in step 1-2. R121 and R122 are older, fixed defects from Phase 9.6; they and the rest of
 the history are in the [archived plan](archive/bristlebit-master-plan.md), section 3.
 
 **Confirm before fixing.** The review was done at `842701f`, before Phase 9.6 changed the
@@ -18,15 +18,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
-| R164 | S1 | New Level, Rename and Save As overwrite an existing file without asking | `input/text.rs:296`, `:70`, `:85` | 1-2 |
-| R165 | S1 | A negative HUD size panics in debug, and can loop almost forever in release | `renderer/mod.rs:587`; casts in `api.rs`, `api_ext.rs:297-330` | 1-2 |
-| R123 | S1 | Loading a save whose level file is missing closes the program | `bristlebit-app/src/app.rs:87`, `:218` | 1-2 |
-| R124 | S1 | Closing the window, or `quit_game()` in a preview, discards unsaved work | `engine.rs:389`, `app.rs:162` | 1-2 |
-| R140 | S3 | Levels and saves are written straight over the old file; a crash mid-write loses both | `level.rs:608`, `save.rs:115` | 1-2 |
-| R152 | S1 | New Project with a name already in use replaces that project's `project.ron`, and the first save replaces its `main.level` | `start_screen/logic.rs`, `confirm_template`; `editor/mod.rs`, `new_from_result` | 1-2 |
-| R153 | S1 | Opening a folder with no `.level` file at its top (levels in subfolders, or none saved yet) resets its `project.ron` | `start_screen/logic.rs`, `open_project` | 1-2 |
-| R157 | S2 | Clicking a docked panel can focus one hidden behind it. With the Console in front of an open script, typing edits the script unseen | `panel/mod.rs`, `panel_at`; use `drawn_panel_at` as `asset_drop.rs` does | 1-2 |
-| R163 | S2 | Without a Vulkan driver the engine exits at start on Linux: "gl not compatible with provided surface". Passing the window as the display handle fixed it in a trial. Also asks for `Limits::default()`; try `downlevel_defaults()` and test on an old computer | `renderer/mod.rs`, `Renderer::new` | 1-2 |
+| R163 | S2 | Without a Vulkan driver the engine exits at start on Linux: "gl not compatible with provided surface". **Fixed in 1-2 but never run on Linux:** the window is now passed as the display handle, and the engine asks only for WebGL2-level limits. Try it on Linux without Vulkan and on an old computer, then delete this row | `renderer/mod.rs`, `Renderer::new` | 1-14 |
 | R129 | S2 | Spatial queries use a child's local position, not its world position | `state.rs:207`, `api_spatial.rs` | 1-3 |
 | R130 | S2 | Non-ASCII HUD text and glyphs draw the wrong character | `backend/draw.rs:42`, `:94` | 1-3 |
 | R131 | S2 | Escape closes a menu and opens the pause menu | `play.rs:358` | 1-3 |
@@ -90,6 +82,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R162 | S4 | Palette and Stats open in the same spot, and panel text is not clipped to its panel | `panel/mod.rs`, `PanelManager::new`; `ui/panels/dock.rs` | 1-13 |
 | R81 | S4 | Menus can open partly off-screen | `ui/menu.rs`, `ui/panels/chrome.rs` | 5-6 |
 | R83 | S4 | The context menu stores its position in cells, not pixels | `ui/panels/chrome.rs` | 5-6 |
+| R168 | S3 | `bristlebit --editor` with no file opens an unnamed level that saves to `level.level` in the current folder, over any file already there. The help text says it opens the start screen | `bristlebit-app/src/main.rs`; `EditorState::new` | 5-8 |
 | R90 | S4 | The largest undo command is much bigger than the others | `commands.rs` | 5-1 |
 | R97 | S4 | Shortcut help: the closing hint covers a heading | `ui/panels/modals.rs` | 5-6 |
 | R98 | S4 | The stats panel counts by tag, so every tile with no tag shows the same number (or 0). The panel is removed | `ui/panels/dock.rs` | 1-13 |

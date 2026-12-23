@@ -373,15 +373,13 @@ pub(super) fn draw_hud_queue<'a>(
     for hud in draws {
         match hud {
             HudDraw::Text { x, y, text, fg, bg } => {
-                if *x < renderer.width && *y < renderer.height {
-                    renderer.draw_str(*x, *y, text, *fg, *bg);
-                }
+                crate::ui::text(renderer, *x, *y, text, *fg, *bg)
             }
             HudDraw::Box { x, y, w, h, fg, bg } => {
-                renderer.draw_rect_outline(*x, *y, *w, *h, *fg, *bg)
+                crate::ui::outline(renderer, *x, *y, *w, *h, *fg, *bg)
             }
             HudDraw::Fill { x, y, w, h, ch, fg, bg } => {
-                renderer.draw_rect_filled(*x, *y, *w, *h, *ch, *fg, *bg)
+                crate::ui::fill(renderer, *x, *y, *w, *h, *ch, *fg, *bg)
             }
             HudDraw::Menu { x, y, w, options, selected, fg, bg, sel_fg, sel_bg } => {
                 crate::ui::Menu::new(*x, *y, *w, options.clone(), *selected)

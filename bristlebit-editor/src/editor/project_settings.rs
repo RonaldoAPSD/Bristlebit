@@ -205,7 +205,7 @@ impl EditorState {
             .and_then(|_| std::fs::write(&path, contents));
         match made {
             Ok(()) => {
-                self.load_script(rel);
+                self.open_script(rel);
                 self.refresh_project_files();
             }
             Err(e) => self.console_log.push(LogEntry::error(format!("Can't create '{rel}': {e}"))),
@@ -220,9 +220,18 @@ impl EditorState {
                 .push(LogEntry::warn("Project Settings: open a project folder first".to_string()));
             return;
         };
-        let project = ProjectData::load(&folder).unwrap_or_else(|_| {
-            ProjectData::new(ProjectData::name_for(&folder), GameplayLoop::RealTime)
-        });
+        let project = match ProjectData::load(&folder) {
+            Ok(project) => project,
+            // Every change here saves the whole file, so starting from the
+            // defaults would wipe the one that is there (R153).
+            Err(e) if ProjectData::exists_in(&folder) => {
+                self.console_log.push(LogEntry::error(format!(
+                    "Project Settings: project.ron can't be read, so it was left alone: {e}"
+                )));
+                return;
+            }
+            Err(_) => ProjectData::new(ProjectData::name_for(&folder), GameplayLoop::RealTime),
+        };
         self.project_settings = Some(project);
         self.mode = EditorMode::ProjectSettings;
     }

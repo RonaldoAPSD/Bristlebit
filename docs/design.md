@@ -94,9 +94,9 @@ Eight weak points explain most of the open defects. Rows marked "new" were found
 | **Rules know who is at this keyboard.** `Local` and `Remote` are different kinds of actor. Phase 9.6 numbered the players at one screen, but a player on another computer is still a different kind. | R142 (two machines disagree on turn order) |
 | **Menus belong to the whole game (new).** One keyboard drives one set of menus stored in the simulation. Ember Front avoids it by drawing its own menus from `set_local` values. | Two online players would share a cursor |
 | **The screen leaks into the rules (partly new).** Scripts can read the camera and window size, and an unfinished animation delays the next turn by real time. | Different monitors can give different results |
-| **Two copies of the play loop.** The editor and the standalone game each load levels and saves separately. | R123, R124; each fix is needed twice |
+| **Two copies of the play loop.** The editor and the standalone game each load levels and saves separately. | Every fix is needed twice, as R123 and R124 were in 1-2 |
 | **An entity can be described three ways:** `TileRecord`, `PlayerRecord`, and script spawn calls. | No clean home for a large cast of units |
-| **The editor has no idea of a "document".** `EditorState` has 95 fields, and the unsaved flag is set by hand in 65 places. | R164, R124, R132 |
+| **The editor has no idea of a "document".** `EditorState` has 95 fields, and the unsaved flag is set by hand in 65 places. Since 1-2, `questions.rs` lists what is unsaved and asks | R132 |
 
 ## Proposed design
 
@@ -129,13 +129,13 @@ flowchart TD
 
 ### Around the core: each one stands alone
 
-**5. One `PlaySession`, with files on the host side.** The editor preview and the standalone game share one object that starts, loads and switches levels. It loads the next level fully before letting go of the current one. All reading goes through `LevelSource`, and all writing uses a temporary file and a rename. *Closes R123, R140, R141, and the preview half of R124.*
+**5. One `PlaySession`, with files on the host side.** The editor preview and the standalone game share one object that starts, loads and switches levels. It loads the next level fully before letting go of the current one. All reading goes through `LevelSource`. All writing already goes through `save::write_file`, which uses a temporary file and a rename (1-2). *Closes R141.*
 
 **6. Entity definitions.** One named record describes a thing: sprite, collider, script, stats, team. A placed tile, the player start and `ctx.spawn("goblin", x, y)` all point at it, with optional overrides. This is the unit catalogue and most of prefabs.
 
 **7. A script contract worth freezing.** Put all writes in one ordered list, so calls apply in the order they were made. Allow shared script files, so one damage formula serves the forecast, the attack and the enemy AI. One script error stops that entity, not every entity using the script. *Closes R137.*
 
-**8. Editor documents.** Level, script, palette and project settings each become a document with a path, an unsaved flag, undo and a save. Closing, renaming and overwriting are then checked in one place. *Closes R164, R132, and the rest of R124.*
+**8. Editor documents.** Level, script, palette and project settings each become a document with a path, an unsaved flag, undo and a save. Closing, renaming and overwriting are then checked in one place. *Closes R132.* Step 1-2 already added the questions themselves.
 
 ### What should not change
 
@@ -368,7 +368,9 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 
 ### The editor never loses work
 
-- Anything that destroys work asks first. R164 and R124 break this until 1-2.
+- Anything that destroys work asks first: `ask_to_save` for unsaved changes, `request_level_name` for a name in use.
+- Every file is saved with `save::write_file`, so a crash part-way keeps the old one.
+- Clicks, focus and the wheel go to the panel `PanelManager::panel_at` names, which is always one the user can see.
 - Clicks on menus and panels never reach the canvas.
 - Panels never draw over open menus.
 - Every clickable thing is registered when it is drawn (`UiFrame`).

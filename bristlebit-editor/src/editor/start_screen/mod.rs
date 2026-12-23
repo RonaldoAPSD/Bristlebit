@@ -8,6 +8,8 @@ use bristlebit_sim::world::World;
 
 mod drawing;
 mod logic;
+#[cfg(test)]
+mod tests;
 
 pub use drawing::DEFAULT_SCR_H as SCR_H;
 pub use drawing::DEFAULT_SCR_W as SCR_W;
@@ -45,6 +47,9 @@ pub struct StartScreen {
     menu_cursor: usize,
     name_buf: String,
     folder_buf: String,
+    /// Set when the project name typed is already in use in this folder (R152):
+    /// the name step says so, and goes straight on once the name is free.
+    name_taken_in: Option<std::path::PathBuf>,
     template_sel: usize,
     loop_sel: usize,
     sel_project: String,
@@ -84,6 +89,7 @@ impl StartScreen {
             menu_cursor: 0,
             name_buf: String::new(),
             folder_buf: String::new(),
+            name_taken_in: None,
             template_sel: 0,
             loop_sel: 0,
             sel_project: String::new(),
@@ -144,6 +150,10 @@ impl GameState for StartScreen {
             bristlebit::renderer::color::Color::Reset,
         );
         let auto_folder = self.auto_folder(); // needs &self, so computed before font's &mut self.font borrow starts
+        let name_problem = self
+            .name_taken_in
+            .as_ref()
+            .map(|_| format!("'{auto_folder}' already exists there. Pick another name."));
         let font = self.font.as_mut();
         let frame = &mut self.ui_frame;
         draw_header(ctx.renderer, font, sw);
@@ -163,6 +173,7 @@ impl GameState for StartScreen {
                 "This becomes the folder name and appears in the editor title bar.",
                 "Enter: next  |  Esc: back",
                 &self.name_buf,
+                name_problem.as_deref(),
             ),
             Screen::NewLoop => draw_loop_step(ctx.renderer, font, sw, sh, self.loop_sel, frame),
             Screen::FolderBrowser => draw_folder_browser(
@@ -188,6 +199,7 @@ impl GameState for StartScreen {
                 "A new directory will be created inside the current location.",
                 "Enter: create  |  Esc: cancel",
                 &self.folder_buf,
+                None,
             ),
             Screen::NewTemplate => {
                 draw_template_step(ctx.renderer, font, sw, sh, self.template_sel, frame)
@@ -219,7 +231,7 @@ impl GameState for StartScreen {
                 "",
                 "Up/Down: navigate  |  Enter: open  |  Esc: back",
                 false,
-                &self.fb_path,
+                &std::path::PathBuf::from(&self.sel_project),
                 frame,
             ),
         }

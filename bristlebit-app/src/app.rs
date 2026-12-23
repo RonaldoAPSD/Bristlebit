@@ -20,6 +20,50 @@ pub fn load_project(folder: &str) -> (PlaySettings, Option<String>) {
     }
 }
 
+/// Why a running game stopped. One is made per level change, so its size
+/// does not matter.
+#[allow(clippy::large_enum_variant)]
+enum Next {
+    /// To carry on from a save, with the level it was made in.
+    Load(SaveState, LevelData),
+    /// Anything else, as `Engine::run` gave it.
+    Other(Option<Transition>),
+}
+
+/// Runs the game on top of the stack until it has somewhere to go.
+///
+/// R123: a save's level is read here, before the running game is let go. The
+/// simulation has already refused a save whose level is missing; if the file
+/// disappears after that, the game simply keeps running.
+fn run_until_leaving(engine: &mut Engine) -> io::Result<Next> {
+    loop {
+        match engine.run()? {
+            Some(Transition::LoadGame(save)) => match LevelData::load(&save.level_path) {
+                Ok(level) => return Ok(Next::Load(save, level)),
+                Err(e) => eprintln!("Can't load the save: its level '{}': {e}", save.level_path),
+            },
+            other => return Ok(Next::Other(other)),
+        }
+    }
+}
+
+/// Ends an F5 preview: takes the game off the stack, leaving the editor, and
+/// gives the editor the scripts' log. 7C-7 (R18): that has to happen here. A
+/// popped state is gone for good, so an error the player ran into would
+/// otherwise vanish with it.
+fn leave_preview(engine: &mut Engine) {
+    let mut script_log = Vec::new();
+    while engine.state_stack_len() > 1 {
+        if let Some(mut popped) = engine.pop_state() {
+            script_log.extend(popped.take_script_log());
+        }
+    }
+    if let Some(editor) = engine.top_state_mut() {
+        editor.receive_script_log(script_log);
+    }
+    engine.reset_world();
+}
+
 /// Run the editor, switching into play mode and back as the user requests.
 ///
 /// `settings.gameplay_loop` is the project's target loop model (RealTime
@@ -67,14 +111,14 @@ pub fn run_editor_app(
                 // every level load anyway (the bug R96 fixes). A loaded
                 // save replaces the whole map regardless (`pending_save`).
                 engine.persistent.clear();
-                let mut pending_save: Option<SaveState> = None;
+                let mut pending_save: Option<(SaveState, LevelData)> = None;
                 loop {
                     engine.reset_world();
                     let mut loaded_scenes: Option<(
                         Vec<bristlebit::play::SceneFrame>,
                         bristlebit::play::UiModel,
                     )> = None;
-                    let mut play = if let Some(save) = pending_save.take() {
+                    let mut play = if let Some((save, level)) = pending_save.take() {
                         // globals/clips restored directly from the save,
                         // not rebuilt via on_start — defect D17 fix (Step
                         // 5c, docs/bristlebit-phase5-plan.md); see
@@ -87,10 +131,7 @@ pub fn run_editor_app(
                         loaded_scenes = Some((save.scenes, save.ui)); // Steps 9-1, 9-3
                         engine.world = save.world;
                         engine.persistent = save.persistent;
-                        level_data = LevelData::load(&save.level_path).map_err(|e| {
-                            eprintln!("Error loading level: {}", e);
-                            io::Error::new(io::ErrorKind::Other, "Level load failed")
-                        })?;
+                        level_data = level;
                         PlayState::from_save(
                             level_data.clone(),
                             engine.persistent.clone(),
@@ -112,41 +153,22 @@ pub fn run_editor_app(
                     }
                     engine.push_state(Box::new(play));
 
-                    match engine.run()? {
-                        Some(Transition::ToEditor) => {
-                            // 7C-7 (master plan §5.3, R18): a `PlayState`
-                            // popped here (or an overlay state above it)
-                            // is gone the moment its `Box<dyn GameState>`
-                            // drops — draining each one's script log via
-                            // the trait (`take_script_log`, default no-op
-                            // for anything that doesn't override it) is
-                            // the only way to keep a script error the
-                            // player triggered from vanishing with the
-                            // state that logged it, since neither state is
-                            // reachable as its concrete type once pushed.
-                            let mut script_log = Vec::new();
-                            while engine.state_stack_len() > 1 {
-                                if let Some(mut popped) = engine.pop_state() {
-                                    script_log.extend(popped.take_script_log());
-                                }
-                            }
-                            if let Some(editor) = engine.top_state_mut() {
-                                editor.receive_script_log(script_log);
-                            }
-                            engine.reset_world();
+                    match run_until_leaving(engine)? {
+                        Next::Load(save, level) => {
+                            engine.pop_state();
+                            pending_save = Some((save, level));
+                            // Loop continues and restores world at top
+                        }
+                        Next::Other(Some(Transition::ToEditor)) => {
+                            leave_preview(engine);
                             break; // Back to editor loop
                         }
-                        Some(Transition::ToPlay(next_data)) => {
+                        Next::Other(Some(Transition::ToPlay(next_data))) => {
                             engine.pop_state();
                             level_data = next_data;
                             // Loop continues to run next level
                         }
-                        Some(Transition::LoadGame(save_state)) => {
-                            engine.pop_state();
-                            pending_save = Some(save_state);
-                            // Loop continues and restores world at top
-                        }
-                        Some(Transition::ToStart) => {
+                        Next::Other(Some(Transition::ToStart)) => {
                             // R19 (7A-2, docs/bristlebit-master-plan.md): this
                             // used to stop at len() > 1, leaving the
                             // EditorState (pushed once, at the top of this
@@ -162,8 +184,17 @@ pub fn run_editor_app(
                             }
                             return Ok(true);
                         }
-                        Some(Transition::Quit) => {
-                            return Ok(false);
+                        // R124: the window's close button. (`quit_game()`
+                        // comes back as `ToEditor` in a preview.) The level
+                        // being edited is still underneath, so go back to it
+                        // and let the editor ask about unsaved work.
+                        Next::Other(Some(Transition::Quit)) => {
+                            leave_preview(engine);
+                            if engine.top_state_mut().is_none_or(|editor| editor.close_requested())
+                            {
+                                return Ok(false);
+                            }
+                            break;
                         }
                         _ => {
                             while engine.state_stack_len() > 1 {
@@ -202,14 +233,14 @@ pub fn run_play_app(
     settings: PlaySettings,
 ) -> io::Result<()> {
     engine.gameplay_loop = settings.gameplay_loop;
-    let mut pending_save: Option<SaveState> = None;
+    let mut pending_save: Option<(SaveState, LevelData)> = None;
     loop {
         engine.reset_world();
         let mut loaded_scenes: Option<(
             Vec<bristlebit::play::SceneFrame>,
             bristlebit::play::UiModel,
         )> = None;
-        let mut play = if let Some(save) = pending_save.take() {
+        let mut play = if let Some((save, level)) = pending_save.take() {
             // globals/clips restored directly from the save, not rebuilt
             // via on_start — defect D17 fix (Step 5c,
             // docs/bristlebit-phase5-plan.md); see PlayState::from_save's own
@@ -221,10 +252,7 @@ pub fn run_play_app(
             loaded_scenes = Some((save.scenes, save.ui)); // Steps 9-1, 9-3
             engine.world = save.world;
             engine.persistent = save.persistent;
-            data = LevelData::load(&save.level_path).map_err(|e| {
-                eprintln!("Error loading level: {}", e);
-                io::Error::new(io::ErrorKind::Other, "Level load failed")
-            })?;
+            data = level;
             PlayState::from_save(
                 data.clone(),
                 engine.persistent.clone(),
@@ -243,14 +271,14 @@ pub fn run_play_app(
         }
         engine.push_state(Box::new(play));
 
-        match engine.run()? {
-            Some(Transition::ToPlay(next)) => {
+        match run_until_leaving(engine)? {
+            Next::Other(Some(Transition::ToPlay(next))) => {
                 engine.pop_state();
                 data = next;
             }
-            Some(Transition::LoadGame(save_state)) => {
+            Next::Load(save, level) => {
                 engine.pop_state();
-                pending_save = Some(save_state);
+                pending_save = Some((save, level));
             }
             _ => {
                 engine.pop_state();

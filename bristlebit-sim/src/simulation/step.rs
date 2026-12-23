@@ -600,9 +600,16 @@ impl Simulation {
 
         if let Some(load_path) = res.pending_load {
             match SaveState::load_from_file(&load_path) {
-                Ok(state) => {
-                    outcome.pending_load = Some(state);
-                }
+                // R123: the save only names its level. Without that file
+                // there is nothing to load the save into, so refuse here,
+                // while this game can still carry on.
+                Ok(state) => match self.level_source.load_level(&state.level_path) {
+                    Ok(_) => outcome.pending_load = Some(state),
+                    Err(e) => logs.push(LogEntry::error(format!(
+                        "load_game failed: its level '{}' can't be loaded: {e}",
+                        state.level_path
+                    ))),
+                },
                 Err(e) => {
                     logs.push(LogEntry::error(format!("load_game failed: {}", e)));
                 }

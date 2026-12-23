@@ -86,6 +86,11 @@ pub enum WidgetId {
     ConfirmYes,
     /// 7C-1: the confirm modal's NO button.
     ConfirmNo,
+    /// A question's tick box, button and [X] (editor/questions.rs), each by
+    /// its number in the question's own list.
+    QuestionTick(usize),
+    QuestionButton(usize),
+    QuestionClose,
     /// 7C-1: the advanced color picker modal's title-bar close button.
     ColorPickerClose,
     /// 7C-1: the advanced color picker's hue bar. Unlike every other

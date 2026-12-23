@@ -6,6 +6,7 @@
 // section follows.
 
 use super::super::super::panel::PanelId;
+use super::super::super::questions::AfterSave;
 use super::super::super::ui::ChromeMetrics;
 use super::super::super::ui::ScriptLayout;
 use super::super::super::ui::WidgetId;
@@ -19,13 +20,13 @@ impl EditorState {
         &mut self,
         mouse: &bristlebit::mouse::MouseState,
     ) -> bool {
-        if self.panels.visible(PanelId::FileBrowser) && mouse.in_bounds {
+        if mouse.in_bounds {
             // 7D-3 checkpoint 7 (master plan §5.4): logical -> points, the
             // input choke point every chrome hit-test in this file goes
             // through — `Panel::rect`/`UiFrame` are points-space.
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
             let p = self.panels.get(PanelId::FileBrowser);
-            if p.contains(px, py) {
+            if self.panels.panel_at(px, py) == Some(PanelId::FileBrowser) {
                 // R72 (§3 in the master plan): was `p.content_h()` (a
                 // CELL-ROUNDED row count) minus a literal `1` — an
                 // approximation of `draw_file_browser_panel`'s own
@@ -112,37 +113,16 @@ impl EditorState {
                         };
 
                         if clean_name.ends_with(".rhai") {
-                            self.load_script(&relative_path);
+                            self.open_script(&relative_path);
                         } else if clean_name.ends_with(".level") {
                             if let Some(ref folder) = self.project_folder {
                                 let path = format!("{}/{}", folder, relative_path);
-                                // 7C-6 (master plan §5.3): only confirm
-                                // when there's actually something to lose
-                                // — CLAUDE.md's own "Development Rules"
-                                // names "switch level WITH UNSAVED EDITS"
-                                // specifically, unlike "new level"/"delete
-                                // file" above, which confirm
-                                // unconditionally. Used to always show
-                                // this modal, even with nothing unsaved.
-                                //
-                                // R60 (found live by the user, 2026-09-12):
-                                // `self.unsaved` alone missed a real case —
-                                // switching replaces the whole `EditorState`
-                                // (`switch_to_level`'s `*self = ns`), which
-                                // silently drops an open script buffer too.
-                                // A grid-clean level with an edited-but-not-
-                                // saved script must still confirm.
-                                if self.unsaved || self.script_unsaved {
-                                    self.mode =
-                                        crate::editor::EditorMode::Modal(crate::editor::Modal {
-                                            title: "Switch Level?".to_string(),
-                                            message: format!("Load {}?", clean_name),
-                                            purpose:
-                                                crate::editor::ModalPurpose::ConfirmSwitchLevel {
-                                                    path,
-                                                },
-                                        });
-                                } else {
+                                // Asks only when there is something to
+                                // lose. An unsaved script counts too (R60):
+                                // switching replaces the whole editor state,
+                                // its open script included.
+                                let then = AfterSave::SwitchLevel { path: path.clone() };
+                                if !self.ask_to_save(then) {
                                     self.switch_to_level(&path);
                                 }
                             }
@@ -167,14 +147,14 @@ impl EditorState {
         &mut self,
         mouse: &bristlebit::mouse::MouseState,
     ) -> bool {
-        if self.panels.visible(PanelId::ScriptEditor) && mouse.in_bounds {
+        if mouse.in_bounds {
             // 7D-3 checkpoint 7: logical -> points, same input choke point
             // as `handle_file_browser_click` above — `ScriptLayout` (built
             // from a points-space `content_rect`) needs a points-space
             // pixel position too.
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
             let p = self.panels.get(PanelId::ScriptEditor);
-            if p.contains(px, py) {
+            if self.panels.panel_at(px, py) == Some(PanelId::ScriptEditor) {
                 let metrics = ChromeMetrics::from_theme(&self.theme);
                 let content = p.content_rect(&metrics);
                 let has_error = self.script_error().is_some();

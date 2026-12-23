@@ -296,10 +296,10 @@ impl ScriptCtx {
     // 8. HUD / Draw Utilities
     pub fn draw_box(&mut self, x: i64, y: i64, w: i64, h: i64, fg: String, bg: String) {
         self.inner.borrow_mut().pending_hud_draws.push(HudDraw::Box {
-            x: x as usize,
-            y: y as usize,
-            w: w as usize,
-            h: h as usize,
+            x,
+            y,
+            w,
+            h,
             fg: parse_color(&fg),
             bg: parse_color(&bg),
         });
@@ -320,10 +320,10 @@ impl ScriptCtx {
     ) {
         let ch = ch_str.chars().next().unwrap_or(' ');
         self.inner.borrow_mut().pending_hud_draws.push(HudDraw::Fill {
-            x: x as usize,
-            y: y as usize,
-            w: w as usize,
-            h: h as usize,
+            x,
+            y,
+            w,
+            h,
             ch,
             fg: parse_color(&fg),
             bg: parse_color(&bg),

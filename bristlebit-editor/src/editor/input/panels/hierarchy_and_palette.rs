@@ -62,7 +62,7 @@ impl EditorState {
     /// `row` — not wildly drifted, but still a second computation with
     /// nothing tying it to the first) is gone.
     pub(super) fn handle_palette_click(&mut self, mouse: &bristlebit::mouse::MouseState) -> bool {
-        if self.panels.visible(PanelId::Palette) && mouse.in_bounds {
+        if mouse.in_bounds {
             // 7D-3 checkpoint 7: logical -> points, same input choke point
             // as `handle_hierarchy_click` above.
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
@@ -82,7 +82,7 @@ impl EditorState {
             let max_rows = ((content.h / metrics.row_h).floor() as usize).max(1);
             let visible_rows = max_rows.saturating_sub(3);
 
-            if p.contains(px, py) {
+            if self.panels.panel_at(px, py) == Some(PanelId::Palette) {
                 use crate::editor::palette::PaletteRow;
                 let layout = self.palette.build_layout();
 

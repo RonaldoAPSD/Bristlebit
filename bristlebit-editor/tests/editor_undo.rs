@@ -391,8 +391,8 @@ fn switching_levels_with_nothing_unsaved_does_not_confirm() {
     h.click(row_rect.x + 1.0, row_rect.y + 1.0);
 
     assert!(
-        !matches!(h.state.mode(), EditorMode::Modal(_)),
-        "switching with nothing unsaved must not show a confirm modal"
+        !matches!(h.state.mode(), EditorMode::Question(_)),
+        "switching with nothing unsaved must not ask anything"
     );
     assert_eq!(
         h.state.grid().width,
@@ -437,15 +437,16 @@ fn switching_levels_with_unsaved_edits_confirms_first() {
     h.click(row_rect.x + 1.0, row_rect.y + 1.0);
 
     assert!(
-        matches!(h.state.mode(), EditorMode::Modal(_)),
-        "switching with unsaved edits must confirm first"
+        matches!(h.state.mode(), EditorMode::Question(_)),
+        "switching with unsaved edits must ask first"
     );
-    h.key(Key::Y);
-    assert_eq!(h.state.grid().width, 4, "confirming must actually load the other (4-wide) level");
+    h.key(Key::Tab); // from "Save 1" to "Do not save"
+    h.key(Key::Enter);
+    assert_eq!(h.state.grid().width, 4, "answering must actually load the other (4-wide) level");
 }
 
-/// R104: confirming "Switch Level?" with a mouse click on [ YES ] (which
-/// sits over the canvas) used to paint the selected tile onto the NEW
+/// R104: answering the level switch question with a mouse click (its buttons
+/// sit over the canvas) used to paint the selected tile onto the NEW
 /// level under the mouse while the button was still held — the freshly
 /// loaded level showed as edited before anyone touched it.
 #[test]
@@ -456,7 +457,7 @@ fn r104_clicking_yes_to_switch_levels_does_not_paint_on_the_new_level() {
         .join("r104_switch_level_click_bleed");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
-    // Big enough that [ YES ] lands over one of its cells.
+    // Big enough that the button lands over one of its cells.
     bristlebit_editor::editor::grid::LevelGrid::new(60, 40)
         .to_level_data()
         .save(dir.join("other.level").to_str().unwrap())
@@ -467,13 +468,13 @@ fn r104_clicking_yes_to_switch_levels_does_not_paint_on_the_new_level() {
         EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
     let (cx, cy) = canvas_pixel_for_grid(&h, 5, 5);
-    h.click(cx, cy); // an unsaved edit, so switching confirms
+    h.click(cx, cy); // an unsaved edit, so switching asks
     select_dock_tab(&mut h, bristlebit_editor::editor::panel::PanelId::FileBrowser);
     let row = h.state.ui_frame().rect_of(WidgetId::FileBrowserRow(0)).expect("row drawn");
     h.click(row.x + 1.0, row.y + 1.0);
-    assert!(matches!(h.state.mode(), EditorMode::Modal(_)));
+    assert!(matches!(h.state.mode(), EditorMode::Question(_)));
 
-    let yes = h.state.ui_frame().rect_of(WidgetId::ConfirmYes).expect("[ YES ] drawn");
+    let yes = h.state.ui_frame().rect_of(WidgetId::QuestionButton(1)).expect("button drawn");
     let (yx, yy) = h.state.ui_space().to_logical(yes.x + yes.w * 0.5, yes.y + yes.h * 0.5);
     h.press_left_at(yx, yy);
     h.move_held(yx, yy); // a real click is held for a few frames
@@ -557,8 +558,8 @@ fn switching_levels_with_only_an_unsaved_script_edit_still_confirms_first() {
     h.click(level_rect.x + 1.0, level_rect.y + 1.0);
 
     assert!(
-        matches!(h.state.mode(), EditorMode::Modal(_)),
-        "switching levels with an unsaved script edit (even with no grid edit) must confirm first, got {:?}",
+        matches!(h.state.mode(), EditorMode::Question(_)),
+        "switching levels with an unsaved script edit (even with no grid edit) must ask first, got {:?}",
         h.state.mode()
     );
 }

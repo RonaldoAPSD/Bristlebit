@@ -471,8 +471,8 @@ impl ScriptCtx {
     }
     pub fn draw_hud(&mut self, x: i64, y: i64, text: String, fg: String, bg: String) {
         self.inner.borrow_mut().pending_hud_draws.push(HudDraw::Text {
-            x: x as usize,
-            y: y as usize,
+            x,
+            y,
             text,
             fg: parse_color(&fg),
             bg: parse_color(&bg),
@@ -504,11 +504,11 @@ impl ScriptCtx {
     ) {
         let opts: Vec<String> = options.into_iter().map(|d| d.to_string()).collect();
         self.inner.borrow_mut().pending_hud_draws.push(HudDraw::Menu {
-            x: x as usize,
-            y: y as usize,
-            w: w as usize,
+            x,
+            y,
+            w,
             options: opts,
-            selected: selected as usize,
+            selected,
             fg: parse_color(&fg),
             bg: parse_color(&bg),
             sel_fg: parse_color(&sel_fg),
@@ -553,10 +553,10 @@ impl ScriptCtx {
         bg: String,
     ) {
         self.inner.borrow_mut().pending_hud_draws.push(HudDraw::Panel {
-            x: x as usize,
-            y: y as usize,
-            w: w as usize,
-            h: h as usize,
+            x,
+            y,
+            w,
+            h,
             title,
             fg: parse_color(&fg),
             bg: parse_color(&bg),
