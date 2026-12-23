@@ -33,12 +33,18 @@ When this file passes 20 entries, move the oldest into
   for 4-1. The camera is left out of the comparison until 1-8.
 - **Also changed:** the roguelike's player script was rewritten too, not only the shooter's.
 - **Found on the way, fixed:** keys tapped while the other player's piece slid were kept for your turn.
-- **Checked:** 844 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. `player_slots.rs` plays a small game and eight turns of Ember Front as two
-  computers that pass only orders, and compares the whole game after every tick. Breaking any one of
-  six parts makes a test fail. Speed is unchanged (Great War 1.2 ms a tick). On Windows, by screenshot: the shooter,
-  the roguelike's menus, Ember Front, Continue on both of Pichu's old saves (copies), and the shooter
-  tutorial's script, whose picture is new. **Linux was not tested.**
-- **Try by hand:** the checklist, section 13, the five "Step 1-7" lines.
+- **Checked:** 844 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings.
+  `player_slots.rs` plays a small game and eight turns of Ember Front as two computers that pass only
+  orders, and compares the whole game after every tick. Breaking any one of six parts makes a test
+  fail. Speed is unchanged (Great War 1.2 ms a tick). On Windows, by screenshot: the shooter, the
+  roguelike's menus, Ember Front's first screen, Continue on copies of Pichu's two old saves, and the
+  shooter tutorial's script, whose picture is new. **Linux was not tested.**
+- **Try by hand** (also in the checklist, section 13, "Step 1-7"). The first two were only tested
+  automatically:
+  1. In the roguelike, aim a fireball with the arrows, then with the mouse, and cancel one with Backspace.
+  2. Gain a level in the roguelike and choose a bonus.
+  3. In the shooter, move, fire, die and press R.
+  4. Play a few turns of Ember Front with two people at one keyboard.
 - **Not done:** nothing. Found and left: R182 (keys read outside `on_input`), for 1-10, and R183 (Escape
   pauses one computer only), for 6-1.
 - **Next chat should know:** 1-8 is next. Scripts still read the camera and window size, and a dialogue
