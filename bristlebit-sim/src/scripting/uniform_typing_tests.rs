@@ -13,6 +13,7 @@
 
 use super::*;
 use crate::components::Script;
+use crate::world::World;
 
 /// Mirrors `engine_tests.rs`'s, `timer_tests.rs`'s, and `safety_tests.rs`'s
 /// own `test_layers()`.
@@ -27,14 +28,12 @@ fn test_temp_dir() -> std::path::PathBuf {
     dir
 }
 
-fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<LogEntry>) {
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(world, &engine.layers, &Default::default()));
+fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
-        world,
+        state,
         snapshot,
         log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -42,11 +41,8 @@ fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
@@ -62,43 +58,44 @@ fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&script);
-    (world, log)
+    (state.world, log)
 }
 
-/// Like `run_source`, but also hands back the full `ScriptUpdateResult` —
+/// Like `run_source`, but also hands back the full `SimState` —
 /// needed by tests below that check `globals`/`pending_level` directly
 /// rather than a side effect on `World`.
-fn run_source_with_result(name: &str, source: &str) -> (World, ScriptUpdateResult, Vec<LogEntry>) {
+fn run_source_with_result(
+    name: &str,
+    source: &str,
+) -> (SimState, ScriptUpdateResult, Vec<LogEntry>) {
     let mut script = test_temp_dir();
     script.push(format!("bristlebit_test_typing_{}.rhai", name));
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_script(driver, Script::new(&path));
 
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     let result = engine.run_scripts(
-        &mut world,
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -106,17 +103,14 @@ fn run_source_with_result(name: &str, source: &str) -> (World, ScriptUpdateResul
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
     let _ = std::fs::remove_file(&script);
-    (world, result, log)
+    (state, result, log)
 }
 
 /// R31: `draw_hud`'s `x`/`y` are `i64`-typed — Rhai never coerces int<->float
@@ -184,17 +178,17 @@ fn get_entity_at_accepts_int_coordinate_literals_not_just_float() {
 /// `PendingWrite::Set(())` vs `::Remove` now keep the two apart.
 #[test]
 fn set_global_can_store_unit_instead_of_silently_deleting_the_key() {
-    let (_world, result, _log) = run_source_with_result(
+    let (state, _result, _log) = run_source_with_result(
         "set_global_unit",
         r#"
         fn on_update(id, ctx) { ctx.set_global("k", ()); }
     "#,
     );
     assert!(
-        result.globals.contains_key("k"),
+        state.globals.contains_key("k"),
         "set_global(\"k\", ()) must store the key, not delete it"
     );
-    assert!(result.globals.get("k").unwrap().is_unit());
+    assert!(state.globals.get("k").unwrap().is_unit());
 }
 
 /// R32: `load_level` used to guard with `if pending_level.is_none()` —

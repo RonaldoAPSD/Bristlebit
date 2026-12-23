@@ -65,6 +65,9 @@ cargo test --workspace
 | Area | Path |
 |------|------|
 | Core engine loop | bristlebit/src/engine.rs |
+| The whole running game, `SimState` | bristlebit-sim/src/state.rs |
+| Saves: `SaveState`, `SAVE_FORMAT_VERSION` (1), older saves | bristlebit-sim/src/save.rs; "goes on as if never saved": bristlebit/tests/save_and_continue.rs |
+| Random numbers | bristlebit-sim/src/random.rs |
 | Shared per-step simulation sequence | bristlebit/src/sim.rs |
 | Turn scheduler | bristlebit-sim/src/scheduler.rs |
 | Tactics demo, Ember Front (Steps 9.6-4/9.6-5) + its tests | demos/tactics/ (scripts/game.rhai the director, scripts/commander.rhai the cursor, orders and the computer player, scripts/title.rhai, scenes/pause.rhai; skirmish.level, the 60x40 great_war.level), bristlebit/tests/tactics_demo.rs, tactics_ai.rs (a computer match replayed from its orders), shared harness bristlebit/tests/tactics/mod.rs; locals: bristlebit-sim/src/scripting/locals.rs |
@@ -100,7 +103,7 @@ cargo test --workspace
 | "Save before closing?" and "That name is taken" | bristlebit-editor/src/editor/questions.rs, impl_state/level_files.rs, ui/panels/question.rs |
 | Writing files safely | bristlebit-sim/src/save.rs (`write_file`) |
 | Editor input | bristlebit-editor/src/editor/input/ |
-| Node graph (data + codegen) | bristlebit-sim/src/graph/ |
+| Node graph (data + codegen) | bristlebit-sim/src/graph/; running one, new or from a save: bristlebit-sim/src/simulation/graph_scripts.rs |
 | Node graph editor UI | bristlebit-editor/src/editor/graph_ui.rs |
 | Start screen | bristlebit-editor/src/editor/start_screen/ |
 | Level serialization | bristlebit-sim/src/level.rs |
@@ -152,6 +155,8 @@ cargo test --workspace
 
 Saves, replays and online play all need identical results on every machine.
 
+- A value that can change what happens in the game goes in `SimState` (`state.rs`),
+  nowhere else. That is what makes it part of a save.
 - No looping over a `HashMap` or `HashSet`. Use a `BTreeMap`, or sort by `EntityId`.
 - No clocks, files or printing, and no random numbers except the seeded generator.
   Script loading and saves still use files; step 1-9 fixes that. Do not add more.

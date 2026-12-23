@@ -9,19 +9,16 @@ use bristlebit::level_source::FsLevelSource;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::level::{ActorRecord, TileRecord};
+use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput};
 use bristlebit_sim::tileset::SpriteRef;
-use std::collections::BTreeMap;
 
 pub const DEMO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/tactics");
 
 pub struct H {
     pub sim: Simulation,
-    pub world: World,
-    pub persistent: BTreeMap<String, rhai::Dynamic>,
     pub logs: Vec<LogEntry>,
-    pub frame: u32,
 }
 
 pub fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
@@ -135,38 +132,43 @@ impl H {
         let fog = std::fs::read_to_string(fog).map(|s| s == "on").unwrap_or(true);
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(FsLevelSource));
-        let mut world = World::new();
-        let mut persistent = BTreeMap::new();
-        persistent.insert("fog".to_string(), rhai::Dynamic::from(fog));
-        persistent.insert("mode".to_string(), rhai::Dynamic::from(mode.to_string()));
+        sim.state.persistent.insert("fog".to_string(), rhai::Dynamic::from(fog));
+        sim.state.persistent.insert("mode".to_string(), rhai::Dynamic::from(mode.to_string()));
         if let Some(d) = days {
-            persistent.insert("days".to_string(), rhai::Dynamic::from(d));
+            sim.state.persistent.insert("days".to_string(), rhai::Dynamic::from(d));
         }
-        let logs = sim.on_start(&mut world, 89, 26, &mut persistent);
-        let mut h = H { sim, world, persistent, logs, frame: 0 };
+        let logs = sim.on_start(89, 26);
+        let mut h = H { sim, logs };
         h.run(3);
         h
     }
 
+    /// Saves the match as text, reads that back and goes on with it, as
+    /// `save_game` and then `load_game` do.
+    pub fn save_and_reload(&self) -> Self {
+        let text = self.sim.save().to_ron().expect("the match must save");
+        let save = SaveState::from_ron(&text).expect("the save must load");
+        let mut sim = Simulation::from_save(self.sim.level().clone(), save);
+        sim.set_level_source(Box::new(FsLevelSource));
+        let logs = sim.on_start(89, 26);
+        H { sim, logs }
+    }
+
     pub fn step(&mut self, cmds: &[Command]) {
         let input = InputSnapshot::default();
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: cmds,
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: self.frame as f32 / 60.0,
-                viewport_w: 89,
-                viewport_h: 26,
-            },
-            &mut self.persistent,
-        );
-        self.frame += 1;
+        let elapsed = self.sim.elapsed();
+        let out = self.sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: cmds,
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed,
+            viewport_w: 89,
+            viewport_h: 26,
+        });
         self.logs.extend(out.logs);
     }
 
@@ -178,7 +180,7 @@ impl H {
 
     pub fn commander(&self, side: &str) -> EntityId {
         let tag = if side == "blue" { "player" } else { "red_cmd" };
-        self.world.find_by_tag(tag).unwrap()
+        self.sim.state.world.find_by_tag(tag).unwrap()
     }
 
     /// Submit an order as `side`'s commander, then let it play out.
@@ -190,14 +192,14 @@ impl H {
     }
 
     pub fn unit_at(&self, x: i32, y: i32) -> Option<EntityId> {
-        self.world.tags.iter().find_map(|(&id, t)| {
-            let p = self.world.get_global_position(id);
+        self.sim.state.world.tags.iter().find_map(|(&id, t)| {
+            let p = self.sim.state.world.get_global_position(id);
             (t.name == "unit" && (p.x.round() as i32, p.y.round() as i32) == (x, y)).then_some(id)
         })
     }
 
     pub fn var(&self, id: EntityId, key: &str) -> rhai::Dynamic {
-        self.world.vars[&id].values.get(key).cloned().unwrap_or(rhai::Dynamic::UNIT)
+        self.sim.state.world.vars[&id].values.get(key).cloned().unwrap_or(rhai::Dynamic::UNIT)
     }
 
     pub fn hp(&self, id: EntityId) -> i64 {
@@ -215,7 +217,7 @@ impl H {
     }
 
     pub fn units(&self) -> usize {
-        self.world.tags.values().filter(|t| t.name == "unit").count()
+        self.sim.state.world.tags.values().filter(|t| t.name == "unit").count()
     }
 
     pub fn clean(&self) {

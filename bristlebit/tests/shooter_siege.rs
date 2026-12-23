@@ -10,16 +10,14 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 const DT: f32 = 1.0 / 60.0;
 const ARENA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/shooter/arena.level");
 const STRESS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/shooter/stress.level");
 
 struct H {
-    world: World,
     sim: Simulation,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     elapsed: f32,
     logs: Vec<LogEntry>,
 }
@@ -27,49 +25,33 @@ struct H {
 impl H {
     fn load(path: &str) -> Self {
         let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {path}: {e}"));
-        let mut world = World::new();
-        let mut persistent = BTreeMap::new();
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(FsLevelSource));
-        let logs = sim.on_start(&mut world, 80, 24, &mut persistent);
-        H { world, sim, persistent, elapsed: 0.0, logs }
+        let logs = sim.on_start(80, 24);
+        H { sim, elapsed: 0.0, logs }
     }
 
     fn step_with(&mut self, held: &[&str], mouse: MouseSnapshot) {
-        let prev = self.world.snapshot_positions();
+        let prev = self.sim.state.world.snapshot_positions();
         let keys: BTreeSet<String> = held.iter().map(|k| k.to_string()).collect();
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse,
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: DT,
-                elapsed: self.elapsed,
-                viewport_w: 80,
-                viewport_h: 24,
-            },
-            &mut self.persistent,
-        );
+        let out = self.sim.step(StepInput {
+            input: &input,
+            mouse,
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: DT,
+            elapsed: self.elapsed,
+            viewport_w: 80,
+            viewport_h: 24,
+        });
         self.logs.extend(out.logs);
-        self.world.integrate_physics(DT);
+        self.sim.state.world.integrate_physics(DT);
         let mut events = EventBus::new();
-        self.world.detect_collisions(&mut events);
-        let late = self.sim.late_step(
-            &mut self.world,
-            &events,
-            &prev,
-            Vec2::ZERO,
-            DT,
-            self.elapsed,
-            80,
-            24,
-            &mut self.persistent,
-        );
+        self.sim.state.world.detect_collisions(&mut events);
+        let late = self.sim.late_step(&events, &prev, Vec2::ZERO, DT, self.elapsed, 80, 24);
         self.logs.extend(late.logs);
         self.elapsed += DT;
     }
@@ -91,7 +73,7 @@ impl H {
     }
 
     fn count(&self, tag: &str) -> usize {
-        self.world.tags.values().filter(|t| t.name == tag).count()
+        self.sim.state.world.tags.values().filter(|t| t.name == tag).count()
     }
 
     fn global(&self, key: &str) -> rhai::Dynamic {
@@ -104,12 +86,12 @@ impl H {
     }
 
     fn set_global(&mut self, key: &str, v: impl Into<rhai::Dynamic>) {
-        self.sim.globals_mut().insert(key.to_string(), v.into());
+        self.sim.state.globals.insert(key.to_string(), v.into());
     }
 
     fn player(&self) -> (EntityId, Vec2) {
-        let p = self.world.find_by_tag("player").unwrap();
-        (p, self.world.get_global_position(p))
+        let p = self.sim.state.world.find_by_tag("player").unwrap();
+        (p, self.sim.state.world.get_global_position(p))
     }
 
     /// Jump straight to wave `w` (the director starts the next wave as soon
@@ -135,7 +117,7 @@ impl H {
 #[test]
 fn the_arena_is_big_layered_and_starts_quietly() {
     let mut h = H::load(ARENA);
-    let map = h.world.tilemaps.values().next().expect("the baked arena");
+    let map = h.sim.state.world.tilemaps.values().next().expect("the baked arena");
     assert_eq!((map.width, map.height), (160, 60));
     for layer in ["enemy", "pbullet", "ebullet", "player", "pickup"] {
         assert!(h.sim.layers().bit_for(layer) != 0, "collision layer {layer} is registered");
@@ -152,9 +134,9 @@ fn wave_one_trickles_in_away_from_the_player() {
     h.run(260);
     assert_eq!(h.count("grunt"), 8, "wave 1: eight grunts");
     let (_, me) = h.player();
-    for (&id, t) in &h.world.tags {
+    for (&id, t) in &h.sim.state.world.tags {
         if t.name == "grunt" {
-            let p = h.world.get_global_position(id);
+            let p = h.sim.state.world.get_global_position(id);
             let d2 = (p.x - me.x).powi(2) + (p.y - me.y).powi(2);
             assert!(d2 > 100.0, "a grunt arrived well away from the player (d^2 {d2})");
         }
@@ -174,10 +156,11 @@ fn bullets_fly_kill_and_never_pile_up() {
     h.start_wave(1);
     h.run(200);
     let (_, me) = h.player();
-    let grunt = h.world.tags.iter().find(|(_, t)| t.name == "grunt").map(|(&id, _)| id).unwrap();
-    h.world.transforms.get_mut(&grunt).unwrap().position = Vec2::new(me.x + 4.0, me.y);
+    let grunt =
+        h.sim.state.world.tags.iter().find(|(_, t)| t.name == "grunt").map(|(&id, _)| id).unwrap();
+    h.sim.state.world.transforms.get_mut(&grunt).unwrap().position = Vec2::new(me.x + 4.0, me.y);
     h.fire_at(40, (me.x + 10.0, me.y));
-    assert!(!h.world.transforms.contains_key(&grunt), "two hits killed it");
+    assert!(!h.sim.state.world.transforms.contains_key(&grunt), "two hits killed it");
     assert!(h.num("score") >= 10.0 && h.num("kills") >= 1.0);
     h.clean();
 }
@@ -211,9 +194,9 @@ fn gunners_shoot_and_a_hit_costs_one_hp_then_a_moment_of_safety() {
         shots = shots.max(h.count("ebullet"));
         // Keep the player alive and clear of melee for the test.
         h.set_global("hp", 12);
-        for (&id, t) in &h.world.tags.clone() {
+        for (&id, t) in &h.sim.state.world.tags.clone() {
             if t.name == "grunt" || t.name == "swarmer" {
-                h.world.despawn(id);
+                h.sim.state.world.despawn(id);
             }
         }
     }
@@ -226,12 +209,12 @@ fn the_boss_has_an_armoured_ring_and_dies_with_it() {
     let mut h = H::load(ARENA);
     h.start_wave(12);
     h.run(5);
-    let core = h.world.find_by_tag("boss").expect("the boss");
+    let core = h.sim.state.world.find_by_tag("boss").expect("the boss");
     assert_eq!(h.count("boss_part"), 8, "eight parts");
-    let at = h.world.get_global_position(core);
-    for (&id, t) in &h.world.tags {
+    let at = h.sim.state.world.get_global_position(core);
+    for (&id, t) in &h.sim.state.world.tags {
         if t.name == "boss_part" {
-            let p = h.world.get_global_position(id);
+            let p = h.sim.state.world.get_global_position(id);
             assert!(
                 (p.x - at.x).abs() <= 1.01 && (p.y - at.y).abs() <= 1.01,
                 "parts ring the core"
@@ -240,13 +223,20 @@ fn the_boss_has_an_armoured_ring_and_dies_with_it() {
     }
     // Put it in front of the player with one hit point left, and shoot.
     let (_, me) = h.player();
-    h.world.transforms.get_mut(&core).unwrap().position = Vec2::new(me.x + 6.0, me.y);
-    h.world.vars.get_mut(&core).unwrap().values.insert("hp".into(), rhai::Dynamic::from(1_i64));
+    h.sim.state.world.transforms.get_mut(&core).unwrap().position = Vec2::new(me.x + 6.0, me.y);
+    h.sim
+        .state
+        .world
+        .vars
+        .get_mut(&core)
+        .unwrap()
+        .values
+        .insert("hp".into(), rhai::Dynamic::from(1_i64));
     for _ in 0..90 {
         h.set_global("hp", 12);
         h.fire_at(1, (me.x + 10.0, me.y));
     }
-    assert!(h.world.find_by_tag("boss").is_none(), "the core is destroyed");
+    assert!(h.sim.state.world.find_by_tag("boss").is_none(), "the core is destroyed");
     h.run(2);
     assert_eq!(h.count("boss_part"), 0, "and its armour with it");
     assert!(h.num("score") >= 1000.0);

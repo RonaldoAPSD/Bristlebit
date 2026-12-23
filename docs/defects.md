@@ -2,9 +2,9 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R179**. Rows R123 to R142 come from the December 2026 review
+number is **R181**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
-R176 were found and fixed in step 1-4, and R177 and R178 were found there. R121 and
+R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 and R180 were found in step 1-5. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -21,9 +21,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
 | R169 | S3 | `animate_move` on an entity attached to another starts from its offset, not from where it is on the map, so it flies in from the corner | `scripting/api_animation.rs`, `animate_move` | 1-6 |
-| R126 | S2 | Saves leave out the random state, elapsed time and camera settings | `save.rs:11`, `simulation.rs:488` | 1-5 |
-| R127 | S2 | Node graph scripts stop working after loading a saved game. Since 1-4 this includes graphs in saved levels, which used to run from a generated file | `simulation.rs:649` | 1-5 |
-| R139 | S3 | Saves have no version number | `save.rs:11` | 1-5 |
 | R125 | S2 | Turn-mode time follows the frame rate | `engine.rs:491` | 1-6 |
 | R128 | S2 | Saving inside `on_turn` gives a free turn after loading | `step.rs:551` | 1-6 |
 | R148 | S3 | An unfinished animation delays the next turn by real time, so two machines can drift apart | `play.rs`, `front_is_animating` | 1-6 |
@@ -33,6 +30,8 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R137 | S3 | One script error disables that script for every entity using it | `scripting/engine.rs:353` | 1-10 |
 | R149 | S3 | Script writes apply by kind, not in the order they were made | `scripting/apply.rs` | 1-10 |
 | R178 | S3 | When two objects' graphs add to the same global in one step, one of the two is lost: Set Global writes a total, not an amount. Scripts have `add_global` for this; graphs have no such node | `graph/codegen.rs`, Set Global and Set Persistent | 1-10 |
+| R179 | S3 | Three rare kinds of script value turn into text in a save: blobs, timestamps and function pointers. A script that keeps one in a global, a persistent value or a `set_var` gets a different kind of value back after loading | `rhai`'s own saving of `Dynamic`; `state.rs` | 1-10 |
+| R180 | S2 | A script can call Rhai's own `timestamp()` and `sleep(seconds)`. The first reads the computer's clock, so two machines can differ. The second freezes the whole program for as long as it says, the editor included, and the operation limit does not stop it | `scripting/engine.rs`, `ScriptEngine::new` | 1-10 |
 
 ## Repository
 

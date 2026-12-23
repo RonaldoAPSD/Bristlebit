@@ -26,12 +26,12 @@
 // below, pushed as "pause" unless the project ships its own
 // `scenes/pause.rhai`.
 
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use rhai::{Dynamic, Map};
 
-use crate::world::{EntityId, World};
+use crate::state::SimState;
+use crate::world::EntityId;
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
@@ -89,12 +89,6 @@ impl ScriptEngine {
     /// What every pass's `ScriptState` sees of the scene stack — set by
     /// `Simulation` whenever the stack changes, cloned (an `Rc` bump) into
     /// each pass.
-    /// True once `path`'s script failed at runtime and was disabled — R111:
-    /// `Simulation::run_scene_step` closes a scene whose script this is.
-    pub fn is_script_disabled(&self, path: &str) -> bool {
-        self.disabled_scripts.contains(path)
-    }
-
     pub fn set_scene_view(&mut self, stack: Vec<SceneInfo>, editor_preview: bool) {
         self.scene_view = Rc::new(stack);
         self.editor_preview = editor_preview;
@@ -119,29 +113,26 @@ impl ScriptEngine {
     /// menu kept too).
     pub fn run_scene_pass(
         &mut self,
-        world: &mut World,
+        state: &mut SimState,
         snapshot: Rc<WorldSnapshot>,
         log: &mut Vec<LogEntry>,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
         calls: &[(EntityId, String, &'static str)],
     ) -> ScriptUpdateResult {
         if calls.iter().any(|(_, _, f)| *f == "on_update") {
             self.pending_scene_hud_draws.clear();
         }
-        let mut ctx_state =
-            ScriptState::from_snapshot(snapshot, world.next_id, std::mem::take(persistent), args);
-        ctx_state.timers = std::mem::take(&mut self.timers);
+        let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
         self.fill_pass_context(&mut ctx_state);
-        let ctx = ScriptCtx::new(ctx_state, self.rng.clone());
+        let ctx = ScriptCtx::new(ctx_state);
         for (entity, key, f) in calls {
             let entity_ctx = ctx.with_entity(*entity as i64);
-            self.call_lifecycle_fn(key, f, f, (*entity as i64, entity_ctx), log);
+            self.call_lifecycle_fn(state, key, f, f, (*entity as i64, entity_ctx), log);
         }
         // The level's HUD queue is set aside while `apply_ctx` appends this
         // pass's draws, then restored — scene draws land in their own queue.
         let level_hud = std::mem::take(&mut self.pending_hud_draws);
-        let res = self.apply_ctx(ctx, world, log);
+        let res = self.apply_ctx(ctx, state, log);
         let scene_draws = std::mem::replace(&mut self.pending_hud_draws, level_hud);
         // R136: a scene's `clear_hud()` clears the scenes' HUD, never the
         // level's underneath.

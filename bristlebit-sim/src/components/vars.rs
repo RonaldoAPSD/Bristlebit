@@ -13,11 +13,8 @@
 // naming convention is ever gotten wrong. `Vars` fixes all three by being
 // real per-entity component data instead of a naming convention.
 //
-// No `SaveState` plumbing needed the way `globals`/`persistent` require
-// (see `save.rs`'s own `SaveState::globals`/`persistent` fields) — `Vars`
-// lives directly on `World` alongside `Transform`/`Sprite`/`Tag`/etc., and
-// `SaveState.world: World` already serializes all of those for free via
-// `derive(Serialize, Deserialize)`. `#[serde(default)]` on `World::vars`
+// `Vars` lives directly on `World` alongside `Transform`/`Sprite`/`Tag`/etc.,
+// so saves hold it like the rest of `SimState` (state.rs). `#[serde(default)]` on `World::vars`
 // (see world.rs) is what lets a save from before this component existed
 // still load, as if every entity's `Vars` were empty — the same fallback
 // `animators`/`actors` already established for their own additions.

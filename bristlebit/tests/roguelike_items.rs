@@ -54,12 +54,12 @@ fn floor_with(depth: i64, pack: Vec<rhai::Dynamic>) -> TurnHarness {
 }
 
 fn int(h: &TurnHarness, key: &str) -> i64 {
-    let v = &h.persistent[key];
+    let v = &h.sim.state.persistent[key];
     v.as_int().unwrap_or_else(|_| v.as_float().map(|f| f as i64).unwrap_or(i64::MIN))
 }
 
 fn pack_kinds(h: &TurnHarness) -> Vec<String> {
-    h.persistent["inventory"]
+    h.sim.state.persistent["inventory"]
         .clone()
         .into_array()
         .unwrap()
@@ -69,7 +69,9 @@ fn pack_kinds(h: &TurnHarness) -> Vec<String> {
 }
 
 fn var(h: &TurnHarness, id: EntityId, key: &str) -> i64 {
-    h.world
+    h.sim
+        .state
+        .world
         .vars
         .get(&id)
         .and_then(|v| v.values.get(key))
@@ -78,7 +80,14 @@ fn var(h: &TurnHarness, id: EntityId, key: &str) -> i64 {
 }
 
 fn set_var(h: &mut TurnHarness, id: EntityId, key: &str, value: i64) {
-    h.world.vars.get_mut(&id).unwrap().values.insert(key.into(), rhai::Dynamic::from(value));
+    h.sim
+        .state
+        .world
+        .vars
+        .get_mut(&id)
+        .unwrap()
+        .values
+        .insert(key.into(), rhai::Dynamic::from(value));
 }
 
 /// The first monster, made tough enough to survive what's thrown at it,
@@ -87,26 +96,29 @@ fn set_var(h: &mut TurnHarness, id: EntityId, key: &str, value: i64) {
 /// steps toward it.
 fn face_a_monster(h: &mut TurnHarness) -> (EntityId, &'static str) {
     let (m, at) = h
+        .sim
+        .state
         .world
         .tags
         .iter()
         .filter(|(_, t)| t.name == "monster")
         .map(|(&id, _)| {
-            let p = h.world.get_global_position(id);
+            let p = h.sim.state.world.get_global_position(id);
             (id, (p.x as i32, p.y as i32))
         })
         .next()
         .expect("a monster");
     set_var(h, m, "hp", 100);
-    let map = h.world.tilemaps.values().next().unwrap().clone();
+    let map = h.sim.state.world.tilemaps.values().next().unwrap().clone();
     let (cell, key) = if !map.solid_at(at.0 - 1, at.1, 0) {
         ((at.0 - 1, at.1), "right")
     } else {
         ((at.0 + 1, at.1), "left")
     };
     let p = h.player_id();
-    h.world.transforms.get_mut(&p).unwrap().position = Vec2::new(cell.0 as f32, cell.1 as f32);
-    Rc::make_mut(h.world.fov.as_mut().unwrap()).compute(Some(&map), cell.0, cell.1, 8);
+    h.sim.state.world.transforms.get_mut(&p).unwrap().position =
+        Vec2::new(cell.0 as f32, cell.1 as f32);
+    Rc::make_mut(h.sim.state.world.fov.as_mut().unwrap()).compute(Some(&map), cell.0, cell.1, 8);
     (m, key)
 }
 
@@ -136,7 +148,7 @@ fn clean(h: &TurnHarness) {
 #[test]
 fn a_potion_from_the_pack_heals_and_is_used_up() {
     let mut h = floor_with(1, vec![item("potion", "healing potion")]);
-    h.persistent.insert("hp".into(), rhai::Dynamic::from(10_i64));
+    h.sim.state.persistent.insert("hp".into(), rhai::Dynamic::from(10_i64));
     use_item(&mut h, 0);
     assert_eq!(int(&h, "hp"), 22);
     assert!(pack_kinds(&h).is_empty());
@@ -153,10 +165,12 @@ fn dropping_puts_the_item_on_the_floor() {
     settle(&mut h);
     assert_eq!(pack_kinds(&h), vec!["potion"]);
     let me = h.player_pos();
-    let dropped = h.world.tags.iter().filter(|(_, t)| t.name == "item").any(|(&id, _)| {
-        h.world.get_global_position(id) == me
-            && h.world.vars[&id].values.get("kind").map(|k| k.to_string()) == Some("sword".into())
-    });
+    let dropped =
+        h.sim.state.world.tags.iter().filter(|(_, t)| t.name == "item").any(|(&id, _)| {
+            h.sim.state.world.get_global_position(id) == me
+                && h.sim.state.world.vars[&id].values.get("kind").map(|k| k.to_string())
+                    == Some("sword".into())
+        });
     assert!(dropped, "the sword lies where the player stands");
     clean(&h);
 }
@@ -177,13 +191,13 @@ fn confusion_is_aimed_with_the_cursor() {
     let (m, toward) = face_a_monster(&mut h);
     use_item(&mut h, 0); // picks the scroll: now aiming
     let p = h.player_id();
-    assert!(h.world.vars[&p].values.contains_key("aim"), "a cursor to aim with");
-    assert!(h.world.tags.values().any(|t| t.name == "cursor"));
+    assert!(h.sim.state.world.vars[&p].values.contains_key("aim"), "a cursor to aim with");
+    assert!(h.sim.state.world.tags.values().any(|t| t.name == "cursor"));
     h.frame(Some(toward)); // the cursor onto the monster
     h.frame(Some("enter"));
     settle(&mut h);
     assert!(var(&h, m, "confused") >= 9, "confused for ten turns (one already spent)");
-    assert!(!h.world.tags.values().any(|t| t.name == "cursor"), "the cursor is gone");
+    assert!(!h.sim.state.world.tags.values().any(|t| t.name == "cursor"), "the cursor is gone");
     assert!(pack_kinds(&h).is_empty());
     clean(&h);
 }
@@ -205,7 +219,7 @@ fn a_fireball_burns_everything_in_its_radius_including_you() {
 fn equipping_a_sword_swaps_it_for_the_dagger_and_hits_harder() {
     let mut h = floor_with(1, vec![item("sword", "sword")]);
     use_item(&mut h, 0);
-    let weapon = h.persistent["weapon"].clone().cast::<rhai::Map>();
+    let weapon = h.sim.state.persistent["weapon"].clone().cast::<rhai::Map>();
     assert_eq!(weapon["kind"].to_string(), "sword");
     assert_eq!(weapon["bonus"].as_int().unwrap(), 3);
     assert_eq!(pack_kinds(&h), vec!["dagger"], "the dagger went back in the pack");
@@ -220,7 +234,7 @@ fn equipping_a_sword_swaps_it_for_the_dagger_and_hits_harder() {
 #[test]
 fn enough_experience_offers_a_level_up_choice() {
     let mut h = floor_with(1, vec![]);
-    h.persistent.insert("xp".into(), rhai::Dynamic::from(300_i64));
+    h.sim.state.persistent.insert("xp".into(), rhai::Dynamic::from(300_i64));
     h.frame(None); // the choice opens
     h.frame(None);
     h.frame(Some("down")); // Strength
@@ -229,7 +243,7 @@ fn enough_experience_offers_a_level_up_choice() {
     assert_eq!(int(&h, "level"), 2);
     assert_eq!(int(&h, "power"), 3);
     assert_eq!(int(&h, "xp"), 50, "250 spent on level 2");
-    let log = h.persistent["log"].clone().into_array().unwrap();
+    let log = h.sim.state.persistent["log"].clone().into_array().unwrap();
     assert!(log.iter().any(|m| m.to_string().contains("Welcome to level 2")));
     clean(&h);
 }
@@ -240,12 +254,12 @@ fn the_character_sheet_opens_and_closes() {
     h.frame(Some("c"));
     h.frame(None);
     let p = h.player_id();
-    assert!(h.world.vars[&p].values.contains_key("sheet"));
+    assert!(h.sim.state.world.vars[&p].values.contains_key("sheet"));
     for _ in 0..3 {
         h.frame(Some("enter"));
         h.frame(None);
     }
-    assert!(!h.world.vars[&p].values.contains_key("sheet"), "Enter closed it");
+    assert!(!h.sim.state.world.vars[&p].values.contains_key("sheet"), "Enter closed it");
     clean(&h);
 }
 
@@ -254,16 +268,18 @@ fn the_amulet_carried_up_the_stairs_wins_the_game() {
     let mut h = floor_with(20, vec![]);
     // The way up is where the player starts.
     h.turn("enter");
-    let log = h.persistent["log"].clone().into_array().unwrap();
+    let log = h.sim.state.persistent["log"].clone().into_array().unwrap();
     assert!(
         log.iter().any(|m| m.to_string().contains("can't leave without")),
         "not without the Amulet"
     );
-    assert!(!h.persistent.contains_key("won"));
-    h.persistent
+    assert!(!h.sim.state.persistent.contains_key("won"));
+    h.sim
+        .state
+        .persistent
         .insert("inventory".into(), rhai::Dynamic::from(vec![item("amulet", "Amulet of Ember")]));
     h.turn("enter");
-    assert!(h.persistent.contains_key("won"), "carrying it, you win");
+    assert!(h.sim.state.persistent.contains_key("won"), "carrying it, you win");
     h.frame(Some("enter"));
     h.frame(None);
     assert!(h.take_pending_level().is_some_and(|l| l.path.ends_with("title.level")));

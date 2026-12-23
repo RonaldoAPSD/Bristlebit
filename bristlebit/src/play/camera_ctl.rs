@@ -3,7 +3,7 @@
 //
 // Step 9-2 (docs/bristlebit-master-plan.md §5.8). Scripts decide all of that
 // (`set_camera_target`/`set_camera_zoom`/`set_camera_bounds`/
-// `set_camera_speed`, stored on `Simulation` as `CameraSettings`); this file
+// `set_camera_speed`, stored in `SimState` as `CameraSettings`); this file
 // is the presentation half that acts on it. It used to be a fixed block in
 // `PlayState::update` that always followed the camera-follow actor at zoom
 // 1, clamped to the level, at a hardcoded speed. The smoothing runs on real
@@ -12,7 +12,6 @@
 
 use bristlebit_sim::math::{Rect, Vec2};
 use bristlebit_sim::scripting::{CameraSettings, CameraTarget};
-use bristlebit_sim::world::World;
 
 use super::PlayState;
 
@@ -40,9 +39,14 @@ pub(super) fn follow_fraction(speed: f32, frame_dt: f32) -> f32 {
 
 impl PlayState {
     /// The world point the camera wants to centre on this frame.
-    fn camera_target(&self, world: &World, settings: &CameraSettings) -> Vec2 {
+    fn camera_target(&self, settings: &CameraSettings) -> Vec2 {
+        let world = &self.sim.state.world;
         let follow = || {
-            self.sim.camera_entity().map(|id| world.get_global_position(id)).unwrap_or(Vec2::ZERO)
+            self.sim
+                .state
+                .camera_entity
+                .map(|id| world.get_global_position(id))
+                .unwrap_or(Vec2::ZERO)
         };
         match settings.target {
             CameraTarget::Default => follow(),
@@ -58,12 +62,11 @@ impl PlayState {
     /// and zoom — what `update` calls before stepping the simulation.
     pub(super) fn update_camera(
         &mut self,
-        world: &World,
         frame_dt: f32,
         viewport_width: usize,
         viewport_height: usize,
     ) {
-        let settings = self.sim.camera_settings();
+        let settings = self.sim.state.camera;
         let level = self.sim.level();
         let bounds = settings
             .bounds
@@ -75,7 +78,7 @@ impl PlayState {
         let k = self.camera.cell_scale;
         let half_w = viewport_width as f32 / 2.0 / (zoom * k.x);
         let half_h = game_h / 2.0 / (zoom * k.y);
-        let target = clamp_center(self.camera_target(world, &settings), half_w, half_h, bounds);
+        let target = clamp_center(self.camera_target(&settings), half_w, half_h, bounds);
 
         if self.camera.position == Vec2::ZERO {
             self.camera.position = target;

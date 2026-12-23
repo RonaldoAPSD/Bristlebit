@@ -11,14 +11,12 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{FlowRequest, HudDraw, LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput, StepOutcome};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 struct Harness {
     dir: PathBuf,
-    world: World,
     sim: Simulation,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     logs: Vec<LogEntry>,
     viewport: (usize, usize),
 }
@@ -52,40 +50,30 @@ impl Harness {
         let mut data = LevelData::empty(20, 10);
         data.path = dir.join("level.level").to_string_lossy().into_owned();
         data.player.script = Some(script.to_string_lossy().into_owned());
-        Self::start(dir, Simulation::new(data), World::new(), BTreeMap::new(), viewport)
+        Self::start(dir, Simulation::new(data), viewport)
     }
 
-    fn start(
-        dir: PathBuf,
-        mut sim: Simulation,
-        mut world: World,
-        mut persistent: BTreeMap<String, rhai::Dynamic>,
-        viewport: (usize, usize),
-    ) -> Self {
+    fn start(dir: PathBuf, mut sim: Simulation, viewport: (usize, usize)) -> Self {
         sim.set_level_source(Box::new(FsLevelSource));
-        let logs = sim.on_start(&mut world, viewport.0, viewport.1, &mut persistent);
-        Harness { dir, world, sim, persistent, logs, viewport }
+        let logs = sim.on_start(viewport.0, viewport.1);
+        Harness { dir, sim, logs, viewport }
     }
 
     fn step(&mut self, pressed: &[&str]) -> StepOutcome {
         let keys: BTreeSet<String> = pressed.iter().map(|k| k.to_string()).collect();
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
-        let mut out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: self.viewport.0,
-                viewport_h: self.viewport.1,
-            },
-            &mut self.persistent,
-        );
+        let mut out = self.sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: self.viewport.0,
+            viewport_h: self.viewport.1,
+        });
         self.logs.append(&mut out.logs);
         out
     }
@@ -178,7 +166,7 @@ fn on_update(id, ctx) {
 #[test]
 fn the_key_that_opens_the_pause_scene_does_not_also_close_it() {
     let mut h = Harness::new("esc", "", &[]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&["escape"]); // the same Esc press that opened it
     assert_eq!(h.sim.scene_names(), vec!["pause"], "still open");
     h.step(&["escape"]);
@@ -196,13 +184,13 @@ fn pause_menu_options(h: &Harness) -> Vec<String> {
 #[test]
 fn the_builtin_pause_menu_offers_back_to_editor_only_in_an_editor_preview() {
     let mut h = Harness::new("builtin", "", &[]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     assert_eq!(pause_menu_options(&h), vec!["Resume", "Quit Game"]);
 
     let mut h = Harness::new("builtin_preview", "", &[]);
     h.sim.set_editor_preview(true);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     assert_eq!(pause_menu_options(&h), vec!["Resume", "Back to Editor", "Quit Game"]);
     h.step(&["down"]);
@@ -210,7 +198,7 @@ fn the_builtin_pause_menu_offers_back_to_editor_only_in_an_editor_preview() {
     assert_eq!(out.flow, Some(FlowRequest::ToEditor));
 
     let mut h = Harness::new("builtin_quit", "", &[]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     h.step(&["up"]); // wraps from Resume to the last row
     let out = h.step(&["enter"]);
@@ -225,7 +213,7 @@ fn the_builtin_pause_menu_offers_back_to_editor_only_in_an_editor_preview() {
 #[test]
 fn resume_closes_the_pause_scene_and_its_menu() {
     let mut h = Harness::new("resume", "", &[]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     h.step(&["enter"]); // Resume is the first row
     assert!(h.sim.scene_names().is_empty());
@@ -237,7 +225,7 @@ fn resume_closes_the_pause_scene_and_its_menu() {
 fn a_project_pause_scene_replaces_the_builtin_one() {
     let own = r#"fn on_update(id, ctx) { ctx.draw_hud(1, 1, "MY PAUSE", "White", "Reset"); }"#;
     let mut h = Harness::new("own_pause", "", &[("pause", own)]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]); // on_start
     h.step(&[]); // first on_update (R110)
     let texts: Vec<_> = h
@@ -258,7 +246,7 @@ fn a_paused_levels_hud_stays_under_the_scene_hud() {
     let pause = r#"fn on_update(id, ctx) { ctx.draw_hud(0, 1, "SCENE", "White", "Reset"); }"#;
     let mut h = Harness::new("hud", level, &[("pause", pause)]);
     h.step(&[]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     h.step(&[]);
     let level_text = h
@@ -302,23 +290,16 @@ fn on_update(id, ctx) {
     h.step(&[]);
     h.assert_no_errors();
 
-    let state = SaveState::load_from_file(&save_path).expect("saved");
-    assert_eq!(state.scenes.len(), 1);
-    assert_eq!(state.scenes[0].name, "menu");
+    let save = SaveState::load_from_file(&save_path).expect("saved");
+    assert_eq!(save.state.scenes.len(), 1);
+    assert_eq!(save.state.scenes[0].name, "menu");
     let level_data = LevelData::load(&h.sim.level().path).unwrap_or_else(|_| {
         let mut d = LevelData::empty(20, 10);
         d.path = h.sim.level().path.clone();
         d
     });
-    let mut sim = Simulation::from_save(
-        level_data,
-        state.globals.clone(),
-        state.clips.clone(),
-        state.turn_number,
-        state.scheduler.clone(),
-    );
-    sim.set_saved_scenes(state.scenes.clone());
-    let loaded = Harness::start(h.dir.clone(), sim, state.world, state.persistent, (80, 24));
+    let sim = Simulation::from_save(level_data, save);
+    let loaded = Harness::start(h.dir.clone(), sim, (80, 24));
     assert_eq!(loaded.sim.scene_names(), vec!["menu"]);
     assert!(loaded.sim.world_paused());
     loaded.assert_no_errors();
@@ -336,7 +317,7 @@ fn on_start(id, ctx) { ctx.set_var(id, "menu", 7); }
 fn on_update(id, ctx) { ctx.set_global("seen", ctx.get_var(id, "menu") + 1); }
 "#;
     let mut h = Harness::new("r110", "", &[("pause", scene)]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     h.step(&[]);
     assert_eq!(h.int("seen"), 8);
@@ -350,7 +331,7 @@ fn r111_a_scene_whose_script_fails_is_closed_and_the_level_resumes() {
     let level = r#"fn on_update(id, ctx) { let _n = ctx.add_global("ticks", 1); }"#;
     let broken = r#"fn on_update(id, ctx) { ctx.no_such_function(); }"#;
     let mut h = Harness::new("r111", level, &[("pause", broken)]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     h.step(&[]); // on_update fails; the scene is closed
     assert!(h.sim.scene_names().is_empty(), "{:?}", h.sim.scene_names());
@@ -382,7 +363,7 @@ fn on_start(id, ctx) { ctx.set_var(id, "d", ctx.draw_dialogue("Gold: " + ctx.sce
 fn on_update(id, ctx) { if ctx.dialogue_done(ctx.get_var(id, "d")) { ctx.pop_scene(); } }
 "#;
     let mut h = Harness::new("nested", "", &[("pause", pause), ("inventory", inventory)]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     h.step(&["down"]);
     h.step(&["enter"]);
@@ -408,7 +389,7 @@ fn on_input(id, ctx) { if ctx.just_pressed("enter") { ctx.pop_scene(); } }
 fn on_update(id, ctx) { ctx.draw_hud(1, 1, "SCENE HUD", "White", "Reset"); }
 "#;
     let mut h = Harness::new("r112", "", &[("pause", scene)]);
-    h.sim.request_pause(&mut h.world, &mut h.logs);
+    h.sim.request_pause(&mut h.logs);
     h.step(&[]);
     h.step(&[]);
     assert!(!h.sim.scene_hud_draws().is_empty(), "the scene drew its HUD");

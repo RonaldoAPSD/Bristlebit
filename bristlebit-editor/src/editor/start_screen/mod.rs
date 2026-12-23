@@ -3,8 +3,6 @@
 use super::ui::UiFrame;
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
 use bristlebit::project::{GameplayLoop, StartResult, StartTemplate};
-use bristlebit_sim::event::EventBus;
-use bristlebit_sim::world::World;
 
 mod drawing;
 mod logic;
@@ -109,16 +107,6 @@ impl StartScreen {
 }
 
 impl GameState for StartScreen {
-    fn on_start(
-        &mut self,
-        _world: &mut World,
-        _events: &mut EventBus,
-        _viewport_width: usize,
-        _viewport_height: usize,
-        _persistent: &mut std::collections::BTreeMap<String, rhai::Dynamic>,
-    ) {
-    }
-
     fn update(&mut self, ctx: UpdateContext) {
         let mut q = *ctx.quit;
         self.update_logic(ctx.input, ctx.mouse, self.last_sw, self.last_sh, &mut q);

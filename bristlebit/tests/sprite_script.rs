@@ -12,7 +12,6 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::components::SpriteSource;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::BTreeMap;
 
 const TILESET: &str = r#"(
     name: "hero", image: "hero.png", cell_w: 16, cell_h: 16, margin: 0, spacing: 0,
@@ -27,8 +26,6 @@ const CLIP: &str =
 
 struct H {
     sim: Simulation,
-    world: World,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     logs: Vec<LogEntry>,
 }
 
@@ -46,34 +43,28 @@ fn project(tag: &str, script: &str) -> H {
     data.player.script = Some("player.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
-    H { sim, world, persistent, logs }
+    let logs = sim.on_start(40, 20);
+    H { sim, logs }
 }
 
 impl H {
     fn step(&mut self) {
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &InputSnapshot::default(),
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: 40,
-                viewport_h: 20,
-            },
-            &mut self.persistent,
-        );
+        let out = self.sim.step(StepInput {
+            input: &InputSnapshot::default(),
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: 40,
+            viewport_h: 20,
+        });
         self.logs.extend(out.logs);
     }
     fn player(&self) -> EntityId {
-        self.world.find_by_tag("player").expect("player")
+        self.sim.state.world.find_by_tag("player").expect("player")
     }
     fn warnings(&self, about: &str) -> usize {
         self.logs.iter().filter(|l| l.level == LogLevel::Warning && l.text.contains(about)).count()
@@ -87,10 +78,10 @@ fn size_flip_and_y_sort_change_the_sprite_and_the_world() {
         "fn on_update(id, ctx) { ctx.set_size(id, 2, 1.5); ctx.set_flip(id, true, false); ctx.set_y_sort(true); }",
     );
     h.step();
-    let sp = &h.world.sprites[&h.player()];
+    let sp = &h.sim.state.world.sprites[&h.player()];
     assert_eq!(sp.size, Some(Vec2::new(2.0, 1.5)));
     assert!(sp.flip_x && !sp.flip_y);
-    assert!(h.world.y_sort);
+    assert!(h.sim.state.world.y_sort);
     assert!(!h.logs.iter().any(|l| l.level == LogLevel::Error), "{:?}", h.logs);
 }
 
@@ -105,15 +96,19 @@ fn set_sprite_draws_a_named_region_and_a_missing_one_warns_once() {
         }"#,
     );
     h.step();
-    match &h.world.sprites[&h.player()].source {
+    match &h.sim.state.world.sprites[&h.player()].source {
         SpriteSource::Texture { path, src } => {
             assert!(path.ends_with("hero.png"), "{path}");
             assert_eq!(*src, Some(Rect::new(16.0, 0.0, 16.0, 16.0)));
         }
         other => panic!("expected the region's texture, got {other:?}"),
     }
-    assert_eq!(h.world.sprites[&h.player()].size, Some(Vec2::new(1.0, 1.0)), "one cell");
-    assert_eq!(h.world.sprites[&h.player()].tint, Color::White, "drawn as the art is, not tinted");
+    assert_eq!(h.sim.state.world.sprites[&h.player()].size, Some(Vec2::new(1.0, 1.0)), "one cell");
+    assert_eq!(
+        h.sim.state.world.sprites[&h.player()].tint,
+        Color::White,
+        "drawn as the art is, not tinted"
+    );
     for _ in 0..5 {
         h.step();
     }
@@ -132,8 +127,10 @@ fn play_project_clip_loads_a_clip_no_tile_uses() {
     h.step();
     assert!(h.sim.clips().contains_key("walk"), "the clip was loaded");
     let p = h.player();
-    assert!(matches!(&h.world.sprites[&p].source, SpriteSource::Clip { name } if name == "walk"));
-    assert!(h.world.animators[&p].playing);
+    assert!(
+        matches!(&h.sim.state.world.sprites[&p].source, SpriteSource::Clip { name } if name == "walk")
+    );
+    assert!(h.sim.state.world.animators[&p].playing);
     assert_eq!(h.warnings("swim"), 1, "a missing clip says so: {:?}", h.logs);
     assert!(!h.logs.iter().any(|l| l.level == LogLevel::Error), "{:?}", h.logs);
 }

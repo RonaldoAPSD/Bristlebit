@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::components::Script;
+use crate::world::World;
 use rhai::Dynamic;
 
 fn test_layers() -> crate::layers::LayerRegistry {
@@ -20,14 +21,12 @@ fn test_temp_dir() -> std::path::PathBuf {
     dir
 }
 
-fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<LogEntry>) {
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(world, &engine.layers, &Default::default()));
+fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
-        world,
+        state,
         snapshot,
         log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -35,11 +34,8 @@ fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
@@ -56,45 +52,43 @@ fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&script);
-    (world, log)
+    (state.world, log)
 }
 
-/// Like `run_source`, but also hands back the `ScriptUpdateResult` (needed
+/// Like `run_source`, but also hands back the `SimState` (needed
 /// to check a pass's own `globals` write, not a later pass's `World`
 /// state) — mirrors `uniform_typing_tests.rs`'s own `run_source_with_result`.
-fn run_source_with_result(name: &str, source: &str) -> (World, ScriptUpdateResult, Vec<LogEntry>) {
+fn run_source_with_result(name: &str, source: &str) -> (SimState, Vec<LogEntry>) {
     let mut script = test_temp_dir();
     script.push(format!("bristlebit_test_vars_{}.rhai", name));
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -102,17 +96,14 @@ fn run_source_with_result(name: &str, source: &str) -> (World, ScriptUpdateResul
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
     let _ = std::fs::remove_file(&script);
-    (world, result, log)
+    (state, log)
 }
 
 /// The core round trip: a `set_var` this pass is invisible to a `get_var`
@@ -138,32 +129,37 @@ fn set_var_is_invisible_this_pass_but_visible_the_next() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert_eq!(
-        world.vars.get(&driver).and_then(|v| v.values.get("hp")).and_then(|d| d.as_int().ok()),
+        state
+            .world
+            .vars
+            .get(&driver)
+            .and_then(|v| v.values.get("hp"))
+            .and_then(|d| d.as_int().ok()),
         Some(6),
         "set_var must have landed in World::vars after apply_ctx"
     );
 
     // Second pass: get_var now sees last pass's write.
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log on pass 2: {:?}", log);
 }
 
 #[test]
 fn has_var_is_false_until_set_var_lands() {
-    let (_world, result, log) = run_source_with_result(
+    let (result, log) = run_source_with_result(
         "has_var",
         r#"
         fn on_update(id, ctx) {
@@ -203,23 +199,26 @@ fn remove_var_actually_removes_the_key() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log); // seeds "ehp" = 5
-    assert_eq!(world.vars.get(&driver).unwrap().values.get("ehp").unwrap().as_int().unwrap(), 5);
+    run_scripts_once(&mut engine, &mut state, &mut log); // seeds "ehp" = 5
+    assert_eq!(
+        state.world.vars.get(&driver).unwrap().values.get("ehp").unwrap().as_int().unwrap(),
+        5
+    );
 
-    run_scripts_once(&mut engine, &mut world, &mut log); // removes it
+    run_scripts_once(&mut engine, &mut state, &mut log); // removes it
     let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert!(
-        !world.vars.get(&driver).unwrap().values.contains_key("ehp"),
+        !state.world.vars.get(&driver).unwrap().values.contains_key("ehp"),
         "remove_var must actually remove the key, not leave the pre-removal value"
     );
 }
@@ -230,19 +229,19 @@ fn remove_var_actually_removes_the_key() {
 /// `"hp_" + id`/`"ehp_" + id` convention this replaced).
 #[test]
 fn despawn_clears_the_entitys_vars() {
-    let mut world = World::new();
-    let id = world.spawn();
-    world.add_transform(id, crate::components::Transform::new(0.0, 0.0));
-    world.vars.insert(
+    let mut state = SimState::new(42);
+    let id = state.world.spawn();
+    state.world.add_transform(id, crate::components::Transform::new(0.0, 0.0));
+    state.world.vars.insert(
         id,
         crate::components::Vars {
             values: BTreeMap::from([("hp".to_string(), Dynamic::from(6_i64))]),
         },
     );
-    assert!(world.vars.contains_key(&id));
+    assert!(state.world.vars.contains_key(&id));
 
-    world.despawn(id);
-    assert!(!world.vars.contains_key(&id), "despawn must remove the entity's Vars entirely");
+    state.world.despawn(id);
+    assert!(!state.world.vars.contains_key(&id), "despawn must remove the entity's Vars entirely");
 }
 
 /// `add_var` (mirrors `add_global`'s own 7.5-2 coverage in
@@ -290,20 +289,20 @@ fn add_var_after_remove_var_in_the_same_pass_starts_over_from_zero() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log); // seeds "hp" = 5
-    run_scripts_once(&mut engine, &mut world, &mut log); // remove_var then add_var(-1)
+    run_scripts_once(&mut engine, &mut state, &mut log); // seeds "hp" = 5
+    run_scripts_once(&mut engine, &mut state, &mut log); // remove_var then add_var(-1)
     let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
-    let hp = world.vars.get(&driver).unwrap().values.get("hp").unwrap().as_float().unwrap();
+    let hp = state.world.vars.get(&driver).unwrap().values.get("hp").unwrap().as_float().unwrap();
     assert_eq!(hp, -1.0, "add_var after remove_var must start over from 0, not resurrect 5");
 }
 

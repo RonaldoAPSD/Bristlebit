@@ -16,6 +16,7 @@
 
 use super::*;
 use crate::components::{ClipFrames, Script, Transform};
+use crate::world::World;
 
 /// Mirrors `engine_tests.rs`'s and `timer_tests.rs`'s own `test_layers()` —
 /// duplicated rather than shared, same reasoning `timer_tests.rs`'s own
@@ -35,14 +36,12 @@ fn test_temp_dir() -> std::path::PathBuf {
 /// Mirrors `engine_tests.rs`'s own `run_scripts_once` — duplicated for the
 /// same reason `test_layers()` is; this file has no access to that one
 /// (private to `engine_tests.rs`'s own module).
-fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<LogEntry>) {
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(world, &engine.layers, &Default::default()));
+fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
-        world,
+        state,
         snapshot,
         log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -50,11 +49,8 @@ fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
@@ -68,17 +64,17 @@ fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&script);
-    (world, log)
+    (state.world, log)
 }
 
 /// Mirrors `engine_tests.rs`'s own `run_source_with_driver`, and returns the
@@ -87,34 +83,31 @@ fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
 /// driver gets a `Transform` for the same reason `run_source_with_driver`'s
 /// own doc comment (engine_tests.rs) gives — R10's ghost-entity guard in
 /// `apply_ctx` treats "has a Transform" as "exists."
-fn run_source_with_engine(
-    name: &str,
-    source: &str,
-) -> (ScriptEngine, World, EntityId, Vec<LogEntry>) {
+fn run_source_with_engine(name: &str, source: &str) -> (SimState, EntityId, Vec<LogEntry>) {
     let mut script = test_temp_dir();
     script.push(format!("bristlebit_test_safety_{}.rhai", name));
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&script);
-    (engine, world, driver, log)
+    (state, driver, log)
 }
 
 // ── R1: an unbounded script must not hang the process ──────────────────────
 
 #[test]
 fn a_script_with_an_unbounded_loop_is_disabled_after_one_step_with_an_error_logged() {
-    let (engine, _world, _driver, log) = run_source_with_engine(
+    let (state, _driver, log) = run_source_with_engine(
         "infinite_loop",
         r#"
         fn on_update(id, ctx) { loop {} }
@@ -124,11 +117,8 @@ fn a_script_with_an_unbounded_loop_is_disabled_after_one_step_with_an_error_logg
         log.iter().any(|e| e.level == LogLevel::Error),
         "hitting the operation limit must log an error, same as any other runtime failure"
     );
-    // The path is whatever run_source_with_engine wrote to temp — recover it
-    // the same way the disabled-script check elsewhere in this crate does:
-    // by asking the engine directly rather than re-deriving the path here.
     assert_eq!(
-        engine.disabled_scripts.len(),
+        state.stopped_scripts.len(),
         1,
         "the runaway script must be disabled, not left running every subsequent step"
     );
@@ -194,7 +184,7 @@ fn set_tint_with_non_ascii_hex_leaves_the_tint_unchanged() {
 
 #[test]
 fn set_clip_speed_with_an_extreme_value_terminates_within_a_bounded_number_of_steps() {
-    let (_engine, mut world, driver, _log) = run_source_with_engine(
+    let (mut state, driver, _log) = run_source_with_engine(
         "extreme_clip_speed",
         r#"
         fn on_update(id, ctx) {
@@ -205,7 +195,8 @@ fn set_clip_speed_with_an_extreme_value_terminates_within_a_bounded_number_of_st
     "#,
     );
 
-    let animator = world.animators.get_mut(&driver).expect("play_clip must create an Animator");
+    let animator =
+        state.world.animators.get_mut(&driver).expect("play_clip must create an Animator");
     assert!(animator.speed <= 64.0, "set_clip_speed must clamp an extreme scripted value before it reaches Animator.speed, got {}", animator.speed);
 
     let clip = crate::components::AnimationClip {
@@ -251,16 +242,16 @@ fn detect_collisions_does_not_panic_when_a_collider_has_a_nan_position() {
     // position ever reached World directly (not through the script API this
     // guards), the sort itself must not panic. total_cmp is a genuine total
     // order over every f32 bit pattern, NaN included.
-    let mut world = World::new();
-    let a = world.spawn();
-    world.add_transform(a, crate::components::Transform::new(f32::NAN, 0.0));
-    world.add_collider(a, crate::components::Collider::unit());
-    let b = world.spawn();
-    world.add_transform(b, crate::components::Transform::new(0.0, 0.0));
-    world.add_collider(b, crate::components::Collider::unit());
+    let mut state = SimState::new(42);
+    let a = state.world.spawn();
+    state.world.add_transform(a, crate::components::Transform::new(f32::NAN, 0.0));
+    state.world.add_collider(a, crate::components::Collider::unit());
+    let b = state.world.spawn();
+    state.world.add_transform(b, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_collider(b, crate::components::Collider::unit());
 
     let mut events = crate::event::EventBus::new();
-    world.detect_collisions(&mut events); // must not panic
+    state.world.detect_collisions(&mut events); // must not panic
 }
 
 // ── R9: clear_all_persistent must empty the real store, not the write queue ─
@@ -286,24 +277,20 @@ fn clear_all_persistent_empties_a_populated_store() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(1, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
-
-    let mut globals = BTreeMap::new();
-    let mut persistent = BTreeMap::new();
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
 
     // Pass 1: populate the store.
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -311,27 +298,21 @@ fn clear_all_persistent_empties_a_populated_store() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals,
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
-    globals = result.globals;
-    persistent = result.persistent;
-    assert_eq!(persistent.len(), 2, "the store must be populated after pass 1");
+    assert_eq!(state.persistent.len(), 2, "the store must be populated after pass 1");
 
     // Pass 2: before this step's fix, clear_all_persistent cleared the
     // (already-empty) pending write queue instead of this store — a no-op.
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -339,17 +320,13 @@ fn clear_all_persistent_empties_a_populated_store() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals,
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
-    persistent = result.persistent;
-    assert!(persistent.is_empty(), "clear_all_persistent must empty the real store");
+    assert!(state.persistent.is_empty(), "clear_all_persistent must empty the real store");
 
     let _ = std::fs::remove_file(&script);
 }
@@ -409,7 +386,7 @@ fn r116_a_script_compiles_the_same_in_a_debug_build_as_in_release() {
     if cfg!(debug_assertions) {
         assert!(rhai::Engine::new().compile(&deep).is_err(), "Rhai's debug default is 16");
     }
-    let mut engine = ScriptEngine::new(1, crate::layers::LayerRegistry::new(&[]));
+    let mut engine = ScriptEngine::new(crate::layers::LayerRegistry::new(&[]));
     let mut log = Vec::new();
     assert!(engine.compile_str("r116.rhai", &deep, &mut log), "{log:?}");
 }

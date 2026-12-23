@@ -12,6 +12,7 @@ use crate::level::{LevelData, TileRecord};
 use crate::level_source::LevelSource;
 use crate::math::Rect;
 use crate::tileset::{SpriteRef, TilesetData, TilesetRegion};
+use crate::world::World;
 use std::collections::BTreeMap as Map;
 
 /// In-memory files, keyed by '/'-separated path (`std::path::Path::join`
@@ -79,10 +80,8 @@ fn sprite_tile(x: i32, region: &str, trigger: bool) -> TileRecord {
 fn start(level: LevelData, files: Files) -> (World, Vec<String>) {
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(files));
-    let mut world = World::new();
-    let mut persistent = Map::new();
-    let logs = sim.on_start(&mut world, 10, 10, &mut persistent);
-    (world, logs.into_iter().map(|l| l.text).collect())
+    let logs = sim.on_start(10, 10);
+    (sim.state.world, logs.into_iter().map(|l| l.text).collect())
 }
 
 #[test]
@@ -175,11 +174,10 @@ fn an_animated_tile_plays_its_project_clip_as_a_rects_animation() {
     let level = level_with(vec![clip_tile(2, "torch")]);
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(files_with_torch_clip()));
-    let mut world = World::new();
-    let mut persistent = Map::new();
-    let logs = sim.on_start(&mut world, 10, 10, &mut persistent);
+    let logs = sim.on_start(10, 10);
     assert!(logs.iter().all(|l| !l.text.contains("Tile animation")), "{logs:?}");
 
+    let world = &sim.state.world;
     assert!(world.tilemaps.is_empty(), "an animated tile is never collapsed into the tilemap");
     let (&id, sprite) = world.sprites.iter().find(|(_, s)| s.layer == 10).expect("the tile");
     assert!(matches!(&sprite.source, SpriteSource::Clip { name } if name == "torch"));
@@ -207,32 +205,26 @@ fn an_animated_tiles_frame_advances_with_simulation_steps() {
     let level = level_with(vec![clip_tile(2, "torch")]);
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(files_with_torch_clip()));
-    let mut world = World::new();
-    let mut persistent = Map::new();
-    sim.on_start(&mut world, 10, 10, &mut persistent);
-    let id = *world.animators.keys().next().unwrap();
+    sim.on_start(10, 10);
+    let id = *sim.state.world.animators.keys().next().unwrap();
     let input = InputSnapshot::default();
     let gamepad = GamepadSnapshot::default();
     // 4 fps: 0.3 s of 1/60 steps crosses one frame boundary.
     for i in 0..18 {
-        sim.step(
-            &mut world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &gamepad,
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: i as f32 / 60.0,
-                viewport_w: 10,
-                viewport_h: 10,
-            },
-            &mut persistent,
-        );
+        sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &gamepad,
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: i as f32 / 60.0,
+            viewport_w: 10,
+            viewport_h: 10,
+        });
     }
-    assert_eq!(world.animators[&id].frame, 1, "0.3 s at 4 fps is frame 1");
+    assert_eq!(sim.state.world.animators[&id].frame, 1, "0.3 s at 4 fps is frame 1");
 }
 
 #[test]

@@ -20,7 +20,9 @@ const FLOOR3: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor3.level");
 
 fn first_id_tagged(h: &TurnHarness, tag: &str) -> EntityId {
-    h.world
+    h.sim
+        .state
+        .world
         .tags
         .iter()
         .find(|(_, t)| t.name == tag)
@@ -29,15 +31,15 @@ fn first_id_tagged(h: &TurnHarness, tag: &str) -> EntityId {
 }
 
 fn all_ids_tagged(h: &TurnHarness, tag: &str) -> Vec<EntityId> {
-    h.world.tags.iter().filter(|(_, t)| t.name == tag).map(|(&id, _)| id).collect()
+    h.sim.state.world.tags.iter().filter(|(_, t)| t.name == tag).map(|(&id, _)| id).collect()
 }
 
 #[test]
 fn bump_attack_kills_a_rat_in_two_hits_and_each_hit_costs_a_turn() {
     let mut h = TurnHarness::load(FLOOR2);
     let rat_id = first_id_tagged(&h, "enemy");
-    let rat_pos = h.world.transforms.get(&rat_id).unwrap().position;
-    h.world.transforms.get_mut(&h.player_id()).unwrap().position =
+    let rat_pos = h.sim.state.world.transforms.get(&rat_id).unwrap().position;
+    h.sim.state.world.transforms.get_mut(&h.player_id()).unwrap().position =
         Vec2::new(rat_pos.x - 1.0, rat_pos.y);
 
     let triggered1 = h.turn("d");
@@ -47,12 +49,15 @@ fn bump_attack_kills_a_rat_in_two_hits_and_each_hit_costs_a_turn() {
         Vec2::new(rat_pos.x - 1.0, rat_pos.y),
         "attacking must not move the player onto the target's cell"
     );
-    assert!(h.world.sprites.contains_key(&rat_id), "one hit (3 dmg) must not kill a 6-hp rat");
+    assert!(
+        h.sim.state.world.sprites.contains_key(&rat_id),
+        "one hit (3 dmg) must not kill a 6-hp rat"
+    );
 
     let triggered2 = h.turn("d");
     assert!(triggered2, "a second bump-attack must also consume a turn");
     assert!(
-        !h.world.sprites.contains_key(&rat_id),
+        !h.sim.state.world.sprites.contains_key(&rat_id),
         "a second hit must kill the rat (6 hp, 3 dmg/hit)"
     );
 }
@@ -61,13 +66,13 @@ fn bump_attack_kills_a_rat_in_two_hits_and_each_hit_costs_a_turn() {
 fn a_rat_acts_at_most_once_per_player_turn_even_across_many_idle_frames() {
     let mut h = TurnHarness::load(FLOOR2);
     let rat_id = first_id_tagged(&h, "enemy");
-    let rat_start = h.world.transforms.get(&rat_id).unwrap().position;
+    let rat_start = h.sim.state.world.transforms.get(&rat_id).unwrap().position;
     // Same open room, several cells away, clear line of sight.
-    h.world.transforms.get_mut(&h.player_id()).unwrap().position =
+    h.sim.state.world.transforms.get_mut(&h.player_id()).unwrap().position =
         Vec2::new(rat_start.x - 3.0, rat_start.y);
 
     h.turn("space"); // one player round: the rat wakes and takes exactly one step (its own on_turn call within this round)
-    let after_one_turn = h.world.transforms.get(&rat_id).map(|t| t.position);
+    let after_one_turn = h.sim.state.world.transforms.get(&rat_id).map(|t| t.position);
     assert_ne!(after_one_turn, Some(rat_start), "the rat should have moved on its one turn");
 
     // 10 input-less frames, no new player turn: with no command queued,
@@ -77,7 +82,7 @@ fn a_rat_acts_at_most_once_per_player_turn_even_across_many_idle_frames() {
     for _ in 0..10 {
         h.frame(None);
     }
-    let after_idle = h.world.transforms.get(&rat_id).map(|t| t.position);
+    let after_idle = h.sim.state.world.transforms.get(&rat_id).map(|t| t.position);
     assert_eq!(after_idle, after_one_turn, "a rat must not act again until the next real player turn, no matter how many idle frames pass");
 }
 
@@ -98,15 +103,15 @@ fn two_adjacent_rats_each_contribute_their_own_damage_in_the_same_resolve() {
     assert!(rats.len() >= 2, "floor2 must place at least 2 rats for this test to mean anything");
 
     let player_pos = Vec2::new(50.0, 10.0); // open floor inside room B
-    h.world.transforms.get_mut(&h.player_id()).unwrap().position = player_pos;
-    h.world.transforms.get_mut(&rats[0]).unwrap().position =
+    h.sim.state.world.transforms.get_mut(&h.player_id()).unwrap().position = player_pos;
+    h.sim.state.world.transforms.get_mut(&rats[0]).unwrap().position =
         Vec2::new(player_pos.x - 1.0, player_pos.y);
-    h.world.transforms.get_mut(&rats[1]).unwrap().position =
+    h.sim.state.world.transforms.get_mut(&rats[1]).unwrap().position =
         Vec2::new(player_pos.x, player_pos.y - 1.0);
 
     h.turn("space"); // both rats wake (adjacent = trivial line of sight) and land their hit this same round
 
-    let hp = h.persistent.get("hp").and_then(dynamic_as_i64);
+    let hp = h.sim.state.persistent.get("hp").and_then(dynamic_as_i64);
     assert_eq!(
         hp, Some(8),
         "two adjacent rats (2 dmg each) must both land: 12 - 2 - 2 = 8 — not 12 - 2 = 10, which would mean one rat's direct write to persistent \"hp\" silently clobbered the other's"
@@ -126,27 +131,26 @@ fn stairs_are_locked_while_the_boss_is_alive_and_unlock_after_it_dies() {
     // mechanic work" from "what are today's exact balance numbers" — the
     // latter can reasonably change again without invalidating this test.
     let mut h = TurnHarness::load(FLOOR3);
-    let mut persistent: std::collections::BTreeMap<String, rhai::Dynamic> =
-        std::collections::BTreeMap::new();
-    persistent.insert("hp".into(), rhai::Dynamic::from(999_i64));
+    let mut persistent = std::collections::BTreeMap::new();
+    persistent.insert("hp".to_string(), rhai::Dynamic::from(999_i64));
     persistent.insert("hp_max".into(), rhai::Dynamic::from(999_i64));
     persistent.insert("potions".into(), rhai::Dynamic::from(0_i64));
     persistent.insert("gold".into(), rhai::Dynamic::from(0_i64));
     persistent.insert("depth".into(), rhai::Dynamic::from(1_i64));
     persistent.insert("turns_taken".into(), rhai::Dynamic::from(0_i64));
-    h.persistent = persistent;
+    h.sim.state.persistent = persistent;
 
     h.turn("space"); // let stairs.rhai's on_update run at least once
 
     let boss_id = first_id_tagged(&h, "boss");
-    let stairs_id = h.world.find_by_tag("stairs").expect("stairs should exist");
+    let stairs_id = h.sim.state.world.find_by_tag("stairs").expect("stairs should exist");
     assert!(
-        h.world.colliders.get(&stairs_id).unwrap().locked,
+        h.sim.state.world.colliders.get(&stairs_id).unwrap().locked,
         "stairs must be locked while the boss is alive"
     );
 
-    let boss_pos = h.world.transforms.get(&boss_id).unwrap().position;
-    h.world.transforms.get_mut(&h.player_id()).unwrap().position =
+    let boss_pos = h.sim.state.world.transforms.get(&boss_id).unwrap().position;
+    h.sim.state.world.transforms.get_mut(&h.player_id()).unwrap().position =
         Vec2::new(boss_pos.x - 1.0, boss_pos.y);
 
     // 15 hp, 3 dmg/hit -> dead on the 5th hit.
@@ -155,13 +159,13 @@ fn stairs_are_locked_while_the_boss_is_alive_and_unlock_after_it_dies() {
         assert!(triggered, "hit #{} must consume a turn", i + 1);
     }
     assert!(
-        !h.world.sprites.contains_key(&boss_id),
+        !h.sim.state.world.sprites.contains_key(&boss_id),
         "the boss must be dead after 5 hits (15 hp, 3 dmg/hit)"
     );
 
     h.turn("space"); // give stairs.rhai a turn to notice count_by_tag("boss") == 0
     assert!(
-        !h.world.colliders.get(&stairs_id).unwrap().locked,
+        !h.sim.state.world.colliders.get(&stairs_id).unwrap().locked,
         "stairs must unlock once the boss is dead"
     );
 }
@@ -198,19 +202,26 @@ fn identical_input_sequences_produce_identical_state_across_independent_instance
         h2.player_pos(),
         "same input sequence must produce the same player position"
     );
-    let hp = |h: &TurnHarness| h.persistent.get("hp").and_then(dynamic_as_i64);
-    let gold = |h: &TurnHarness| h.persistent.get("gold").and_then(dynamic_as_i64);
+    let hp = |h: &TurnHarness| h.sim.state.persistent.get("hp").and_then(dynamic_as_i64);
+    let gold = |h: &TurnHarness| h.sim.state.persistent.get("gold").and_then(dynamic_as_i64);
     assert_eq!(hp(&h1), hp(&h2), "same input sequence must produce the same hp");
     assert_eq!(gold(&h1), gold(&h2), "same input sequence must produce the same gold");
 
     let rat_positions = |h: &TurnHarness| -> Vec<(i64, i64)> {
         let mut v: Vec<(i64, i64)> = h
+            .sim
+            .state
             .world
             .tags
             .iter()
             .filter(|(_, t)| t.name == "enemy")
             .filter_map(|(&id, _)| {
-                h.world.transforms.get(&id).map(|t| (t.position.x as i64, t.position.y as i64))
+                h.sim
+                    .state
+                    .world
+                    .transforms
+                    .get(&id)
+                    .map(|t| (t.position.x as i64, t.position.y as i64))
             })
             .collect();
         v.sort();

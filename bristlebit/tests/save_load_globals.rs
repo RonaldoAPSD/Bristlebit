@@ -51,12 +51,10 @@ fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
     data.tiles.push(tile);
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 10, 10, &mut persistent);
+    play.on_start(&mut events, 10, 10);
 
-    let rat_id = world.find_by_tag("enemy").expect("enemy tile should have spawned");
+    let rat_id = play.state().world.find_by_tag("enemy").expect("enemy tile should have spawned");
 
     // Run one real frame so on_update's set_global lands — deferred writes
     // apply at the end of the frame, same as everywhere else in this engine.
@@ -68,7 +66,6 @@ fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
     let mut turn_triggered = false;
     let mut audio = AudioEngine::new();
     play.update(UpdateContext {
-        world: &mut world,
         input: &mut input,
         mouse: &mouse,
         gamepad: &gamepad,
@@ -81,7 +78,6 @@ fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
         turn_triggered: &mut turn_triggered,
         viewport_width: 10,
         viewport_height: 10,
-        persistent: &mut persistent,
         audio: &mut audio,
     });
 
@@ -94,20 +90,12 @@ fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
 
     // The actual regression: round-trip through a REAL RON string, not just
     // an in-memory clone — this is what save_game/load_game do.
-    let save = SaveState::new(
-        world.clone(),
-        persistent.clone(),
-        play.globals().clone(),
-        play.clips().clone(),
-        "unused.level".to_string(),
-        0,
-        Vec::new(),
-    );
+    let save = SaveState::new("unused.level", play.state().clone());
     let ron = save.to_ron().expect("SaveState must serialize");
     let restored = SaveState::from_ron(&ron).expect("SaveState must deserialize");
 
     assert_eq!(
-        restored.globals.get(&key).and_then(|d| d.as_int().ok()),
+        restored.state.globals.get(&key).and_then(|d| d.as_int().ok()),
         Some(4),
         "defect D17: a script-set global must survive a real save-to-RON/load-from-RON round trip, not just an in-memory clone"
     );
@@ -115,14 +103,7 @@ fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
     // And the load-time reconstruction: from_save must actually populate
     // PlayState.globals from the restored save, not leave it empty like it
     // did before this fix.
-    let loaded_play = PlayState::from_save(
-        LevelData::empty(10, 10),
-        restored.persistent.clone(),
-        restored.globals.clone(),
-        restored.clips.clone(),
-        restored.turn_number,
-        restored.scheduler.clone(),
-    );
+    let loaded_play = PlayState::from_save(LevelData::empty(10, 10), restored);
     assert_eq!(
         loaded_play.globals().get(&key).and_then(|d| d.as_int().ok()),
         Some(4),
@@ -166,9 +147,7 @@ fn on_load_runs_on_a_loaded_save_but_on_start_does_not_re_run() {
 
     // Fresh spawn: on_start runs once, on_load never runs.
     let mut sim = Simulation::new(data.clone());
-    let mut world = World::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    sim.on_start(&mut world, 10, 10, &mut persistent);
+    sim.on_start(10, 10);
 
     assert_eq!(
         sim.globals().get("start_count").and_then(|d| d.as_float().ok()),
@@ -179,28 +158,12 @@ fn on_load_runs_on_a_loaded_save_but_on_start_does_not_re_run() {
 
     // A real RON round trip, same as the D17 test above and the R7 tests
     // below — not just an in-memory clone.
-    let save = SaveState::new(
-        world.clone(),
-        persistent.clone(),
-        sim.globals().clone(),
-        sim.clips().clone(),
-        "unused.level".to_string(),
-        0,
-        Vec::new(),
-    );
+    let save = sim.save();
     let ron = save.to_ron().expect("SaveState must serialize");
     let restored = SaveState::from_ron(&ron).expect("SaveState must deserialize");
 
-    let mut loaded_world = restored.world;
-    let mut loaded_persistent = restored.persistent;
-    let mut loaded_sim = Simulation::from_save(
-        data,
-        restored.globals,
-        restored.clips,
-        restored.turn_number,
-        restored.scheduler,
-    );
-    loaded_sim.on_start(&mut loaded_world, 10, 10, &mut loaded_persistent);
+    let mut loaded_sim = Simulation::from_save(data, restored);
+    loaded_sim.on_start(10, 10);
 
     assert_eq!(
         loaded_sim.globals().get("start_count").and_then(|d| d.as_float().ok()),
@@ -230,52 +193,17 @@ fn a_saved_and_loaded_session_still_transitions_when_the_player_steps_onto_the_s
     // floor1's real stairs tile (demos/roguelike/floor1.level) — walking there
     // for real isn't this test's point, so jump the player straight onto
     // it rather than scripting a route.
-    h.world.transforms.get_mut(&player).unwrap().position = Vec2::new(36.0, 16.0);
+    h.sim.state.world.transforms.get_mut(&player).unwrap().position = Vec2::new(36.0, 16.0);
 
-    // A REAL RON round trip — SaveState::to_ron/from_ron, matching
-    // save_game/load_game exactly, not an in-memory clone.
-    let save = SaveState::new(
-        h.world.clone(),
-        h.persistent.clone(),
-        h.sim.globals().clone(),
-        h.sim.clips().clone(),
-        FLOOR1.to_string(),
-        h.sim.turn_number().max(0) as u64,
-        h.sim.scheduler_snapshot(),
-    );
-    let ron = save.to_ron().expect("SaveState must serialize");
-    let restored = SaveState::from_ron(&ron).expect("SaveState must deserialize");
-
-    // Load into a fresh Simulation exactly like PlayState::from_save /
-    // app.rs's real load-game flow does: is_loading_save = true, no
-    // do_on_start re-spawn — restored.world's entities are the only ones
-    // that will ever exist in this session.
-    let level = LevelData::load(FLOOR1).expect("floor1 must load");
-    let mut loaded_world = restored.world;
-    let mut loaded_persistent = restored.persistent;
-    let mut loaded_sim = Simulation::from_save(
-        level,
-        restored.globals,
-        restored.clips,
-        restored.turn_number,
-        restored.scheduler,
-    );
-    // Step 7.5-9 (docs/bristlebit-master-plan.md §5.6, R17 fix): this test's
-    // whole point is a REAL level transition off the stairs below — needs
-    // a working `LevelSource`, not `Simulation`'s own no-op default.
-    loaded_sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
-    loaded_sim.on_start(
-        &mut loaded_world,
-        h.viewport_width,
-        h.viewport_height,
-        &mut loaded_persistent,
-    );
+    // As text and back, like save_game and load_game: the entities in the
+    // save are the only ones there will be, since the level is not spawned
+    // again.
+    let mut loaded = h.save_and_reload();
 
     let mut events = EventBus::new();
-    loaded_world.detect_collisions(&mut events);
-    let prev_positions = loaded_world.snapshot_positions();
-    let outcome = loaded_sim.late_step(
-        &mut loaded_world,
+    loaded.sim.state.world.detect_collisions(&mut events);
+    let prev_positions = loaded.sim.state.world.snapshot_positions();
+    let outcome = loaded.sim.late_step(
         &events,
         &prev_positions,
         Vec2::ZERO,
@@ -283,7 +211,6 @@ fn a_saved_and_loaded_session_still_transitions_when_the_player_steps_onto_the_s
         0.0,
         h.viewport_width,
         h.viewport_height,
-        &mut loaded_persistent,
     );
 
     assert!(outcome.pending_level.is_some(), "stepping onto the stairs after a save/load must still trigger a level transition — exit_targets must survive the load");
@@ -306,37 +233,9 @@ fn loading_a_mid_round_save_resumes_with_the_same_current_actor() {
     h.frame(None);
     let expected_actor = h.sim.current_actor();
 
-    let save = SaveState::new(
-        h.world.clone(),
-        h.persistent.clone(),
-        h.sim.globals().clone(),
-        h.sim.clips().clone(),
-        FLOOR2.to_string(),
-        h.sim.turn_number().max(0) as u64,
-        h.sim.scheduler_snapshot(),
-    );
-    let ron = save.to_ron().expect("SaveState must serialize");
-    let restored = SaveState::from_ron(&ron).expect("SaveState must deserialize");
-
-    let level = LevelData::load(FLOOR2).expect("floor2 must load");
-    let mut loaded_world = restored.world;
-    let mut loaded_persistent = restored.persistent;
-    let mut loaded_sim = Simulation::from_save(
-        level,
-        restored.globals,
-        restored.clips,
-        restored.turn_number,
-        restored.scheduler,
-    );
-    loaded_sim.on_start(
-        &mut loaded_world,
-        h.viewport_width,
-        h.viewport_height,
-        &mut loaded_persistent,
-    );
-
+    let loaded = h.save_and_reload();
     assert_eq!(
-        loaded_sim.current_actor(), expected_actor,
+        loaded.sim.current_actor(), expected_actor,
         "a mid-round save must resume with the same actor about to act, not reset everyone to the same due time via a fresh scheduler rebuild"
     );
 }

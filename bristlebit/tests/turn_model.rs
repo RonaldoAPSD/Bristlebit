@@ -26,7 +26,6 @@
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::BTreeMap;
 
 mod common;
 
@@ -56,34 +55,24 @@ fn write_player_out_script(name: &str) -> std::path::PathBuf {
 /// whichever `extra` commands the caller wants the two AI actors to see
 /// this step (empty for the Energy/Alternating tests, which read no
 /// command cost at all).
-fn step(
-    sim: &mut Simulation,
-    world: &mut World,
-    persistent: &mut BTreeMap<String, rhai::Dynamic>,
-    player: EntityId,
-    extra: &[Command],
-) {
+fn step(sim: &mut Simulation, player: EntityId, extra: &[Command]) {
     let input = InputSnapshot::default();
     let gamepad = GamepadSnapshot::default();
     let mut external =
         vec![Command { actor: player, action: "wait".to_string(), params: vec![], cost: None }];
     external.extend_from_slice(extra);
-    sim.step(
-        world,
-        StepInput {
-            input: &input,
-            mouse: MouseSnapshot::default(),
-            gamepad: &gamepad,
-            external_commands: &external,
-            animating: &[],
-            camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
-            viewport_w: 20,
-            viewport_h: 20,
-        },
-        persistent,
-    );
+    sim.step(StepInput {
+        input: &input,
+        mouse: MouseSnapshot::default(),
+        gamepad: &gamepad,
+        external_commands: &external,
+        animating: &[],
+        camera_origin: Vec2::ZERO,
+        sim_dt: 1.0 / 60.0,
+        elapsed: 0.0,
+        viewport_w: 20,
+        viewport_h: 20,
+    });
 }
 
 #[test]
@@ -93,19 +82,17 @@ fn energy_model_makes_a_faster_actor_act_about_twice_as_often() {
     let mut sim = Simulation::new(data);
     sim.set_turn_model(TurnModel::Energy);
 
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, 20, 20, &mut persistent);
+    sim.on_start(20, 20);
 
-    let player = world.find_by_tag("player").expect("player should have spawned");
-    let fast = world.find_by_tag("a").expect("a should have spawned");
-    let slow = world.find_by_tag("b").expect("b should have spawned");
+    let player = sim.state.world.find_by_tag("player").expect("player should have spawned");
+    let fast = sim.state.world.find_by_tag("a").expect("a should have spawned");
+    let slow = sim.state.world.find_by_tag("b").expect("b should have spawned");
 
     let mut fast_turns = 0u32;
     let mut slow_turns = 0u32;
     for _ in 0..400 {
         let front = sim.current_actor();
-        step(&mut sim, &mut world, &mut persistent, player, &[]);
+        step(&mut sim, player, &[]);
         if front == Some(fast) {
             fast_turns += 1;
         } else if front == Some(slow) {
@@ -133,13 +120,11 @@ fn action_cost_model_honors_an_externally_supplied_commands_cost() {
     let mut sim = Simulation::new(data);
     sim.set_turn_model(TurnModel::ActionCost);
 
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, 20, 20, &mut persistent);
+    sim.on_start(20, 20);
 
-    let player = world.find_by_tag("player").expect("player should have spawned");
-    let cheap = world.find_by_tag("a").expect("a should have spawned");
-    let expensive = world.find_by_tag("b").expect("b should have spawned");
+    let player = sim.state.world.find_by_tag("player").expect("player should have spawned");
+    let cheap = sim.state.world.find_by_tag("a").expect("a should have spawned");
+    let expensive = sim.state.world.find_by_tag("b").expect("b should have spawned");
 
     let mut cheap_turns = 0u32;
     let mut expensive_turns = 0u32;
@@ -156,7 +141,7 @@ fn action_cost_model_honors_an_externally_supplied_commands_cost() {
                 cost: Some(200.0),
             },
         ];
-        step(&mut sim, &mut world, &mut persistent, player, &extra);
+        step(&mut sim, player, &extra);
         if front == Some(cheap) {
             cheap_turns += 1;
         } else if front == Some(expensive) {
@@ -187,19 +172,17 @@ fn alternating_is_still_the_default_turn_model_for_a_fresh_simulation() {
     let mut sim = Simulation::new(data);
     // Deliberately no sim.set_turn_model(...) call.
 
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, 20, 20, &mut persistent);
+    sim.on_start(20, 20);
 
-    let player = world.find_by_tag("player").expect("player should have spawned");
-    let fast = world.find_by_tag("a").expect("a should have spawned");
-    let slow = world.find_by_tag("b").expect("b should have spawned");
+    let player = sim.state.world.find_by_tag("player").expect("player should have spawned");
+    let fast = sim.state.world.find_by_tag("a").expect("a should have spawned");
+    let slow = sim.state.world.find_by_tag("b").expect("b should have spawned");
 
     let mut fast_turns = 0u32;
     let mut slow_turns = 0u32;
     for _ in 0..200 {
         let front = sim.current_actor();
-        step(&mut sim, &mut world, &mut persistent, player, &[]);
+        step(&mut sim, player, &[]);
         if front == Some(fast) {
             fast_turns += 1;
         } else if front == Some(slow) {

@@ -11,7 +11,7 @@
 //
 // Nothing shipped (`demos/roguelike/`, `demos/shooter/`) calls `start_timer`/`timer_done`/
 // `cancel_timer` at all, so this is the only coverage the mechanism has. Each
-// test seeds `engine.timers` directly (same "poke the field, don't go through
+// test seeds `state.timers` directly (same "poke the field, don't go through
 // the API" trick `engine_tests.rs`'s own
 // `hot_reload_clears_only_the_reloaded_scripts_entities` already uses for
 // `engine.scopes`) so it isolates the storage/decay/lifecycle mechanism
@@ -55,31 +55,30 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
 
     // 1.5 sim steps' worth (delta = 1/60 in every call below) — deliberately
     // not exactly on a step boundary, so the first call leaves it positive
     // and the second reliably carries it negative, with no floating-point
     // near-zero ambiguity.
-    engine
+    state
         .timers
         .entry(entity)
         .or_default()
         .insert("t".to_string(), TimerState::Running(1.5 / 60.0));
 
-    let mut persistent = BTreeMap::new();
-    let snapshot1 = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let r1 = engine.run_scripts(
-        &mut world,
+    let snapshot1 =
+        Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot1,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -87,27 +86,24 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
     assert_eq!(
-        r1.globals.get("done").and_then(|d| d.as_bool().ok()),
+        state.globals.get("done").and_then(|d| d.as_bool().ok()),
         Some(false),
         "must not report done before decay carries it past zero"
     );
 
-    let snapshot2 = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let r2 = engine.run_scripts(
-        &mut world,
+    let snapshot2 =
+        Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot2,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -115,17 +111,14 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
     assert_eq!(
-        r2.globals.get("done").and_then(|d| d.as_bool().ok()),
+        state.globals.get("done").and_then(|d| d.as_bool().ok()),
         Some(true),
         "must report done once decay carries it to zero or below"
     );
@@ -140,22 +133,20 @@ fn despawn_removes_the_entitys_timers() {
     std::fs::write(&script, "fn on_update(id, ctx) { ctx.despawn(id); }\n").unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
-    engine.timers.entry(entity).or_default().insert("t".to_string(), TimerState::Running(5.0));
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
+    state.timers.entry(entity).or_default().insert("t".to_string(), TimerState::Running(5.0));
 
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
-        &mut world,
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -163,18 +154,15 @@ fn despawn_removes_the_entitys_timers() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
 
     assert!(
-        !engine.timers.contains_key(&entity),
+        !state.timers.contains_key(&entity),
         "a despawned entity's timers must not leak forever"
     );
     let _ = std::fs::remove_file(&script);
@@ -193,29 +181,29 @@ fn hot_reload_clears_only_the_reloaded_scripts_entities_timers() {
     let path_a = script_a.to_string_lossy().to_string();
     let path_b = script_b.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path_a, &mut log));
     assert!(engine.compile(&path_b, &mut log));
 
-    let mut world = World::new();
-    let entity_a = world.spawn();
-    let entity_b = world.spawn();
-    world.add_script(entity_a, Script::new(&path_a));
-    world.add_script(entity_b, Script::new(&path_b));
+    let mut state = SimState::new(42);
+    let entity_a = state.world.spawn();
+    let entity_b = state.world.spawn();
+    state.world.add_script(entity_a, Script::new(&path_a));
+    state.world.add_script(entity_b, Script::new(&path_b));
 
-    engine.timers.entry(entity_a).or_default().insert("t".to_string(), TimerState::Running(5.0));
-    engine.timers.entry(entity_b).or_default().insert("t".to_string(), TimerState::Running(5.0));
+    state.timers.entry(entity_a).or_default().insert("t".to_string(), TimerState::Running(5.0));
+    state.timers.entry(entity_b).or_default().insert("t".to_string(), TimerState::Running(5.0));
 
     engine.mod_times.insert(path_a.clone(), std::time::SystemTime::UNIX_EPOCH);
-    engine.check_hot_reload(&world, &mut log);
+    engine.check_hot_reload(&mut state, &mut log);
 
     assert!(
-        !engine.timers.contains_key(&entity_a),
+        !state.timers.contains_key(&entity_a),
         "the reloaded script's entity must lose its stale timers, same as its scope"
     );
     assert!(
-        engine.timers.contains_key(&entity_b),
+        state.timers.contains_key(&entity_b),
         "an unrelated entity's timers must survive another script's hot-reload"
     );
 
@@ -241,51 +229,45 @@ fn timer_done_returns_true_exactly_once_not_forever() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
-    engine.timers.entry(entity).or_default().insert("t".to_string(), TimerState::Fired);
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
+    state.timers.entry(entity).or_default().insert("t".to_string(), TimerState::Fired);
 
-    let run = |engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<LogEntry>| {
-        let snapshot = Rc::new(WorldSnapshot::build(world, &engine.layers, &Default::default()));
-        engine
-            .run_scripts(
-                world,
-                snapshot,
-                log,
-                &mut BTreeMap::new(),
-                PassArgs {
-                    delta_time: 1.0 / 60.0,
-                    elapsed: 0.0,
-                    input: crate::command::InputSnapshot::default(),
-                    mouse: crate::command::MouseSnapshot::default(),
-                    gamepad: crate::command::GamepadSnapshot::default(),
-                    spawns: &Default::default(),
-                    globals: BTreeMap::new(),
-                    clips: BTreeMap::new(),
-                    camera_pos: crate::math::Vec2::ZERO,
-                    commands: BTreeMap::new(),
-                    turn_number: 0,
-                    viewport_size: (80, 24),
-                },
-                &[],
-            )
-            .globals
-            .get("done")
-            .and_then(|d| d.as_bool().ok())
+    let run = |engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>| {
+        let snapshot =
+            Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+        engine.run_scripts(
+            state,
+            snapshot,
+            log,
+            PassArgs {
+                delta_time: 1.0 / 60.0,
+                elapsed: 0.0,
+                input: crate::command::InputSnapshot::default(),
+                mouse: crate::command::MouseSnapshot::default(),
+                gamepad: crate::command::GamepadSnapshot::default(),
+                spawns: &Default::default(),
+                camera_pos: crate::math::Vec2::ZERO,
+                commands: BTreeMap::new(),
+                viewport_size: (80, 24),
+            },
+            &[],
+        );
+        state.globals.get("done").and_then(|d| d.as_bool().ok())
     };
 
     assert_eq!(
-        run(&mut engine, &mut world, &mut log),
+        run(&mut engine, &mut state, &mut log),
         Some(true),
         "must report done on first check"
     );
     assert_eq!(
-        run(&mut engine, &mut world, &mut log),
+        run(&mut engine, &mut state, &mut log),
         Some(false),
         "D22: must NOT report done again on a second check — the pre-7.5-8 sentinel bug made \
          this read true forever"
@@ -307,26 +289,24 @@ fn cancel_timer_prevents_timer_done_from_ever_firing() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
     // Seeded as already-cancelled, same as `cancel_timer` would leave it —
     // decay (a separate concern, covered above) never touches a
     // `Cancelled` timer either, so this is equivalent to starting it and
     // cancelling it before it could ever fire.
-    engine.timers.entry(entity).or_default().insert("t".to_string(), TimerState::Cancelled);
+    state.timers.entry(entity).or_default().insert("t".to_string(), TimerState::Cancelled);
 
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -334,17 +314,14 @@ fn cancel_timer_prevents_timer_done_from_ever_firing() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
     assert_eq!(
-        result.globals.get("done").and_then(|d| d.as_bool().ok()),
+        state.globals.get("done").and_then(|d| d.as_bool().ok()),
         Some(false),
         "D22: a cancelled timer must never report done"
     );

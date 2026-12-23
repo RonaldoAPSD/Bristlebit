@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-5. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-6. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -75,7 +75,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-2** | Lost work and crashes: R123, R124, R140, R152, R153, R157, R163, R164, R165, and two found on the way: R166, R167 | Each has a named test, and closing with unsaved work asks first |
 | `[x]` **1-3** | Wrong behaviour: R129 to R136, R138 | Each has a named test |
 | `[x]` **1-4** | Node graph bugs: R143 to R146, and six found on the way: R171 to R176. Levels now keep their graphs (level format 8) | A counter, a score and a dice roll work as graphs |
-| `[ ]` **1-5** | One `SimState` holding the whole game: R126, R127, R139 | Save, reload, run 500 ticks: identical to never having saved, in the roguelike and in Ember Front |
+| `[x]` **1-5** | One `SimState` holding the whole game: R126, R127, R139. Saves have a version number (save format 1) | Save, reload, run 500 ticks: identical to never having saved, in the roguelike and in Ember Front |
 | `[ ]` **1-6** | One `tick` at 60 a second in both time modes: R125, R128, R148 | A 5-second timer takes 5 seconds at 30, 60 and 144 Hz |
 | `[ ]` **1-7** | Player slots that mean the same on every computer, with menus per player: R142, R147. Phase 9.6 added numbered players at one screen (`set_controller`) and values that belong to one screen (`set_local`); build on both | Two simulations with the slots swapped stay identical |
 | `[ ]` **1-8** | Fixed view size with whole-number scaling | A 640×360 project shows the same area at 720p, 1080p, 1440p and 4K |

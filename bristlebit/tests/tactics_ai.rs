@@ -44,12 +44,14 @@ fn ends(h: &H) -> usize {
 /// and the result.
 fn board_state(h: &H) -> Vec<String> {
     let mut out: Vec<String> = h
+        .sim
+        .state
         .world
         .tags
         .iter()
         .filter(|(_, t)| t.name == "unit")
         .map(|(&id, _)| {
-            let p = h.world.get_global_position(id);
+            let p = h.sim.state.world.get_global_position(id);
             format!("unit {id} {} {} {} hp{}", h.var(id, "side"), p.x, p.y, h.hp(id))
         })
         .collect();

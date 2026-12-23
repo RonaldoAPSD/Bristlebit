@@ -18,7 +18,8 @@ use crate::command::Command;
 use crate::components::{
     AnimationClip, Animator, Collider, Script, Sprite, SpriteSource, Tag, Transform,
 };
-use crate::world::{EntityId, World};
+use crate::state::SimState;
+use crate::world::EntityId;
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
@@ -28,10 +29,11 @@ impl ScriptEngine {
     pub(super) fn apply_ctx(
         &mut self,
         ctx: ScriptCtx,
-        world: &mut World,
+        sim: &mut SimState,
         log: &mut Vec<LogEntry>,
     ) -> ScriptUpdateResult {
         let mut state = ctx.inner.borrow_mut();
+        let world = &mut sim.world;
 
         // Spawns are applied first, ahead of every other pending_* queue below:
         // a script that spawns an entity and immediately calls a setter on the
@@ -132,7 +134,7 @@ impl ScriptEngine {
         // attached (`compile` already logs the error) — matches the sim
         // boundary's "a script can never crash the editor" rule, not
         // "wrong path attaches anyway and errors every step after." A
-        // successful attach queues the entity onto `pending_on_start` so
+        // successful attach queues the entity onto `waiting_for_on_start` so
         // `run_scripts` calls its `on_start` at the very next step — see
         // `pending_set_script`'s own doc comment (state.rs) for why not
         // this same pass.
@@ -144,7 +146,7 @@ impl ScriptEngine {
             let path = self.resolve_path(&path);
             if self.compile(&path, log) {
                 world.scripts.insert(id as EntityId, Script::new(path));
-                self.pending_on_start.push(id as EntityId);
+                sim.waiting_for_on_start.push(id as EntityId);
             }
         }
         for (id, w, h) in state.pending_collider_size.drain(..) {
@@ -330,21 +332,16 @@ impl ScriptEngine {
                 }
             }
         }
-        // Phase 6 Step 9 (docs/bristlebit-phase6-plan.md): writes straight into
-        // `state.timers` (which holds everything `mem::take`n out of
-        // `self.timers` at the top of whichever `run_*` method built this
-        // pass — see that field's own doc comment) instead of a `__timer_`-
-        // prefixed `Scope` variable. Step 7.5-8 (D22 fix): each `TimerWrite`
-        // variant is now its own real transition instead of a magic-number
-        // sentinel — see `TimerState`'s own doc comment (types.rs) for the
-        // ambiguity this replaces (a cancelled timer and a just-consumed one
-        // used to collapse to the same stored value). Collected into an
-        // owned `Vec` first, same reason `globals_to_apply`/
-        // `persistent_to_apply` above are: `state` is a `RefCell` `RefMut`,
-        // so `state.pending_timers.drain(..)` and `state.timers.entry(...)`
-        // can't be live at once — the borrow checker can't see the two
-        // fields are disjoint through the `DerefMut` boundary the way it
-        // can for a plain struct.
+        // Step 7.5-8 (D22 fix): each `TimerWrite` variant is its own real
+        // transition instead of a magic-number sentinel — see `TimerState`'s
+        // own doc comment (types.rs) for the ambiguity this replaces (a
+        // cancelled timer and a just-consumed one used to collapse to the same
+        // stored value). Collected into an owned `Vec` first, same reason
+        // `globals_to_apply`/`persistent_to_apply` above are: `state` is a
+        // `RefCell` `RefMut`, so `state.pending_timers.drain(..)` and
+        // `state.timers.entry(...)` can't be live at once — the borrow checker
+        // can't see the two fields are disjoint through the `DerefMut`
+        // boundary the way it can for a plain struct.
         let pending_timers: Vec<(EntityId, String, TimerWrite)> =
             std::mem::take(&mut state.pending_timers);
         for (id, name, write) in pending_timers {
@@ -370,21 +367,17 @@ impl ScriptEngine {
             .map(|c| (c.actor as i64, c))
             .collect();
         let act_cost = state.pending_act_cost.take();
-        // Phase 6 Step 3 (docs/bristlebit-phase6-plan.md): `mem::take`, not
-        // `.clone()` — `state` (and therefore `state.globals`/`.clips`/
-        // `.persistent`) is dropped a few lines below and never read again,
-        // so there's nothing left to preserve a copy for. This is the
-        // matching half of every call site's own take (`Simulation::step`/
-        // `on_start`/`late_step`, and each `run_*` method's own
-        // `persistent` take) — together they turn what used to be 18-24
-        // full map clones per step into pointer swaps.
+        // Everything the pass was lent goes back (`ScriptState::from_snapshot`
+        // took it). `mem::take`, not `.clone()`: the pass is over.
+        sim.globals = std::mem::take(&mut state.globals);
+        sim.clips = std::mem::take(&mut state.clips);
+        sim.persistent = std::mem::take(&mut state.persistent);
+        sim.timers = std::mem::take(&mut state.timers);
+        sim.random = state.random.clone();
         let result = ScriptUpdateResult {
             pending_level: state.pending_level.take(),
             pending_save: state.pending_save.take(),
             pending_load: state.pending_load.take(),
-            globals: std::mem::take(&mut state.globals),
-            clips: std::mem::take(&mut state.clips),
-            persistent: std::mem::take(&mut state.persistent),
             camera: std::mem::take(&mut state.pending_camera),
             shake_state: state.pending_shake.take(),
             clear_hud: state.clear_hud,
@@ -411,13 +404,6 @@ impl ScriptEngine {
             data_saves: std::mem::take(&mut state.pending_data_saves),
             fov_ops: std::mem::take(&mut state.fov_ops), // Step 9.5-2
         };
-        // Phase 6 Step 9: the matching half of every call site's own
-        // `ctx_state.timers = std::mem::take(&mut self.timers)` — timers
-        // never surface through `ScriptUpdateResult` (they're purely
-        // internal `ScriptEngine` state, unlike globals/clips/persistent,
-        // which `Simulation` itself owns), so this restore happens here
-        // directly rather than via the caller.
-        self.timers = std::mem::take(&mut state.timers);
         state.clear_hud = false;
         let despawn_ids = state.despawn_queue.clone();
         drop(state);
@@ -427,7 +413,7 @@ impl ScriptEngine {
             // forever (harmless, since ids never get reused within a level,
             // but still dead weight; see `check_hot_reload`'s matching
             // cleanup for the other lifecycle event that must clear this).
-            self.timers.remove(&(id as EntityId));
+            sim.timers.remove(&(id as EntityId));
         }
         result
     }

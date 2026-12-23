@@ -9,7 +9,7 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::math::Vec2;
 use bristlebit_sim::scripting::{HudDraw, LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput, StepOutcome};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 mod common;
@@ -17,9 +17,7 @@ mod common;
 /// An empty 40x20 level whose player runs one script.
 struct Game {
     dir: PathBuf,
-    world: World,
     sim: Simulation,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     logs: Vec<LogEntry>,
 }
 
@@ -38,30 +36,25 @@ impl Game {
         data.player.script = Some(file.to_string_lossy().into_owned());
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(FsLevelSource));
-        let (mut world, mut persistent) = (World::new(), BTreeMap::new());
-        let logs = sim.on_start(&mut world, 80, 24, &mut persistent);
-        Game { dir, world, sim, persistent, logs }
+        let logs = sim.on_start(80, 24);
+        Game { dir, sim, logs }
     }
 
     fn step(&mut self, pressed: &[&str]) -> StepOutcome {
         let keys: BTreeSet<String> = pressed.iter().map(|k| k.to_string()).collect();
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
-        let mut out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: 80,
-                viewport_h: 24,
-            },
-            &mut self.persistent,
-        );
+        let mut out = self.sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: 80,
+            viewport_h: 24,
+        });
         self.logs.append(&mut out.logs);
         out
     }
@@ -69,7 +62,7 @@ impl Game {
     /// What play mode does with an Escape press: the pause menu is asked
     /// for first, then the step runs with the key in it.
     fn press_escape(&mut self) {
-        self.sim.request_pause(&mut self.world, &mut self.logs);
+        self.sim.request_pause(&mut self.logs);
         self.step(&["escape"]);
     }
 
@@ -235,11 +228,13 @@ fn r135_an_infinite_turn_cost_counts_as_a_normal_turn() {
 
 #[test]
 fn r135_a_huge_turn_cost_does_not_overflow_the_turn_order() {
-    let mut scheduler = bristlebit_sim::scheduler::TurnScheduler::new();
+    use bristlebit_sim::scheduler::TurnScheduler;
+    let mut scheduler = TurnScheduler::new();
     scheduler.insert(1, Controller::Ai);
     scheduler.advance(1, Controller::Ai, 100);
     scheduler.advance(1, Controller::Ai, u64::MAX);
-    assert_eq!(scheduler.snapshot(), vec![(1, u64::MAX)]);
+    let last = TurnScheduler::from_pairs(&[(1, u64::MAX)], |_| Some(Controller::Ai));
+    assert_eq!(scheduler, last);
 }
 
 #[test]
@@ -306,7 +301,7 @@ fn r136_what_on_input_draws_stays_for_that_step_only() {
     assert_eq!(g.hud(), ["hp"], "the next step starts from an empty HUD");
 
     // R136's fix moved where the HUD is emptied; a paused level keeps its.
-    g.sim.request_pause(&mut g.world, &mut g.logs);
+    g.sim.request_pause(&mut g.logs);
     g.step(&[]);
     g.step(&[]);
     assert_eq!(g.hud(), ["hp"], "the HUD stays on screen under the pause menu");

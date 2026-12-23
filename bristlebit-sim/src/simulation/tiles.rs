@@ -25,18 +25,13 @@ use crate::components::tilemap::MAX_TILEMAP_CELLS;
 use crate::components::{Tilemap, Transform};
 use crate::fov::FovMap;
 use crate::scripting::{FovOp, LogEntry, TileOp};
-use crate::world::{EntityId, World};
+use crate::world::EntityId;
 
 use super::tilesets::TilesetResolver;
 use super::Simulation;
 
 impl Simulation {
-    pub(super) fn apply_tile_ops(
-        &mut self,
-        world: &mut World,
-        ops: Vec<TileOp>,
-        logs: &mut Vec<LogEntry>,
-    ) {
+    pub(super) fn apply_tile_ops(&mut self, ops: Vec<TileOp>, logs: &mut Vec<LogEntry>) {
         if ops.is_empty() {
             return;
         }
@@ -68,7 +63,7 @@ impl Simulation {
                             stamp.def.src = Some(*rect);
                         }
                     }
-                    world.tile_defs.insert(name, stamp);
+                    self.state.world.tile_defs.insert(name, stamp);
                 }
                 TileOp::Resize(w, h) => {
                     let fits =
@@ -79,8 +74,11 @@ impl Simulation {
                         )));
                         continue;
                     }
-                    let id = self.level_tilemap(world);
-                    world.tilemaps.insert(id, Rc::new(Tilemap::new((0, 0), w as u32, h as u32)));
+                    let id = self.level_tilemap();
+                    self.state
+                        .world
+                        .tilemaps
+                        .insert(id, Rc::new(Tilemap::new((0, 0), w as u32, h as u32)));
                     touched = Some(id);
                 }
                 TileOp::Rect { x, y, w, h, layer, name } => {
@@ -88,7 +86,7 @@ impl Simulation {
                         continue;
                     }
                     let stamp = match &name {
-                        Some(n) => match world.tile_defs.get(n) {
+                        Some(n) => match self.state.world.tile_defs.get(n) {
                             Some(s) => Some(s.clone()),
                             None => {
                                 unknown.insert(n.clone());
@@ -97,8 +95,8 @@ impl Simulation {
                         },
                         None => None,
                     };
-                    let id = self.level_tilemap(world);
-                    let Some(rc) = world.tilemaps.get_mut(&id) else { continue };
+                    let id = self.level_tilemap();
+                    let Some(rc) = self.state.world.tilemaps.get_mut(&id) else { continue };
                     let map = Rc::make_mut(rc);
                     // The rect, clipped to the grid (i64: no overflow on
                     // any script-supplied number).
@@ -142,7 +140,7 @@ impl Simulation {
             }
         }
         if let Some(id) = touched {
-            if let Some(rc) = world.tilemaps.get_mut(&id) {
+            if let Some(rc) = self.state.world.tilemaps.get_mut(&id) {
                 Rc::make_mut(rc).refresh(&self.layers);
             }
         }
@@ -164,27 +162,22 @@ impl Simulation {
     /// 9.6-2: `compute_fov_from` (an army's view) and `set_fov_terrain`.
     /// The view covers the level's tilemap grid (or the level, with no
     /// map); see `ensure_fov`.
-    pub(super) fn apply_fov_ops(
-        &mut self,
-        world: &mut World,
-        ops: Vec<FovOp>,
-        logs: &mut Vec<LogEntry>,
-    ) {
+    pub(super) fn apply_fov_ops(&mut self, ops: Vec<FovOp>, logs: &mut Vec<LogEntry>) {
         for op in ops {
             match op {
                 FovOp::Bad(why) => logs.push(LogEntry::warn(why)),
-                FovOp::Reset => world.fov = None,
+                FovOp::Reset => self.state.world.fov = None,
                 FovOp::Visibility(id, v) => {
                     let id = id as EntityId;
-                    if world.transforms.contains_key(&id) {
-                        world.fov_visibility.insert(id, v);
+                    if self.state.world.transforms.contains_key(&id) {
+                        self.state.world.fov_visibility.insert(id, v);
                     }
                 }
-                FovOp::Compute(x, y, r) => self.fov_compute(world, &[(x, y, r)]),
-                FovOp::ComputeMany(viewers) => self.fov_compute(world, &viewers),
+                FovOp::Compute(x, y, r) => self.fov_compute(&[(x, y, r)]),
+                FovOp::ComputeMany(viewers) => self.fov_compute(&viewers),
                 FovOp::Terrain(on) => {
-                    self.ensure_fov(world);
-                    if let Some(fov) = world.fov.as_mut() {
+                    self.ensure_fov();
+                    if let Some(fov) = self.state.world.fov.as_mut() {
                         Rc::make_mut(fov).set_terrain_shown(on);
                     }
                 }
@@ -194,9 +187,9 @@ impl Simulation {
 
     /// The view as everything these viewers (x, y, radius) see — one
     /// (`compute_fov`) or a whole army (`compute_fov_from`, Step 9.6-2).
-    fn fov_compute(&mut self, world: &mut World, viewers: &[(i64, i64, i64)]) {
-        let map = self.ensure_fov(world);
-        let Some(fov) = world.fov.as_mut() else { return };
+    fn fov_compute(&mut self, viewers: &[(i64, i64, i64)]) {
+        let map = self.ensure_fov();
+        let Some(fov) = self.state.world.fov.as_mut() else { return };
         let fov = Rc::make_mut(fov);
         fov.clear_view();
         for &(x, y, r) in viewers {
@@ -210,8 +203,8 @@ impl Simulation {
     /// level, with no map) and hands back that map. A map resized or grown
     /// since (a new floor) starts a fresh view — what was explored belonged
     /// to the old grid — keeping its terrain-fog setting.
-    fn ensure_fov(&mut self, world: &mut World) -> Option<Rc<crate::components::Tilemap>> {
-        let map = world.tilemaps.values().next().cloned();
+    fn ensure_fov(&mut self) -> Option<Rc<crate::components::Tilemap>> {
+        let map = self.state.world.tilemaps.values().next().cloned();
         let (origin, w, h) = match &map {
             Some(m) => (m.origin, m.width, m.height),
             None => (
@@ -220,13 +213,17 @@ impl Simulation {
                 self.level.height.clamp(1, 2048) as u32,
             ),
         };
-        let fits =
-            world.fov.as_ref().is_some_and(|f| (f.origin, f.width, f.height) == (origin, w, h));
+        let fits = self
+            .state
+            .world
+            .fov
+            .as_ref()
+            .is_some_and(|f| (f.origin, f.width, f.height) == (origin, w, h));
         if !fits {
-            let terrain = world.fov.as_ref().is_some_and(|f| f.terrain_shown());
+            let terrain = self.state.world.fov.as_ref().is_some_and(|f| f.terrain_shown());
             let mut fresh = FovMap::new(origin, w, h);
             fresh.set_terrain_shown(terrain);
-            world.fov = Some(Rc::new(fresh));
+            self.state.world.fov = Some(Rc::new(fresh));
         }
         map
     }
@@ -238,30 +235,30 @@ impl Simulation {
     /// tiles at all gets an empty one the level's size. Its `Transform`
     /// sits at the grid's origin, as a level-loaded tilemap's does
     /// (simulation/spawn.rs).
-    fn level_tilemap(&mut self, world: &mut World) -> EntityId {
+    fn level_tilemap(&mut self) -> EntityId {
         let w = self.level.width.clamp(1, 2048) as u32;
         let h = self.level.height.clamp(1, 2048) as u32;
-        if let Some(&id) = world.tilemaps.keys().next() {
-            let map = &world.tilemaps[&id];
+        if let Some(&id) = self.state.world.tilemaps.keys().next() {
+            let map = &self.state.world.tilemaps[&id];
             let covers = map.origin.0 <= 0
                 && map.origin.1 <= 0
                 && map.origin.0 as i64 + map.width as i64 >= w as i64
                 && map.origin.1 as i64 + map.height as i64 >= h as i64;
             if !covers {
-                if let Some(rc) = world.tilemaps.get_mut(&id) {
+                if let Some(rc) = self.state.world.tilemaps.get_mut(&id) {
                     let map = Rc::make_mut(rc);
                     map.grow_to_cover(0, 0, w as i32, h as i32);
                     let origin = map.origin;
-                    if let Some(tf) = world.transforms.get_mut(&id) {
+                    if let Some(tf) = self.state.world.transforms.get_mut(&id) {
                         tf.position = crate::math::Vec2::new(origin.0 as f32, origin.1 as f32);
                     }
                 }
             }
             return id;
         }
-        let id = world.spawn();
-        world.add_transform(id, Transform::new(0.0, 0.0));
-        world.add_tilemap(id, Tilemap::new((0, 0), w, h));
+        let id = self.state.world.spawn();
+        self.state.world.add_transform(id, Transform::new(0.0, 0.0));
+        self.state.world.add_tilemap(id, Tilemap::new((0, 0), w, h));
         id
     }
 }

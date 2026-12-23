@@ -41,7 +41,6 @@
 // changes.
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -187,13 +186,7 @@ struct StepCost {
     bytes: usize,
 }
 
-fn run_steps(
-    world: &mut World,
-    sim: &mut Simulation,
-    persistent: &mut BTreeMap<String, rhai::Dynamic>,
-    n_steps: usize,
-    viewport: (usize, usize),
-) -> Vec<StepCost> {
+fn run_steps(sim: &mut Simulation, n_steps: usize, viewport: (usize, usize)) -> Vec<StepCost> {
     // Cycle through a few keys so *some* turn resolves most steps —
     // realistic content has the player acting most frames, not sitting idle.
     let keys = ["w", "d", "s", "a", "space"];
@@ -209,29 +202,24 @@ fn run_steps(
         let (alloc_before, bytes_before) = alloc_snapshot();
         let start = Instant::now();
 
-        let outcome = sim.step(
-            world,
-            StepInput {
-                input: &input,
-                mouse,
-                gamepad: &gamepad,
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: BENCH_DT,
-                elapsed: i as f32 * BENCH_DT,
-                viewport_w: viewport.0,
-                viewport_h: viewport.1,
-            },
-            persistent,
-        );
+        let outcome = sim.step(StepInput {
+            input: &input,
+            mouse,
+            gamepad: &gamepad,
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: BENCH_DT,
+            elapsed: i as f32 * BENCH_DT,
+            viewport_w: viewport.0,
+            viewport_h: viewport.1,
+        });
 
         if outcome.turn_triggered {
-            let prev_positions = world.snapshot_positions();
+            let prev_positions = sim.state.world.snapshot_positions();
             let mut events = EventBus::new();
-            world.detect_collisions(&mut events);
+            sim.state.world.detect_collisions(&mut events);
             sim.late_step(
-                world,
                 &events,
                 &prev_positions,
                 Vec2::ZERO,
@@ -239,7 +227,6 @@ fn run_steps(
                 i as f32 * BENCH_DT,
                 viewport.0,
                 viewport.1,
-                persistent,
             );
         }
 
@@ -261,50 +248,30 @@ fn run_steps(
 /// second to fill its crowd.
 // A benchmark times itself: `Instant::now` is what it's for.
 #[allow(clippy::disallowed_methods)]
-fn run_realtime(
-    world: &mut World,
-    sim: &mut Simulation,
-    persistent: &mut BTreeMap<String, rhai::Dynamic>,
-    warmup: usize,
-    n_steps: usize,
-) -> Vec<StepCost> {
+fn run_realtime(sim: &mut Simulation, warmup: usize, n_steps: usize) -> Vec<StepCost> {
     let mut costs = Vec::with_capacity(n_steps);
     for i in 0..warmup + n_steps {
         let input = InputSnapshot::default();
         let (alloc_before, bytes_before) = alloc_snapshot();
         let start = Instant::now();
         let elapsed = i as f32 * BENCH_DT;
-        let prev_positions = world.snapshot_positions();
-        sim.step(
-            world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: BENCH_DT,
-                elapsed,
-                viewport_w: 80,
-                viewport_h: 24,
-            },
-            persistent,
-        );
-        world.integrate_physics(BENCH_DT);
-        let mut events = EventBus::new();
-        world.detect_collisions(&mut events);
-        sim.late_step(
-            world,
-            &events,
-            &prev_positions,
-            Vec2::ZERO,
-            BENCH_DT,
+        let prev_positions = sim.state.world.snapshot_positions();
+        sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: BENCH_DT,
             elapsed,
-            80,
-            24,
-            persistent,
-        );
+            viewport_w: 80,
+            viewport_h: 24,
+        });
+        sim.state.world.integrate_physics(BENCH_DT);
+        let mut events = EventBus::new();
+        sim.state.world.detect_collisions(&mut events);
+        sim.late_step(&events, &prev_positions, Vec2::ZERO, BENCH_DT, elapsed, 80, 24);
         let duration = start.elapsed();
         let (alloc_after, bytes_after) = alloc_snapshot();
         if i >= warmup {
@@ -323,20 +290,22 @@ fn bench_realtime_level(path: &str, n_steps: usize) {
         eprintln!("skipping {path} (not found — run from the repo root)");
         return;
     };
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsSource));
-    let logs = sim.on_start(&mut world, 80, 24, &mut persistent);
+    let logs = sim.on_start(80, 24);
     if load_problems(path, &logs) {
         return;
     }
-    let costs = run_realtime(&mut world, &mut sim, &mut persistent, 240, n_steps);
+    let costs = run_realtime(&mut sim, 240, n_steps);
     report(
-        &format!("{} (real time, {} entities after warm-up)", path, world.transforms.len()),
+        &format!(
+            "{} (real time, {} entities after warm-up)",
+            path,
+            sim.state.world.transforms.len()
+        ),
         costs,
     );
-    bench_phases(&world, sim.layers(), 20);
+    bench_phases(&sim.state.world, sim.layers(), 20);
 }
 
 /// Step 9.6-5: Ember Front's stress map with two computers playing
@@ -350,13 +319,11 @@ fn bench_tactics_watch(path: &str, n_steps: usize) {
         eprintln!("skipping {path} (not found — run from the repo root)");
         return;
     };
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    persistent.insert("mode".to_string(), rhai::Dynamic::from("watch".to_string()));
-    persistent.insert("fog".to_string(), rhai::Dynamic::from(false));
     let mut sim = Simulation::new(data);
+    sim.state.persistent.insert("mode".to_string(), rhai::Dynamic::from("watch".to_string()));
+    sim.state.persistent.insert("fog".to_string(), rhai::Dynamic::from(false));
     sim.set_level_source(Box::new(FsSource));
-    let logs = sim.on_start(&mut world, 80, 24, &mut persistent);
+    let logs = sim.on_start(80, 24);
     if load_problems(path, &logs) {
         return;
     }
@@ -366,8 +333,8 @@ fn bench_tactics_watch(path: &str, n_steps: usize) {
             .and_then(|h| h.clone().into_array().ok())
             .map_or(0, |a| a.len())
     };
-    let costs = run_realtime(&mut world, &mut sim, &mut persistent, 10, n_steps);
-    let units = world.tags.values().filter(|t| t.name == "unit").count();
+    let costs = run_realtime(&mut sim, 10, n_steps);
+    let units = sim.state.world.tags.values().filter(|t| t.name == "unit").count();
     report(
         &format!("{} (two computers, {} units, {} orders carried out)", path, units, orders(&sim)),
         costs,
@@ -458,20 +425,18 @@ fn load_problems(label: &str, logs: &[bristlebit_sim::scripting::LogEntry]) -> b
 
 fn bench_synthetic(n_tiles: usize, n_actors: usize, n_steps: usize) {
     let data = synth_level(n_tiles, n_actors, 12345);
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
     let mut sim = Simulation::new(data);
     let viewport = (80, 24);
-    let logs = sim.on_start(&mut world, viewport.0, viewport.1, &mut persistent);
+    let logs = sim.on_start(viewport.0, viewport.1);
     let label = format!("synthetic n={n_tiles}");
     if load_problems(&label, &logs) {
         return;
     }
 
-    let entity_count = world.transforms.len();
-    let costs = run_steps(&mut world, &mut sim, &mut persistent, n_steps, viewport);
+    let entity_count = sim.state.world.transforms.len();
+    let costs = run_steps(&mut sim, n_steps, viewport);
     report(&format!("synthetic n={} ({} entities)", n_tiles, entity_count), costs);
-    bench_phases(&world, sim.layers(), 20);
+    bench_phases(&sim.state.world, sim.layers(), 20);
 }
 
 /// The filesystem, as the game reads it (`bristlebit::level_source::
@@ -508,20 +473,18 @@ fn bench_real_level(path: &str, n_steps: usize) {
             return;
         }
     };
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsSource));
     let viewport = (80, 24);
-    let logs = sim.on_start(&mut world, viewport.0, viewport.1, &mut persistent);
+    let logs = sim.on_start(viewport.0, viewport.1);
     if load_problems(path, &logs) {
         return;
     }
 
-    let entity_count = world.transforms.len();
-    let costs = run_steps(&mut world, &mut sim, &mut persistent, n_steps, viewport);
+    let entity_count = sim.state.world.transforms.len();
+    let costs = run_steps(&mut sim, n_steps, viewport);
     report(&format!("{} ({} entities)", path, entity_count), costs);
-    bench_phases(&world, sim.layers(), 20);
+    bench_phases(&sim.state.world, sim.layers(), 20);
 }
 
 fn main() {

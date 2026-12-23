@@ -12,7 +12,6 @@ use bristlebit_sim::fov::FovVisibility;
 use bristlebit_sim::layers::LayerRegistry;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::BTreeMap;
 
 /// Two 5x5 rooms side by side (x 1..=5 and 9..=13, y 1..=5) joined by a
 /// corridor along y = 3, inside a wall-filled 15x7 map; the player starts
@@ -41,8 +40,6 @@ fn script(extra: &str, update: &str) -> String {
 
 struct H {
     sim: Simulation,
-    world: World,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     logs: Vec<LogEntry>,
 }
 
@@ -58,30 +55,24 @@ fn project(tag: &str, src: &str) -> H {
     data.player.script = Some("player.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
-    H { sim, world, persistent, logs }
+    let logs = sim.on_start(40, 20);
+    H { sim, logs }
 }
 
 impl H {
     fn step(&mut self) {
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &InputSnapshot::default(),
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: 40,
-                viewport_h: 20,
-            },
-            &mut self.persistent,
-        );
+        let out = self.sim.step(StepInput {
+            input: &InputSnapshot::default(),
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: 40,
+            viewport_h: 20,
+        });
         self.logs.extend(out.logs);
     }
     fn global(&self, key: &str) -> String {
@@ -97,7 +88,7 @@ impl H {
 fn a_view_computed_in_on_start_sees_the_floor_carved_in_the_same_pass() {
     let h = project("start", &script("", ""));
     h.clean();
-    let fov = h.world.fov.as_ref().expect("compute_fov turned fog of war on");
+    let fov = h.sim.state.world.fov.as_ref().expect("compute_fov turned fog of war on");
     assert_eq!((fov.origin, fov.width, fov.height), ((0, 0), 15, 7), "over the level's tilemap");
     assert!(fov.is_visible(2, 2) && fov.is_visible(5, 5), "the player's room");
     assert!(fov.is_visible(0, 2), "its wall");
@@ -138,7 +129,7 @@ fn reads_follow_the_view_and_answer_true_while_there_is_no_fog() {
     assert_eq!(h.global("now_far"), "true", "from the corridor's end the right room is in view");
     assert_eq!(h.global("old_explored"), "true", "the left room is remembered");
     assert_eq!(h.global("reset"), "true", "fov_reset: no fog, everything counts as seen");
-    assert!(h.world.fov.is_none());
+    assert!(h.sim.state.world.fov.is_none());
 }
 
 #[test]
@@ -151,10 +142,14 @@ fn visibility_modes_are_set_by_name_and_a_bad_one_warns() {
         "",
     );
     let h = project("modes", &src);
-    let rat = h.world.find_by_tag("rat").expect("the rat");
-    assert_eq!(h.world.fov_visibility_of(rat), FovVisibility::Always);
-    let player = h.world.find_by_tag("player").unwrap();
-    assert_eq!(h.world.fov_visibility_of(player), FovVisibility::Always, "the player by default");
+    let rat = h.sim.state.world.find_by_tag("rat").expect("the rat");
+    assert_eq!(h.sim.state.world.fov_visibility_of(rat), FovVisibility::Always);
+    let player = h.sim.state.world.find_by_tag("player").unwrap();
+    assert_eq!(
+        h.sim.state.world.fov_visibility_of(player),
+        FovVisibility::Always,
+        "the player by default"
+    );
     let warned = h
         .logs
         .iter()
@@ -174,11 +169,11 @@ fn a_new_floor_starts_a_fresh_view_and_a_save_keeps_what_was_explored() {
             }"#,
     );
     let mut h = project("fresh", &src);
-    let explored_before = h.world.fov.as_ref().unwrap().is_explored(2, 2);
+    let explored_before = h.sim.state.world.fov.as_ref().unwrap().is_explored(2, 2);
     // A save taken before the new floor keeps the old floor's exploration.
-    let saved = ron::to_string(&h.world).expect("serialize");
+    let saved = ron::to_string(&h.sim.state.world).expect("serialize");
     h.step();
-    let fov = h.world.fov.as_ref().unwrap();
+    let fov = h.sim.state.world.fov.as_ref().unwrap();
     assert_eq!((fov.width, fov.height), (20, 9), "the view follows the resized map");
     assert!(explored_before && !fov.is_explored(2, 2), "the old floor's exploration is gone");
     assert!(fov.is_visible(15, 7));

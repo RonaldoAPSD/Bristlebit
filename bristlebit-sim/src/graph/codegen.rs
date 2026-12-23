@@ -100,7 +100,7 @@ const HELPERS: [(&str, &str); 5] = [
 ];
 
 /// What `generate_graph` returns: the Rhai source, the lifecycle functions it
-/// defines (for `concatenation_collisions` below), and warnings about anything
+/// defines (for `shared_functions` below), and warnings about anything
 /// it had to leave out. `simulation/spawn.rs` puts the warnings in the console.
 pub struct GraphSource {
     pub source: String,
@@ -203,7 +203,7 @@ pub fn generate_graph(graph: &NodeGraph) -> GraphSource {
 }
 
 /// Cheap textual check for whether `src` defines a Rhai function named
-/// `name` — good enough for the `concatenation_collisions` below, not a
+/// `name` — good enough for the `shared_functions` below, not a
 /// substitute for actually parsing the file (this only needs to catch the
 /// common case of a level author accidentally naming a script function the
 /// graph already owns, R34).
@@ -212,16 +212,17 @@ fn file_defines_fn(src: &str, name: &str) -> bool {
     src.match_indices(&needle).any(|(i, _)| src[i + needle.len()..].trim_start().starts_with('('))
 }
 
-/// Which of the graph's lifecycle functions the object's own script file also
-/// defines (R34). Rhai refuses a script with two functions of the same name,
-/// so `simulation/spawn.rs` reports these by name instead of joining the two
-/// and leaving the author with a parser message.
-pub fn concatenation_collisions(graph_source: &GraphSource, file_src: &str) -> Vec<&'static str> {
-    graph_source
-        .defined_fns
+/// Which of the graph's event functions (`GraphSource::defined_fns`) the
+/// object's own script file also defines (R34). Rhai refuses a script with two
+/// functions of the same name, so `simulation/graph_scripts.rs` reports these
+/// by name instead of joining the two and leaving the author with a parser
+/// message.
+pub fn shared_functions<S: AsRef<str>>(defined_fns: &[S], file_src: &str) -> Vec<String> {
+    defined_fns
         .iter()
-        .copied()
+        .map(|name| name.as_ref())
         .filter(|name| file_defines_fn(file_src, name))
+        .map(str::to_string)
         .collect()
 }
 

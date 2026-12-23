@@ -1,13 +1,13 @@
 # Bristlebit design
 
 How the engine is built, what is changing, and the rules it must keep.
-**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6. When a step changes the
+**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6 and step 1-5. When a step changes the
 design, update this file in the same commit.
 
 - "Today" sections describe the code as it is.
 - "Proposed" sections describe where [roadmap.md](roadmap.md) is taking it.
 
-Bristlebit's foundation is sound and should stay: four crates, a simulation with no window or GPU in it, and scripts as the way games are built. What needs redesign before 1.0 is ownership. Game state, the order of a step and player identity are each spread over several places, and most of the serious bugs in the December review come from that.
+Bristlebit's foundation is sound and should stay: four crates, a simulation with no window or GPU in it, and scripts as the way games are built. What needs redesign before 1.0 is ownership. Game state (until step 1-5), the order of a step and player identity were each spread over several places, and most of the serious bugs in the December review come from that.
 
 This design proposes eight changes. The first four are the ones networking and tactics games depend on, so they come before new features.
 
@@ -64,19 +64,22 @@ In turn mode, the scheduler picks the actor with the earliest due time. A player
 
 ## Where game state lives
 
-A running game is spread over five owners, and a save copies some of them by hand. Anything missing from the last column is lost or reset after loading.
+Since step 1-5 a running game is one struct, `SimState` (`bristlebit-sim/src/state.rs`). `Simulation` owns it, and a save is that struct with a version number and the level's path in front. The rule is short: **a value that can change what happens in the game belongs in `SimState`.**
 
-| Owner | What it holds | In a save? |
+| In `SimState`, so in every save | Not in it | Why not |
 | --- | --- | --- |
-| `World` | Entities, components, tilemaps, field of view, exits | Yes |
-| `Simulation` | Scheduler, globals, clips, turn number, scenes, menus | Yes |
-| `Simulation` | Step count, camera settings | No (R126) |
-| `ScriptEngine` | Random generator | No (R126) |
-| `ScriptEngine` | Timers, scripts waiting for `on_start`, disabled scripts | No (losing timers is documented) |
-| `ScriptEngine` | Code generated from node graphs | No (R127) |
-| `ScriptEngine` | Values that belong to one screen (`set_local`), such as a cursor | No, on purpose: they never affect the rules |
-| `Engine` | Persistent values shared between levels | Yes |
-| `PlayState` | Animations in progress, buffered key presses | No, and it can delay the rules |
+| World: entities, components, tilemaps, fog, exits | The level file, layers, project settings | Read again from their files on loading |
+| Globals, persistent values, clips | Compiled scripts, and the copies scripts read | Built again from `SimState` |
+| Scheduler, turn number, step count, waiting commands | `set_local` values, such as a cursor | They belong to one screen and never affect the rules |
+| Random stream, timers, scripts waiting for `on_start` | HUD drawings, sounds, particles, shake, the camera's smoothed position | Presentation |
+| Scripts stopped by an error, scripts made from node graphs | Animations in progress, buffered key presses (`PlayState`) | Presentation, but they can still delay the rules until 1-6 |
+| Scenes, menus, dialogue, camera settings | | |
+
+- **Passes borrow, then give back.** A script pass takes the maps out of `SimState`, and `apply_ctx` puts them back. `ScriptEngine` keeps nothing of the game between passes.
+- **Persistent values go from level to level** through `GameState::take_persistent`. Everything else in `SimState` starts fresh with each level.
+- **The random stream is our own code** (`random.rs`). It gives the same numbers as the library generator used before, which could not be saved.
+- **Old saves:** a save with no version number is brought up to date in `save.rs`. One from a newer version is refused, and the running game carries on.
+- **The check:** `bristlebit/tests/save_and_continue.rs` plays the roguelike and Ember Front on for 500 ticks from a save, next to a game that was never saved, and compares every value.
 
 A script call reads and writes in two halves:
 
@@ -85,11 +88,10 @@ A script call reads and writes in two halves:
 
 ## Where the design strains
 
-Eight weak points explain most of the open defects. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
+Seven weak points explain most of the open defects. An eighth, state without a single owner, went in step 1-5. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
 
 | Weak point | What it causes |
 | --- | --- |
-| **State has no single owner.** Each new field must be copied into the save by hand. | R126, R127, R139; a desync check would also miss things |
 | **The step is split across crates and has two clocks.** | R125 (turn timers follow the frame rate), R128 (saving mid-turn gives a free turn) |
 | **Rules know who is at this keyboard.** `Local` and `Remote` are different kinds of actor. Phase 9.6 numbered the players at one screen, but a player on another computer is still a different kind. | R142 (two machines disagree on turn order) |
 | **Menus belong to the whole game (new).** One keyboard drives one set of menus stored in the simulation. Ember Front avoids it by drawing its own menus from `set_local` values. | Two online players would share a cursor |
@@ -119,7 +121,7 @@ flowchart TD
 
 ### Core: before new features
 
-**1. One `SimState`.** Move every value that affects the game into one serializable struct. `ScriptEngine` keeps only compiled scripts and its Rhai engine. Saving writes the struct, with a version number, so a new field is saved without anyone remembering to add it. *Closes R126, R127, R139.*
+**1. One `SimState`.** Move every value that affects the game into one serializable struct. `ScriptEngine` keeps only compiled scripts and its Rhai engine. Saving writes the struct, with a version number, so a new field is saved without anyone remembering to add it. *Done in step 1-5; closed R126, R127 and R139.*
 
 **2. One `tick`, one clock.** Move the order from `bristlebit/src/sim.rs` into the simulation and run it 60 times a second in both modes. Turn mode still skips physics. Saves and level changes happen last, after the turn is paid for. *Closes R125, R128.*
 
@@ -315,7 +317,7 @@ Step 1-4 fixed the bugs that made simple graphs fail. A counter, a score and a d
 - **A random node rolls once per event,** however many wires leave it.
 - **Several wires may lead to one action, and several may leave one output.** They run in the order drawn. Drawing the same wire again removes it.
 
-**Still broken:** graph scripts stop working after loading a saved game (R127, step 1-5).
+**Graphs survive saving.** Since step 1-5 a save holds the script made from each graph (`GraphScript`), so graphs go on after loading. An object's own script file is read again from disk and joined on. Correcting a graph therefore does not reach games already saved, but correcting a script file does.
 
 ### Missing
 
@@ -323,7 +325,7 @@ There are 63 kinds of node, which reach about 55 of the 206 differently named sc
 
 ### Proposed redesign
 
-1. **Fix the bugs first.** Done in 1-4, apart from R127.
+1. **Fix the bugs first.** Done in 1-4 and 1-5.
 2. **Describe each script function once:** name, inputs, types, category and help text. Build the Rhai registration, the node and the documentation from that entry, so new functions get a node without extra work.
 3. **Type the connections.** Colour them by type, convert numbers automatically and refuse wires that cannot work.
 4. **Add a Target input, loops, and the `on_input` and `on_turn` events.**
@@ -344,11 +346,11 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 | --- | --- |
 | No looping over a `HashMap` or `HashSet`; lookups are fine | `bristlebit-sim/clippy.toml`, review |
 | Random numbers come only from the seeded generator | `bristlebit-sim/Cargo.toml` leaves out system randomness |
-| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; script loading and saves still break this until 1-9 |
+| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; script loading and saves still break this until 1-9, and scripts can still call `timestamp()` and `sleep()` until 1-10 (R180) |
 | No `sin`, `cos`, `atan2`, `exp` or `powf`; use `math::atan2_approx` | Review |
 | Sort floats with `total_cmp` | Review |
 | Drawing never affects the rules | True for particles and shake; animations and view size from 1-6 and 1-8 |
-| Every value that affects the game is in `SimState` | From 1-5, by the save-and-continue test |
+| Every value that affects the game is in `SimState` | `bristlebit/tests/save_and_continue.rs`, review |
 
 ### The simulation stands alone
 

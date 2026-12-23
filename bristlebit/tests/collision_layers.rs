@@ -51,14 +51,12 @@ fn build_level() -> LevelData {
 
 fn spawn_and_detect(data: LevelData) -> (World, EventBus) {
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 10, 10, &mut persistent);
+    play.on_start(&mut events, 10, 10);
 
     let mut collisions = EventBus::new();
-    world.detect_collisions(&mut collisions);
-    (world, collisions)
+    play.state_mut().world.detect_collisions(&mut collisions);
+    (play.state().world.clone(), collisions)
 }
 
 fn collided(events: &EventBus, world: &World, tag_a: &str, tag_b: &str) -> bool {
@@ -143,34 +141,23 @@ fn a_mask_naming_an_unregistered_layer_matches_nothing_not_everything() {
 fn collider_bits_survive_a_save_load_round_trip() {
     let data = build_level();
     let mut play = PlayState::from_level(data.clone(), BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 10, 10, &mut persistent);
+    play.on_start(&mut events, 10, 10);
 
     // Sanity: the pre-save behavior matches every other test in this file
     // (same level, same assertions) before we trust the post-load side of
     // the comparison.
     let mut before = EventBus::new();
-    world.detect_collisions(&mut before);
-    assert!(collided(&before, &world, "wall", "rat"));
-    assert!(!collided(&before, &world, "wall", "gold"));
-    assert!(!collided(&before, &world, "ghost", "wall"));
+    play.state_mut().world.detect_collisions(&mut before);
+    assert!(collided(&before, &play.state().world, "wall", "rat"));
+    assert!(!collided(&before, &play.state().world, "wall", "gold"));
+    assert!(!collided(&before, &play.state().world, "ghost", "wall"));
 
     // A REAL RON round trip — SaveState::to_ron/from_ron, not
     // std::mem::clone — is what actually exercises `#[serde(skip)]`.
-    let save = SaveState::new(
-        world.clone(),
-        persistent.clone(),
-        play.globals().clone(),
-        play.clips().clone(),
-        "unused.level".to_string(),
-        0,
-        Vec::new(),
-    );
+    let save = SaveState::new("unused.level", play.state().clone());
     let ron = save.to_ron().expect("SaveState must serialize");
     let restored = SaveState::from_ron(&ron).expect("SaveState must deserialize");
-    let mut loaded_world = restored.world;
 
     // Same LevelData (same collision_layers), is_loading_save = true this
     // time — this is PlayState::from_save's whole contract, matching
@@ -179,20 +166,12 @@ fn collider_bits_survive_a_save_load_round_trip() {
     // re-read from disk, since this test never wrote a .level file) while
     // the entities themselves come from the restored World, not a fresh
     // do_on_start spawn.
-    let mut loaded_play = PlayState::from_save(
-        data,
-        restored.persistent,
-        restored.globals,
-        restored.clips,
-        restored.turn_number,
-        restored.scheduler,
-    );
-    let mut loaded_persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
+    let mut loaded_play = PlayState::from_save(data, restored);
     let mut loaded_events = EventBus::new();
-    loaded_play.on_start(&mut loaded_world, &mut loaded_events, 10, 10, &mut loaded_persistent);
+    loaded_play.on_start(&mut loaded_events, 10, 10);
 
     let mut after = EventBus::new();
-    loaded_world.detect_collisions(&mut after);
+    loaded_play.state_mut().world.detect_collisions(&mut after);
 
     // The exact regression this test exists to catch: if
     // World::refresh_collider_bits were never called (or silently removed
@@ -200,12 +179,12 @@ fn collider_bits_survive_a_save_load_round_trip() {
     // indistinguishable from "matches everything" — and gold/wall,
     // normally excluded by gold's own real mask, would suddenly collide.
     assert!(
-        collided(&after, &loaded_world, "wall", "rat"),
+        collided(&after, &loaded_play.state().world, "wall", "rat"),
         "rat must still match wall's \"solid\" layer after a save/load round trip"
     );
-    assert!(!collided(&after, &loaded_world, "wall", "gold"), "gold's mask must still exclude wall after a save/load round trip -- a bare 0 here means the bits were never refreshed");
+    assert!(!collided(&after, &loaded_play.state().world, "wall", "gold"), "gold's mask must still exclude wall after a save/load round trip -- a bare 0 here means the bits were never refreshed");
     assert!(
-        !collided(&after, &loaded_world, "ghost", "wall"),
+        !collided(&after, &loaded_play.state().world, "ghost", "wall"),
         "an unregistered-layer mask must still match nothing after a save/load round trip"
     );
 }

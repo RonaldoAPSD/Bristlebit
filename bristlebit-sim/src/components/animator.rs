@@ -10,7 +10,7 @@
 //
 // `AnimationClip`/`ClipFrames` describe the shared, named *definition*
 // (script-registered via `ctx.register_clip`, held in
-// `PlayState::clips: BTreeMap<String, AnimationClip>`) — NOT stored per
+// `SimState::clips: BTreeMap<String, AnimationClip>`) — NOT stored per
 // entity and NOT part of `World`'s serialized state, unlike `Sprite`.
 //
 // **Corrected in Step 5c** (docs/bristlebit-phase5-plan.md, defect D17): this
@@ -18,8 +18,8 @@
 // them every on_start" — true only as long as `on_start` actually re-runs on
 // load, which it deliberately does NOT (re-running it would also re-run
 // every script's per-entity init, resetting things like `enemy_rat.rhai`'s
-// unconditional `hp_<id>` write back to full health). So `SaveState` now
-// carries `clips` explicitly, alongside `globals`, and restores them
+// unconditional `hp_<id>` write back to full health). So `clips`
+// is part of `SimState`, like `globals`, and comes back from a save
 // directly instead of relying on `on_start` to rebuild them.
 
 use crate::math::Rect;
@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 /// Per-entity playback state for a `SpriteSource::Clip`-sourced sprite.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Animator {
-    /// Name of the `AnimationClip` (`PlayState::clips`) this plays. Looked
+    /// Name of the `AnimationClip` (`SimState::clips`) this plays. Looked
     /// up by name each time playback advances rather than resolved once,
     /// since a script can register a new clip under an existing name at
     /// any time (e.g. hot-reloading animation data).
@@ -46,12 +46,10 @@ pub struct Animator {
     #[serde(default)]
     pub oneshot: bool,
     /// True for exactly the one tick a non-looping run reaches its last
-    /// frame — what `clip_finished(id)` reads. Not meaningful to persist
-    /// (a save always resumes mid-tick, never "the instant after"), so
-    /// this is skipped on both sides of (de)serialization rather than
-    /// carrying `#[serde(default)]`'s implication that a stored value ever
-    /// exists.
-    #[serde(skip)]
+    /// frame — what `clip_finished(id)` reads. Saved: a scene that pauses the
+    /// world also stops animators, so this can stay true for as long as the
+    /// pause menu a player saves from is open.
+    #[serde(default)]
     pub just_finished: bool,
 }
 
@@ -119,7 +117,7 @@ impl Animator {
 }
 
 /// A shared, named animation definition. `Serialize`/`Deserialize` (Step 5c,
-/// docs/bristlebit-phase5-plan.md) so `SaveState` can carry `PlayState::clips`
+/// docs/bristlebit-phase5-plan.md) so a save can carry `SimState::clips`
 /// through a mid-run save/load — see this module's header comment for why
 /// that's necessary now (defect D17). Possible now that `ClipFrames::Rects`
 /// holds a plain `String` path rather than a `TextureId` (Step 5a); a

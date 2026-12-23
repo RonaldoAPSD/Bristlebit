@@ -8,6 +8,7 @@
 use super::*;
 use crate::color::Color;
 use crate::components::{Animator, Script, Sprite, SpriteSource, Transform};
+use crate::world::World;
 
 /// The one-layer registry every test here that doesn't care about
 /// collision-layer bits (Phase 6 Step 7, docs/bristlebit-phase6-plan.md) passes
@@ -48,27 +49,14 @@ fn glyph_and_bg(sp: &Sprite) -> (char, Color) {
 // regardless of what the script asked for.)
 
 #[test]
-fn same_seed_produces_the_same_random_sequence() {
+fn a_levels_seed_decides_its_random_numbers() {
     use rand::Rng;
-    let engine_a = ScriptEngine::new(1234, test_layers());
-    let engine_b = ScriptEngine::new(1234, test_layers());
-    let seq_a: Vec<u32> =
-        (0..10).map(|_| engine_a.rng.borrow_mut().gen_range(0..1_000_000)).collect();
-    let seq_b: Vec<u32> =
-        (0..10).map(|_| engine_b.rng.borrow_mut().gen_range(0..1_000_000)).collect();
-    assert_eq!(seq_a, seq_b, "the same seed must produce the same random_* sequence");
-}
-
-#[test]
-fn different_seeds_produce_different_random_sequences() {
-    use rand::Rng;
-    let engine_a = ScriptEngine::new(1, test_layers());
-    let engine_b = ScriptEngine::new(2, test_layers());
-    let seq_a: Vec<u32> =
-        (0..10).map(|_| engine_a.rng.borrow_mut().gen_range(0..1_000_000)).collect();
-    let seq_b: Vec<u32> =
-        (0..10).map(|_| engine_b.rng.borrow_mut().gen_range(0..1_000_000)).collect();
-    assert_ne!(seq_a, seq_b, "different seeds should not produce the same sequence");
+    let rolls = |seed: u64| -> Vec<u32> {
+        let mut state = SimState::new(seed);
+        (0..10).map(|_| state.random.gen_range(0..1_000_000)).collect()
+    };
+    assert_eq!(rolls(1234), rolls(1234), "the same seed must give the same random_* sequence");
+    assert_ne!(rolls(1), rolls(2), "different seeds should not give the same sequence");
 }
 
 // hot_reload_clears_only_the_reloaded_scripts_entities (D8's original
@@ -77,7 +65,7 @@ fn different_seeds_produce_different_random_sequences() {
 // master-plan.md §5.6, R22) deleted `ScriptEngine.scopes` entirely — it was
 // dead state (see `ScriptEngine.layers`'s field doc comment, engine.rs) — so
 // the only remaining observable half of D8's fix is the identical selective
-// clear on `self.timers`, already covered by `timer_tests.rs`'s
+// clear on `SimState::timers`, already covered by `timer_tests.rs`'s
 // `hot_reload_clears_only_the_reloaded_scripts_entities_timers`, added at
 // Step 9 when timers first moved off the scope they used to be smuggled
 // through. Removed rather than rewritten: that test already exercises the
@@ -94,13 +82,13 @@ fn check_hot_reload_only_runs_once_every_throttle_interval() {
     std::fs::write(&script, "fn on_update(id, ctx) {}\n").unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
 
     // Force the cached script to look stale, same trick every other
     // hot-reload test here uses — an artificially ancient recorded mtime is
@@ -111,7 +99,7 @@ fn check_hot_reload_only_runs_once_every_throttle_interval() {
     // trigger an actual check — the recorded mtime should still read the
     // artificial UNIX_EPOCH, not the file's real one.
     for _ in 0..HOT_RELOAD_CHECK_INTERVAL - 1 {
-        run_scripts_once(&mut engine, &mut world, &mut log);
+        run_scripts_once(&mut engine, &mut state, &mut log);
     }
     assert_eq!(
         engine.mod_times.get(&path).copied(),
@@ -120,7 +108,7 @@ fn check_hot_reload_only_runs_once_every_throttle_interval() {
     );
 
     // The call that crosses the interval boundary must actually check.
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     assert_ne!(
         engine.mod_times.get(&path).copied(),
         Some(std::time::SystemTime::UNIX_EPOCH),
@@ -130,14 +118,12 @@ fn check_hot_reload_only_runs_once_every_throttle_interval() {
     let _ = std::fs::remove_file(&script);
 }
 
-fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<LogEntry>) {
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(world, &engine.layers, &Default::default()));
+fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
-        world,
+        state,
         snapshot,
         log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -145,11 +131,8 @@ fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
@@ -163,17 +146,17 @@ fn a_script_that_errors_is_disabled_and_stops_being_called() {
     std::fs::write(&script, "fn on_update(id, ctx) { throw \"boom\"; }\n").unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     assert!(
-        engine.disabled_scripts.contains(&path),
+        engine.is_script_stopped(&state, &path),
         "a script that throws must be disabled after its first error"
     );
     let errors_after_first_call = log.iter().filter(|e| e.level == LogLevel::Error).count();
@@ -181,8 +164,8 @@ fn a_script_that_errors_is_disabled_and_stops_being_called() {
 
     // If the script were still being called, this would throw and log
     // again — the count must not move.
-    run_scripts_once(&mut engine, &mut world, &mut log);
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let errors_after_more_calls = log.iter().filter(|e| e.level == LogLevel::Error).count();
     assert_eq!(
         errors_after_more_calls, errors_after_first_call,
@@ -200,9 +183,9 @@ fn a_script_that_errors_is_disabled_and_stops_being_called() {
     // specific call is the one that checks, rather than looping
     // `HOT_RELOAD_CHECK_INTERVAL` times to get there.
     engine.hot_reload_counter = HOT_RELOAD_CHECK_INTERVAL - 1;
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     assert!(
-        !engine.disabled_scripts.contains(&path),
+        !engine.is_script_stopped(&state, &path),
         "a fixed script must re-enable itself once it hot-reloads successfully"
     );
     let errors_after_fix = log.iter().filter(|e| e.level == LogLevel::Error).count();
@@ -262,17 +245,17 @@ fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&script);
-    (world, log)
+    (state.world, log)
 }
 
 #[test]
@@ -425,15 +408,15 @@ fn pending_hud_draws_are_cleared_at_the_start_of_a_step_not_by_the_renderer() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(1, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     assert_eq!(
         engine.pending_hud_draws.len(),
         1,
@@ -453,7 +436,7 @@ fn pending_hud_draws_are_cleared_at_the_start_of_a_step_not_by_the_renderer() {
     // otherwise draws would accumulate across frames instead of reflecting
     // only the latest step.
     engine.clear_level_hud();
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     assert_eq!(
         engine.pending_hud_draws.len(),
         1,
@@ -483,18 +466,18 @@ fn run_source_with_driver(name: &str, source: &str) -> (World, EntityId, Vec<Log
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&script);
-    (world, driver, log)
+    (state.world, driver, log)
 }
 
 #[test]
@@ -551,24 +534,22 @@ fn clip_finished_reports_true_for_entities_whose_animator_just_finished_this_tic
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(1, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
     let mut animator = Animator::new("swing");
     animator.just_finished = true;
-    world.animators.insert(entity, animator);
+    state.world.animators.insert(entity, animator);
 
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -576,17 +557,14 @@ fn clip_finished_reports_true_for_entities_whose_animator_just_finished_this_tic
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
 
-    assert_eq!(result.globals.get("finished").and_then(|d| d.as_bool().ok()), Some(true));
+    assert_eq!(state.globals.get("finished").and_then(|d| d.as_bool().ok()), Some(true));
     let _ = std::fs::remove_file(&script);
 }
 
@@ -615,24 +593,22 @@ fn run_source_reporting_is_animating(
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
     let animating_ids: Vec<EntityId> =
         if animating_is_self { vec![driver] } else { vec![driver + 1] };
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -640,17 +616,14 @@ fn run_source_reporting_is_animating(
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &animating_ids,
     );
     let _ = std::fs::remove_file(&script);
-    (result.globals.get("animating").and_then(|d| d.as_bool().ok()), log)
+    (state.globals.get("animating").and_then(|d| d.as_bool().ok()), log)
 }
 
 #[test]
@@ -699,22 +672,20 @@ fn get_spawn_point_resolves_through_the_snapshots_extra_spawns() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let entity = world.spawn();
-    world.add_script(entity, Script::new(&path));
+    let mut state = SimState::new(42);
+    let entity = state.world.spawn();
+    state.world.add_script(entity, Script::new(&path));
 
-    let mut persistent = BTreeMap::new();
     let spawns = BTreeMap::from([("start".to_string(), (3.0_f32, 4.0_f32))]);
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &spawns));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &spawns));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -722,17 +693,14 @@ fn get_spawn_point_resolves_through_the_snapshots_extra_spawns() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &spawns,
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
-    assert_eq!(result.globals.get("x").and_then(|d| d.as_float().ok()), Some(3.0));
-    assert_eq!(result.globals.get("y").and_then(|d| d.as_float().ok()), Some(4.0));
+    assert_eq!(state.globals.get("x").and_then(|d| d.as_float().ok()), Some(3.0));
+    assert_eq!(state.globals.get("y").and_then(|d| d.as_float().ok()), Some(4.0));
     let _ = std::fs::remove_file(&script);
 }

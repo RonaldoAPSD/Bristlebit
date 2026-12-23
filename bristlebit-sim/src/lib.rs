@@ -67,10 +67,14 @@ pub mod level;
 pub mod level_source;
 pub mod math;
 pub mod movement;
+// Every random number a script draws — see that file's header.
+pub mod random;
 pub mod save;
 pub mod scheduler;
 pub mod scripting;
 pub mod simulation;
+// Step 1-5: the whole running game in one struct — see that file's header.
+pub mod state;
 pub mod tileset;
 pub mod ui;
 pub mod world;

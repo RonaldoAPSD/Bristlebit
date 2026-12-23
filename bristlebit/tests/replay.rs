@@ -30,7 +30,6 @@
 // (a stray `HashMap` somewhere, OS-entropy leaking in some other way).
 
 mod common;
-use bristlebit::prelude::*;
 use common::TurnHarness;
 
 // `CARGO_MANIFEST_DIR`-relative, not CWD-relative — Step 5i's workspace
@@ -94,28 +93,11 @@ fn drive(h: &mut TurnHarness, key: Option<&str>) {
     }
 }
 
-/// RON-serialize everything a replay must reproduce byte-for-byte —
-/// `World` + `globals` + `persistent` + `clips`, exactly what the plan
-/// asks for, and exactly what `SaveState` already bundles (Step 5c,
-/// docs/bristlebit-phase5-plan.md's D17 fix) — reusing it here means this
-/// test rides the same tested serialization path `save_game`/`load_game`
-/// do, rather than hand-rolling a second one that could quietly drift from
-/// it. `level_path` is a constant placeholder: it's session metadata, not
-/// simulation state, and would be identical between the two runs anyway.
+/// The whole game as its save would hold it, as text: the replayed run must
+/// match it byte for byte. Everything that can change what happens next is in
+/// there (`SimState`), the random stream and the turn order included.
 fn snapshot(h: &TurnHarness) -> String {
-    // turn_number/scheduler included too (R7, 7A-3,
-    // docs/bristlebit-master-plan.md) — a scheduler divergence between the two
-    // runs would otherwise go completely unnoticed by this comparison.
-    let save = SaveState::new(
-        h.world.clone(),
-        h.persistent.clone(),
-        h.sim.globals().clone(),
-        h.sim.clips().clone(),
-        "replay-snapshot".to_string(),
-        h.sim.turn_number().max(0) as u64,
-        h.sim.scheduler_snapshot(),
-    );
-    save.to_ron().expect("state must RON-serialize for comparison")
+    h.sim.save().to_ron().expect("state must RON-serialize for comparison")
 }
 
 #[test]
@@ -187,18 +169,7 @@ fn replay_matches_when_a_save_load_round_trip_happens_at_the_midpoint() {
         drive(&mut h2, key);
     }
 
-    let save = SaveState::new(
-        h2.world.clone(),
-        h2.persistent.clone(),
-        h2.sim.globals().clone(),
-        h2.sim.clips().clone(),
-        FLOOR2.to_string(),
-        h2.sim.turn_number().max(0) as u64,
-        h2.sim.scheduler_snapshot(),
-    );
-    let ron = save.to_ron().expect("state must RON-serialize");
-    let restored = SaveState::from_ron(&ron).expect("state must RON-deserialize");
-    let mut h2 = TurnHarness::from_save(FLOOR2, restored);
+    let mut h2 = h2.save_and_reload();
 
     for &key in &session[midpoint..] {
         drive(&mut h2, key);

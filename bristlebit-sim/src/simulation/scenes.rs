@@ -5,7 +5,7 @@
 // Step 9-1 (docs/bristlebit-master-plan.md §5.8). The scripting half (requests,
 // reads, the pass that calls scene scripts) is `scripting/scene.rs`; this is
 // the half that owns state. The stack is simulation state — deterministic,
-// saved with the game (`SaveState::scenes`) — never presentation.
+// saved with the game (`SimState::scenes`) — never presentation.
 //
 // The per-step rules, in `run_scene_step`:
 //   1. A scene pushed since the last step gets `on_start(id, ctx)`.
@@ -40,7 +40,7 @@ use crate::scripting::{
     HudDraw, LogEntry, PassArgs, SceneInfo, SceneOp, WorldSnapshot, BUILTIN_PAUSE_KEY,
     BUILTIN_PAUSE_SOURCE,
 };
-use crate::world::{EntityId, World};
+use crate::world::EntityId;
 
 use super::{resolve_exit_path, Simulation, StepOutcome};
 
@@ -79,7 +79,7 @@ pub(super) struct SceneStepInput<'a> {
 impl Simulation {
     /// Whether any scene on the stack pauses the world right now.
     pub fn world_paused(&self) -> bool {
-        self.scenes.iter().any(|s| s.pauses_world)
+        self.state.scenes.iter().any(|s| s.pauses_world)
     }
 
     /// Whether the world was paused when the current step began — what
@@ -90,7 +90,7 @@ impl Simulation {
 
     /// The stack's scene names, bottom to top.
     pub fn scene_names(&self) -> Vec<String> {
-        self.scenes.iter().map(|s| s.name.clone()).collect()
+        self.state.scenes.iter().map(|s| s.name.clone()).collect()
     }
 
     /// The HUD scene scripts drew — drawn above `pending_hud_draws`.
@@ -105,31 +105,20 @@ impl Simulation {
         self.sync_scene_view();
     }
 
-    /// The scenes a loaded save had open — restored by `on_start`'s
-    /// loading-save branch (the entities themselves come back with `World`).
-    pub fn set_saved_scenes(&mut self, scenes: Vec<SceneFrame>) {
-        self.scenes = scenes;
-    }
-
-    /// The scene stack as a save file stores it.
-    pub fn scene_frames(&self) -> &[SceneFrame] {
-        &self.scenes
-    }
-
     /// Esc in play mode: opens the pause scene when no scene is open (a
     /// scene that is open handles Esc in its own `on_input`). The project's
     /// `scenes/pause.rhai` if it has one, else the built-in menu.
-    pub fn request_pause(&mut self, world: &mut World, logs: &mut Vec<LogEntry>) {
-        if self.scenes.is_empty() && !self.ui.escape_closes_menu() {
-            self.push_scene_frame(world, "pause".to_string(), None, true, Dynamic::UNIT, logs);
+    pub fn request_pause(&mut self, logs: &mut Vec<LogEntry>) {
+        if self.state.scenes.is_empty() && !self.state.ui.escape_closes_menu() {
+            self.push_scene_frame("pause".to_string(), None, true, Dynamic::UNIT, logs);
         }
     }
 
     /// Recompiles every restored scene's script (loading-save branch of
     /// `on_start`) and republishes the stack to scripts.
     pub(super) fn restore_scenes(&mut self, logs: &mut Vec<LogEntry>) {
-        for i in 0..self.scenes.len() {
-            let key = self.scenes[i].script.clone();
+        for i in 0..self.state.scenes.len() {
+            let key = self.state.scenes[i].script.clone();
             if key == BUILTIN_PAUSE_KEY {
                 self.script_engine.compile_str(BUILTIN_PAUSE_KEY, BUILTIN_PAUSE_SOURCE, logs);
             } else {
@@ -141,6 +130,7 @@ impl Simulation {
 
     pub(super) fn sync_scene_view(&mut self) {
         let view = self
+            .state
             .scenes
             .iter()
             .map(|s| SceneInfo {
@@ -154,20 +144,15 @@ impl Simulation {
     }
 
     /// Applies one pass's `push_scene`/`pop_scene` requests, in order.
-    pub(super) fn apply_scene_ops(
-        &mut self,
-        world: &mut World,
-        ops: Vec<SceneOp>,
-        logs: &mut Vec<LogEntry>,
-    ) {
+    pub(super) fn apply_scene_ops(&mut self, ops: Vec<SceneOp>, logs: &mut Vec<LogEntry>) {
         for op in ops {
             match op {
                 SceneOp::Push { name, script, pauses_world, data } => {
-                    self.push_scene_frame(world, name, script, pauses_world, data, logs);
+                    self.push_scene_frame(name, script, pauses_world, data, logs);
                 }
                 SceneOp::Pop => {
-                    if !self.scenes.is_empty() {
-                        self.remove_scene_at(world, self.scenes.len() - 1);
+                    if !self.state.scenes.is_empty() {
+                        self.remove_scene_at(self.state.scenes.len() - 1);
                     }
                 }
             }
@@ -178,18 +163,17 @@ impl Simulation {
     /// Removes the scene at `index`: despawns its entity and closes the
     /// menus/dialogue its script opened (Step 9-3). The caller syncs the
     /// scene view.
-    fn remove_scene_at(&mut self, world: &mut World, index: usize) {
-        let frame = self.scenes.remove(index);
-        world.despawn(frame.entity);
-        self.ui.close_owned_by(frame.entity as i64);
-        self.script_engine.set_ui_view(self.ui.clone());
+    fn remove_scene_at(&mut self, index: usize) {
+        let frame = self.state.scenes.remove(index);
+        self.state.world.despawn(frame.entity);
+        self.state.ui.close_owned_by(frame.entity as i64);
+        self.script_engine.set_ui_view(self.state.ui.clone());
     }
 
     /// Finds and compiles scene `name`'s script and pushes it. Logs a
     /// warning and pushes nothing if the script can't be found.
     fn push_scene_frame(
         &mut self,
-        world: &mut World,
         name: String,
         script: Option<String>,
         pauses_world: bool,
@@ -211,9 +195,9 @@ impl Simulation {
             logs.push(LogEntry::warn(format!("push_scene('{name}'): no script at {wanted}")));
             return;
         };
-        let entity = world.spawn();
-        world.add_transform(entity, Transform::new(0.0, 0.0));
-        self.scenes.push(SceneFrame {
+        let entity = self.state.world.spawn();
+        self.state.world.add_transform(entity, Transform::new(0.0, 0.0));
+        self.state.scenes.push(SceneFrame {
             name,
             script: key,
             pauses_world,
@@ -227,14 +211,12 @@ impl Simulation {
     /// The scene half of `step` — see this file's header for the rules.
     pub(super) fn run_scene_step(
         &mut self,
-        world: &mut World,
         snapshot: Rc<WorldSnapshot>,
         input: SceneStepInput<'_>,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
         logs: &mut Vec<LogEntry>,
         outcome: &mut StepOutcome,
     ) {
-        if self.scenes.is_empty() {
+        if self.state.scenes.is_empty() {
             // R112: the scene HUD queue is otherwise cleared only by a scene
             // `on_update` — with no scene left, the last one's HUD would
             // stay on screen forever.
@@ -242,30 +224,29 @@ impl Simulation {
             return;
         }
         let mut calls: Vec<(EntityId, String, &'static str)> = Vec::new();
-        let top_was_started = self.scenes.last().map(|s| s.started).unwrap_or(false);
+        let top_was_started = self.state.scenes.last().map(|s| s.started).unwrap_or(false);
         let mut starting = Vec::new();
-        for frame in self.scenes.iter_mut().filter(|f| !f.started) {
+        for frame in self.state.scenes.iter_mut().filter(|f| !f.started) {
             calls.push((frame.entity, frame.script.clone(), "on_start"));
             starting.push(frame.entity);
             frame.started = true;
         }
         if top_was_started {
-            if let Some(top) = self.scenes.last() {
+            if let Some(top) = self.state.scenes.last() {
                 calls.push((top.entity, top.script.clone(), "on_input"));
             }
         }
-        let first_active = self.scenes.iter().rposition(|s| s.pauses_world).unwrap_or(0);
-        for frame in self.scenes[first_active..].iter().filter(|f| !starting.contains(&f.entity)) {
+        let first_active = self.state.scenes.iter().rposition(|s| s.pauses_world).unwrap_or(0);
+        for frame in
+            self.state.scenes[first_active..].iter().filter(|f| !starting.contains(&f.entity))
+        {
             calls.push((frame.entity, frame.script.clone(), "on_update"));
         }
 
-        let globals = std::mem::take(&mut self.globals);
-        let clips = std::mem::take(&mut self.clips);
         let res = self.script_engine.run_scene_pass(
-            world,
+            &mut self.state,
             snapshot,
             logs,
-            persistent,
             PassArgs {
                 delta_time: input.sim_dt,
                 elapsed: input.elapsed,
@@ -273,26 +254,23 @@ impl Simulation {
                 mouse: input.mouse,
                 gamepad: input.gamepad.clone(),
                 spawns: &self.level.spawns,
-                globals,
-                clips,
                 camera_pos: input.camera_origin,
                 commands: BTreeMap::new(),
-                turn_number: self.turn_number,
                 viewport_size: input.viewport,
             },
             &calls,
         );
-        self.apply_script_result(world, res, persistent, logs, outcome);
+        self.apply_script_result(res, logs, outcome);
 
         // R111: drop every scene whose script is now disabled, top first.
         let mut removed = false;
-        for i in (0..self.scenes.len()).rev() {
-            if self.script_engine.is_script_disabled(&self.scenes[i].script) {
+        for i in (0..self.state.scenes.len()).rev() {
+            if self.script_engine.is_script_stopped(&self.state, &self.state.scenes[i].script) {
                 logs.push(LogEntry::error(format!(
                     "Scene '{}' closed: its script failed (see the error above)",
-                    self.scenes[i].name
+                    self.state.scenes[i].name
                 )));
-                self.remove_scene_at(world, i);
+                self.remove_scene_at(i);
                 removed = true;
             }
         }

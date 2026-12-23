@@ -14,7 +14,6 @@ use bristlebit_sim::layers::LayerRegistry;
 use bristlebit_sim::level::TileRecord;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::BTreeMap;
 
 const TILESET: &str = r#"(
     name: "dun", image: "dun.png", cell_w: 16, cell_h: 16, margin: 0, spacing: 0,
@@ -30,8 +29,6 @@ const DEFS: &str = r##"
 
 struct H {
     sim: Simulation,
-    world: World,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     logs: Vec<LogEntry>,
 }
 
@@ -65,35 +62,29 @@ fn project(tag: &str, script: &str, painted: &[(i32, i32)]) -> H {
     data.set_player_spawn((10.0, 5.0));
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
-    H { sim, world, persistent, logs }
+    let logs = sim.on_start(40, 20);
+    H { sim, logs }
 }
 
 impl H {
     fn step(&mut self) {
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &InputSnapshot::default(),
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: 40,
-                viewport_h: 20,
-            },
-            &mut self.persistent,
-        );
+        let out = self.sim.step(StepInput {
+            input: &InputSnapshot::default(),
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: 40,
+            viewport_h: 20,
+        });
         self.logs.extend(out.logs);
     }
     fn map(&self) -> &Tilemap {
-        assert_eq!(self.world.tilemaps.len(), 1, "one level tilemap");
-        self.world.tilemaps.values().next().unwrap()
+        assert_eq!(self.sim.state.world.tilemaps.len(), 1, "one level tilemap");
+        self.sim.state.world.tilemaps.values().next().unwrap()
     }
     fn warnings(&self, about: &str) -> usize {
         self.logs.iter().filter(|l| l.level == LogLevel::Warning && l.text.contains(about)).count()
@@ -179,8 +170,8 @@ fn a_wall_placed_this_step_blocks_this_steps_physics() {
     for _ in 0..10 {
         h.step();
     }
-    let p = h.world.find_by_tag("player").unwrap();
-    assert!(h.world.get_global_position(p).x < 11.0, "the wall stopped the player");
+    let p = h.sim.state.world.find_by_tag("player").unwrap();
+    assert!(h.sim.state.world.get_global_position(p).x < 11.0, "the wall stopped the player");
 }
 
 #[test]
@@ -253,7 +244,7 @@ fn generated_tiles_and_their_defs_survive_a_save() {
         r#"fn on_start(id, ctx) {{ {DEFS} ctx.tilemap_resize(8, 8); ctx.tile_fill(0, 0, 8, 8, "floor"); ctx.tile_set(4, 4, "wall"); }}"#
     );
     let h = project("save", &script, &[]);
-    let text = ron::to_string(&h.world).expect("a world serializes");
+    let text = ron::to_string(&h.sim.state.world).expect("a world serializes");
     let mut back: World = ron::from_str(&text).expect("and loads");
     back.refresh_collider_bits(&LayerRegistry::new(&[]));
     let map = back.tilemaps.values().next().expect("the generated map");

@@ -10,7 +10,6 @@ use crate::level::{LevelData, TileRecord};
 use crate::level_source::LevelSource;
 use crate::math::Vec2;
 use crate::simulation::{Simulation, StepInput};
-use crate::world::World;
 use rhai::Dynamic;
 
 /// The port of `node` called `label`, counted the way wires count them.
@@ -58,13 +57,11 @@ impl LevelSource for OneScript {
 struct Played {
     logs: Vec<String>,
     sim: Simulation,
-    world: World,
-    persistent: BTreeMap<String, Dynamic>,
 }
 
 impl Played {
     fn var(&self, name: &str) -> Option<f64> {
-        self.world.vars.get(&1)?.values.get(name)?.as_float().ok()
+        self.sim.state.world.vars.get(&1)?.values.get(name)?.as_float().ok()
     }
     fn global(&self, name: &str) -> Option<f64> {
         number(self.sim.globals().get(name)?)
@@ -87,8 +84,7 @@ fn play_with(graph: NodeGraph, steps: usize, script: Option<&'static str>) -> Pl
     level.tiles.push(tile);
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(OneScript(script.unwrap_or_default())));
-    let (mut world, mut persistent) = (World::new(), BTreeMap::new());
-    let mut logs = sim.on_start(&mut world, 80, 24, &mut persistent);
+    let mut logs = sim.on_start(80, 24);
     for i in 0..steps {
         let step = StepInput {
             input: &InputSnapshot::default(),
@@ -102,11 +98,11 @@ fn play_with(graph: NodeGraph, steps: usize, script: Option<&'static str>) -> Pl
             viewport_w: 80,
             viewport_h: 24,
         };
-        logs.extend(sim.step(&mut world, step, &mut persistent).logs);
+        logs.extend(sim.step(step).logs);
     }
     let logs =
         logs.into_iter().map(|l| l.text).filter(|t| !t.contains("compiled, 0 failed")).collect();
-    Played { logs, sim, world, persistent }
+    Played { logs, sim }
 }
 
 fn play(graph: NodeGraph, steps: usize) -> Played {
@@ -188,7 +184,7 @@ fn r144_a_value_nobody_has_set_counts_as_zero() {
     let played = play(g, 3);
     assert_eq!(played.logs, ["Score: 1", "Score: 2", "Score: 3"]);
     assert_eq!(played.global("score"), Some(3.0));
-    assert_eq!(played.persistent.get("score").and_then(number), Some(3.0));
+    assert_eq!(played.sim.state.persistent.get("score").and_then(number), Some(3.0));
 }
 
 #[test]

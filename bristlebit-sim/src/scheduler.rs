@@ -18,8 +18,7 @@
 // when a local actor has nothing queued yet — for a smaller diff to the
 // generic engine plumbing.
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -100,64 +99,67 @@ fn controller_rank(c: Controller) -> u8 {
     }
 }
 
-/// One actor per step (plan §5f). A min-heap on `(due, rank, EntityId)` —
-/// `Reverse` turns Rust's max-heap `BinaryHeap` into the min-heap this
-/// needs. `due` is never real time, just an internal tally that increases
-/// by a turn's cost each time its actor acts, so "lowest due" always means
-/// "hasn't acted this round yet" (or acted longest ago) — with `rank` and
-/// `EntityId` making every tie fully deterministic.
+/// One actor per step (plan §5f). The queue is a sorted set of `(due, rank,
+/// EntityId)`, so its first entry is whose turn it is. `due` is never real
+/// time, just an internal tally that increases by a turn's cost each time its
+/// actor acts, so "lowest due" always means "hasn't acted this round yet" (or
+/// acted longest ago) — with `rank` and `EntityId` making every tie fully
+/// deterministic.
+///
+/// Part of `SimState`, so a save keeps the exact order in the middle of a
+/// round (R7). A sorted set always saves as the same text, where the binary
+/// heap this once was kept its entries in whatever order they had arrived.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnScheduler {
-    queue: BinaryHeap<Reverse<(u64, u8, EntityId)>>,
-}
-
-impl Default for TurnScheduler {
-    fn default() -> Self {
-        Self::new()
-    }
+    queue: BTreeSet<(u64, u8, EntityId)>,
 }
 
 impl TurnScheduler {
     pub fn new() -> Self {
-        TurnScheduler { queue: BinaryHeap::new() }
+        Self::default()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
     }
 
     /// Schedule `actor` to join the current round — the lowest `due`
     /// value already queued, or `0` for an empty scheduler. Called once per
     /// actor when (re)building the scheduler at level load
-    /// (`PlayState::rebuild_scheduler`); a hypothetical actor spawned
-    /// mid-level would join whatever round is in progress rather than
+    /// (`Simulation::rebuild_scheduler`), and for an actor a script makes
+    /// mid-level, which joins whatever round is in progress rather than
     /// waiting a full cycle.
     pub fn insert(&mut self, actor: EntityId, controller: Controller) {
-        let due = self.queue.peek().map(|Reverse((d, _, _))| *d).unwrap_or(0);
-        self.queue.push(Reverse((due, controller_rank(controller), actor)));
+        let due = self.queue.first().map(|(d, _, _)| *d).unwrap_or(0);
+        self.queue.insert((due, controller_rank(controller), actor));
     }
 
     /// Drop `actor` from the queue — call on despawn, or a dead entity's
     /// turn slot keeps cycling forever, doing nothing each time (harmless,
-    /// but a leak). See `PlayState::apply_script_result`.
+    /// but a leak). See `Simulation::apply_script_result`.
     pub fn remove(&mut self, actor: EntityId) {
-        self.queue.retain(|Reverse((_, _, id))| *id != actor);
+        self.queue.retain(|(_, _, id)| *id != actor);
     }
 
     /// The actor whose turn it is next, without removing it — `None` only
     /// if nothing is scheduled at all (e.g. every actor has despawned).
     pub fn peek(&self) -> Option<EntityId> {
-        self.queue.peek().map(|Reverse((_, _, id))| *id)
+        self.queue.first().map(|(_, _, id)| *id)
     }
 
     /// `actor` (which must be exactly what `peek()` just returned) has
-    /// finished its turn — pop it and reinsert it `cost` energy later.
+    /// finished its turn — take it out and put it back `cost` energy later.
     /// `cost` is clamped to at least 1 so a script that calls `ctx.act(0.0)`
     /// (or a negative value) can't wedge the actor at its own current due
     /// time and starve everyone behind it. An enormous cost stops at the
     /// largest due time there is instead of overflowing (R135).
     pub fn advance(&mut self, actor: EntityId, controller: Controller, cost: u64) {
-        if let Some(Reverse((due, _, _))) = self.queue.pop() {
-            self.queue.push(Reverse((
+        if let Some((due, _, _)) = self.queue.pop_first() {
+            self.queue.insert((
                 due.saturating_add(cost.max(1)),
                 controller_rank(controller),
                 actor,
-            )));
+            ));
         }
     }
 
@@ -166,44 +168,27 @@ impl TurnScheduler {
     /// still goes before the computer at an equal due time). Nothing for
     /// an actor that isn't queued.
     pub fn set_controller(&mut self, actor: EntityId, controller: Controller) {
-        let entries: Vec<_> = std::mem::take(&mut self.queue)
+        self.queue = std::mem::take(&mut self.queue)
             .into_iter()
-            .map(|Reverse((due, rank, id))| {
-                let rank = if id == actor { controller_rank(controller) } else { rank };
-                Reverse((due, rank, id))
+            .map(|(due, rank, id)| {
+                (due, if id == actor { controller_rank(controller) } else { rank }, id)
             })
             .collect();
-        self.queue = entries.into_iter().collect();
     }
 
-    /// R7 (7A-3, docs/bristlebit-master-plan.md): exports the exact (actor,
-    /// due) state — the save-time counterpart to `restore`, so a mid-round
-    /// save/load can resume at the identical scheduling position instead of
-    /// every actor rejoining at the same due time via `insert`'s "join the
-    /// current round" logic. Order is whatever the `BinaryHeap` happens to
-    /// iterate in — not meaningful; `restore` re-establishes the heap
-    /// invariant from the (actor, due) pairs themselves, not from order.
-    pub fn snapshot(&self) -> Vec<(EntityId, u64)> {
-        self.queue.iter().map(|Reverse((due, _, id))| (*id, *due)).collect()
-    }
-
-    /// Rebuilds the queue from exact (actor, due) pairs — `snapshot`'s
-    /// load-time counterpart. `controller_of` resolves each actor's current
-    /// `Controller` (from `World::actors`) for the rank tiebreak, same as
-    /// `insert` needs; an entry whose actor no longer exists (a hand-edited
-    /// save file claiming a despawned id — can't happen through normal
-    /// play) is silently skipped rather than guessed at.
-    pub fn restore(
-        &mut self,
+    /// The queue from exact `(actor, due)` pairs, which is what saves held
+    /// before they had a version number (`save.rs`). `controller_of` gives
+    /// each actor's `Controller` for the tiebreak; an entry whose actor no
+    /// longer exists is skipped rather than guessed at.
+    pub fn from_pairs(
         entries: &[(EntityId, u64)],
         controller_of: impl Fn(EntityId) -> Option<Controller>,
-    ) {
-        self.queue.clear();
-        for &(id, due) in entries {
-            if let Some(controller) = controller_of(id) {
-                self.queue.push(Reverse((due, controller_rank(controller), id)));
-            }
-        }
+    ) -> Self {
+        let queue = entries
+            .iter()
+            .filter_map(|&(id, due)| Some((due, controller_rank(controller_of(id)?), id)))
+            .collect();
+        TurnScheduler { queue }
     }
 }
 
@@ -268,52 +253,27 @@ mod tests {
         assert_eq!(s.peek(), None);
     }
 
-    // ── Tests: R7 (7A-3, docs/bristlebit-master-plan.md) — snapshot/restore ───
-
+    /// R7: a save made in the middle of a round goes on from there. Starting
+    /// everyone at the same due time again would lose whose turn it was.
     #[test]
-    fn restore_reproduces_the_exact_due_times_snapshot_captured() {
+    fn a_queue_saved_in_the_middle_of_a_round_comes_back_exactly() {
         let mut s = TurnScheduler::new();
         s.insert(1, Controller::Local(0));
         s.insert(2, Controller::Ai);
         s.insert(3, Controller::Ai);
-        // Advance actor 1 partway through the round, so due times diverge —
-        // exactly the "mid-round save" shape R7 is about.
         s.advance(1, Controller::Local(0), 60);
-
-        let snap = s.snapshot();
-        let mut restored = TurnScheduler::new();
-        let controllers: std::collections::HashMap<EntityId, Controller> =
-            [(1, Controller::Local(0)), (2, Controller::Ai), (3, Controller::Ai)]
-                .into_iter()
-                .collect();
-        restored.restore(&snap, |id| controllers.get(&id).copied());
-
-        // The actor scheduler had NOT yet advanced (lowest due) must still
-        // be picked first after restore — a plain rebuild-from-scratch
-        // (`insert` for every actor) would instead reset everyone to the
-        // same due time and lose this ordering.
-        assert_eq!(
-            restored.peek(),
-            s.peek(),
-            "restore must reproduce the exact same next-actor decision as the original scheduler"
-        );
+        let back: TurnScheduler = ron::from_str(&ron::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
+        assert_eq!(back.peek(), Some(2));
     }
 
     #[test]
-    fn restore_skips_an_entry_whose_actor_no_longer_exists() {
-        let mut restored = TurnScheduler::new();
-        restored.restore(&[(1, 0), (2, 100)], |id| {
-            if id == 1 {
-                Some(Controller::Local(0))
-            } else {
-                None
-            }
+    fn from_pairs_skips_an_entry_whose_actor_no_longer_exists() {
+        let s = TurnScheduler::from_pairs(&[(1, 0), (2, 100)], |id| {
+            (id == 1).then_some(Controller::Local(0))
         });
-        assert_eq!(
-            restored.peek(),
-            Some(1),
-            "an entry with no resolvable controller must be skipped, not guessed at"
-        );
+        assert_eq!(s.queue.len(), 1);
+        assert_eq!(s.peek(), Some(1));
     }
 
     /// Step 9.6-1: at an equal due time player 0 goes before player 1
@@ -341,10 +301,10 @@ mod tests {
         s.advance(1, Controller::Local(0), ALTERNATING_COST); // 1 is due later now
         assert_eq!(s.peek(), Some(2));
         s.set_controller(2, Controller::Local(1));
-        assert_eq!(s.snapshot().iter().find(|(id, _)| *id == 2).map(|e| e.1), Some(0));
+        assert_eq!(s.queue.iter().find(|e| e.2 == 2).map(|e| e.0), Some(0));
         assert_eq!(s.peek(), Some(2), "still due first");
         s.set_controller(1, Controller::Ai);
         s.set_controller(99, Controller::Ai); // not queued: nothing happens
-        assert_eq!(s.snapshot().len(), 2);
+        assert_eq!(s.queue.len(), 2);
     }
 }

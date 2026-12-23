@@ -21,6 +21,7 @@ use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::math::Vec2;
 use bristlebit_sim::scripting::LogEntry;
+use bristlebit_sim::simulation::SIM_DT;
 use bristlebit_sim::world::{EntityId, World};
 
 // R76 (docs/bristlebit-master-plan.md §3.2): the winit `ApplicationHandler`
@@ -40,6 +41,9 @@ use window::{EventPump, WindowInit};
 /// the still-live `EditorState` (so its grid/undo/panels survive the preview)
 /// and `ToEditor` pops back down to it — see R51 (docs/bristlebit-master-plan.md
 /// §3.2) for what that stacking meant for rendering.
+///
+/// One is made per change of state, so the size of a save in it does not matter.
+#[allow(clippy::large_enum_variant)]
 pub enum Transition {
     /// Switch to play mode with new level data (stacked over the editor).
     ToPlay(LevelData),
@@ -61,13 +65,11 @@ pub enum Transition {
 
 // ── Frame rate ────────────────────────────────────────────────────────────────
 
-const SIM_DT: f32 = 1.0 / 60.0;
 const MAX_SIM_STEPS: u32 = 8;
 
 // ── Context structs ───────────────────────────────────────────────────────────
 
 pub struct UpdateContext<'a> {
-    pub world: &'a mut World,
     pub input: &'a mut InputManager,
     pub mouse: &'a MouseState,
     pub gamepad: &'a GamepadState,
@@ -99,12 +101,11 @@ pub struct UpdateContext<'a> {
     pub turn_triggered: &'a mut bool,
     pub viewport_width: usize,
     pub viewport_height: usize,
-    pub persistent: &'a mut BTreeMap<String, rhai::Dynamic>,
     /// `Engine`'s own `AudioEngine` (Step 7.5-11, docs/bristlebit-master-
     /// plan.md §5.6, R30) — one device stream for the app's entire
     /// lifetime, not recreated every time a `GameState` like `PlayState`
     /// is (a level transition destroys and rebuilds it). Borrowed, not
-    /// owned, for the same reason `world`/`input`/every other field here
+    /// owned, for the same reason `input`/every other field here
     /// is: `Engine` keeps it across frames; a `GameState` only gets it for
     /// the duration of one `update`/`late_update` call.
     pub audio: &'a mut AudioEngine,
@@ -117,38 +118,27 @@ impl<'a> UpdateContext<'a> {
 }
 
 pub struct RenderContext<'a> {
-    pub world: &'a World,
     pub renderer: &'a mut Renderer,
     pub assets: &'a mut AssetManager,
     pub mouse: &'a MouseState,
     pub delta_time: f32,
     pub elapsed: f32,
-    pub persistent: &'a BTreeMap<String, rhai::Dynamic>,
 }
 
 // ── GameState trait ───────────────────────────────────────────────────────────
 
 pub trait GameState {
-    /// `persistent` is the engine's real cross-level persistent store — the
-    /// same map `UpdateContext::persistent` gives `update`. Passing it here
-    /// (rather than a throwaway local) is what lets `ctx.set_persistent`
-    /// calls made from a script's `on_start` actually survive (defect D2 in
-    /// docs/bristlebit-refactor-plan.md §3 — previously PlayState::on_start
-    /// ran scripts against a fresh, discarded `HashMap`).
     fn on_start(
         &mut self,
-        _world: &mut World,
         _events: &mut EventBus,
         _viewport_width: usize,
         _viewport_height: usize,
-        _persistent: &mut BTreeMap<String, rhai::Dynamic>,
     ) {
     }
-    fn on_stop(&mut self, _world: &mut World, _events: &mut EventBus) {}
+    fn on_stop(&mut self, _events: &mut EventBus) {}
     fn on_pause(&mut self) {}
     fn on_resume(
         &mut self,
-        _world: &mut World,
         _events: &mut EventBus,
         _viewport_width: usize,
         _viewport_height: usize,
@@ -189,6 +179,19 @@ pub trait GameState {
         true
     }
 
+    /// The world this state's physics and collisions run in, for the shared
+    /// step (`sim.rs`). Only a running game has one (`PlayState`); the editor
+    /// and the start screen do not.
+    fn world_mut(&mut self) -> Option<&mut World> {
+        None
+    }
+
+    /// Takes the `set_persistent` values out of a game that is ending, so
+    /// that the next level can start with them. Nothing for other states.
+    fn take_persistent(&mut self) -> BTreeMap<String, rhai::Dynamic> {
+        BTreeMap::new()
+    }
+
     /// Drains this state's own script log for the caller to hand to
     /// whatever comes next on the stack (7C-7, master plan §5.3, R18) —
     /// needed because `Engine`'s stack stores `Box<dyn GameState>` with no
@@ -219,7 +222,6 @@ pub struct Engine {
     pub event_loop: EventLoop<()>,
     pub gameplay_loop: GameplayLoop,
     pub assets: AssetManager,
-    pub world: World,
     pub input: InputManager,
     pub mouse: MouseState,
     pub gamepad: GamepadState,
@@ -233,11 +235,6 @@ pub struct Engine {
     pub audio: AudioEngine,
     pub width: usize,
     pub height: usize,
-    /// `BTreeMap`, not `HashMap` (Step 5b, docs/bristlebit-phase5-plan.md) — see
-    /// `PlayState::globals`'s doc comment for why: this is the same
-    /// serialize-deterministically requirement, one level up (this is what
-    /// `SaveState::persistent` gets built from).
-    pub persistent: BTreeMap<String, rhai::Dynamic>,
 
     /// Phase 6 Step 10 (docs/bristlebit-phase6-plan.md): the buffer `sim::step`
     /// snapshots each step's pre-move positions into
@@ -290,7 +287,6 @@ impl Engine {
             event_loop,
             gameplay_loop: GameplayLoop::RealTime,
             assets: AssetManager::new(),
-            world: World::new(),
             input: InputManager::new(),
             mouse: MouseState::new(),
             gamepad: GamepadState::new(),
@@ -298,7 +294,6 @@ impl Engine {
             audio: AudioEngine::new(),
             width,
             height,
-            persistent: BTreeMap::new(),
             prev_positions_buf: HashMap::new(),
             modifiers: ModifiersState::empty(),
             state_stack: Vec::new(),
@@ -317,13 +312,7 @@ impl Engine {
         if let Some(top) = self.state_stack.last_mut() {
             top.on_pause();
         }
-        state.on_start(
-            &mut self.world,
-            &mut self.events,
-            self.width,
-            self.height,
-            &mut self.persistent,
-        );
+        state.on_start(&mut self.events, self.width, self.height);
         self.state_stack.push(state);
         // R19 (7A-2, docs/bristlebit-master-plan.md): the deepest legitimate
         // stack is EditorState -> PlayState -> one overlay (3; the Rust
@@ -337,17 +326,12 @@ impl Engine {
     pub fn pop_state(&mut self) -> Option<Box<dyn GameState>> {
         let mut old = self.state_stack.pop();
         if let Some(ref mut s) = old {
-            s.on_stop(&mut self.world, &mut self.events);
+            s.on_stop(&mut self.events);
         }
         if let Some(top) = self.state_stack.last_mut() {
-            top.on_resume(&mut self.world, &mut self.events, self.width, self.height);
+            top.on_resume(&mut self.events, self.width, self.height);
         }
         old
-    }
-
-    pub fn reset_world(&mut self) {
-        self.world = World::new();
-        self.events = EventBus::new();
     }
 
     pub fn state_stack_len(&self) -> usize {
@@ -450,12 +434,10 @@ impl Engine {
                         // runs every step in realtime mode, unconditionally.
                         let result = sim::step(
                             state.as_mut(),
-                            &mut self.world,
                             &mut self.input,
                             &mut self.mouse,
                             &mut self.gamepad,
                             &mut self.events,
-                            &mut self.persistent,
                             &mut self.audio,
                             &mut self.prev_positions_buf,
                             SIM_DT,
@@ -518,12 +500,10 @@ impl Engine {
                     // `ctx.trigger_turn()`).
                     let result = sim::step(
                         state.as_mut(),
-                        &mut self.world,
                         &mut self.input,
                         &mut self.mouse,
                         &mut self.gamepad,
                         &mut self.events,
-                        &mut self.persistent,
                         &mut self.audio,
                         &mut self.prev_positions_buf,
                         SIM_DT,
@@ -570,13 +550,11 @@ impl Engine {
             let first = crate::state_stack::render_start_index(&self.state_stack);
             for state in &mut self.state_stack[first..] {
                 state.render(RenderContext {
-                    world: &self.world,
                     renderer: &mut self.renderer,
                     assets: &mut self.assets,
                     mouse: &self.mouse,
                     delta_time,
                     elapsed,
-                    persistent: &self.persistent,
                 });
             }
             self.renderer.present()?;

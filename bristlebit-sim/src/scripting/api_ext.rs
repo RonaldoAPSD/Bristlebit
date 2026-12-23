@@ -91,14 +91,14 @@ impl ScriptCtx {
     /// however the run got there.
     pub fn set_random_seed(&mut self, seed: i64) {
         use rand::SeedableRng;
-        *self.rng.borrow_mut() = rand::rngs::SmallRng::seed_from_u64(seed as u64);
+        self.inner.borrow_mut().random = crate::random::RandomStream::seed_from_u64(seed as u64);
     }
     pub fn random_int(&mut self, min: i64, max: i64) -> i64 {
         let (min, max) = if max < min { (max, min) } else { (min, max) };
-        self.rng.borrow_mut().gen_range(min..=max)
+        self.inner.borrow_mut().random.gen_range(min..=max)
     }
     pub fn random_float(&mut self) -> f64 {
-        self.rng.borrow_mut().gen()
+        self.inner.borrow_mut().random.gen()
     }
     /// R3 (7A-1): `chance.clamp(0.0, 1.0)` doesn't rescue a NaN `chance`
     /// (comparisons against NaN are always false, so `clamp` returns it
@@ -108,13 +108,13 @@ impl ScriptCtx {
     /// elsewhere in api.rs (`set_position`).
     pub fn random_bool(&mut self, chance: f64) -> bool {
         let chance = if chance.is_finite() { chance.clamp(0.0, 1.0) } else { 0.0 };
-        self.rng.borrow_mut().gen_bool(chance)
+        self.inner.borrow_mut().random.gen_bool(chance)
     }
     pub fn random_choice(&mut self, arr: Array) -> Dynamic {
         if arr.is_empty() {
             Dynamic::UNIT
         } else {
-            arr[self.rng.borrow_mut().gen_range(0..arr.len())].clone()
+            arr[self.inner.borrow_mut().random.gen_range(0..arr.len())].clone()
         }
     }
 

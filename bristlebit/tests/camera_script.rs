@@ -19,31 +19,27 @@ use std::collections::{BTreeMap, HashMap};
 const VIEW: (usize, usize) = (20, 10);
 
 /// A 60x40 level whose player runs `script`, started and ready to update.
-fn play_with(tag: &str, script: &str) -> (PlayState, World) {
+fn play_with(tag: &str, script: &str) -> PlayState {
     let path = common::test_temp_dir().join(format!("camera_{tag}.rhai"));
     std::fs::write(&path, script).unwrap();
     let mut data = LevelData::empty(60, 40);
     data.set_player_spawn((5.0, 5.0));
     data.player.script = Some(path.to_string_lossy().into_owned());
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent = BTreeMap::new();
-    play.on_start(&mut world, &mut events, VIEW.0, VIEW.1, &mut persistent);
-    (play, world)
+    play.on_start(&mut events, VIEW.0, VIEW.1);
+    play
 }
 
-fn update(play: &mut PlayState, world: &mut World) {
+fn update(play: &mut PlayState) {
     let mut input = InputManager::new();
     let mouse = MouseState::new();
     let gamepad = GamepadState::new();
     let mut events = EventBus::new();
     let prev: HashMap<EntityId, Vec2> = HashMap::new();
     let (mut quit, mut turn) = (false, false);
-    let mut persistent = BTreeMap::new();
     let mut audio = AudioEngine::new();
     play.update(UpdateContext {
-        world,
         input: &mut input,
         mouse: &mouse,
         gamepad: &gamepad,
@@ -56,14 +52,13 @@ fn update(play: &mut PlayState, world: &mut World) {
         turn_triggered: &mut turn,
         viewport_width: VIEW.0,
         viewport_height: VIEW.1,
-        persistent: &mut persistent,
         audio: &mut audio,
     });
 }
 
-fn run(play: &mut PlayState, world: &mut World, frames: usize) {
+fn run(play: &mut PlayState, frames: usize) {
     for _ in 0..frames {
-        update(play, world);
+        update(play);
     }
 }
 
@@ -77,8 +72,8 @@ fn on_update(id, ctx) {
     ctx.set_global("z", ctx.get_camera_zoom());
 }
 "#;
-    let (mut play, mut world) = play_with("zoom", script);
-    run(&mut play, &mut world, 3);
+    let mut play = play_with("zoom", script);
+    run(&mut play, 3);
     assert_eq!(play.camera.zoom, 2.0);
     assert_eq!(play.camera.position, Vec2::new(30.0, 20.0), "speed 0 jumps straight there");
     assert_eq!(play.globals().get("z").and_then(|v| v.as_float().ok()), Some(2.0));
@@ -99,12 +94,12 @@ fn on_update(id, ctx) {
     if n == 4.0 { ctx.despawn(ctx.find_by_tag("beacon")); }
 }
 "#;
-    let (mut play, mut world) = play_with("entity", script);
-    run(&mut play, &mut world, 3);
+    let mut play = play_with("entity", script);
+    run(&mut play, 3);
     assert_eq!(play.camera.position, Vec2::new(40.0, 25.0), "follows the beacon");
-    run(&mut play, &mut world, 3);
-    let player = world.find_by_tag("player").unwrap();
-    let p = world.get_global_position(player);
+    run(&mut play, 3);
+    let player = play.state().world.find_by_tag("player").unwrap();
+    let p = play.state().world.get_global_position(player);
     // Back on the player, clamped to the level: (5,5) can't be a 20x10
     // view's centre, so the view's top-left sits on the level's corner.
     assert_eq!(play.camera.position, Vec2::new(p.x.max(10.0), p.y.max(5.0)));
@@ -121,10 +116,10 @@ fn on_update(id, ctx) {
     if n == 3.0 { ctx.clear_camera_bounds(); }
 }
 "#;
-    let (mut play, mut world) = play_with("bounds", script);
-    run(&mut play, &mut world, 2);
+    let mut play = play_with("bounds", script);
+    run(&mut play, 2);
     assert_eq!(play.camera.top_left(), Vec2::new(20.0, 10.0), "pinned to the bounds' corner");
-    run(&mut play, &mut world, 2);
+    run(&mut play, 2);
     assert_eq!(play.camera.top_left(), Vec2::new(0.0, 0.0), "the level's own corner again");
 }
 
@@ -138,10 +133,10 @@ fn on_update(id, ctx) {
     if n == 3.0 { ctx.clear_camera_target(); }
 }
 "#;
-    let (mut play, mut world) = play_with("legacy", script);
-    run(&mut play, &mut world, 2);
+    let mut play = play_with("legacy", script);
+    run(&mut play, 2);
     assert_eq!(play.camera.position, Vec2::new(30.0, 20.0));
-    run(&mut play, &mut world, 2);
+    run(&mut play, 2);
     assert_eq!(play.camera.position, Vec2::new(10.0, 5.0), "back on the player (clamped)");
 }
 
@@ -155,8 +150,8 @@ fn on_update(id, ctx) {
     ctx.set_camera_target(-1);
 }
 "#;
-    let (mut play, mut world) = play_with("nonsense", script);
-    run(&mut play, &mut world, 3);
+    let mut play = play_with("nonsense", script);
+    run(&mut play, 3);
     assert_eq!(play.camera.zoom, 8.0, "zoom clamps to 8");
     assert!(play.camera.position.x.is_finite());
 }
@@ -178,26 +173,20 @@ fn on_update(id, ctx) {
     let mut data = LevelData::empty(60, 40);
     data.player.script = Some(path.to_string_lossy().into_owned());
     let mut sim = Simulation::new(data);
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, VIEW.0, VIEW.1, &mut persistent);
+    sim.on_start(VIEW.0, VIEW.1);
     for _ in 0..2 {
-        sim.step(
-            &mut world,
-            StepInput {
-                input: &InputSnapshot::default(),
-                mouse: MouseSnapshot { cell: (10.0, 4.0), ..Default::default() },
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::new(3.0, 1.0),
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: VIEW.0,
-                viewport_h: VIEW.1,
-            },
-            &mut persistent,
-        );
+        sim.step(StepInput {
+            input: &InputSnapshot::default(),
+            mouse: MouseSnapshot { cell: (10.0, 4.0), ..Default::default() },
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::new(3.0, 1.0),
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: VIEW.0,
+            viewport_h: VIEW.1,
+        });
     }
     let f = |k: &str| sim.globals().get(k).and_then(|v| v.as_float().ok()).unwrap();
     assert_eq!(f("sx"), 10.0, "get_mouse_x stays the screen cell");
@@ -226,25 +215,19 @@ fn on_update(id, ctx) {
     let mut sim = Simulation::new(data);
     sim.set_world_cell_scale((2.0, 1.0));
     sim.set_world_cell_scale((0.0, f32::NAN)); // ignored
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, VIEW.0, VIEW.1, &mut persistent);
-    sim.step(
-        &mut world,
-        StepInput {
-            input: &InputSnapshot::default(),
-            mouse: MouseSnapshot { cell: (10.0, 4.0), ..Default::default() },
-            gamepad: &GamepadSnapshot::default(),
-            external_commands: &[],
-            animating: &[],
-            camera_origin: Vec2::new(3.0, 1.0),
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
-            viewport_w: VIEW.0,
-            viewport_h: VIEW.1,
-        },
-        &mut persistent,
-    );
+    sim.on_start(VIEW.0, VIEW.1);
+    sim.step(StepInput {
+        input: &InputSnapshot::default(),
+        mouse: MouseSnapshot { cell: (10.0, 4.0), ..Default::default() },
+        gamepad: &GamepadSnapshot::default(),
+        external_commands: &[],
+        animating: &[],
+        camera_origin: Vec2::new(3.0, 1.0),
+        sim_dt: 1.0 / 60.0,
+        elapsed: 0.0,
+        viewport_w: VIEW.0,
+        viewport_h: VIEW.1,
+    });
     let f = |k: &str| sim.globals().get(k).and_then(|v| v.as_float().ok()).unwrap();
     assert_eq!((f("mx"), f("my")), (3.0 + 5.0, 1.0 + 4.0));
 }
@@ -254,10 +237,10 @@ fn on_update(id, ctx) {
 /// never crosses the level's left/top edge.
 #[test]
 fn a_square_world_cell_halves_the_visible_world_width() {
-    let (mut play, mut world) = play_with("cell", "fn on_update(id, ctx) {}");
+    let mut play = play_with("cell", "fn on_update(id, ctx) {}");
     let settings = bristlebit::project::PlaySettings { world_cell: (16, 16), ..Default::default() };
     play.apply_play_settings(&settings);
-    run(&mut play, &mut world, 3);
+    run(&mut play, 3);
     assert_eq!(play.camera.cell_scale, Vec2::new(2.0, 1.0));
     let left = play.camera.screen_to_world(Vec2::new(0.0, 0.0));
     let right = play.camera.screen_to_world(Vec2::new(VIEW.0 as f32, 0.0));

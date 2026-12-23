@@ -4,7 +4,6 @@ use super::state::ScriptState;
 use super::types::*;
 use crate::color::Color;
 use crate::command::Command;
-use rand::rngs::SmallRng;
 use rhai::{Array, Dynamic};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,13 +11,12 @@ use std::rc::Rc;
 #[derive(Clone)]
 pub struct ScriptCtx {
     pub(super) inner: Rc<RefCell<ScriptState>>,
-    pub(super) rng: Rc<RefCell<SmallRng>>,
     pub(super) entity_id: i64,
 }
 
 impl ScriptCtx {
-    pub(super) fn new(state: ScriptState, rng: Rc<RefCell<SmallRng>>) -> Self {
-        ScriptCtx { inner: Rc::new(RefCell::new(state)), rng, entity_id: -1 }
+    pub(super) fn new(state: ScriptState) -> Self {
+        ScriptCtx { inner: Rc::new(RefCell::new(state)), entity_id: -1 }
     }
 
     pub(super) fn with_entity(&self, id: i64) -> Self {

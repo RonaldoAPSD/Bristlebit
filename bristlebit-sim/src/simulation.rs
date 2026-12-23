@@ -13,7 +13,8 @@
 // docs/bristlebit-phase5.5-plan.md §0.4 for the verified findings behind that
 // split. `Simulation` is the actual sim, extracted from what used to be
 // spread across `bristlebit::play::PlayState`'s methods: it owns every piece
-// of state a script/turn/collision pass reads or writes, and its `step`/
+// of state a script/turn/collision pass reads or writes, all of it in one
+// `SimState` since step 1-5 (state.rs), and its `step`/
 // `late_step`/`on_start` take only device-free types (`InputSnapshot`,
 // `MouseSnapshot`, `GamepadSnapshot`, `Command`) — no `InputManager`,
 // `MouseState`, `GamepadState`, or `winit`/`gilrs` type anywhere in this
@@ -24,8 +25,8 @@
 // `StepInput::external_commands` is the seam-2 fix: commands used to flow
 // only internally (`ctx.submit()` in `on_input` -> `ScriptState::pending_commands`
 // -> that same step's `on_turn`), with no way for anything outside a step
-// to hand it a command. It's merged into `self.commands` at the exact point
-// `PlayState::update` used to snapshot `self.commands` for `on_turn` to
+// to hand it a command. It's merged into `state.commands` at the exact point
+// `PlayState::update` used to snapshot them for `on_turn` to
 // read — see `step`'s own body. A test drives this directly
 // (`tests/external_commands.rs`); Phase 9's netcode is the eventual other
 // caller.
@@ -43,6 +44,8 @@ mod spawn;
 // the single largest remaining piece to pull out. See that file's own
 // header comment.
 mod step;
+// R127: the scripts made from node graphs — see that file's header comment.
+mod graph_scripts;
 // Step 9-1: the scene stack — see that file's header comment.
 pub mod scenes;
 // Step 8-2: tileset-region sprite resolution for `do_on_start` — see that
@@ -63,6 +66,7 @@ use crate::math::Vec2;
 use crate::save::SaveState;
 use crate::scheduler::{TurnModel, TurnScheduler};
 use crate::scripting::{HudDraw, LogEntry, ScriptEngine, ShakeState};
+use crate::state::SimState;
 use crate::world::{EntityId, World};
 use std::rc::Rc;
 
@@ -170,8 +174,8 @@ fn actor_has_physics(world: &World, id: EntityId) -> bool {
 }
 
 /// Every locally-controlled actor, in `EntityId` order (`world.actors` is a
-/// `BTreeMap`, Step 5b) — used only for `on_start`'s camera-entity fallback
-/// on a loaded save, where more than one might plausibly need considering.
+/// `BTreeMap`, Step 5b) — for `fill_gaps_of_old_save`, whose camera follows the
+/// first of them.
 fn local_player_ids(world: &World) -> impl Iterator<Item = EntityId> + '_ {
     world
         .actors
@@ -179,6 +183,9 @@ fn local_player_ids(world: &World) -> impl Iterator<Item = EntityId> + '_ {
         .filter(|(_, a)| matches!(a.controller, Controller::Local(_)))
         .map(|(&id, _)| id)
 }
+
+/// The length of one step, in seconds: 60 a second.
+pub const SIM_DT: f32 = 1.0 / 60.0;
 
 // ── Step input/output ────────────────────────────────────────────────────────
 
@@ -192,7 +199,7 @@ pub struct StepInput<'a> {
     pub gamepad: &'a GamepadSnapshot,
     /// Commands injected from outside — a test harness today
     /// (`tests/external_commands.rs`), a network peer in Phase 9. Merged
-    /// into `self.commands` at the point `bristlebit::play::PlayState::update`
+    /// into `state.commands` at the point `bristlebit::play::PlayState::update`
     /// used to snapshot it for `on_turn` to read (see `step`'s own body).
     /// This is the seam-2 fix.
     ///
@@ -228,7 +235,7 @@ pub struct StepInput<'a> {
 /// reference). `shake_state` reports "a script asked for this just now"; the
 /// caller starts a fresh timer for it. (Camera requests used to come back
 /// here too, as `camera_override`; since Step 9-2 they live on
-/// `Simulation::camera_settings` instead.)
+/// `SimState::camera` instead.)
 #[derive(Default)]
 pub struct StepOutcome {
     pub turn_triggered: bool,
@@ -266,49 +273,18 @@ pub struct AudioRequests {
 pub struct Simulation {
     level: LevelData,
     script_engine: ScriptEngine,
-    /// Deterministic turn order (Step 5f, docs/bristlebit-phase5-plan.md) — see
-    /// `scheduler.rs`'s header comment for the split of responsibility
-    /// between it (a dumb ordering primitive) and `run_actor_turn` (the "is
-    /// this actor local, does it have a command yet" policy). Rebuilt from
-    /// scratch by `rebuild_scheduler` at level load.
-    scheduler: TurnScheduler,
-    globals: BTreeMap<String, rhai::Dynamic>,
-    clips: BTreeMap<String, AnimationClip>,
-    /// This step's commands, keyed by actor id — see `ScriptUpdateResult::commands`'s
-    /// doc comment for why this doesn't accumulate across steps.
-    commands: BTreeMap<i64, Command>,
-    /// How many turns the local player has completed so far this level —
-    /// what `ctx.get_turn_number()` reads.
-    turn_number: i64,
-    /// R16 (7A-5, docs/bristlebit-master-plan.md): incremented once per `step`
-    /// call, regardless of mode or whether a turn actually resolved —
-    /// `step_count() * sim_dt` is what `ctx.get_elapsed()` reads (via
-    /// `StepInput::elapsed`) instead of the caller's own wall-clock time.
-    /// Unlike `turn_number` (which only counts a LOCAL actor's resolved
-    /// turns, meaningful only in turn-based mode), this counts every call
-    /// uniformly, which is what makes it the right basis for "how much sim
-    /// time has passed" in realtime mode too — see this crate's `CLAUDE.md`
-    /// Determinism section: replaying the same input sequence at a
-    /// different real frame rate must produce the same `get_elapsed()`
-    /// progression, which a wall-clock value can never guarantee.
-    step_count: u64,
-    camera_entity: Option<EntityId>,
+    /// The whole of the running game (step 1-5): what a save holds, and all
+    /// that a step may read or change between one call and the next. The other
+    /// fields here come from the level or the project, or last for one step.
+    /// Public, because the host draws it and runs its physics.
+    pub state: SimState,
     /// R136: what the level's `on_start` or `on_load` asked for (a level
     /// change, a load, quitting, a shake). `on_start` returns only log
     /// lines, so the first `step` hands this over as its own outcome.
     start_outcome: StepOutcome,
-    // `exit_targets: HashMap<EntityId, String>` used to live here — Step
-    // 8-1 moved exits onto `World.exits` (R93, see that field's own doc
-    // comment for why the old tile-index reconstruction broke).
+    /// Whether `state` came from a save, so that `on_start` must not spawn
+    /// the level again.
     is_loading_save: bool,
-    /// R7 (7A-3, docs/bristlebit-master-plan.md): the saved scheduler state,
-    /// staged here by `from_save` for `on_start`'s loading-save branch to
-    /// consume (`World` — needed to resolve each actor's `Controller` for
-    /// `TurnScheduler::restore` — isn't available until `on_start` runs).
-    /// Empty for a save written before this field existed (`SaveState`'s
-    /// own `#[serde(default)]`) or a fresh (non-loaded) level, in which
-    /// case `on_start` falls back to `rebuild_scheduler`.
-    pending_scheduler: Vec<(EntityId, u64)>,
     /// Phase 6 Step 7 (docs/bristlebit-phase6-plan.md): built once here, from
     /// `level.collision_layers`, before anything else runs — see
     /// `crate::layers::LayerRegistry`'s own doc comment for why fixed at
@@ -323,7 +299,7 @@ pub struct Simulation {
     /// cost when a script doesn't call `ctx.act(cost)` itself — see
     /// `TurnModel`'s own doc comment (scheduler.rs). Defaults to
     /// `TurnModel::Alternating` (unchanged pre-7.5-7 behavior for every
-    /// project that never calls `set_turn_model`); not part of `SaveState`
+    /// project that never calls `set_turn_model`); not part of `SimState`
     /// or `LevelData` — it's a project-level setting, not per-run state,
     /// same category as `pixels_per_unit`.
     turn_model: TurnModel,
@@ -339,20 +315,12 @@ pub struct Simulation {
     /// Step 9-6: an `Rc` (was a `Box`) so the script engine can share it
     /// to resolve the paths scripts pass to `set_script`/`set_texture`.
     level_source: Rc<dyn LevelSource>,
-    /// Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack, bottom
-    /// to top — see `simulation/scenes.rs`.
-    scenes: Vec<scenes::SceneFrame>,
     /// Step 9-1: this run was started from the editor (F5).
     editor_preview: bool,
     /// Step 9-1: whether the world was paused when this step began — what
     /// `late_step` checks, so a scene popped mid-step can't unpause a step
     /// that already skipped the level's own passes.
     paused_this_step: bool,
-    /// Step 9-2 (docs/bristlebit-master-plan.md §5.8): the camera as scripts
-    /// have set it — play mode reads it every frame (`camera_settings`).
-    camera: crate::scripting::CameraSettings,
-    /// Step 9-3: open menus and the dialogue box — see `crate::ui`.
-    ui: crate::ui::UiModel,
     /// Step 9-5 (docs/bristlebit-master-plan.md §5.8): screen (glyph) cells
     /// one world unit spans at zoom 1, per axis — (1, 1) unless the project
     /// sets a non-8×16 world cell. See `set_world_cell_scale`.
@@ -367,33 +335,23 @@ pub struct Simulation {
 
 impl Simulation {
     pub fn new(level: LevelData) -> Self {
-        let seed = level.seed;
+        let state = SimState::new(level.seed);
         let layers = LayerRegistry::new(&level.collision_layers);
-        let mut script_engine = ScriptEngine::new(seed, layers.clone());
+        let mut script_engine = ScriptEngine::new(layers.clone());
         // Step 9.6-4: what `get_level_width`/`get_level_height` answer.
         script_engine.set_level_size(level.width as i64, level.height as i64);
         Simulation {
             level,
             script_engine,
-            scheduler: TurnScheduler::new(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
-            commands: BTreeMap::new(),
-            turn_number: 0,
-            step_count: 0,
-            camera_entity: None,
+            state,
             start_outcome: StepOutcome::default(),
             is_loading_save: false,
-            pending_scheduler: Vec::new(),
             layers,
             turn_model: TurnModel::default(),
             ai_turns_per_step: 1,
             level_source: Rc::new(NullLevelSource),
-            scenes: Vec::new(),
             editor_preview: false,
             paused_this_step: false,
-            camera: Default::default(),
-            ui: Default::default(),
             world_cell_scale: (1.0, 1.0),
             sprite_regions: BTreeMap::new(),
             missing_clips: Default::default(),
@@ -481,30 +439,41 @@ impl Simulation {
         self.ai_turns_per_step = n.clamp(1, 1024);
     }
 
-    /// `globals`/`clips` come from a loaded `SaveState` — defect D17 fix
-    /// (Step 5c, docs/bristlebit-phase5-plan.md). `on_start`'s `is_loading_save`
-    /// branch deliberately never re-runs a script's own `on_start`, so
-    /// nothing else would populate these otherwise (several scripts'
-    /// `on_start` writes are unconditional — re-running them on load would
-    /// silently reset state like a re-healed enemy).
-    /// R7 (7A-3, docs/bristlebit-master-plan.md): `turn_number`/`scheduler`
-    /// come from the same `SaveState` as `globals`/`clips` — see
-    /// `pending_scheduler`'s own doc comment for why the scheduler restore
-    /// itself waits until `on_start`.
-    pub fn from_save(
-        level: LevelData,
-        globals: BTreeMap<String, rhai::Dynamic>,
-        clips: BTreeMap<String, AnimationClip>,
-        turn_number: u64,
-        scheduler: Vec<(EntityId, u64)>,
-    ) -> Self {
+    /// Goes on with a saved game. `level` is the file `save.level_path`
+    /// names, read again. `on_start` still has to be called; it then prepares
+    /// the scripts and runs their `on_load`, and never `on_start`, which would
+    /// put back starting values such as a full health bar.
+    pub fn from_save(level: LevelData, save: SaveState) -> Self {
         let mut sim = Self::new(level);
         sim.is_loading_save = true;
-        sim.globals = globals;
-        sim.clips = clips;
-        sim.turn_number = turn_number as i64;
-        sim.pending_scheduler = scheduler;
+        let fresh = std::mem::replace(&mut sim.state, save.state);
+        if save.version == 0 {
+            sim.fill_gaps_of_old_save(fresh);
+        }
         sim
+    }
+
+    /// What a save from before step 1-5 did not say, filled in the way loading
+    /// always used to: the random stream starts again from the level's seed
+    /// (`fresh` is a new game's state), and the camera follows the player.
+    fn fill_gaps_of_old_save(&mut self, fresh: SimState) {
+        self.state.random = fresh.random;
+        self.state.camera_entity = local_player_ids(&self.state.world).next();
+        if self.state.scheduler.is_empty() {
+            self.rebuild_scheduler();
+        }
+        self.restore_legacy_exits();
+    }
+
+    /// The game as a save holds it, right now.
+    pub fn save(&self) -> SaveState {
+        SaveState::new(self.level.path.clone(), self.state.clone())
+    }
+
+    /// How long the level has been running, in seconds of game time: what
+    /// `get_elapsed()` gives. A paused world still counts.
+    pub fn elapsed(&self) -> f32 {
+        self.state.step_count as f32 * SIM_DT
     }
 
     pub fn level(&self) -> &LevelData {
@@ -518,61 +487,20 @@ impl Simulation {
     pub fn layers(&self) -> &LayerRegistry {
         &self.layers
     }
-    /// Step 9-2: the camera as scripts have set it (target, zoom, bounds,
-    /// follow speed). Not saved: a script that wants its camera back after a
-    /// load sets it again in `on_load`.
-    pub fn camera_settings(&self) -> crate::scripting::CameraSettings {
-        self.camera
-    }
-
     /// Step 9-3: open menus and the dialogue box, for drawing.
     pub fn ui(&self) -> &crate::ui::UiModel {
-        &self.ui
-    }
-
-    /// Step 9-3: the widgets a loaded save had open (`SaveState::ui`).
-    pub fn set_saved_ui(&mut self, ui: crate::ui::UiModel) {
-        self.script_engine.set_ui_view(ui.clone());
-        self.ui = ui;
-    }
-
-    pub fn camera_entity(&self) -> Option<EntityId> {
-        self.camera_entity
+        &self.state.ui
     }
     /// Whose turn is up — lets a caller target `StepInput::external_commands`
     /// at the right actor.
     pub fn current_actor(&self) -> Option<EntityId> {
-        self.scheduler.peek()
-    }
-    /// How many turns the local player has completed — the save-side
-    /// counterpart to `ctx.get_turn_number()`, and one of the two fields
-    /// R7 (7A-3, docs/bristlebit-master-plan.md) adds to `SaveState`.
-    pub fn turn_number(&self) -> i64 {
-        self.turn_number
-    }
-    /// R16 (7A-5, docs/bristlebit-master-plan.md): how many `step` calls have
-    /// completed so far — see `step_count`'s own doc comment for why a
-    /// caller building this step's `StepInput::elapsed` should multiply
-    /// this (read BEFORE calling `step`) by its own fixed timestep instead
-    /// of using wall-clock time.
-    pub fn step_count(&self) -> u64 {
-        self.step_count
-    }
-    /// The scheduler's exact (actor, due) state — see
-    /// `TurnScheduler::snapshot`'s own doc comment.
-    pub fn scheduler_snapshot(&self) -> Vec<(EntityId, u64)> {
-        self.scheduler.snapshot()
+        self.state.scheduler.peek()
     }
     pub fn globals(&self) -> &BTreeMap<String, rhai::Dynamic> {
-        &self.globals
-    }
-    /// Step 9.5-5: the globals, writable — for tests and tools that set up
-    /// a situation directly (a wave, a score) rather than playing to it.
-    pub fn globals_mut(&mut self) -> &mut BTreeMap<String, rhai::Dynamic> {
-        &mut self.globals
+        &self.state.globals
     }
     pub fn clips(&self) -> &BTreeMap<String, AnimationClip> {
-        &self.clips
+        &self.state.clips
     }
     pub fn pending_hud_draws(&self) -> &[HudDraw] {
         &self.script_engine.pending_hud_draws
@@ -592,22 +520,20 @@ impl Simulation {
         }
     }
 
-    /// (Re)populate `self.scheduler` from every entity `World` currently has
-    /// an `Actor` component for. Iterates `world.actors` (a `BTreeMap`, Step
-    /// 5b) in ascending `EntityId` order for a reproducible insertion
-    /// sequence, though `TurnScheduler::insert`'s own rank/id tiebreak
-    /// already makes the *outcome* order-independent.
-    fn rebuild_scheduler(&mut self, world: &World) {
-        self.scheduler = TurnScheduler::new();
-        for (&id, actor) in &world.actors {
-            self.scheduler.insert(id, actor.controller);
+    /// Starts the turn order from every `Actor` in the world. Goes through
+    /// `world.actors` (a `BTreeMap`, Step 5b) in ascending `EntityId` order,
+    /// though `TurnScheduler::insert`'s own rank/id tiebreak already makes the
+    /// *outcome* order-independent.
+    fn rebuild_scheduler(&mut self) {
+        self.state.scheduler = TurnScheduler::new();
+        for (&id, actor) in &self.state.world.actors {
+            self.state.scheduler.insert(id, actor.controller);
         }
     }
 
     /// Rebuilds `World.exits` for a save written before Step 8-1 — the
-    /// only kind of `World` that can reach `on_start`'s loading branch
-    /// without them (`World.exits` is `#[serde(default)]`). Such a save's
-    /// world was spawned by the pre-8-1 `do_on_start`, which gave every
+    /// only kind of `World` that can be loaded without them (`World.exits` is
+    /// `#[serde(default)]`). Such a save's world was spawned by the pre-8-1 `do_on_start`, which gave every
     /// tile an entity, in order, starting at id 1 — so "exit id = tile
     /// index plus one" (R7's original `index_exits`, 7A-3) is still
     /// exactly right for it. Which tile list: `level.tiles` if the level file is still a
@@ -617,7 +543,8 @@ impl Simulation {
     /// Skipped when the world already carries exits, or has a tilemap
     /// (then it's a post-8-1 save, and its exits — if it has none — really
     /// are none).
-    fn restore_legacy_exits(&self, world: &mut World) {
+    fn restore_legacy_exits(&mut self) {
+        let world = &mut self.state.world;
         if !world.exits.is_empty() || !world.tilemaps.is_empty() {
             return;
         }

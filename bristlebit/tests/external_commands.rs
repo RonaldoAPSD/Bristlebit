@@ -45,22 +45,18 @@ fn an_externally_supplied_command_resolves_a_turn_with_no_key_ever_pressed() {
         cost: None,
     }];
 
-    let outcome = h.sim.step(
-        &mut h.world,
-        StepInput {
-            input: &empty_input,
-            mouse,
-            gamepad: &gamepad,
-            external_commands: &external,
-            animating: &[],
-            camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: h.elapsed,
-            viewport_w: h.viewport_width,
-            viewport_h: h.viewport_height,
-        },
-        &mut h.persistent,
-    );
+    let outcome = h.sim.step(StepInput {
+        input: &empty_input,
+        mouse,
+        gamepad: &gamepad,
+        external_commands: &external,
+        animating: &[],
+        camera_origin: Vec2::ZERO,
+        sim_dt: 1.0 / 60.0,
+        elapsed: h.sim.elapsed(),
+        viewport_w: h.viewport_width,
+        viewport_h: h.viewport_height,
+    });
 
     assert!(
         outcome.turn_triggered,
@@ -93,22 +89,18 @@ fn an_external_command_for_an_actor_not_awaiting_input_is_silently_ignored_this_
         cost: None,
     }];
 
-    let outcome = h.sim.step(
-        &mut h.world,
-        StepInput {
-            input: &empty_input,
-            mouse,
-            gamepad: &gamepad,
-            external_commands: &external,
-            animating: &[],
-            camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: h.elapsed,
-            viewport_w: h.viewport_width,
-            viewport_h: h.viewport_height,
-        },
-        &mut h.persistent,
-    );
+    let outcome = h.sim.step(StepInput {
+        input: &empty_input,
+        mouse,
+        gamepad: &gamepad,
+        external_commands: &external,
+        animating: &[],
+        camera_origin: Vec2::ZERO,
+        sim_dt: 1.0 / 60.0,
+        elapsed: h.sim.elapsed(),
+        viewport_w: h.viewport_width,
+        viewport_h: h.viewport_height,
+    });
 
     assert!(
         !outcome.turn_triggered,

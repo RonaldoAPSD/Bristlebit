@@ -13,14 +13,12 @@
 // one place that sequence lives — both callers just supply the values that
 // differ between them.
 //
-// Deliberately a free function, not a method on `Engine` or `PlayState` —
-// "extracting the loop body, not restructuring ownership" (Phase 5 plan,
-// step 5d): `World` still lives on `Engine`, `PlayState` still owns the
-// script engine. This is scaffolding toward the real `Simulation::step()`
-// a later Phase 5 step builds (§5.4 seam 1 in the refactor plan), not that
-// seam itself.
+// Deliberately a free function, not a method on `Engine` or `PlayState`. The
+// game itself is in `PlayState`'s `Simulation` (`SimState`, step 1-5), so this
+// borrows its world for physics and collisions through `GameState::world_mut`.
+// Step 1-6 moves those two into the simulation.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use crate::audio::AudioEngine;
 use crate::engine::{GameState, UpdateContext};
@@ -29,7 +27,7 @@ use crate::input::InputManager;
 use crate::mouse::MouseState;
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::math::Vec2;
-use bristlebit_sim::world::{EntityId, World};
+use bristlebit_sim::world::EntityId;
 
 /// What a caller needs back after one step.
 pub struct StepResult {
@@ -69,12 +67,10 @@ pub struct StepResult {
 #[allow(clippy::too_many_arguments)]
 pub fn step(
     state: &mut dyn GameState,
-    world: &mut World,
     input: &mut InputManager,
     mouse: &mut MouseState,
     gamepad: &mut GamepadState,
     events: &mut EventBus,
-    persistent: &mut BTreeMap<String, rhai::Dynamic>,
     audio: &mut AudioEngine,
     // Phase 6 Step 10 (docs/bristlebit-phase6-plan.md): caller-owned (`Engine`
     // holds this across frames), instead of this function allocating a fresh
@@ -94,7 +90,10 @@ pub fn step(
     gate_late_phase_on_turn: bool,
 ) -> StepResult {
     events.clear();
-    world.snapshot_positions_into(prev_positions);
+    prev_positions.clear();
+    if let Some(world) = state.world_mut() {
+        world.snapshot_positions_into(prev_positions);
+    }
 
     // This step claims whatever presses are sitting in the input buffer —
     // see input::INPUT_BUFFER_WINDOW. A later step (this frame, or a future
@@ -108,7 +107,6 @@ pub fn step(
     let mut turn_triggered = false;
 
     state.update(UpdateContext {
-        world: &mut *world,
         input: &mut *input,
         mouse: &*mouse,
         gamepad: &*gamepad,
@@ -121,7 +119,6 @@ pub fn step(
         turn_triggered: &mut turn_triggered,
         viewport_width,
         viewport_height,
-        persistent: &mut *persistent,
         audio: &mut *audio,
     });
 
@@ -140,13 +137,14 @@ pub fn step(
         // specifically so this never mattered functionally — but the call
         // itself was still dead weight asserting a physics model turn-based
         // play doesn't have). Only realtime mode integrates now.
-        if !gate_late_phase_on_turn {
-            world.integrate_physics(physics_dt);
+        if let Some(world) = state.world_mut() {
+            if !gate_late_phase_on_turn {
+                world.integrate_physics(physics_dt);
+            }
+            world.detect_collisions(events);
         }
-        world.detect_collisions(events);
 
         state.late_update(UpdateContext {
-            world: &mut *world,
             input: &mut *input,
             mouse: &*mouse,
             gamepad: &*gamepad,
@@ -159,7 +157,6 @@ pub fn step(
             turn_triggered: &mut turn_triggered,
             viewport_width,
             viewport_height,
-            persistent: &mut *persistent,
             audio: &mut *audio,
         });
     }

@@ -1,7 +1,7 @@
 // simulation/spawn_tests.rs — regression coverage for 7.5-12's (R34,
 // docs/bristlebit-master-plan.md §5.6) graph/script concatenation collision
 // check in `do_on_start`, exercised through the real `Simulation::on_start`
-// entry point rather than just the extracted `concatenation_collisions`
+// entry point rather than just the extracted `shared_functions`
 // predicate `graph/codegen_tests.rs` already covers at the unit level.
 // Split into its own sibling file rather than appended to `spawn.rs` for
 // the same 750-line-limit reason every other `*_tests.rs` sibling in this
@@ -62,9 +62,7 @@ fn a_graph_and_script_defining_the_same_lifecycle_fn_fails_to_compile_with_a_log
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(source));
 
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 10, 10, &mut persistent);
+    let logs = sim.on_start(10, 10);
 
     assert!(
         logs.iter().any(|l| l.text.contains("both define") && l.text.contains("on_start")),
@@ -75,7 +73,7 @@ fn a_graph_and_script_defining_the_same_lifecycle_fn_fails_to_compile_with_a_log
     // component was attached for the colliding tile's entity (id 1: the
     // player spawns after the tile loop, so the tile itself is entity 1).
     assert!(
-        world.scripts.get(&1).is_none(),
+        sim.state.world.scripts.get(&1).is_none(),
         "a colliding tile must not attach a script rather than run an ambiguous one"
     );
 }
@@ -89,14 +87,15 @@ fn a_graph_and_script_defining_different_lifecycle_fns_combine_normally() {
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(source));
 
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 10, 10, &mut persistent);
+    let logs = sim.on_start(10, 10);
 
     assert!(
         !logs.iter().any(|l| l.text.contains("both define")),
         "no real collision here, must not be reported as one: {:?}",
         logs.iter().map(|l| &l.text).collect::<Vec<_>>()
     );
-    assert!(world.scripts.get(&1).is_some(), "the combined script must still attach normally");
+    assert!(
+        sim.state.world.scripts.get(&1).is_some(),
+        "the combined script must still attach normally"
+    );
 }

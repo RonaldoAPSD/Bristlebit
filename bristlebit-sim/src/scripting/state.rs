@@ -12,6 +12,7 @@ use std::rc::Rc;
 use crate::color::Color;
 use crate::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use crate::components::{AnimationClip, SpriteSource};
+use crate::state::SimState;
 use crate::world::World;
 
 use super::types::*;
@@ -363,10 +364,13 @@ pub(super) struct ScriptState {
 
     pub(super) globals: BTreeMap<String, rhai::Dynamic>,
     /// Script-registered animation definitions (Step 3c), threaded through
-    /// the same in/out-per-frame pattern as `globals` since — like
-    /// globals — these live on `PlayState`, not `World`.
+    /// the same in/out-per-pass pattern as `globals`: both are part of
+    /// `SimState`.
     pub(super) clips: BTreeMap<String, AnimationClip>,
     pub(super) persistent: BTreeMap<String, rhai::Dynamic>,
+    /// `SimState::random`. Drawing from it takes effect at once, not at the
+    /// end of the pass, so each script goes on from where the last one was.
+    pub(super) random: crate::random::RandomStream,
     /// R9 (7A-1, docs/bristlebit-master-plan.md): set by `clear_all_persistent`
     /// instead of clearing `pending_persistent` directly — see that
     /// method's own doc comment (api.rs) for why clearing the write queue
@@ -391,8 +395,8 @@ pub(super) struct ScriptState {
     pub(super) commands: BTreeMap<i64, Command>,
     /// How many turns the local player has completed so far this level —
     /// what `ctx.get_turn_number()` reads (Step 5f, docs/bristlebit-phase5-plan.md).
-    /// Engine-tracked plain data, not a script global: `PlayState::turn_number`
-    /// increments it directly in `run_actor_turn` right after the player's
+    /// Engine-tracked plain data, not a script global: `SimState::turn_number`
+    /// goes up directly in `run_actor_turn` right after the player's
     /// own `on_turn` consumes a turn, so unlike the old "turn" global this
     /// has no same-pass deferred-write lag to guard against.
     pub(super) turn_number: i64,
@@ -469,7 +473,7 @@ pub(super) struct ScriptState {
     /// plan.md §5.6) — `(entity id, script path)`. Applied in `apply_ctx`
     /// with the same ghost-component guard `pending_tags` uses (R10): no
     /// `Script` for an entity nothing else spawned this pass. A successful
-    /// attach also queues the entity onto `ScriptEngine::pending_on_start`
+    /// attach also queues the entity onto `SimState::waiting_for_on_start`
     /// so its `on_start` runs at the next step boundary, not this one —
     /// this pass's own `scripted` list (in whichever `run_*` queued this
     /// write) was already snapshotted before the attach lands.
@@ -492,13 +496,7 @@ pub(super) struct ScriptState {
     /// use (7.5-1, R32) — `set_var(id, "k", ())` must store unit, not alias
     /// `remove_var(id, "k")`.
     pub(super) pending_vars: Vec<(i64, String, PendingWrite)>,
-    /// Phase 6 Step 9 (docs/bristlebit-phase6-plan.md): `mem::take`n out of
-    /// `ScriptEngine.timers` at the start of whichever `run_*` method built
-    /// this `ScriptState`, and put back by `apply_ctx` before it returns —
-    /// same round-trip shape `globals`/`clips`/`persistent` already use
-    /// (Step 3), just entirely internal to `ScriptEngine` rather than
-    /// surfacing through `ScriptUpdateResult`. `BTreeMap` outer and inner,
-    /// matching `ScriptEngine.timers`'s own doc comment for why.
+    /// `SimState::timers`, lent to this pass — see `from_snapshot`.
     pub(super) timers: BTreeMap<crate::world::EntityId, BTreeMap<String, TimerState>>,
     /// `ctx.submit()`'s write queue (Step 5e, docs/bristlebit-phase5-plan.md)
     /// — meaningful only from `on_input`; see `commands`'s own doc comment
@@ -545,27 +543,13 @@ impl std::ops::Deref for ScriptState {
     }
 }
 
-/// The thirteen fields every `ScriptState` constructor below needs beyond
-/// `world`/`snapshot`/`persistent` — introduced at Step 7.5-10 (docs/
-/// bristlebit-master-plan.md §5.6) to replace the positional-argument lists
-/// `from_world`/`from_snapshot`, and every `run_*` method in `engine.rs`/
-/// `lifecycle.rs`/`collisions.rs` that calls them, had each accumulated one
-/// field at a time as this crate grew (`input`/`mouse`/`gamepad` in Phase 5,
-/// `commands`/`turn_number` in Step 5f, `viewport_size` later still). Two
-/// same-typed positional arguments in a row (`delta_time`/`elapsed`, both
-/// `f32`) is exactly the shape a call site can transpose and have the
-/// compiler say nothing — named struct fields can't be. `persistent` is
-/// deliberately NOT a field here: every caller takes it as `&mut` and reads
-/// it back out after the call (`std::mem::take` on the way in, restored via
-/// `ScriptUpdateResult::persistent` on the way out), which a struct field
-/// consumed by value can't express as cleanly. `spawns`/`animating` (the
-/// latter lives on the `run_*` methods that take it directly, not here —
-/// see `ScriptState.animating`'s own doc comment for why `run_on_start_all`/
-/// `run_on_load_all`/`run_collisions` never populate it) are borrowed, not
-/// owned, hence the lifetime. `pub`, not `pub(super)` — unlike `ScriptState`
-/// itself, this is built by every `run_*` method's own caller
-/// (`simulation.rs`/`simulation/step.rs`/`simulation/spawn.rs`, outside
-/// `scripting` entirely), not just from within this module.
+/// What a pass needs that is not part of the game's own state (`SimState`):
+/// this step's timing and input, and what the screen looks like. Named fields
+/// (Step 7.5-10) rather than a list of arguments, because two in a row of the
+/// same type (`delta_time`/`elapsed`, both `f32`) are easy to swap without the
+/// compiler noticing. `spawns` is borrowed from the level, hence the lifetime.
+/// `pub`, not `pub(super)` — unlike `ScriptState` itself, this is built by
+/// every `run_*` method's own caller (`simulation/`, outside `scripting`).
 pub struct PassArgs<'a> {
     pub delta_time: f32,
     pub elapsed: f32,
@@ -573,11 +557,8 @@ pub struct PassArgs<'a> {
     pub mouse: MouseSnapshot,
     pub gamepad: GamepadSnapshot,
     pub spawns: &'a BTreeMap<String, (f32, f32)>,
-    pub globals: BTreeMap<String, rhai::Dynamic>,
-    pub clips: BTreeMap<String, AnimationClip>,
     pub camera_pos: crate::math::Vec2,
     pub commands: BTreeMap<i64, Command>,
-    pub turn_number: i64,
     pub viewport_size: (usize, usize),
 }
 
@@ -591,25 +572,28 @@ impl ScriptState {
     /// comment). Frequent callers should build a `WorldSnapshot` once and
     /// call `from_snapshot` instead.
     pub(super) fn from_world(
-        world: &World,
+        state: &mut SimState,
         layers: &crate::layers::LayerRegistry,
-        persistent: BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
     ) -> Self {
-        let snapshot = Rc::new(WorldSnapshot::build(world, layers, args.spawns));
-        Self::from_snapshot(snapshot, world.next_id, persistent, args)
+        let snapshot = Rc::new(WorldSnapshot::build(&state.world, layers, args.spawns));
+        Self::from_snapshot(state, snapshot, args)
     }
 
     /// The frequent-caller path: `snapshot` was already built once this
-    /// step (`PlayState::update`, play.rs) and is shared — `Rc::clone`
-    /// below is O(1), not another full pass over `World`. `next_spawn_id`
-    /// is still read fresh from `World` (not the frozen snapshot) since
-    /// `apply_ctx` updates `world.next_id` directly and a later pass this
-    /// same step must see any spawn an earlier one made.
+    /// step (`Simulation::step`) and is shared — an `Rc` clone is O(1), not
+    /// another full pass over `World`. `next_spawn_id` is still read fresh
+    /// from `World` (not the frozen snapshot) since `apply_ctx` updates
+    /// `world.next_id` directly and a later pass this same step must see any
+    /// spawn an earlier one made.
+    ///
+    /// The maps scripts read and write are lent to the pass: taken out of
+    /// `state` here, and put back by `apply_ctx`, which every pass ends with.
+    /// Taking them costs nothing, where copying them would cost the whole
+    /// map several times a step.
     pub(super) fn from_snapshot(
+        state: &mut SimState,
         snapshot: Rc<WorldSnapshot>,
-        next_spawn_id: crate::world::EntityId,
-        persistent: BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
     ) -> Self {
         // `spawns` deliberately unused here — the snapshot's copy is built
@@ -623,11 +607,8 @@ impl ScriptState {
             input,
             mouse,
             gamepad,
-            globals,
-            clips,
             camera_pos,
             commands,
-            turn_number,
             viewport_size,
             ..
         } = args;
@@ -641,7 +622,7 @@ impl ScriptState {
             snapshot,
             delta_time,
             elapsed,
-            next_spawn_id,
+            next_spawn_id: state.world.next_id,
             input,
             mouse_pos,
             mouse_held,
@@ -649,13 +630,14 @@ impl ScriptState {
             gamepad_held,
             gamepad_pressed,
             gamepad_axes,
-            globals,
-            clips,
-            persistent,
+            globals: std::mem::take(&mut state.globals),
+            clips: std::mem::take(&mut state.clips),
+            persistent: std::mem::take(&mut state.persistent),
+            random: state.random.clone(),
             pending_persistent_clear_all: false,
             logged_bad_colors: BTreeSet::new(),
             commands,
-            turn_number,
+            turn_number: state.turn_number,
             camera_pos: (camera_pos.x, camera_pos.y),
             viewport_size,
             pending_velocities: Vec::new(),
@@ -686,7 +668,7 @@ impl ScriptState {
             pending_set_frame: Vec::new(),
             pending_persistent: BTreeMap::new(),
             pending_camera: Default::default(),
-            camera_view: Default::default(),
+            camera_view: state.camera,
             cell_scale: (1.0, 1.0),
             level_size: (0, 0),
             ui: Default::default(),
@@ -708,7 +690,7 @@ impl ScriptState {
             pending_collider_locked: Vec::new(),
             pending_timers: Vec::new(),
             pending_vars: Vec::new(),
-            timers: BTreeMap::new(),
+            timers: std::mem::take(&mut state.timers),
             pending_commands: Vec::new(),
             pending_act_cost: None,
             pending_speed: Vec::new(),

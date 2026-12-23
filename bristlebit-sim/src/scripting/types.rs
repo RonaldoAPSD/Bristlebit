@@ -3,6 +3,7 @@
 use crate::color::Color;
 use crate::command::Command;
 use crate::world::EntityId;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The scripting API's breaking-change generation, returned by
@@ -66,9 +67,6 @@ pub struct ScriptUpdateResult {
     pub pending_level: Option<String>,
     pub pending_save: Option<String>,
     pub pending_load: Option<String>,
-    pub globals: BTreeMap<String, rhai::Dynamic>,
-    pub clips: BTreeMap<String, crate::components::AnimationClip>,
-    pub persistent: BTreeMap<String, rhai::Dynamic>,
     /// Step 9-2: this pass's camera requests (was `camera_override:
     /// Option<Vec2>`, `set_camera` alone).
     pub camera: super::camera::CameraWrites,
@@ -99,7 +97,7 @@ pub struct ScriptUpdateResult {
     /// took over `ctx.trigger_turn`'s old job.
     pub act_cost: Option<f64>,
     /// Entities `ctx.despawn()` queued this pass, so a caller that tracks
-    /// per-entity state outside `World` (`PlayState::scheduler`) can clean
+    /// per-entity state outside `World` (`SimState::scheduler`) can clean
     /// up too — added alongside the turn scheduler (Step 5f), since a
     /// despawned actor left in `TurnScheduler`'s queue would otherwise
     /// cycle a dead turn slot forever (harmless, but a leak).
@@ -161,7 +159,7 @@ pub enum PendingWrite {
 }
 
 /// A named timer's real state — Step 7.5-8 (docs/bristlebit-master-plan.md
-/// §5.6, D22 fix). Used to be a single `f64` in `ScriptEngine.timers`,
+/// §5.6, D22 fix). Used to be a single `f64` in the timer store,
 /// overloaded to mean four different things by its sign and magnitude:
 /// `> 0.0` running, `<= 0.0 && > -500.0` fired-but-not-yet-consumed, and
 /// `-1.0` doing double duty for BOTH "cancelled" and "just consumed"
@@ -176,7 +174,7 @@ pub enum PendingWrite {
 /// fired, either. A real enum removes the ambiguity structurally: each
 /// state means exactly one thing, and there's no shared representation
 /// left for two different states to collide into.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum TimerState {
     /// Counting down; the `f32` is real seconds remaining. Ticked once per
     /// real step (`run_scripts`, engine.rs) by `sim_dt` — `start_timer`'s

@@ -179,13 +179,9 @@ fn level_with_exit(name: &str) -> (LevelData, std::path::PathBuf) {
     (data, target_path)
 }
 
-fn collide_player_with_exit(
-    play: &mut PlayState,
-    world: &mut World,
-    exit_id: EntityId,
-) -> Option<Transition> {
+fn collide_player_with_exit(play: &mut PlayState, exit_id: EntityId) -> Option<Transition> {
     let mut events = EventBus::new();
-    let player_id = world.find_by_tag("player").expect("player should have spawned");
+    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
     events.emit(GameEvent::Collision { entity_a: player_id, entity_b: exit_id });
 
     let mut input = InputManager::new();
@@ -194,11 +190,9 @@ fn collide_player_with_exit(
     let prev_positions: HashMap<EntityId, Vec2> = HashMap::new();
     let mut quit = false;
     let mut turn_triggered = false;
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
     let mut audio = AudioEngine::new();
 
     play.late_update(UpdateContext {
-        world,
         input: &mut input,
         mouse: &mouse,
         gamepad: &gamepad,
@@ -211,7 +205,6 @@ fn collide_player_with_exit(
         turn_triggered: &mut turn_triggered,
         viewport_width: 20,
         viewport_height: 10,
-        persistent: &mut persistent,
         audio: &mut audio,
     });
 
@@ -222,15 +215,13 @@ fn collide_player_with_exit(
 fn a_locked_exit_does_not_trigger_a_level_transition() {
     let (data, target_path) = level_with_exit("locked");
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
-    let exit_id = world.find_by_tag("exit").expect("exit entity should have spawned");
-    world.colliders.get_mut(&exit_id).unwrap().locked = true;
+    let exit_id = play.state().world.find_by_tag("exit").expect("exit entity should have spawned");
+    play.state_mut().world.colliders.get_mut(&exit_id).unwrap().locked = true;
 
-    let transition = collide_player_with_exit(&mut play, &mut world, exit_id);
+    let transition = collide_player_with_exit(&mut play, exit_id);
     assert!(transition.is_none(), "a locked exit must not trigger a level transition");
     let _ = std::fs::remove_file(&target_path);
 }
@@ -239,18 +230,16 @@ fn a_locked_exit_does_not_trigger_a_level_transition() {
 fn an_unlocked_exit_triggers_a_level_transition() {
     let (data, target_path) = level_with_exit("unlocked");
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
-    let exit_id = world.find_by_tag("exit").expect("exit entity should have spawned");
+    let exit_id = play.state().world.find_by_tag("exit").expect("exit entity should have spawned");
     assert!(
-        !world.colliders.get(&exit_id).unwrap().locked,
+        !play.state().world.colliders.get(&exit_id).unwrap().locked,
         "an exit should be unlocked by default"
     );
 
-    let transition = collide_player_with_exit(&mut play, &mut world, exit_id);
+    let transition = collide_player_with_exit(&mut play, exit_id);
     assert!(
         matches!(transition, Some(Transition::ToPlay(_))),
         "an unlocked exit must trigger a level transition"
@@ -265,24 +254,23 @@ fn setting_the_collider_layer_to_the_string_locked_no_longer_blocks_the_exit() {
     // layer (e.g. for collision filtering) must not resurrect the old bug.
     let (data, target_path) = level_with_exit("layer_locked");
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
-    let exit_id = world.find_by_tag("exit").expect("exit entity should have spawned");
+    let exit_id = play.state().world.find_by_tag("exit").expect("exit entity should have spawned");
     // A throwaway/empty registry is fine here: this test isn't exercising
     // collision-layer bit resolution at all (Phase 6 Step 7,
     // docs/bristlebit-phase6-plan.md) — the entire point is that the STRING
     // "locked" must be meaningless to the exit-gating logic now, no matter
     // what it resolves to.
-    world
+    play.state_mut()
+        .world
         .colliders
         .get_mut(&exit_id)
         .unwrap()
         .set_layer(&bristlebit_sim::layers::LayerRegistry::default(), "locked");
 
-    let transition = collide_player_with_exit(&mut play, &mut world, exit_id);
+    let transition = collide_player_with_exit(&mut play, exit_id);
     assert!(
         matches!(transition, Some(Transition::ToPlay(_))),
         "the layer name \"locked\" must be meaningless now — only Collider::locked gates the exit"
@@ -346,10 +334,8 @@ fn tile_z_uses_only_the_authored_layer_not_a_tag_based_offset() {
     let player_layer = data.player.layer;
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
     // Step 8-1 (docs/bristlebit-master-plan.md §5.7): floor/wall/water are
     // static, so they're `Tilemap` cells now, not entities with a `Sprite`
@@ -363,7 +349,7 @@ fn tile_z_uses_only_the_authored_layer_not_a_tag_based_offset() {
         "water" => 4.0,
         _ => 5.0,
     };
-    let list = DrawList::from_world(&world);
+    let list = DrawList::from_world(&play.state().world);
     let z_of = |tag: &str| {
         list.commands
             .iter()
@@ -390,13 +376,11 @@ fn tile_z_uses_only_the_authored_layer_not_a_tag_based_offset() {
 fn player_collider_size_defaults_to_the_legacy_hardcoded_value() {
     let data = LevelData::empty(10, 10);
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
-    let player_id = world.find_by_tag("player").expect("player should have spawned");
-    let col = world.colliders.get(&player_id).unwrap();
+    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
+    let col = play.state().world.colliders.get(&player_id).unwrap();
     assert_eq!(
         (col.width, col.height),
         (0.75, 0.75),
@@ -410,13 +394,11 @@ fn player_collider_size_is_configurable_per_level() {
     data.player.collider_w = 2.0;
     data.player.collider_h = 1.5;
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
-    let player_id = world.find_by_tag("player").expect("player should have spawned");
-    let col = world.colliders.get(&player_id).unwrap();
+    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
+    let col = play.state().world.colliders.get(&player_id).unwrap();
     assert_eq!((col.width, col.height), (2.0, 1.5));
 }
 
@@ -428,13 +410,11 @@ fn player_collider_size_is_configurable_per_level() {
 fn player_layer_defaults_to_the_legacy_hardcoded_z_player_value() {
     let data = LevelData::empty(10, 10);
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
-    let player_id = world.find_by_tag("player").expect("player should have spawned");
-    let z = world.sprites.get(&player_id).unwrap().layer;
+    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
+    let z = play.state().world.sprites.get(&player_id).unwrap().layer;
     assert_eq!(
         z, 15,
         "must match the value that used to be the hardcoded Z_PLAYER constant in play.rs"
@@ -446,13 +426,11 @@ fn player_layer_is_configurable_per_level() {
     let mut data = LevelData::empty(10, 10);
     data.player.layer = 42;
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
-    let player_id = world.find_by_tag("player").expect("player should have spawned");
-    let z = world.sprites.get(&player_id).unwrap().layer;
+    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
+    let z = play.state().world.sprites.get(&player_id).unwrap().layer;
     assert_eq!(z, 42);
 }
 
@@ -510,15 +488,13 @@ fn playstate_rng_differs_across_level_seeds() {
 fn script_camera_origin_uses_the_full_viewport_now_that_the_hud_bars_are_gone() {
     let data = LevelData::empty(40, 20); // player.camera_follow defaults true
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 40, 20, &mut persistent);
+    play.on_start(&mut events, 40, 20);
 
     // Move the player off-center (but still inside the clamp range) so the
     // camera has a non-trivial offset to compute.
-    let player_id = world.find_by_tag("player").expect("player should have spawned");
-    world.transforms.get_mut(&player_id).unwrap().position = Vec2::new(20.0, 10.0);
+    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
+    play.state_mut().world.transforms.get_mut(&player_id).unwrap().position = Vec2::new(20.0, 10.0);
 
     let mut input = InputManager::new();
     let mouse = MouseState::new();
@@ -529,7 +505,6 @@ fn script_camera_origin_uses_the_full_viewport_now_that_the_hud_bars_are_gone() 
     let mut audio = AudioEngine::new();
 
     play.update(UpdateContext {
-        world: &mut world,
         input: &mut input,
         mouse: &mouse,
         gamepad: &gamepad,
@@ -542,7 +517,6 @@ fn script_camera_origin_uses_the_full_viewport_now_that_the_hud_bars_are_gone() 
         turn_triggered: &mut turn_triggered,
         viewport_width: 40,
         viewport_height: 20,
-        persistent: &mut persistent,
         audio: &mut audio,
     });
 
@@ -647,10 +621,8 @@ fn get_elapsed_derives_from_step_count_not_the_wall_clock_value_passed_in() {
     data.tiles.push(tile);
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 10, 10, &mut persistent);
+    play.on_start(&mut events, 10, 10);
 
     const SIM_DT: f32 = 1.0 / 60.0; // mirrors engine.rs's own SIM_DT
     let steps = 5;
@@ -663,7 +635,6 @@ fn get_elapsed_derives_from_step_count_not_the_wall_clock_value_passed_in() {
         let mut quit = false;
         let mut turn_triggered = false;
         play.update(UpdateContext {
-            world: &mut world,
             input: &mut input,
             mouse: &mouse,
             gamepad: &gamepad,
@@ -678,7 +649,6 @@ fn get_elapsed_derives_from_step_count_not_the_wall_clock_value_passed_in() {
             turn_triggered: &mut turn_triggered,
             viewport_width: 10,
             viewport_height: 10,
-            persistent: &mut persistent,
             audio: &mut audio,
         });
     }

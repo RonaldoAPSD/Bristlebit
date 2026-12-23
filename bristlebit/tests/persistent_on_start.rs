@@ -26,13 +26,11 @@ fn set_persistent_in_on_start_survives() {
     data.player.script = Some(script_path.to_string_lossy().to_string());
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
 
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
-    let marker = persistent.get("marker").cloned().unwrap_or(rhai::Dynamic::UNIT);
+    let marker = play.state().persistent.get("marker").cloned().unwrap_or(rhai::Dynamic::UNIT);
     assert_eq!(
         marker.as_int().unwrap_or(-1),
         42,

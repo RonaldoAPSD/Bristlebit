@@ -32,8 +32,10 @@ use bristlebit_sim::components::{AnimationClip, SpriteSource};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::math::{Rect, Vec2};
+use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::LogEntry;
 use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::state::SimState;
 use bristlebit_sim::world::{EntityId, World};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
@@ -42,11 +44,6 @@ use render::{
     draw_recent_log, flipped_src, in_viewport, sprite_size, ClipFrame,
 };
 pub use render::{DrawCommand, DrawList, Space};
-// Step 9-1: what `SaveState::scenes` holds, for `set_saved_scenes` callers.
-pub use bristlebit_sim::simulation::scenes::SceneFrame;
-// Step 9-3: what `SaveState::ui` holds, for `set_saved_ui` callers.
-pub use bristlebit_sim::ui::UiModel;
-
 // `resolve_exit_path` moved into `bristlebit-sim`'s `simulation` module (Phase
 // 5.5, docs/bristlebit-phase5.5-plan.md Part 2) — every real caller
 // (`Simulation::do_on_start`, its exit-tile resolution) is sim-side now.
@@ -201,45 +198,35 @@ impl PlayState {
         }
     }
 
-    pub fn from_level(data: LevelData, _persistent: BTreeMap<String, rhai::Dynamic>) -> Self {
+    /// A level from its beginning. `persistent` is what the run has kept from
+    /// the levels before it (`GameState::take_persistent`); empty for a new run.
+    pub fn from_level(data: LevelData, persistent: BTreeMap<String, rhai::Dynamic>) -> Self {
         let seed = data.seed;
-        Self::new_with_sim(Simulation::new(data), seed)
+        let mut sim = Simulation::new(data);
+        sim.state.persistent = persistent;
+        Self::new_with_sim(sim, seed)
     }
 
-    /// `globals`/`clips` come from the loaded `SaveState` — defect D17 fix
-    /// (Step 5c, docs/bristlebit-phase5-plan.md); `Simulation::from_save`
-    /// handles restoring them and skipping a re-run of `on_start`. See that
-    /// constructor's own doc comment for why re-running `on_start` isn't
-    /// the fix — `turn_number`/`scheduler` (R7, 7A-3) get the same treatment.
-    pub fn from_save(
-        level_data: LevelData,
-        _persistent: BTreeMap<String, rhai::Dynamic>,
-        globals: BTreeMap<String, rhai::Dynamic>,
-        clips: BTreeMap<String, AnimationClip>,
-        turn_number: u64,
-        scheduler: Vec<(EntityId, u64)>,
-    ) -> Self {
-        let seed = level_data.seed;
-        Self::new_with_sim(
-            Simulation::from_save(level_data, globals, clips, turn_number, scheduler),
-            seed,
-        )
+    /// Goes on with a saved game — see `Simulation::from_save`. `level` is
+    /// the save's own level, read again from its file.
+    pub fn from_save(level: LevelData, save: SaveState) -> Self {
+        let seed = level.seed;
+        Self::new_with_sim(Simulation::from_save(level, save), seed)
+    }
+
+    /// The game being played, whole: what a save of it holds.
+    pub fn state(&self) -> &SimState {
+        &self.sim.state
+    }
+    /// The same, writable, for tests and tools that set up a situation.
+    pub fn state_mut(&mut self) -> &mut SimState {
+        &mut self.sim.state
     }
 
     /// Step 9-1: this run is an editor preview (F5), so the pause menu's
     /// Back to Editor row (`return_to_editor`) is offered and works.
     pub fn set_editor_preview(&mut self, on: bool) {
         self.sim.set_editor_preview(on);
-    }
-
-    /// Step 9-1: the scenes a loaded save had open (`SaveState::scenes`).
-    pub fn set_saved_scenes(&mut self, scenes: Vec<SceneFrame>) {
-        self.sim.set_saved_scenes(scenes);
-    }
-
-    /// Step 9-3: the menus/dialogue a loaded save had open (`SaveState::ui`).
-    pub fn set_saved_ui(&mut self, ui: bristlebit_sim::ui::UiModel) {
-        self.sim.set_saved_ui(ui);
     }
 
     /// Step 9-3: open menus and the dialogue box (tests, debugging).
@@ -308,22 +295,14 @@ impl PlayState {
 }
 
 impl GameState for PlayState {
-    fn on_start(
-        &mut self,
-        world: &mut World,
-        _events: &mut EventBus,
-        viewport_width: usize,
-        viewport_height: usize,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
-    ) {
-        let logs = self.sim.on_start(world, viewport_width, viewport_height, persistent);
+    fn on_start(&mut self, _events: &mut EventBus, viewport_width: usize, viewport_height: usize) {
+        let logs = self.sim.on_start(viewport_width, viewport_height);
         self.script_log.extend(logs);
     }
 
     fn update(&mut self, ctx: UpdateContext) {
         // R16 (7A-5): `ctx.elapsed` deliberately not bound — see sim_elapsed below.
         let UpdateContext {
-            world,
             input,
             mouse,
             delta_time,
@@ -331,7 +310,6 @@ impl GameState for PlayState {
             viewport_width,
             viewport_height,
             turn_triggered,
-            persistent,
             audio,
             ..
         } = ctx;
@@ -357,7 +335,7 @@ impl GameState for PlayState {
         // scene never gets `on_input` on the step it was pushed, so this
         // same Esc press can't immediately close it again.
         if input.just_pressed(Key::Escape) {
-            self.sim.request_pause(world, &mut self.script_log);
+            self.sim.request_pause(&mut self.script_log);
         }
 
         if input.just_pressed(Key::F3) {
@@ -367,7 +345,7 @@ impl GameState for PlayState {
         // Step 9-2 (docs/bristlebit-master-plan.md §5.8): what the camera
         // follows, its zoom, bounds and speed are script-set now — see
         // `play/camera_ctl.rs`.
-        self.update_camera(world, frame_delta_time, viewport_width, viewport_height);
+        self.update_camera(frame_delta_time, viewport_width, viewport_height);
 
         // Phase 5.5 Part 3 (docs/bristlebit-phase5.5-plan.md) gated the whole
         // scheduler on the WHOLE animation queue being empty — no actor's
@@ -448,29 +426,25 @@ impl GameState for PlayState {
             // seam `tests/external_commands.rs` exercises directly against
             // `Simulation`, not something `PlayState` itself ever needs to feed.
             // R16 (7A-5): step_count is read before this call.
-            let sim_elapsed = self.sim.step_count() as f32 * delta_time;
+            let sim_elapsed = self.sim.state.step_count as f32 * delta_time;
             // Step 7.5-7 (docs/bristlebit-master-plan.md §5.6): what
             // `ctx.is_animating(id)` reads — see `StepInput::animating`'s
             // own doc comment (simulation.rs) for why this crosses the
             // sim/presentation boundary as a borrowed snapshot rather than
             // `Simulation` owning the queue itself.
             let animating: Vec<EntityId> = self.animations.iter().map(|a| a.entity).collect();
-            let outcome = self.sim.step(
-                world,
-                StepInput {
-                    input: &input_snapshot,
-                    mouse: mouse_snapshot,
-                    gamepad: &gamepad_snapshot,
-                    external_commands: &[],
-                    animating: &animating,
-                    camera_origin,
-                    sim_dt: delta_time,
-                    elapsed: sim_elapsed,
-                    viewport_w: viewport_width,
-                    viewport_h: viewport_height,
-                },
-                persistent,
-            );
+            let outcome = self.sim.step(StepInput {
+                input: &input_snapshot,
+                mouse: mouse_snapshot,
+                gamepad: &gamepad_snapshot,
+                external_commands: &[],
+                animating: &animating,
+                camera_origin,
+                sim_dt: delta_time,
+                elapsed: sim_elapsed,
+                viewport_w: viewport_width,
+                viewport_h: viewport_height,
+            });
 
             *turn_triggered = outcome.turn_triggered;
             self.apply_outcome(outcome);
@@ -491,17 +465,15 @@ impl GameState for PlayState {
     fn late_update(&mut self, ctx: UpdateContext) {
         // R16 (7A-5): step_count is unchanged since update() ran this step.
         let UpdateContext {
-            world,
             events,
             prev_positions,
             delta_time,
             viewport_width,
             viewport_height,
-            persistent,
             audio,
             ..
         } = ctx;
-        let sim_elapsed = self.sim.step_count() as f32 * delta_time;
+        let sim_elapsed = self.sim.state.step_count as f32 * delta_time;
 
         // self.camera was already refreshed this step by the preceding
         // update() call (see engine.rs's per-step order: update, physics,
@@ -509,7 +481,6 @@ impl GameState for PlayState {
         // read the same origin update() already used.
         let camera_origin = self.script_camera_origin();
         let outcome = self.sim.late_step(
-            world,
             &*events,
             prev_positions,
             camera_origin,
@@ -517,14 +488,14 @@ impl GameState for PlayState {
             sim_elapsed,
             viewport_width,
             viewport_height,
-            persistent,
         );
         self.apply_outcome(outcome);
         self.flush_audio(audio);
     }
 
     fn render(&mut self, ctx: RenderContext) {
-        let RenderContext { world, renderer, assets, .. } = ctx;
+        let RenderContext { renderer, assets, .. } = ctx;
+        let world = &self.sim.state.world;
         // 7B-3 (docs/bristlebit-master-plan.md §5.2): used to blank the whole
         // viewport here with a width*height loop of individual blank-glyph
         // draw calls — purely to get DEFAULT_BG as the background, since
@@ -687,7 +658,8 @@ impl GameState for PlayState {
         if self.show_debug {
             let pos = self
                 .sim
-                .camera_entity()
+                .state
+                .camera_entity
                 .map(|id| world.get_global_position(id))
                 .unwrap_or(Vec2::ZERO);
             draw_debug_overlay(renderer, &self.sim.level().name, pos, self.fps);
@@ -727,6 +699,14 @@ impl GameState for PlayState {
     /// this step, the engine skips physics and the late phase too.
     fn world_paused(&self) -> bool {
         self.sim.paused_this_step()
+    }
+
+    fn world_mut(&mut self) -> Option<&mut World> {
+        Some(&mut self.sim.state.world)
+    }
+
+    fn take_persistent(&mut self) -> BTreeMap<String, rhai::Dynamic> {
+        std::mem::take(&mut self.sim.state.persistent)
     }
 
     fn take_transition(&mut self) -> Option<Transition> {

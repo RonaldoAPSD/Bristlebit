@@ -28,10 +28,7 @@ use bristlebit_sim::simulation::{Simulation, StepInput};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub struct TurnHarness {
-    pub world: World,
     pub sim: Simulation,
-    pub persistent: BTreeMap<String, rhai::Dynamic>,
-    pub elapsed: f32,
     pub viewport_width: usize,
     pub viewport_height: usize,
     /// The most recent `load_level`/`load_game` request either `step` or
@@ -85,7 +82,7 @@ impl TurnHarness {
     /// transition — `data` is the `LevelData` a previous harness's
     /// `take_pending_level` produced, and `persistent` is that run's own
     /// store, carried over exactly the way `bristlebit-app`'s inner play loop
-    /// carries `engine.persistent` into the next `PlayState`.
+    /// carries it into the next `PlayState` (`GameState::take_persistent`).
     #[allow(dead_code)]
     pub fn continue_run(data: LevelData, persistent: BTreeMap<String, rhai::Dynamic>) -> Self {
         ensure_workspace_root_cwd();
@@ -93,9 +90,33 @@ impl TurnHarness {
     }
 
     fn start(data: LevelData, persistent: BTreeMap<String, rhai::Dynamic>) -> Self {
-        let mut world = World::new();
-        let mut persistent = persistent;
         let mut sim = Simulation::new(data);
+        sim.state.persistent = persistent;
+        Self::begin(sim)
+    }
+
+    /// R7 (7A-3, docs/bristlebit-master-plan.md): `load`'s counterpart for a
+    /// `SaveState` instead of a fresh spawn, exactly as
+    /// `PlayState::from_save`/`bristlebit-app`'s real load-game flow does.
+    #[allow(dead_code)]
+    pub fn from_save(save: SaveState) -> Self {
+        ensure_workspace_root_cwd();
+        let path = &save.level_path;
+        let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {path}: {e}"));
+        Self::begin(Simulation::from_save(data, save))
+    }
+
+    /// Saves the game, writes it out as text, reads that back and goes on
+    /// with it: what `save_game` and then `load_game` do.
+    #[allow(dead_code)]
+    pub fn save_and_reload(&self) -> Self {
+        let text = self.sim.save().to_ron().expect("the game must save");
+        let mut h = Self::from_save(SaveState::from_ron(&text).expect("the save must load"));
+        (h.viewport_width, h.viewport_height) = (self.viewport_width, self.viewport_height);
+        h
+    }
+
+    fn begin(mut sim: Simulation) -> Self {
         // Step 7.5-9 (docs/bristlebit-master-plan.md §5.6, R17 fix): set
         // BEFORE `on_start` — `do_on_start` resolves every tile's texture/
         // script path through this, and every shipped demo script uses a
@@ -104,49 +125,8 @@ impl TurnHarness {
         // against the level's own directory instead of used as-is).
         sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
         let (viewport_width, viewport_height) = (80, 24);
-        let logs = sim.on_start(&mut world, viewport_width, viewport_height, &mut persistent);
-
-        TurnHarness {
-            world,
-            sim,
-            persistent,
-            elapsed: 0.0,
-            viewport_width,
-            viewport_height,
-            pending_level: None,
-            logs,
-        }
-    }
-
-    /// R7 (7A-3, docs/bristlebit-master-plan.md): `load`'s counterpart for a
-    /// `SaveState` instead of a fresh spawn — exercises
-    /// `Simulation::from_save`'s loading-save branch, exactly as
-    /// `PlayState::from_save`/`bristlebit-app`'s real load-game flow does.
-    #[allow(dead_code)]
-    pub fn from_save(level_path: &str, save: SaveState) -> Self {
-        ensure_workspace_root_cwd();
-        let data =
-            LevelData::load(level_path).unwrap_or_else(|e| panic!("load {}: {}", level_path, e));
-        let mut world = save.world;
-        let mut persistent = save.persistent;
-        let mut sim =
-            Simulation::from_save(data, save.globals, save.clips, save.turn_number, save.scheduler);
-        // Step 7.5-9: see `load`'s own matching comment above for why this
-        // must happen before `on_start`.
-        sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
-        let (viewport_width, viewport_height) = (80, 24);
-        let logs = sim.on_start(&mut world, viewport_width, viewport_height, &mut persistent);
-
-        TurnHarness {
-            world,
-            sim,
-            persistent,
-            elapsed: 0.0,
-            viewport_width,
-            viewport_height,
-            pending_level: None,
-            logs,
-        }
+        let logs = sim.on_start(viewport_width, viewport_height);
+        TurnHarness { sim, viewport_width, viewport_height, pending_level: None, logs }
     }
 
     /// One simulation step in TurnBased mode. Returns whether a turn was
@@ -156,7 +136,7 @@ impl TurnHarness {
     /// tap (`held` and `pressed` both true for exactly this one step), same
     /// as every existing test's usage pattern assumes.
     pub fn frame(&mut self, press: Option<&str>) -> bool {
-        let prev_positions = self.world.snapshot_positions();
+        let prev_positions = self.sim.state.world.snapshot_positions();
 
         let mut keys = BTreeSet::new();
         if let Some(k) = press {
@@ -165,23 +145,20 @@ impl TurnHarness {
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
         let mouse = MouseSnapshot::default();
         let gamepad = GamepadSnapshot::default();
+        let elapsed = self.sim.elapsed();
 
-        let outcome = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse,
-                gamepad: &gamepad,
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: HARNESS_DT,
-                elapsed: self.elapsed,
-                viewport_w: self.viewport_width,
-                viewport_h: self.viewport_height,
-            },
-            &mut self.persistent,
-        );
+        let outcome = self.sim.step(StepInput {
+            input: &input,
+            mouse,
+            gamepad: &gamepad,
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: HARNESS_DT,
+            elapsed,
+            viewport_w: self.viewport_width,
+            viewport_h: self.viewport_height,
+        });
 
         if outcome.pending_level.is_some() {
             self.pending_level = outcome.pending_level;
@@ -196,17 +173,15 @@ impl TurnHarness {
         // integrate here either.
         if turn_triggered {
             let mut events = EventBus::new();
-            self.world.detect_collisions(&mut events);
+            self.sim.state.world.detect_collisions(&mut events);
             let late_outcome = self.sim.late_step(
-                &mut self.world,
                 &events,
                 &prev_positions,
                 Vec2::ZERO,
                 HARNESS_DT,
-                self.elapsed,
+                elapsed,
                 self.viewport_width,
                 self.viewport_height,
-                &mut self.persistent,
             );
             if late_outcome.pending_level.is_some() {
                 self.pending_level = late_outcome.pending_level;
@@ -214,7 +189,6 @@ impl TurnHarness {
             self.logs.extend(late_outcome.logs);
         }
 
-        self.elapsed += HARNESS_DT;
         turn_triggered
     }
 
@@ -255,11 +229,11 @@ impl TurnHarness {
     }
 
     pub fn player_id(&self) -> EntityId {
-        self.world.find_by_tag("player").expect("player should have spawned")
+        self.sim.state.world.find_by_tag("player").expect("player should have spawned")
     }
 
     pub fn player_pos(&self) -> Vec2 {
-        self.world.get_global_position(self.player_id())
+        self.sim.state.world.get_global_position(self.player_id())
     }
 }
 

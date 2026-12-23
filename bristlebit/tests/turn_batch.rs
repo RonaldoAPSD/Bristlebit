@@ -10,7 +10,7 @@ use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::scripting::LogLevel;
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// The player spawns five monsters in `on_start`, makes each an actor, and
 /// waits a turn on Space. Every monster counts its own turns in a global.
@@ -29,8 +29,6 @@ const MONSTER: &str = r#"fn on_turn(id, ctx) { let _n = ctx.add_global("acted", 
 
 struct H {
     sim: Simulation,
-    world: World,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     log_problems: usize,
 }
 
@@ -47,11 +45,9 @@ fn project(tag: &str, ai_turns: u32) -> H {
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
     sim.set_ai_turns_per_step(ai_turns);
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
+    let logs = sim.on_start(40, 20);
     let log_problems = logs.iter().filter(|l| l.level != LogLevel::Info).count();
-    H { sim, world, persistent, log_problems }
+    H { sim, log_problems }
 }
 
 impl H {
@@ -60,22 +56,18 @@ impl H {
         let keys: BTreeSet<String> =
             if space { ["space".to_string()].into() } else { BTreeSet::new() };
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: 40,
-                viewport_h: 20,
-            },
-            &mut self.persistent,
-        );
+        let out = self.sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: 40,
+            viewport_h: 20,
+        });
         self.log_problems += out.logs.iter().filter(|l| l.level != LogLevel::Info).count();
         out.turn_triggered
     }
@@ -107,7 +99,7 @@ fn spawned_monsters_made_actors_take_turns() {
     h.step(false);
     h.settle();
     let first = h.acted();
-    assert!(h.world.actors.len() == 6, "the player and five monsters");
+    assert!(h.sim.state.world.actors.len() == 6, "the player and five monsters");
     // One player turn: with one AI turn per step, the five answers take
     // five more steps.
     h.step(true);
@@ -136,8 +128,8 @@ fn with_ai_turns_per_step_every_monster_answers_in_the_same_step() {
 fn make_actor_ignores_missing_entities_and_existing_actors() {
     let mut h = project("ignore", 1);
     h.step(false);
-    let before = h.world.actors.len();
-    let player = h.world.find_by_tag("player").unwrap();
+    let before = h.sim.state.world.actors.len();
+    let player = h.sim.state.world.find_by_tag("player").unwrap();
     // Run a one-off script through the player's own entity: making the
     // player (already a Local actor) or a nonexistent id an actor does
     // nothing.
@@ -147,7 +139,7 @@ fn make_actor_ignores_missing_entities_and_existing_actors() {
         "fn on_update(id, ctx) { ctx.make_actor(id, 50); ctx.make_actor(99999, 50.0); }",
     )
     .unwrap();
-    h.world.scripts.insert(
+    h.sim.state.world.scripts.insert(
         player,
         bristlebit_sim::components::Script::new(
             dir.join("again.rhai").to_string_lossy().into_owned(),
@@ -155,9 +147,9 @@ fn make_actor_ignores_missing_entities_and_existing_actors() {
     );
     h.step(false);
     h.step(false);
-    assert_eq!(h.world.actors.len(), before);
+    assert_eq!(h.sim.state.world.actors.len(), before);
     assert!(matches!(
-        h.world.actors[&player].controller,
+        h.sim.state.world.actors[&player].controller,
         bristlebit_sim::components::Controller::Local(_)
     ));
 }

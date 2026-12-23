@@ -14,7 +14,7 @@ use bristlebit_sim::components::Controller;
 use bristlebit_sim::level::ActorRecord;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// Both commanders run this. M moves (keeps the turn), E ends it. Each
 /// records which player last gave a command.
@@ -65,8 +65,6 @@ fn on_turn(id, ctx) {
 
 struct H {
     sim: Simulation,
-    world: World,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     logs: Vec<LogEntry>,
 }
 
@@ -89,10 +87,8 @@ fn load(data: LevelData, ai_turns: u32) -> H {
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
     sim.set_ai_turns_per_step(ai_turns);
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
-    let mut h = H { sim, world, persistent, logs };
+    let logs = sim.on_start(40, 20);
+    let mut h = H { sim, logs };
     h.step(None); // set_script lands a step late
     h
 }
@@ -101,22 +97,18 @@ impl H {
     fn step(&mut self, key: Option<&str>) {
         let keys: BTreeSet<String> = key.map(|k| [k.to_string()].into()).unwrap_or_default();
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: 40,
-                viewport_h: 20,
-            },
-            &mut self.persistent,
-        );
+        let out = self.sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: 40,
+            viewport_h: 20,
+        });
         self.logs.extend(out.logs);
     }
 
@@ -132,7 +124,7 @@ impl H {
     }
 
     fn tagged(&self, tag: &str) -> EntityId {
-        self.world.find_by_tag(tag).unwrap_or_else(|| panic!("no {tag}"))
+        self.sim.state.world.find_by_tag(tag).unwrap_or_else(|| panic!("no {tag}"))
     }
 
     fn problems(&self) -> Vec<String> {
@@ -144,7 +136,7 @@ impl H {
 fn two_local_commanders_alternate_and_a_move_keeps_the_turn() {
     let mut h = project("alternate", &[("commander.rhai", COMMANDER)], "commander.rhai", 256);
     let blue = h.tagged("blue");
-    assert_eq!(h.world.actors[&blue].controller, Controller::Local(1));
+    assert_eq!(h.sim.state.world.actors[&blue].controller, Controller::Local(1));
 
     // Player 0 moves twice: still player 0's turn.
     h.press("m");
@@ -223,7 +215,7 @@ fn the_getters_name_each_controller_and_bad_requests_warn() {
     assert!(warns[0].contains("unknown controller 'wizard'"));
     assert!(warns[1].contains("out of range"));
     let c = h.tagged("c");
-    assert!(!h.world.actors.contains_key(&c), "set_controller doesn't make an actor");
+    assert!(!h.sim.state.world.actors.contains_key(&c), "set_controller doesn't make an actor");
 }
 
 #[test]
@@ -263,7 +255,7 @@ fn a_level_tile_can_be_player_ones_commander() {
 
     let mut h = load(data, 1);
     let blue = h.tagged("blue");
-    assert_eq!(h.world.actors[&blue].controller, Controller::Local(1));
+    assert_eq!(h.sim.state.world.actors[&blue].controller, Controller::Local(1));
     h.press("e");
     h.press("m");
     assert_eq!(h.num("moves_1"), 1, "player 1 has the turn after player 0 ends");
@@ -275,7 +267,7 @@ fn a_save_keeps_who_drives_each_commander() {
     let mut h = project("save", &[("commander.rhai", COMMANDER)], "commander.rhai", 256);
     h.press("e"); // player 1's turn now
     let blue = h.tagged("blue");
-    let saved = ron::ser::to_string(&h.world).unwrap();
+    let saved = ron::ser::to_string(&h.sim.state.world).unwrap();
     let world: World = ron::de::from_str(&saved).unwrap();
     assert_eq!(world.actors[&blue].controller, Controller::Local(1));
     let player = world.find_by_tag("player").unwrap();

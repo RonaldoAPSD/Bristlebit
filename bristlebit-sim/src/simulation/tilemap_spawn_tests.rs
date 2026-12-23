@@ -10,7 +10,7 @@ use crate::event::EventBus;
 use crate::level::{LevelData, TileRecord};
 use crate::level_source::LevelSource;
 use crate::save::SaveState;
-use std::collections::BTreeMap as Map;
+use crate::state::SimState;
 
 /// Knows no files at all; `load_level` fails with a recognizable message —
 /// enough to prove an exit lookup HIT (the failure is logged as "Exit
@@ -55,29 +55,26 @@ fn walls_then_stairs() -> LevelData {
     level
 }
 
-fn start(level: LevelData) -> (Simulation, World) {
+fn start(level: LevelData) -> Simulation {
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(NoFiles));
-    let mut world = World::new();
-    let mut persistent = Map::new();
-    sim.on_start(&mut world, 10, 10, &mut persistent);
-    (sim, world)
+    sim.on_start(10, 10);
+    sim
 }
 
 /// One detect-collisions → `late_step` pass; returns its log text.
-fn late_step_logs(sim: &mut Simulation, world: &mut World) -> String {
+fn late_step_logs(sim: &mut Simulation) -> String {
     let mut events = EventBus::new();
-    world.detect_collisions(&mut events);
-    let prev = world.snapshot_positions();
-    let mut persistent = Map::new();
-    let out =
-        sim.late_step(world, &events, &prev, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10, &mut persistent);
+    sim.state.world.detect_collisions(&mut events);
+    let prev = sim.state.world.snapshot_positions();
+    let out = sim.late_step(&events, &prev, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10);
     out.logs.iter().map(|l| l.text.clone()).collect::<Vec<_>>().join("\n")
 }
 
 #[test]
 fn the_tilemap_entity_spawns_first_and_holds_every_static_tile() {
-    let (_, world) = start(walls_then_stairs());
+    let sim = start(walls_then_stairs());
+    let world = &sim.state.world;
     assert_eq!(world.tilemaps.len(), 1);
     let (&map_id, map) = world.tilemaps.iter().next().unwrap();
     assert_eq!(map_id, 1, "the tilemap is spawned before any entity tile");
@@ -91,13 +88,14 @@ fn the_tilemap_entity_spawns_first_and_holds_every_static_tile() {
 
 #[test]
 fn r93_an_exit_after_collapsed_walls_is_keyed_by_its_real_entity_id() {
-    let (mut sim, mut world) = start(walls_then_stairs());
+    let mut sim = start(walls_then_stairs());
+    let world = &sim.state.world;
     let stairs = world.find_by_tag("stairs").expect("the stairs stay an entity");
     assert_ne!(stairs, 6, "the old tile-index+1 assumption would point at the wrong id here");
     assert_eq!(world.exits.get(&stairs).map(String::as_str), Some("next.level"));
     assert_eq!(world.exits.len(), 1);
 
-    let logs = late_step_logs(&mut sim, &mut world);
+    let logs = late_step_logs(&mut sim);
     assert!(
         logs.contains("Exit failed"),
         "standing on the stairs must reach the exit lookup (the level load itself fails here by design), got: {logs}"
@@ -115,38 +113,39 @@ fn r93_a_pre_8_1_save_without_exits_gets_them_rebuilt_from_tile_order() {
             t.camera_follow = true;
         }
     }
-    let (_, mut world) = start(level.clone());
+    let mut world = start(level.clone()).state.world;
     assert!(world.tilemaps.is_empty());
     let expected = world.exits.clone();
     assert_eq!(expected.keys().copied().collect::<Vec<_>>(), vec![6], "tile index 5 + 1");
 
     // A pre-8-1 save never had `World.exits` at all.
     world.exits.clear();
-    let mut sim = Simulation::from_save(level, Map::new(), Map::new(), 0, Vec::new());
+    let mut save = SaveState::new("", SimState::new(0));
+    save.version = 0;
+    save.state.world = world;
+    let mut sim = Simulation::from_save(level, save);
     sim.set_level_source(Box::new(NoFiles));
-    let mut persistent = Map::new();
-    sim.on_start(&mut world, 10, 10, &mut persistent);
-    assert_eq!(world.exits, expected, "the legacy rebuild must recover the exact same exit ids");
-    assert!(late_step_logs(&mut sim, &mut world).contains("Exit failed"));
+    sim.on_start(10, 10);
+    assert_eq!(
+        sim.state.world.exits, expected,
+        "the legacy rebuild must recover the exact same exit ids"
+    );
+    assert!(late_step_logs(&mut sim).contains("Exit failed"));
 }
 
 #[test]
 fn a_saved_tilemap_is_solid_again_after_a_ron_round_trip_and_load() {
     let level = walls_then_stairs();
-    let (_, world) = start(level.clone());
-    let ron =
-        SaveState::new(world, Map::new(), Map::new(), Map::new(), String::new(), 0, Vec::new())
-            .to_ron()
-            .expect("serialize");
-    let state = SaveState::from_ron(&ron).expect("deserialize");
-    let mut world = state.world;
+    let ron = start(level.clone()).save().to_ron().expect("serialize");
+    let save = SaveState::from_ron(&ron).expect("deserialize");
+    let world = &save.state.world;
     let raw = world.tilemaps.values().next().expect("the tilemap must be part of the save").clone();
     assert!(!raw.solid_at(0, 0, 0), "straight out of RON the caches are empty (#[serde(skip)])");
 
-    let mut sim = Simulation::from_save(level, Map::new(), Map::new(), 0, Vec::new());
+    let mut sim = Simulation::from_save(level, save);
     sim.set_level_source(Box::new(NoFiles));
-    let mut persistent = Map::new();
-    sim.on_start(&mut world, 10, 10, &mut persistent);
+    sim.on_start(10, 10);
+    let world = &sim.state.world;
     let map = world.tilemaps.values().next().unwrap();
     assert!(
         (0..5).all(|x| map.solid_at(x, 0, 0)),

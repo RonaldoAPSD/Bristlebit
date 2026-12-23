@@ -210,7 +210,7 @@ fn a_variable_set_in_one_branch_arm_can_be_read_in_the_other() {
 // ── Graph/script concatenation collision (R34) ──────────────────────────
 
 #[test]
-fn concatenation_collisions_is_empty_when_the_file_script_only_defines_other_functions() {
+fn shared_functions_is_empty_when_the_file_script_only_defines_other_functions() {
     let mut graph = NodeGraph::default();
     let on_start = graph.add_node(NodeKind::OnStart, 0, 0);
     let log = graph.add_node(NodeKind::Log, 100, 0);
@@ -218,11 +218,11 @@ fn concatenation_collisions_is_empty_when_the_file_script_only_defines_other_fun
     let result = generate_graph(&graph);
 
     let file_src = "fn on_collide(id, other, ctx) {\n    ctx.log(\"hit\");\n}\n";
-    assert_eq!(concatenation_collisions(&result, file_src), Vec::<&str>::new());
+    assert_eq!(shared_functions(&result.defined_fns, file_src), Vec::<&str>::new());
 }
 
 #[test]
-fn concatenation_collisions_flags_a_lifecycle_function_the_graph_already_defines() {
+fn shared_functions_flags_a_lifecycle_function_the_graph_already_defines() {
     let mut graph = NodeGraph::default();
     let on_start = graph.add_node(NodeKind::OnStart, 0, 0);
     let log = graph.add_node(NodeKind::Log, 100, 0);
@@ -231,11 +231,11 @@ fn concatenation_collisions_flags_a_lifecycle_function_the_graph_already_defines
     assert_eq!(result.defined_fns, vec!["on_start"]);
 
     let file_src = "fn on_start(id, ctx) {\n    ctx.log(\"from file\");\n}\n";
-    assert_eq!(concatenation_collisions(&result, file_src), vec!["on_start"]);
+    assert_eq!(shared_functions(&result.defined_fns, file_src), vec!["on_start"]);
 }
 
 #[test]
-fn concatenation_collisions_ignores_a_lifecycle_function_the_graph_never_used() {
+fn shared_functions_ignores_a_lifecycle_function_the_graph_never_used() {
     // The graph only wires up OnStart — on_update/on_collide are empty
     // stubs, so a file script defining `on_update` isn't a real collision.
     let mut graph = NodeGraph::default();
@@ -245,7 +245,7 @@ fn concatenation_collisions_ignores_a_lifecycle_function_the_graph_never_used() 
     let result = generate_graph(&graph);
 
     let file_src = "fn on_update(id, ctx) {\n    ctx.log(\"tick\");\n}\n";
-    assert_eq!(concatenation_collisions(&result, file_src), Vec::<&str>::new());
+    assert_eq!(shared_functions(&result.defined_fns, file_src), Vec::<&str>::new());
 }
 
 // ── Property-style: every generatable graph shape compiles ──────────────

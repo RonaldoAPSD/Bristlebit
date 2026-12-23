@@ -9,12 +9,10 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 struct H {
-    world: World,
     sim: Simulation,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     logs: Vec<LogEntry>,
 }
 
@@ -25,31 +23,25 @@ impl H {
         let mut data = LevelData::empty(20, 10);
         data.player.script = Some(path.to_string_lossy().into_owned());
         let mut sim = Simulation::new(data);
-        let mut world = World::new();
-        let mut persistent = BTreeMap::new();
-        let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
-        H { world, sim, persistent, logs }
+        let logs = sim.on_start(40, 20);
+        H { sim, logs }
     }
 
     fn step(&mut self, keys: &[&str]) {
         let k: BTreeSet<String> = keys.iter().map(|s| s.to_string()).collect();
         let input = InputSnapshot { held: k.clone(), pressed: k };
-        let mut out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: 40,
-                viewport_h: 20,
-            },
-            &mut self.persistent,
-        );
+        let mut out = self.sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: 40,
+            viewport_h: 20,
+        });
         self.logs.append(&mut out.logs);
     }
 
@@ -212,8 +204,8 @@ fn on_update(id, ctx) {{
     h.step(&[]);
     h.step(&["down"]);
     h.step(&[]);
-    let state = SaveState::load_from_file(&save).expect("saved");
-    let (_, menu) = state.ui.active_menu().expect("the menu is in the save");
+    let save = SaveState::load_from_file(&save).expect("saved");
+    let (_, menu) = save.state.ui.active_menu().expect("the menu is in the save");
     assert_eq!((menu.items.len(), menu.selected), (2, 1));
     h.no_errors();
 }

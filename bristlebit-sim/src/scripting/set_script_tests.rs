@@ -1,7 +1,7 @@
 // scripting/set_script_tests.rs — regression tests for 7.5-5 (docs/bristlebit-
 // master-plan.md §5.6): `ctx.set_script` (attaches a script to an
 // already-spawned entity, deferred like every other setter) and the
-// `pending_on_start` mechanism that gives the newly-attached entity its own
+// `SimState::waiting_for_on_start` mechanism that gives the newly-attached entity its own
 // `on_start` call at the next step boundary. Split into its own sibling
 // file (via `#[path]` in engine.rs's `mod set_script_tests;` declaration) —
 // same reasoning uniform_typing_tests.rs's/vars_tests.rs's/
@@ -27,14 +27,12 @@ fn test_temp_dir() -> std::path::PathBuf {
     dir
 }
 
-fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<LogEntry>) {
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(world, &engine.layers, &Default::default()));
+fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
-        world,
+        state,
         snapshot,
         log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -42,11 +40,8 @@ fn run_scripts_once(engine: &mut ScriptEngine, world: &mut World, log: &mut Vec<
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
@@ -76,12 +71,6 @@ fn set_script_attaches_this_pass_but_on_start_waits_for_the_next_one() {
         fn on_update(id, ctx) { ctx.set_global("b_on_update_ran", true); }
     "#,
     );
-    // Gated on `find_by_tag` (real `World` state, always accurate every
-    // pass) rather than a global flag — `run_scripts_once` below rebuilds
-    // globals/persistent from scratch on every call (it doesn't thread
-    // `ScriptEngine`'s own `self.globals` through the way `Simulation::step`
-    // does), so a global-flag guard would never actually latch across the
-    // two passes this test drives.
     let path_driver = write_script(
         "driver",
         &format!(
@@ -97,36 +86,39 @@ fn set_script_attaches_this_pass_but_on_start_waits_for_the_next_one() {
         ),
     );
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path_driver, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path_driver));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path_driver));
 
     // Pass 1: driver spawns B and calls set_script on it.
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     assert!(log.is_empty(), "unexpected script log after pass 1: {:?}", log);
-    let target = world.find_by_tag("target").expect("B should have spawned");
-    assert!(world.scripts.contains_key(&target), "set_script must attach within the same pass");
+    let target = state.world.find_by_tag("target").expect("B should have spawned");
+    assert!(
+        state.world.scripts.contains_key(&target),
+        "set_script must attach within the same pass"
+    );
     assert_eq!(
-        engine.pending_on_start,
+        state.waiting_for_on_start,
         vec![target],
         "the newly-attached entity must be queued for on_start, not run immediately"
     );
 
     // Pass 2: B's on_start fires (queued above), then its on_update — both
-    // in this one call, since world.scripts already lists B by the time
+    // in this one call, since state.world.scripts already lists B by the time
     // this pass's own `scripted` snapshot is built.
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&path_b);
     let _ = std::fs::remove_file(&path_driver);
     assert!(log.is_empty(), "unexpected script log after pass 2: {:?}", log);
     assert!(
-        engine.pending_on_start.is_empty(),
-        "pending_on_start must drain once its entity's on_start has run"
+        state.waiting_for_on_start.is_empty(),
+        "waiting_for_on_start must drain once its entity's on_start has run"
     );
 }
 
@@ -144,24 +136,27 @@ fn set_script_on_a_nonexistent_entity_is_a_no_op() {
         ),
     );
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&driver_path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&driver_path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&driver_path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(&driver_path);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert!(
-        !world.scripts.contains_key(&9999),
+        !state.world.scripts.contains_key(&9999),
         "set_script on a nonexistent entity must not create a ghost Script component"
     );
-    assert!(engine.pending_on_start.is_empty(), "a no-op attach must not queue an on_start call");
+    assert!(
+        state.waiting_for_on_start.is_empty(),
+        "a no-op attach must not queue an on_start call"
+    );
 }
 
 /// A path that fails to compile is never attached — matches the sim
@@ -185,23 +180,26 @@ fn set_script_with_a_path_that_fails_to_compile_never_attaches() {
         ),
     );
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&driver_path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&driver_path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&driver_path));
 
-    run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&driver_path);
 
     assert!(!log.is_empty(), "a nonexistent script path must log a compile error");
-    let target = world.find_by_tag("target").expect("B should still have spawned");
+    let target = state.world.find_by_tag("target").expect("B should still have spawned");
     assert!(
-        !world.scripts.contains_key(&target),
+        !state.world.scripts.contains_key(&target),
         "a script that fails to compile must never be attached"
     );
-    assert!(engine.pending_on_start.is_empty(), "a failed attach must not queue an on_start call");
+    assert!(
+        state.waiting_for_on_start.is_empty(),
+        "a failed attach must not queue an on_start call"
+    );
 }

@@ -18,7 +18,7 @@
 // ── WHAT THIS IS ACTUALLY GUARDING ──────────────────────────────────────────
 //
 // The demo is ~600 lines of Rhai, and a Rhai mistake is a *runtime* error: the
-// script logs an error, `ScriptEngine` adds it to `disabled_scripts`, and the
+// script logs an error, `ScriptEngine` adds it to `SimState::stopped_scripts`, and the
 // game silently continues with that entity doing nothing forever. Nothing
 // about that fails a build. `assert_no_script_errors` is therefore the single
 // most valuable assertion here — a typo'd function name or an int/float
@@ -45,9 +45,7 @@ fn ensure_workspace_root_cwd() {
 }
 
 struct RealtimeHarness {
-    world: World,
     sim: Simulation,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     elapsed: f32,
     logs: Vec<LogEntry>,
 }
@@ -56,8 +54,6 @@ impl RealtimeHarness {
     fn load() -> Self {
         ensure_workspace_root_cwd();
         let data = LevelData::load(LEVEL).unwrap_or_else(|e| panic!("load {}: {}", LEVEL, e));
-        let mut world = World::new();
-        let mut persistent = BTreeMap::new();
         let mut sim = Simulation::new(data);
         // Step 7.5-9 (docs/bristlebit-master-plan.md §5.6, R17 fix): before
         // `on_start` — see `bristlebit/tests/common/mod.rs`'s `TurnHarness::load`
@@ -65,8 +61,8 @@ impl RealtimeHarness {
         // exists from CWD," which needs a real, working `LevelSource`, not
         // `Simulation`'s own no-op default).
         sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
-        sim.on_start(&mut world, 80, 24, &mut persistent);
-        RealtimeHarness { world, sim, persistent, elapsed: 0.0, logs: Vec::new() }
+        sim.on_start(80, 24);
+        RealtimeHarness { sim, elapsed: 0.0, logs: Vec::new() }
     }
 
     /// One realtime step: `Simulation::step`, then unconditionally integrate
@@ -83,43 +79,30 @@ impl RealtimeHarness {
     }
 
     fn step_with_mouse(&mut self, held: &[&str], mouse: MouseSnapshot) {
-        let prev_positions = self.world.snapshot_positions();
+        let prev_positions = self.sim.state.world.snapshot_positions();
 
         let keys: BTreeSet<String> = held.iter().map(|k| k.to_string()).collect();
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
 
-        let outcome = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse,
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: DT,
-                elapsed: self.elapsed,
-                viewport_w: 80,
-                viewport_h: 24,
-            },
-            &mut self.persistent,
-        );
+        let outcome = self.sim.step(StepInput {
+            input: &input,
+            mouse,
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: DT,
+            elapsed: self.elapsed,
+            viewport_w: 80,
+            viewport_h: 24,
+        });
         self.logs.extend(outcome.logs);
 
-        self.world.integrate_physics(DT);
+        self.sim.state.world.integrate_physics(DT);
         let mut events = EventBus::new();
-        self.world.detect_collisions(&mut events);
-        let late = self.sim.late_step(
-            &mut self.world,
-            &events,
-            &prev_positions,
-            Vec2::ZERO,
-            DT,
-            self.elapsed,
-            80,
-            24,
-            &mut self.persistent,
-        );
+        self.sim.state.world.detect_collisions(&mut events);
+        let late =
+            self.sim.late_step(&events, &prev_positions, Vec2::ZERO, DT, self.elapsed, 80, 24);
         self.logs.extend(late.logs);
 
         self.elapsed += DT;
@@ -142,11 +125,11 @@ impl RealtimeHarness {
     }
 
     fn count_tag(&self, tag: &str) -> usize {
-        self.world.tags.values().filter(|t| t.name == tag).count()
+        self.sim.state.world.tags.values().filter(|t| t.name == tag).count()
     }
 
     fn first_tagged(&self, tag: &str) -> Option<EntityId> {
-        self.world.tags.iter().find(|(_, t)| t.name == tag).map(|(&id, _)| id)
+        self.sim.state.world.tags.iter().find(|(_, t)| t.name == tag).map(|(&id, _)| id)
     }
 
     /// A script error means `ScriptEngine` disabled that script — the demo
@@ -185,6 +168,8 @@ fn the_arena_loads_with_a_player_a_director_and_an_intact_wall_ring() {
     // bake would be a gap just the same).
     assert_eq!(h.count_tag("wall"), 0, "no wall should still be its own entity");
     let walls: Vec<(i32, i32)> = h
+        .sim
+        .state
         .world
         .tilemaps
         .values()
@@ -193,7 +178,7 @@ fn the_arena_loads_with_a_player_a_director_and_an_intact_wall_ring() {
         })
         .collect();
     assert_eq!(walls.len(), 2 * 80 + 2 * 22 + 6 * 8);
-    let map = h.world.tilemaps.values().next().expect("the arena must have a tilemap");
+    let map = h.sim.state.world.tilemaps.values().next().expect("the arena must have a tilemap");
     assert!(walls.iter().all(|&(x, y)| map.solid_at(x, y, 0)), "every wall cell must be solid");
 }
 
@@ -243,7 +228,7 @@ fn the_cursor_sitting_on_the_player_fires_no_bullet() {
     h.run(30, &[]);
 
     let player = h.first_tagged("player").expect("player");
-    let pos = h.world.get_global_position(player);
+    let pos = h.sim.state.world.get_global_position(player);
 
     // Aim exactly at the player's own position — `do_shoot`'s
     // `min_aim_dist_sq` guard should refuse to fire rather than normalise a
@@ -267,15 +252,22 @@ fn two_bullets_landing_in_one_pass_both_count_against_an_enemy() {
     // `ctx.set_script` itself. The resulting real bullet is immediately
     // despawned; only the compile it triggered is needed.
     h.run_firing_at(1, &[], (78.0, 12.0));
-    let warm_up_bullets: Vec<EntityId> =
-        h.world.tags.iter().filter(|(_, t)| t.name == "bullet").map(|(&id, _)| id).collect();
+    let warm_up_bullets: Vec<EntityId> = h
+        .sim
+        .state
+        .world
+        .tags
+        .iter()
+        .filter(|(_, t)| t.name == "bullet")
+        .map(|(&id, _)| id)
+        .collect();
     for b in warm_up_bullets {
-        h.world.despawn(b);
+        h.sim.state.world.despawn(b);
     }
     h.assert_no_script_errors();
 
     let grunt = h.first_tagged("grunt").expect("wave 1 should have spawned grunts");
-    let pos = h.world.transforms[&grunt].position;
+    let pos = h.sim.state.world.transforms[&grunt].position;
 
     // Two bullets stacked on the grunt, each independently resolving its own
     // hit in bullet.rhai's own on_update (Step 7.5-5, docs/bristlebit-master-
@@ -295,18 +287,18 @@ fn two_bullets_landing_in_one_pass_both_count_against_an_enemy() {
     // present in `world` before the `WorldSnapshot` this test's `h.step`
     // builds, so their positions are correct from their very first call.
     for _ in 0..2 {
-        let b = h.world.spawn();
-        h.world.add_transform(b, Transform::new(pos.x, pos.y));
-        h.world.add_collider(b, Collider::trigger(0.4, 0.4));
-        h.world.add_tag(b, Tag::new("bullet"));
+        let b = h.sim.state.world.spawn();
+        h.sim.state.world.add_transform(b, Transform::new(pos.x, pos.y));
+        h.sim.state.world.add_collider(b, Collider::trigger(0.4, 0.4));
+        h.sim.state.world.add_tag(b, Tag::new("bullet"));
         // Step 9-6: the path `ctx.set_script("scripts/bullet.rhai")`
         // resolved to (and compiled under) — beside the level.
         let bullet =
             bristlebit::play::resolve_exit_path("scripts/bullet.rhai", &h.sim.level().path, &|p| {
                 std::path::Path::new(p).exists()
             });
-        h.world.add_script(b, Script::new(&bullet));
-        h.world.vars.insert(
+        h.sim.state.world.add_script(b, Script::new(&bullet));
+        h.sim.state.world.vars.insert(
             b,
             Vars { values: BTreeMap::from([("armed".to_string(), rhai::Dynamic::from(true))]) },
         );
@@ -316,7 +308,7 @@ fn two_bullets_landing_in_one_pass_both_count_against_an_enemy() {
     h.assert_no_script_errors();
 
     assert!(
-        !h.world.transforms.contains_key(&grunt),
+        !h.sim.state.world.transforms.contains_key(&grunt),
         "a 2 HP grunt should die to two bullets landing in the same pass"
     );
     assert_eq!(h.count_tag("grunt"), 3, "only the struck grunt should have died");
@@ -358,6 +350,8 @@ fn all_ten_waves_run_in_order_and_then_the_run_is_won() {
         h.step(&[]);
 
         let live: Vec<EntityId> = h
+            .sim
+            .state
             .world
             .tags
             .iter()
@@ -374,7 +368,7 @@ fn all_ten_waves_run_in_order_and_then_the_run_is_won() {
             in_wave = true;
         }
         for id in live {
-            h.world.despawn(id);
+            h.sim.state.world.despawn(id);
         }
     }
 
@@ -402,7 +396,7 @@ fn a_long_run_under_continuous_input_never_errors() {
 
     // The player is the only entity the engine's solid resolver acts on, so
     // driving into a wall for seconds at a time must not push it through one.
-    let p = h.world.get_global_position(h.first_tagged("player").expect("player"));
+    let p = h.sim.state.world.get_global_position(h.first_tagged("player").expect("player"));
     assert!(
         p.x > 0.0 && p.x < 79.0 && p.y > 0.0 && p.y < 23.0,
         "player escaped the arena at {:?}",

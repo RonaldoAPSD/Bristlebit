@@ -677,15 +677,6 @@ impl EditorState {
 }
 
 impl GameState for EditorState {
-    fn on_start(
-        &mut self,
-        _world: &mut bristlebit_sim::world::World,
-        _events: &mut bristlebit_sim::event::EventBus,
-        _viewport_width: usize,
-        _viewport_height: usize,
-        _persistent: &mut std::collections::BTreeMap<String, rhai::Dynamic>,
-    ) {
-    }
     fn update(&mut self, ctx: UpdateContext) {
         self.handle_update(ctx);
     }
@@ -702,7 +693,6 @@ impl GameState for EditorState {
     /// everything at the end of that same frame.
     fn on_resume(
         &mut self,
-        _world: &mut bristlebit_sim::world::World,
         _events: &mut bristlebit_sim::event::EventBus,
         _viewport_width: usize,
         _viewport_height: usize,

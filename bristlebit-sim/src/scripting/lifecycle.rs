@@ -6,9 +6,7 @@
 // pattern `apply.rs` established (Phase 6 Step 2) — pure relocation, nothing
 // about either method changed, only location.
 
-use std::collections::BTreeMap;
-
-use crate::world::World;
+use crate::state::SimState;
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
@@ -28,23 +26,27 @@ impl ScriptEngine {
     /// name.
     pub fn run_on_start_all(
         &mut self,
-        world: &mut World,
+        state: &mut SimState,
         log: &mut Vec<LogEntry>,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
     ) -> ScriptUpdateResult {
         let scripted: Vec<(i64, String)> =
-            world.scripts.iter().map(|(id, s)| (*id as i64, s.path.clone())).collect();
-        let mut ctx_state =
-            ScriptState::from_world(world, &self.layers, std::mem::take(persistent), args);
-        ctx_state.timers = std::mem::take(&mut self.timers);
+            state.world.scripts.iter().map(|(id, s)| (*id as i64, s.path.clone())).collect();
+        let mut ctx_state = ScriptState::from_world(state, &self.layers, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
-        let ctx = ScriptCtx::new(ctx_state, self.rng.clone());
+        let ctx = ScriptCtx::new(ctx_state);
         for (entity_id, path) in &scripted {
             let entity_ctx = ctx.with_entity(*entity_id);
-            self.call_lifecycle_fn(path, "on_start", "on_start", (*entity_id, entity_ctx), log);
+            self.call_lifecycle_fn(
+                state,
+                path,
+                "on_start",
+                "on_start",
+                (*entity_id, entity_ctx),
+                log,
+            );
         }
-        self.apply_ctx(ctx, world, log)
+        self.apply_ctx(ctx, state, log)
     }
 
     /// Step 7.5-5 (docs/bristlebit-master-plan.md §5.6): the loaded-save
@@ -63,22 +65,26 @@ impl ScriptEngine {
     /// `on_start` — most scripts need neither.
     pub fn run_on_load_all(
         &mut self,
-        world: &mut World,
+        state: &mut SimState,
         log: &mut Vec<LogEntry>,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
     ) -> ScriptUpdateResult {
         let scripted: Vec<(i64, String)> =
-            world.scripts.iter().map(|(id, s)| (*id as i64, s.path.clone())).collect();
-        let mut ctx_state =
-            ScriptState::from_world(world, &self.layers, std::mem::take(persistent), args);
-        ctx_state.timers = std::mem::take(&mut self.timers);
+            state.world.scripts.iter().map(|(id, s)| (*id as i64, s.path.clone())).collect();
+        let mut ctx_state = ScriptState::from_world(state, &self.layers, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
-        let ctx = ScriptCtx::new(ctx_state, self.rng.clone());
+        let ctx = ScriptCtx::new(ctx_state);
         for (entity_id, path) in &scripted {
             let entity_ctx = ctx.with_entity(*entity_id);
-            self.call_lifecycle_fn(path, "on_load", "on_load", (*entity_id, entity_ctx), log);
+            self.call_lifecycle_fn(
+                state,
+                path,
+                "on_load",
+                "on_load",
+                (*entity_id, entity_ctx),
+                log,
+            );
         }
-        self.apply_ctx(ctx, world, log)
+        self.apply_ctx(ctx, state, log)
     }
 }

@@ -1,13 +1,13 @@
 // scripting/engine.rs — ScriptState and ScriptEngine core.
 
 use rhai::{Engine, Scope, AST};
-use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use crate::world::{EntityId, World};
+use crate::state::SimState;
+use crate::world::EntityId;
 
 use super::api::ScriptCtx;
 use super::types::*;
@@ -50,15 +50,11 @@ pub struct ScriptEngine {
     /// everything new in this crate, though it's only looked up by key.
     lifecycle_fns: BTreeMap<String, Vec<String>>,
     mod_times: HashMap<String, SystemTime>,
-    /// Script paths that threw a runtime error and are no longer called —
-    /// defect D9: previously an error only suppressed its own log message
-    /// (`logged_runtime_errors`) while the script kept being invoked, and
-    /// kept failing, every frame. A script stays disabled until it hot-reloads
-    /// successfully (see `check_hot_reload`). `pub(super)`, same reasoning
-    /// as `engine` above.
-    pub(super) disabled_scripts: HashSet<String>,
-    /// `pub(super)`, same reasoning as `engine` above.
-    pub(super) rng: Rc<RefCell<rand::rngs::SmallRng>>,
+    /// A number made from each cached script's text, by path — kept in step
+    /// with `ast_cache` by `cache_ast`. `SimState::stopped_scripts` stores it
+    /// for a script that failed, so that a loaded game can tell a script that
+    /// would only fail again from one that has been corrected.
+    fingerprints: BTreeMap<String, u64>,
     /// Phase 6 Step 6 (docs/bristlebit-phase6-plan.md): counts calls to
     /// `run_scripts` so hot-reload checking can run every
     /// `HOT_RELOAD_CHECK_INTERVAL` of them instead of every one — see that
@@ -75,47 +71,9 @@ pub struct ScriptEngine {
     /// `engine` above: `apply.rs`'s `apply_ctx` — a second `impl
     /// ScriptEngine` block in a sibling file — reads it directly.
     pub(super) layers: crate::layers::LayerRegistry,
-    /// Phase 6 Step 9 (docs/bristlebit-phase6-plan.md): per-entity timer values,
-    /// now plain engine-owned state instead of being smuggled through each
-    /// entity's Rhai `Scope` as `__timer_<name>` variables scanned out by
-    /// string-prefix every single script pass (five near-identical scan
-    /// blocks, one per `run_*` method below, all deleted by that step —
-    /// and the per-entity `Scope` map itself followed them into deletion at
-    /// Step 7.5-10, R22: `rhai::Engine::call_fn`'s default `CallFnOptions`
-    /// rewinds the `Scope` it's given after every call, so nothing a script
-    /// declared into it — global `let`, or a called function's own locals —
-    /// ever survived past that same call. The map was dead weight
-    /// masquerading as per-entity persistence from the moment this crate's
-    /// real persistence primitives (`globals`/`persistent`/`Vars`/this field)
-    /// existed to replace whatever it once did.
-    /// `BTreeMap`, not `HashMap` — matches this crate's blanket "no HashMap
-    /// iteration in sim code" rule (CLAUDE.md's Determinism section) even
-    /// though nothing here iterates it in an order-sensitive way today;
-    /// consistent beats "provably safe this one time." Round-trips through
-    /// `ScriptState.timers` via `mem::take`/put-back exactly like
-    /// `globals`/`clips`/`persistent` already do (Step 3) — `apply_ctx`
-    /// (`apply.rs`) is what puts it back. **Not part of `SaveState`:**
-    /// timers are silently lost across a save/load, same as before this
-    /// step (see `docs/bristlebit-scripting-api.md`'s Timers section) —
-    /// unchanged behavior, just now documented rather than an accident of
-    /// where the state happened to live.
-    /// Values are `TimerState` (Step 7.5-8, D22 fix), not a raw `f64`
-    /// sentinel — see that type's own doc comment (scripting/types.rs).
-    pub(super) timers: BTreeMap<EntityId, BTreeMap<String, TimerState>>,
     /// Step 9.6-4: `set_local`'s store — this screen's, never saved
     /// (locals.rs). Every pass's `ScriptState` shares it.
     pub(super) locals: super::locals::LocalStore,
-    /// Entities `apply_ctx` just attached a script to via `ctx.set_script`
-    /// (Step 7.5-5, docs/bristlebit-master-plan.md §5.6) — drained by the next
-    /// `run_scripts` call, which calls each one's `on_start` before this
-    /// step's own `on_update` pass runs for it. `pub(super)`, same
-    /// reasoning as `layers`/`timers` above: `apply.rs`'s
-    /// `apply_ctx` pushes onto it directly. A plain `Vec`, not a `BTreeSet`
-    /// — `set_script` twice on the same entity in one pass (unusual, but
-    /// not guarded against) should call `on_start` twice next step, same
-    /// as calling it would from two separate passes; de-duplicating would
-    /// silently drop the second attach's own init.
-    pub(super) pending_on_start: Vec<EntityId>,
     pub pending_hud_draws: Vec<HudDraw>,
     /// Step 9.6-3: this frame's world-space overlays (overlay.rs) — kept
     /// under a scene like `pending_hud_draws`, but cleared by `run_scripts`:
@@ -128,8 +86,6 @@ pub struct ScriptEngine {
     /// Step 9-1: the scene stack as scripts read it — see `set_scene_view`.
     pub(super) scene_view: Rc<Vec<super::scene::SceneInfo>>,
     pub(super) editor_preview: bool,
-    /// Step 9-2: the camera as scripts have set it — see `set_camera_view`.
-    pub(super) camera_view: super::camera::CameraSettings,
     /// Step 9-3: menus and dialogue as scripts read them — `set_ui_view`.
     pub(super) ui_view: Rc<crate::ui::UiModel>,
     /// Step 9-5: glyph cells per world unit at zoom 1 — see
@@ -168,14 +124,20 @@ pub fn apply_script_limits(engine: &mut Engine) {
     engine.set_max_call_levels(64);
 }
 
+/// A number for a script's text (64-bit FNV-1a): the same text gives the same
+/// number on every machine and in every run, which the standard library's
+/// hasher does not promise.
+fn fingerprint(source: &str) -> u64 {
+    source.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 impl ScriptEngine {
-    /// `seed` drives every `random_*` call scripts make. Defect D3: this
-    /// used to be `SmallRng::from_entropy()`, making script randomness
-    /// (and anything built on it — loot, AI decisions) different on every
-    /// run. Callers should pass the owning level's stored seed so replays
-    /// with the same level and inputs are reproducible; this is also the
-    /// determinism §5 needs for netcode later.
-    pub fn new(seed: u64, layers: crate::layers::LayerRegistry) -> Self {
+    /// An engine with nothing compiled yet. It holds no part of the game:
+    /// timers, random numbers and the rest are in `SimState`, which every
+    /// `run_*` method is given.
+    pub fn new(layers: crate::layers::LayerRegistry) -> Self {
         let mut engine = Engine::new();
         // R1 (7A-1, docs/bristlebit-master-plan.md): an unbounded script
         // (`loop {}`, or any accidental infinite loop) used to hang this
@@ -196,25 +158,20 @@ impl ScriptEngine {
         // same order, same section comments, nothing renamed.
         super::registry::register_all(&mut engine);
 
-        use rand::SeedableRng;
         ScriptEngine {
             engine,
             ast_cache: HashMap::new(),
             lifecycle_fns: BTreeMap::new(),
             mod_times: HashMap::new(),
-            disabled_scripts: HashSet::new(),
-            rng: Rc::new(RefCell::new(rand::rngs::SmallRng::seed_from_u64(seed))),
+            fingerprints: BTreeMap::new(),
             hot_reload_counter: 0,
             layers,
-            timers: BTreeMap::new(),
             locals: Default::default(),
-            pending_on_start: Vec::new(),
             pending_hud_draws: Vec::new(),
             pending_overlays: Vec::new(),
             pending_scene_hud_draws: Vec::new(),
             scene_view: Rc::new(Vec::new()),
             editor_preview: false,
-            camera_view: Default::default(),
             ui_view: Rc::new(Default::default()),
             world_cell_scale: (1.0, 1.0),
             level_size: (0, 0),
@@ -232,7 +189,7 @@ impl ScriptEngine {
         }
         match self.engine.compile(source) {
             Ok(ast) => {
-                self.cache_ast(key.to_string(), ast);
+                self.cache_ast(key.to_string(), ast, fingerprint(source));
                 true
             }
             Err(e) => {
@@ -259,13 +216,13 @@ impl ScriptEngine {
             return true;
         }
         match self.compile_script_file(path) {
-            Ok(ast) => {
+            Ok((ast, print)) => {
                 if let Ok(meta) = fs::metadata(path) {
                     if let Ok(t) = meta.modified() {
                         self.mod_times.insert(path.to_string(), t);
                     }
                 }
-                self.cache_ast(path.to_string(), ast);
+                self.cache_ast(path.to_string(), ast, print);
                 true
             }
             Err(e) => {
@@ -278,9 +235,10 @@ impl ScriptEngine {
     /// R121: what `compile_file` did, minus a leading byte-order mark —
     /// reads the file, strips the BOM (`level_source::strip_bom`), compiles
     /// it and names the AST after the path, as `compile_file` would. The
-    /// error text keeps `compile_file`'s shape for an unreadable file.
+    /// error text keeps `compile_file`'s shape for an unreadable file. Also
+    /// returns the text's fingerprint.
     #[allow(clippy::disallowed_methods)]
-    fn compile_script_file(&self, path: &str) -> Result<AST, String> {
+    fn compile_script_file(&self, path: &str) -> Result<(AST, u64), String> {
         let text = fs::read_to_string(path)
             .map_err(|e| format!("Cannot open script file '{path}': {e}"))?;
         let mut ast = self
@@ -288,7 +246,7 @@ impl ScriptEngine {
             .compile(crate::level_source::strip_bom(&text))
             .map_err(|e| e.to_string())?;
         ast.set_source(path);
-        Ok(ast)
+        Ok((ast, fingerprint(&text)))
     }
 
     /// True only if `err` is Rhai's report that the optional lifecycle
@@ -320,28 +278,11 @@ impl ScriptEngine {
         matches!(err, rhai::EvalAltResult::ErrorFunctionNotFound(sig, _) if sig.as_str() == fn_name)
     }
 
-    /// Calls `fn_name` on the script at `path`, applying every call site's
-    /// identical error handling: a genuinely missing optional lifecycle
-    /// function (`is_missing_optional_fn`) is skipped silently; any other
-    /// error logs under `log_label` and disables the script (D9). Step
-    /// 7.5-10 (docs/bristlebit-master-plan.md §5.6, R22) replaces five
-    /// near-identical `call_fn` blocks that used to differ only in the
-    /// label they logged under (`on_update`'s is historically "Runtime",
-    /// not "on_update" — preserved here via the separate `log_label`
-    /// parameter) and the argument tuple they passed (`on_collide`'s
-    /// `(id, other_id, ctx)` vs. every other lifecycle function's plain
-    /// `(id, ctx)`, which is why `args` is generic rather than a fixed
-    /// tuple). Takes a fresh, throwaway `Scope::new()` per call rather than
-    /// a stored per-entity one — seeded by the same discovery that deleted
-    /// `ScriptEngine.scopes` (see `layers`'s field doc comment above): a
-    /// `Scope` passed to `call_fn` never keeps anything written into it
-    /// past that same call anyway, since rhai's default `CallFnOptions`
-    /// rewinds it on the way out, so persisting one across calls bought
-    /// nothing.
     /// Step 9.5-5: caches `ast` under `path`, with the names of the
-    /// lifecycle functions it defines (`lifecycle_fns`). Every insertion
-    /// into `ast_cache` goes through here, so the two can't disagree.
-    fn cache_ast(&mut self, path: String, ast: AST) {
+    /// lifecycle functions it defines (`lifecycle_fns`) and its text's
+    /// fingerprint. Every insertion into `ast_cache` goes through here, so the
+    /// three can't disagree.
+    fn cache_ast(&mut self, path: String, ast: AST, print: u64) {
         const LIFECYCLE: [&str; 6] =
             ["on_start", "on_update", "on_collide", "on_input", "on_turn", "on_load"];
         let defined: Vec<String> = ast
@@ -351,18 +292,47 @@ impl ScriptEngine {
             .map(str::to_string)
             .collect();
         self.lifecycle_fns.insert(path.clone(), defined);
+        self.fingerprints.insert(path.clone(), print);
         self.ast_cache.insert(path, ast);
     }
 
+    /// Whether the script at `path` stopped with an error and its text is
+    /// still the text that failed. One that has been changed since, between a
+    /// save and its loading, counts as running again.
+    pub fn is_script_stopped(&self, state: &SimState, path: &str) -> bool {
+        match (state.stopped_scripts.get(path), self.fingerprints.get(path)) {
+            (Some(failed), Some(now)) => failed == now,
+            (stopped, _) => stopped.is_some(),
+        }
+    }
+
+    /// Calls `fn_name` on the script at `path`, applying every call site's
+    /// identical error handling: a genuinely missing optional lifecycle
+    /// function (`is_missing_optional_fn`) is skipped silently; any other
+    /// error logs under `log_label` and stops the script (D9). Step
+    /// 7.5-10 (docs/bristlebit-master-plan.md §5.6, R22) replaces five
+    /// near-identical `call_fn` blocks that used to differ only in the
+    /// label they logged under (`on_update`'s is historically "Runtime",
+    /// not "on_update" — preserved here via the separate `log_label`
+    /// parameter) and the argument tuple they passed (`on_collide`'s
+    /// `(id, other_id, ctx)` vs. every other lifecycle function's plain
+    /// `(id, ctx)`, which is why `args` is generic rather than a fixed
+    /// tuple). Takes a fresh, throwaway `Scope::new()` per call rather than
+    /// a stored per-entity one — a
+    /// `Scope` passed to `call_fn` never keeps anything written into it
+    /// past that same call anyway, since rhai's default `CallFnOptions`
+    /// rewinds it on the way out, so persisting one across calls bought
+    /// nothing.
     pub(super) fn call_lifecycle_fn(
         &mut self,
+        state: &mut SimState,
         path: &str,
         fn_name: &str,
         log_label: &str,
         args: impl rhai::FuncArgs,
         log: &mut Vec<LogEntry>,
     ) {
-        if self.disabled_scripts.contains(path) {
+        if self.is_script_stopped(state, path) {
             return;
         }
         let Some(ast) = self.ast_cache.get(path) else { return };
@@ -380,7 +350,8 @@ impl ScriptEngine {
         if let Err(e) = self.engine.call_fn::<rhai::Dynamic>(&mut scope, ast, fn_name, args) {
             if !Self::is_missing_optional_fn(&e, fn_name) {
                 log.push(LogEntry::error(format!("{} '{}': {}", log_label, path, e)));
-                self.disabled_scripts.insert(path.to_string());
+                let print = self.fingerprints.get(path).copied().unwrap_or_default();
+                state.stopped_scripts.insert(path.to_string(), print);
             }
         }
     }
@@ -411,24 +382,22 @@ impl ScriptEngine {
     #[allow(clippy::too_many_arguments)]
     pub fn run_on_input(
         &mut self,
-        world: &mut World,
+        state: &mut SimState,
         snapshot: Rc<WorldSnapshot>,
         log: &mut Vec<LogEntry>,
         actor_id: EntityId,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
         animating: &[EntityId],
     ) -> ScriptUpdateResult {
-        let path = world.scripts.get(&actor_id).map(|s| s.path.clone());
-        let mut ctx_state =
-            ScriptState::from_snapshot(snapshot, world.next_id, std::mem::take(persistent), args);
-        ctx_state.timers = std::mem::take(&mut self.timers);
+        let path = state.world.scripts.get(&actor_id).map(|s| s.path.clone());
+        let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
         ctx_state.animating = animating.iter().map(|&id| id as i64).collect(); // 7.5-7
-        let ctx = ScriptCtx::new(ctx_state, self.rng.clone());
+        let ctx = ScriptCtx::new(ctx_state);
         if let Some(path) = path {
             let entity_ctx = ctx.with_entity(actor_id as i64);
             self.call_lifecycle_fn(
+                state,
                 &path,
                 "on_input",
                 "on_input",
@@ -436,7 +405,7 @@ impl ScriptEngine {
                 log,
             );
         }
-        self.apply_ctx(ctx, world, log)
+        self.apply_ctx(ctx, state, log)
     }
 
     /// Step 5f's `on_turn` pass (docs/bristlebit-phase5-plan.md): runs for the
@@ -450,26 +419,30 @@ impl ScriptEngine {
     #[allow(clippy::too_many_arguments)]
     pub fn run_on_turn(
         &mut self,
-        world: &mut World,
+        state: &mut SimState,
         snapshot: Rc<WorldSnapshot>,
         log: &mut Vec<LogEntry>,
         actor_id: EntityId,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
         animating: &[EntityId],
     ) -> ScriptUpdateResult {
-        let path = world.scripts.get(&actor_id).map(|s| s.path.clone());
-        let mut ctx_state =
-            ScriptState::from_snapshot(snapshot, world.next_id, std::mem::take(persistent), args);
-        ctx_state.timers = std::mem::take(&mut self.timers);
+        let path = state.world.scripts.get(&actor_id).map(|s| s.path.clone());
+        let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
         ctx_state.animating = animating.iter().map(|&id| id as i64).collect();
-        let ctx = ScriptCtx::new(ctx_state, self.rng.clone());
+        let ctx = ScriptCtx::new(ctx_state);
         if let Some(path) = path {
             let entity_ctx = ctx.with_entity(actor_id as i64);
-            self.call_lifecycle_fn(&path, "on_turn", "on_turn", (actor_id as i64, entity_ctx), log);
+            self.call_lifecycle_fn(
+                state,
+                &path,
+                "on_turn",
+                "on_turn",
+                (actor_id as i64, entity_ctx),
+                log,
+            );
         }
-        self.apply_ctx(ctx, world, log)
+        self.apply_ctx(ctx, state, log)
     }
 
     /// Empties the level's HUD queue, once per step, before the step's first
@@ -492,10 +465,9 @@ impl ScriptEngine {
     // directly; this pass never touched them.
     pub fn run_scripts(
         &mut self,
-        world: &mut World,
+        state: &mut SimState,
         snapshot: Rc<WorldSnapshot>,
         log: &mut Vec<LogEntry>,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
         animating: &[EntityId],
     ) -> ScriptUpdateResult {
@@ -510,12 +482,10 @@ impl ScriptEngine {
         self.hot_reload_counter += 1;
         if self.hot_reload_counter >= HOT_RELOAD_CHECK_INTERVAL {
             self.hot_reload_counter = 0;
-            self.check_hot_reload(world, log);
+            self.check_hot_reload(state, log);
         }
         self.pending_overlays.clear();
-        let mut ctx_state =
-            ScriptState::from_snapshot(snapshot, world.next_id, std::mem::take(persistent), args);
-        ctx_state.timers = std::mem::take(&mut self.timers);
+        let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
         ctx_state.animating = animating.iter().map(|&id| id as i64).collect();
         // Decay happens exactly once per real step, here — `run_scripts` is
@@ -541,8 +511,8 @@ impl ScriptEngine {
             }
         }
         let scripted: Vec<(i64, String)> =
-            world.scripts.iter().map(|(id, s)| (*id as i64, s.path.clone())).collect();
-        let ctx = ScriptCtx::new(ctx_state, self.rng.clone());
+            state.world.scripts.iter().map(|(id, s)| (*id as i64, s.path.clone())).collect();
+        let ctx = ScriptCtx::new(ctx_state);
         // Step 7.5-5 (docs/bristlebit-master-plan.md §5.6): `ctx.set_script`'s
         // "next step boundary" contract — an entity `apply_ctx` attached a
         // script to during a PRIOR pass gets its `on_start` called here,
@@ -552,12 +522,13 @@ impl ScriptEngine {
         // this call's own `ctx`, same as every entry in `scripted` below —
         // one `apply_ctx` flush covers both the on_start and on_update
         // writes this step.
-        for entity_id in std::mem::take(&mut self.pending_on_start) {
-            let Some(path) = world.scripts.get(&entity_id).map(|s| s.path.clone()) else {
+        for entity_id in std::mem::take(&mut state.waiting_for_on_start) {
+            let Some(path) = state.world.scripts.get(&entity_id).map(|s| s.path.clone()) else {
                 continue;
             };
             let entity_ctx = ctx.with_entity(entity_id as i64);
             self.call_lifecycle_fn(
+                state,
                 &path,
                 "on_start",
                 "on_start",
@@ -567,9 +538,16 @@ impl ScriptEngine {
         }
         for (entity_id, path) in scripted {
             let entity_ctx = ctx.with_entity(entity_id);
-            self.call_lifecycle_fn(&path, "on_update", "Runtime", (entity_id, entity_ctx), log);
+            self.call_lifecycle_fn(
+                state,
+                &path,
+                "on_update",
+                "Runtime",
+                (entity_id, entity_ctx),
+                log,
+            );
         }
-        self.apply_ctx(ctx, world, log)
+        self.apply_ctx(ctx, state, log)
     }
 
     // run_collisions moved to collisions.rs (Step 7.5-8, docs/bristlebit-
@@ -582,7 +560,7 @@ impl ScriptEngine {
     // Step 7.5-9: same pre-existing, dev-time-only `fs::metadata` exemption
     // `compile`'s own doc comment above explains.
     #[allow(clippy::disallowed_methods)]
-    fn check_hot_reload(&mut self, world: &World, log: &mut Vec<LogEntry>) {
+    fn check_hot_reload(&mut self, state: &mut SimState, log: &mut Vec<LogEntry>) {
         // Phase 6 Step 6: `__script_<id>` keys are synthetic — a node
         // graph's generated Rhai source, cached via `compile_str` under
         // this key (`Simulation::do_on_start`), never backed by a real file
@@ -596,24 +574,18 @@ impl ScriptEngine {
             let Ok(t) = meta.modified() else { continue };
             if self.mod_times.get(&path).map(|old| t > *old).unwrap_or(false) {
                 match self.compile_script_file(&path) {
-                    Ok(ast) => {
-                        self.cache_ast(path.clone(), ast);
+                    Ok((ast, print)) => {
+                        self.cache_ast(path.clone(), ast, print);
                         self.mod_times.insert(path.clone(), t);
                         // Defect D9: a script disabled by a prior runtime
                         // error gets one more chance once its source changes —
                         // it re-enables here rather than staying dead forever.
-                        self.disabled_scripts.remove(&path);
-                        // Defect D8: this used to be `self.scopes.clear()`,
-                        // wiping every entity's `__timer_*` scope vars (Step
-                        // 9 moved those into `self.timers` below; the
-                        // `Scope` itself was later found to be dead state
-                        // entirely and deleted, Step 7.5-10 R22 — see
-                        // `ScriptEngine.layers`'s field doc comment) whenever
-                        // ANY script reloaded — not just entities running the
-                        // script that changed. Only those entities' timers
-                        // need clearing; everyone else's must survive
-                        // untouched.
-                        let affected: Vec<EntityId> = world
+                        state.stopped_scripts.remove(&path);
+                        // Defect D8: only entities running the script that
+                        // changed lose their timers; this once cleared
+                        // everyone's whenever ANY script reloaded.
+                        let affected: Vec<EntityId> = state
+                            .world
                             .scripts
                             .iter()
                             .filter(|(_, s)| s.path == path)
@@ -625,7 +597,7 @@ impl ScriptEngine {
                         // despawn hazard `apply_ctx`'s despawn loop already
                         // guards against, here on the hot-reload path instead).
                         for id in affected {
-                            self.timers.remove(&id);
+                            state.timers.remove(&id);
                         }
                         log.push(LogEntry::info(format!("Hot-reloaded: {}", path)));
                     }

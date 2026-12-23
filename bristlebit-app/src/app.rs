@@ -1,5 +1,6 @@
 // app.rs — Top-level application loop: manages Editor ↔ Play mode transitions.
 
+use std::collections::BTreeMap;
 use std::io;
 
 use bristlebit::prelude::*;
@@ -47,6 +48,35 @@ fn run_until_leaving(engine: &mut Engine) -> io::Result<Next> {
     }
 }
 
+/// How the next stretch of play begins.
+#[allow(clippy::large_enum_variant)]
+enum Begin {
+    /// A level from its start, with the persistent values the run has so far.
+    Level(LevelData, BTreeMap<String, rhai::Dynamic>),
+    /// A saved game, with its level.
+    Save(SaveState, LevelData),
+}
+
+impl Begin {
+    fn into_play(self, settings: &PlaySettings, editor_preview: bool) -> PlayState {
+        let mut play = match self {
+            Begin::Level(level, persistent) => PlayState::from_level(level, persistent),
+            Begin::Save(save, level) => PlayState::from_save(level, save),
+        };
+        play.apply_play_settings(settings);
+        // Step 9-1 (docs/bristlebit-master-plan.md §5.8): an F5 run offers the
+        // pause scene's Back to Editor row.
+        play.set_editor_preview(editor_preview);
+        play
+    }
+}
+
+/// Takes a finished level off the stack and returns the persistent values it
+/// leaves for the next one (R96).
+fn end_level(engine: &mut Engine) -> BTreeMap<String, rhai::Dynamic> {
+    engine.pop_state().map(|mut play| play.take_persistent()).unwrap_or_default()
+}
+
 /// Ends an F5 preview: takes the game off the stack, leaving the editor, and
 /// gives the editor the scripts' log. 7C-7 (R18): that has to happen here. A
 /// popped state is gone for good, so an error the player ran into would
@@ -61,7 +91,6 @@ fn leave_preview(engine: &mut Engine) {
     if let Some(editor) = engine.top_state_mut() {
         editor.receive_script_log(script_log);
     }
-    engine.reset_world();
 }
 
 /// Run the editor, switching into play mode and back as the user requests.
@@ -84,7 +113,7 @@ pub fn run_editor_app(
 
     while let Some(transition) = engine.run()? {
         match transition {
-            Transition::ToPlay(mut level_data) => {
+            Transition::ToPlay(level_data) => {
                 // ── Switch to play mode ────────────────────────────────────
                 // Step 9-6 (docs/bristlebit-master-plan.md §5.8): File >
                 // Project Settings can change `project.ron` while the
@@ -96,73 +125,23 @@ pub fn run_editor_app(
                     (_, None) => settings,
                 };
                 engine.gameplay_loop = settings.gameplay_loop;
-                // R96 (docs/bristlebit-master-plan.md §3.2): this arm is a
-                // FRESH run (F5 / File > Play from the editor) — the inner
-                // loop's own `ToPlay(next_data)` arm below is a level
-                // transition WITHIN a run, which must keep it. `persistent`
-                // is the engine's cross-level store and outlives every
-                // `PlayState`, so without this a second F5 inherited the
-                // last run's hp/gold/depth — masked until R96 itself, since
-                // the roguelike's player script used to re-seed the run on
-                // every level load anyway (the bug R96 fixes). A loaded
-                // save replaces the whole map regardless (`pending_save`).
-                engine.persistent.clear();
-                let mut pending_save: Option<(SaveState, LevelData)> = None;
+                // R96: a FRESH run (F5 / File > Play from the editor), so it
+                // starts with no persistent values. A level change within the
+                // run, below, hands them on.
+                let mut begin = Begin::Level(level_data, BTreeMap::new());
                 loop {
-                    engine.reset_world();
-                    let mut loaded_scenes: Option<(
-                        Vec<bristlebit::play::SceneFrame>,
-                        bristlebit::play::UiModel,
-                    )> = None;
-                    let mut play = if let Some((save, level)) = pending_save.take() {
-                        // globals/clips restored directly from the save,
-                        // not rebuilt via on_start — defect D17 fix (Step
-                        // 5c, docs/bristlebit-phase5-plan.md); see
-                        // PlayState::from_save's own doc comment for why.
-                        let (globals, clips) = (save.globals, save.clips);
-                        // R7 (7A-3, docs/bristlebit-master-plan.md): the
-                        // scheduler/turn_number half of a faithful save
-                        // round trip, same treatment as globals/clips above.
-                        let (turn_number, scheduler) = (save.turn_number, save.scheduler);
-                        loaded_scenes = Some((save.scenes, save.ui)); // Steps 9-1, 9-3
-                        engine.world = save.world;
-                        engine.persistent = save.persistent;
-                        level_data = level;
-                        PlayState::from_save(
-                            level_data.clone(),
-                            engine.persistent.clone(),
-                            globals,
-                            clips,
-                            turn_number,
-                            scheduler,
-                        )
-                    } else {
-                        PlayState::from_level(level_data.clone(), engine.persistent.clone())
-                    };
-                    play.apply_play_settings(&settings);
-                    // Step 9-1 (docs/bristlebit-master-plan.md §5.8): an F5 run
-                    // offers the pause scene's Back to Editor row.
-                    play.set_editor_preview(true);
-                    if let Some((scenes, ui)) = loaded_scenes.take() {
-                        play.set_saved_scenes(scenes);
-                        play.set_saved_ui(ui);
-                    }
-                    engine.push_state(Box::new(play));
-
+                    engine.push_state(Box::new(begin.into_play(&settings, true)));
                     match run_until_leaving(engine)? {
                         Next::Load(save, level) => {
                             engine.pop_state();
-                            pending_save = Some((save, level));
-                            // Loop continues and restores world at top
+                            begin = Begin::Save(save, level);
                         }
                         Next::Other(Some(Transition::ToEditor)) => {
                             leave_preview(engine);
                             break; // Back to editor loop
                         }
-                        Next::Other(Some(Transition::ToPlay(next_data))) => {
-                            engine.pop_state();
-                            level_data = next_data;
-                            // Loop continues to run next level
+                        Next::Other(Some(Transition::ToPlay(next_level))) => {
+                            begin = Begin::Level(next_level, end_level(engine));
                         }
                         Next::Other(Some(Transition::ToStart)) => {
                             // R19 (7A-2, docs/bristlebit-master-plan.md): this
@@ -225,56 +204,20 @@ pub fn run_editor_app(
 /// and loaded saves until the game ends. `settings` as in `run_editor_app`.
 pub fn run_play_app(
     engine: &mut Engine,
-    mut data: LevelData,
+    data: LevelData,
     settings: PlaySettings,
 ) -> io::Result<()> {
     engine.gameplay_loop = settings.gameplay_loop;
-    let mut pending_save: Option<(SaveState, LevelData)> = None;
+    let mut begin = Begin::Level(data, BTreeMap::new());
     loop {
-        engine.reset_world();
-        let mut loaded_scenes: Option<(
-            Vec<bristlebit::play::SceneFrame>,
-            bristlebit::play::UiModel,
-        )> = None;
-        let mut play = if let Some((save, level)) = pending_save.take() {
-            // globals/clips restored directly from the save, not rebuilt
-            // via on_start — defect D17 fix (Step 5c,
-            // docs/bristlebit-phase5-plan.md); see PlayState::from_save's own
-            // doc comment for why.
-            let (globals, clips) = (save.globals, save.clips);
-            // R7 (7A-3, docs/bristlebit-master-plan.md): see the matching
-            // comment in `run_editor_app` above.
-            let (turn_number, scheduler) = (save.turn_number, save.scheduler);
-            loaded_scenes = Some((save.scenes, save.ui)); // Steps 9-1, 9-3
-            engine.world = save.world;
-            engine.persistent = save.persistent;
-            data = level;
-            PlayState::from_save(
-                data.clone(),
-                engine.persistent.clone(),
-                globals,
-                clips,
-                turn_number,
-                scheduler,
-            )
-        } else {
-            PlayState::from_level(data.clone(), engine.persistent.clone())
-        };
-        play.apply_play_settings(&settings);
-        if let Some((scenes, ui)) = loaded_scenes.take() {
-            play.set_saved_scenes(scenes); // Step 9-1
-            play.set_saved_ui(ui); // Step 9-3
-        }
-        engine.push_state(Box::new(play));
-
+        engine.push_state(Box::new(begin.into_play(&settings, false)));
         match run_until_leaving(engine)? {
             Next::Other(Some(Transition::ToPlay(next))) => {
-                engine.pop_state();
-                data = next;
+                begin = Begin::Level(next, end_level(engine));
             }
             Next::Load(save, level) => {
                 engine.pop_state();
-                pending_save = Some((save, level));
+                begin = Begin::Save(save, level);
             }
             _ => {
                 engine.pop_state();

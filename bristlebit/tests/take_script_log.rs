@@ -33,11 +33,9 @@ fn take_script_log_drains_and_clears_the_log() {
     data.player.script = Some(script_path.to_string_lossy().to_string());
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
 
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
 
     let logs = play.take_script_log();
     assert!(!logs.is_empty(), "on_start's runtime error must be captured in the script log");

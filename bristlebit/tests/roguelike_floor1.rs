@@ -47,7 +47,7 @@ fn walking_into_a_wall_does_not_move_the_player_or_consume_a_turn() {
     // x=2 is the westmost floor column of the room (map.room(2,2,36,16));
     // x=1 is wall. Placed here directly rather than walked there over
     // several turns, to keep this test about the wall bump specifically.
-    h.world.transforms.get_mut(&h.player_id()).unwrap().position = Vec2::new(2.0, 4.0);
+    h.sim.state.world.transforms.get_mut(&h.player_id()).unwrap().position = Vec2::new(2.0, 4.0);
 
     let triggered = h.frame(Some("a"));
 
@@ -76,9 +76,9 @@ fn no_input_triggers_no_turn_and_nothing_moves() {
 #[test]
 fn stepping_onto_gold_despawns_it_and_credits_the_player_on_the_same_turn() {
     let mut h = TurnHarness::load(FLOOR1);
-    let gold_id = find_tagged_entity_at(&h.world, "gold", 10.0, 6.0)
+    let gold_id = find_tagged_entity_at(&h.sim.state.world, "gold", 10.0, 6.0)
         .expect("a gold tile should exist at (10,6)");
-    h.world.transforms.get_mut(&h.player_id()).unwrap().position = Vec2::new(9.0, 6.0);
+    h.sim.state.world.transforms.get_mut(&h.player_id()).unwrap().position = Vec2::new(9.0, 6.0);
 
     let triggered = h.frame(Some("d"));
 
@@ -89,10 +89,10 @@ fn stepping_onto_gold_despawns_it_and_credits_the_player_on_the_same_turn() {
         "the player should have moved onto the gold's cell"
     );
     assert!(
-        !h.world.sprites.contains_key(&gold_id),
+        !h.sim.state.world.sprites.contains_key(&gold_id),
         "the gold entity must be despawned the same turn it's touched — not one turn later"
     );
-    let gold_count = h.persistent.get("gold").and_then(dynamic_as_i64).unwrap_or(-1);
+    let gold_count = h.sim.state.persistent.get("gold").and_then(dynamic_as_i64).unwrap_or(-1);
     assert_eq!(gold_count, 1, "picking up gold must credit persistent \"gold\" on the same turn, matching pickup.rhai's on_collide");
 }
 
@@ -100,8 +100,8 @@ fn stepping_onto_gold_despawns_it_and_credits_the_player_on_the_same_turn() {
 fn stairs_stay_unlocked_when_no_boss_is_present() {
     let mut h = TurnHarness::load(FLOOR1);
     h.frame(None); // let stairs.rhai's on_update actually run at least once
-    let stairs_id = h.world.find_by_tag("stairs").expect("a stairs tile should exist");
-    let locked = h.world.colliders.get(&stairs_id).unwrap().locked;
+    let stairs_id = h.sim.state.world.find_by_tag("stairs").expect("a stairs tile should exist");
+    let locked = h.sim.state.world.colliders.get(&stairs_id).unwrap().locked;
     assert!(!locked, "stairs must stay unlocked on a floor with no boss tiles");
 }
 
@@ -114,10 +114,10 @@ fn stairs_stay_unlocked_when_no_boss_is_present() {
 #[test]
 fn r96_descending_the_stairs_keeps_the_run_and_increments_depth() {
     let mut h = TurnHarness::load(FLOOR1);
-    assert_eq!(dynamic_as_i64(h.persistent.get("depth").unwrap()), Some(1));
+    assert_eq!(dynamic_as_i64(h.sim.state.persistent.get("depth").unwrap()), Some(1));
     // Mid-run state the descent must carry: some gold, some damage taken.
-    h.persistent.insert("gold".to_string(), rhai::Dynamic::from(7_i64));
-    h.persistent.insert("hp".to_string(), rhai::Dynamic::from(5_i64));
+    h.sim.state.persistent.insert("gold".to_string(), rhai::Dynamic::from(7_i64));
+    h.sim.state.persistent.insert("hp".to_string(), rhai::Dynamic::from(5_i64));
 
     // Spawn (4,4) -> stairs (36,16): 32 right along row 4, then 12 down
     // column 36 — both clear of floor1's gold and potion (see this file's
@@ -132,13 +132,13 @@ fn r96_descending_the_stairs_keeps_the_run_and_increments_depth() {
     }
     let next = next.expect("stepping onto floor1's stairs must start a level transition");
     assert_eq!(
-        dynamic_as_i64(h.persistent.get("depth").unwrap()),
+        dynamic_as_i64(h.sim.state.persistent.get("depth").unwrap()),
         Some(2),
         "the stairs add a level"
     );
 
-    let floor2 = TurnHarness::continue_run(next, h.persistent.clone());
-    let get = |k: &str| dynamic_as_i64(floor2.persistent.get(k).unwrap());
+    let floor2 = TurnHarness::continue_run(next, h.sim.state.persistent.clone());
+    let get = |k: &str| dynamic_as_i64(floor2.sim.state.persistent.get(k).unwrap());
     assert_eq!(get("depth"), Some(2), "floor 2's on_start must not reset depth to 1");
     assert_eq!(get("gold"), Some(7), "gold collected on floor 1 must survive the descent");
     assert_eq!(get("hp"), Some(5), "damage taken on floor 1 must survive the descent");

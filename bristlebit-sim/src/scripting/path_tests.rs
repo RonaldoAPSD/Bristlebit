@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::components::{Collider, Script, Tag, Transform};
+use crate::world::World;
 
 fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
@@ -18,18 +19,12 @@ fn test_temp_dir() -> std::path::PathBuf {
     dir
 }
 
-fn run_scripts_once(
-    engine: &mut ScriptEngine,
-    world: &mut World,
-    log: &mut Vec<LogEntry>,
-) -> ScriptUpdateResult {
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(world, &engine.layers, &Default::default()));
+fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
-        world,
+        state,
         snapshot,
         log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -37,15 +32,12 @@ fn run_scripts_once(
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
-    )
+    );
 }
 
 /// A solid 1x1 wall at (x, y), spawned directly on `world` (not via a
@@ -58,46 +50,46 @@ fn wall_at(world: &mut World, x: f32, y: f32) {
 }
 
 /// Compiles `source` onto a driver entity, adds every wall in `walls`, and
-/// runs one `on_update` pass. Returns the pass's own `ScriptUpdateResult`
+/// runs one `on_update` pass. Returns the pass's own `SimState`
 /// (its `globals` is where every test below reads its answer back from)
 /// and the log.
 fn run_source_with_result(
     name: &str,
     source: &str,
     walls: &[(f32, f32)],
-) -> (ScriptUpdateResult, Vec<LogEntry>) {
+) -> (SimState, Vec<LogEntry>) {
     let mut script = test_temp_dir();
     script.push(format!("bristlebit_test_path_{}.rhai", name));
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
     // A separate, tag-findable entity at the origin for `reachable_within`
     // tests to query by id (`ctx.find_by_tag("mover")`) — no `Collider`,
     // so it never blocks a path or itself. Harmless for the `get_path`
     // tests above, which never look it up.
-    let mover = world.spawn();
-    world.add_transform(mover, Transform::new(0.0, 0.0));
-    world.add_tag(mover, Tag::new("mover"));
+    let mover = state.world.spawn();
+    state.world.add_transform(mover, Transform::new(0.0, 0.0));
+    state.world.add_tag(mover, Tag::new("mover"));
 
     for &(x, y) in walls {
-        wall_at(&mut world, x, y);
+        wall_at(&mut state.world, x, y);
     }
 
-    let result = run_scripts_once(&mut engine, &mut world, &mut log);
+    run_scripts_once(&mut engine, &mut state, &mut log);
     let _ = std::fs::remove_file(&path);
-    (result, log)
+    (state, log)
 }
 
-fn global_int(result: &ScriptUpdateResult, key: &str) -> Option<i64> {
+fn global_int(result: &SimState, key: &str) -> Option<i64> {
     result.globals.get(key).and_then(|d| d.as_int().ok())
 }
 

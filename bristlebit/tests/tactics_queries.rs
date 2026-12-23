@@ -12,7 +12,6 @@ use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::BTreeMap;
 
 /// A 7x3 field, row by row (p plain, f forest, m mountain, r river,
 /// # wall):
@@ -48,8 +47,6 @@ fn script(query: &str) -> String {
 
 struct H {
     sim: Simulation,
-    world: World,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     logs: Vec<LogEntry>,
 }
 
@@ -75,10 +72,8 @@ fn project_with(tag: &str, src: &str, files: &[(&str, &str)]) -> H {
     data.player.script = Some("player.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
-    let mut h = H { sim, world, persistent, logs };
+    let logs = sim.on_start(40, 20);
+    let mut h = H { sim, logs };
     for _ in 0..3 {
         h.step();
     }
@@ -88,22 +83,18 @@ fn project_with(tag: &str, src: &str, files: &[(&str, &str)]) -> H {
 impl H {
     fn step(&mut self) {
         let input = InputSnapshot::default();
-        let out = self.sim.step(
-            &mut self.world,
-            StepInput {
-                input: &input,
-                mouse: MouseSnapshot::default(),
-                gamepad: &GamepadSnapshot::default(),
-                external_commands: &[],
-                animating: &[],
-                camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: 0.0,
-                viewport_w: 40,
-                viewport_h: 20,
-            },
-            &mut self.persistent,
-        );
+        let out = self.sim.step(StepInput {
+            input: &input,
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+            animating: &[],
+            camera_origin: Vec2::ZERO,
+            sim_dt: 1.0 / 60.0,
+            elapsed: 0.0,
+            viewport_w: 40,
+            viewport_h: 20,
+        });
         self.logs.extend(out.logs);
     }
 
@@ -277,7 +268,7 @@ fn terrain_fog_is_saved_on_the_view_and_survives_a_recompute() {
         ctx.compute_fov_from([[0, 0, 1]]);
     }"##;
     let h = project("terrain", src);
-    let fov = h.world.fov.as_ref().expect("fog is on");
+    let fov = h.sim.state.world.fov.as_ref().expect("fog is on");
     assert!(fov.terrain_shown());
     assert!(fov.is_visible(1, 0) && !fov.is_visible(3, 0));
     let saved: bristlebit_sim::fov::FovMap =

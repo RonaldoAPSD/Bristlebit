@@ -21,7 +21,7 @@ fn the_shipped_map_loads_and_blue_moves_first() {
     assert_eq!(h.g("side"), "blue");
     assert_eq!(h.num("funds_blue"), 6000, "an HQ, two factories and three cities pay 1000 each");
     assert_eq!(h.num("funds_red"), 0, "red is paid at the start of its own turn");
-    let fov = h.world.fov.as_ref().expect("fog of war is on");
+    let fov = h.sim.state.world.fov.as_ref().expect("fog of war is on");
     assert!(fov.terrain_shown());
     assert!(!fov.is_visible(20, 4) && fov.is_visible(3, 4), "blue sees its side only");
     h.clean();
@@ -206,12 +206,14 @@ fn the_same_orders_make_the_same_game() {
         mv(&mut h, "red", (20, 7), (16, 7), 0, None);
         h.order("red", "end", &[]);
         let mut state: Vec<String> = h
+            .sim
+            .state
             .world
             .tags
             .iter()
             .filter(|(_, t)| t.name == "unit")
             .map(|(&id, _)| {
-                let p = h.world.get_global_position(id);
+                let p = h.sim.state.world.get_global_position(id);
                 format!("{id} {} {} {}", p.x, p.y, h.hp(id))
             })
             .collect();

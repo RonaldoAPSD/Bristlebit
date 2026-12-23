@@ -20,125 +20,84 @@
 // reason: simulation.rs was full.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use crate::components::{Actor, Collider, Script, Sprite, Tag, Transform};
+use crate::level::LevelData;
 use crate::math::Vec2;
-use crate::scripting::{LogEntry, PassArgs};
-use crate::world::World;
+use crate::scripting::{LogEntry, PassArgs, ScriptUpdateResult};
+use crate::state::GraphScript;
 
-use super::{drain_diagnostics_into, local_player_ids, resolve_exit_path, Simulation, StepOutcome};
+use super::graph_scripts::graph_key;
+use super::{drain_diagnostics_into, resolve_exit_path, Simulation, StepOutcome};
 
 impl Simulation {
-    /// Spawns the level (or, on a loaded save, just compiles scripts and
-    /// re-derives `camera_entity` — `SaveState` doesn't carry it) and builds
-    /// the turn scheduler. Returns whatever got logged.
-    pub fn on_start(
-        &mut self,
-        world: &mut World,
-        viewport_w: usize,
-        viewport_h: usize,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
-    ) -> Vec<LogEntry> {
+    /// Begins the game: a new one by spawning the level, a saved one by
+    /// getting everything ready that a save does not hold. Returns whatever
+    /// got logged.
+    pub fn on_start(&mut self, viewport_w: usize, viewport_h: usize) -> Vec<LogEntry> {
         let mut logs = Vec::new();
-        if !self.is_loading_save {
-            // `do_on_start` records each exit on `World.exits` as it
-            // spawns it; this is the normal fresh-spawn scheduler build.
-            self.do_on_start(world, viewport_w, viewport_h, persistent, &mut logs);
-            self.rebuild_scheduler(world);
+        if self.is_loading_save {
+            self.resume_save(viewport_w, viewport_h, &mut logs);
         } else {
-            for script in world.scripts.values() {
-                self.script_engine.compile(&script.path, &mut logs);
-            }
-            // Step 9-1: scenes the save had open come back already started.
-            self.restore_scenes(&mut logs);
-            if self.camera_entity.is_none() {
-                self.camera_entity = local_player_ids(world).next();
-            }
-            // Phase 6 Step 7 (docs/bristlebit-phase6-plan.md): a loaded save's
-            // `World` round-tripped through serialization, which skips
-            // `Collider::layer_bits`/`mask_bits` (`#[serde(skip)]`) — every
-            // collider's bits are zero at this point even though `layer`/
-            // `mask` themselves survived intact. Without this, every loaded
-            // save would silently stop filtering collisions at all (`mask_bits
-            // == 0` reads as "matches everything," indistinguishable from a
-            // mask that legitimately matched) until something else happened
-            // to rewrite the layer/mask through a script setter. See
-            // `Collider`'s own header comment (components/collider.rs) for
-            // why this is the one mistake here with no visible symptom.
-            world.refresh_collider_bits(&self.layers);
-            // R7 (7A-3, docs/bristlebit-master-plan.md): exits used to never
-            // get built on this branch at all — stairs were dead on every
-            // loaded save. Since Step 8-1 they travel inside the save's own
-            // `World.exits`; only a pre-8-1 save needs them rebuilt — see
-            // `restore_legacy_exits`' own doc comment.
-            self.restore_legacy_exits(world);
-            // R7: restore the exact scheduler state a mid-round save
-            // captured, rather than resetting every actor to the same due
-            // time — see `pending_scheduler`'s own doc comment. An empty
-            // list (a pre-7A-3 save, via `SaveState`'s `#[serde(default)]`)
-            // falls back to the old rebuild-from-scratch behavior.
-            let saved_schedule = std::mem::take(&mut self.pending_scheduler);
-            if saved_schedule.is_empty() {
-                self.rebuild_scheduler(world);
-            } else {
-                self.scheduler
-                    .restore(&saved_schedule, |id| world.actors.get(&id).map(|a| a.controller));
-            }
-            // Step 7.5-5 (docs/bristlebit-master-plan.md §5.6): `on_load`
-            // fires exactly once here, for every scripted entity a save
-            // deserialized — the loaded-save counterpart to `do_on_start`'s
-            // own `on_start` call above, which this branch never runs (see
-            // this branch's own opening comment). `cam_pos` is computed the
-            // same way `do_on_start` (simulation/spawn.rs) computes it for
-            // its own `run_on_start_all` call — `camera_entity` is already
-            // resolved by this point (just above).
-            let cam_pos =
-                self.camera_entity.map(|id| world.get_global_position(id)).unwrap_or(Vec2::ZERO);
-            let game_h = (viewport_h as i32).max(1);
-            let cam_x = (cam_pos.x - viewport_w as f32 / 2.0).max(0.0).round();
-            let cam_y = (cam_pos.y - game_h as f32 / 2.0).max(0.0).round();
-            let globals = std::mem::take(&mut self.globals);
-            let clips = std::mem::take(&mut self.clips);
-            let res = self.script_engine.run_on_load_all(
-                world,
-                &mut logs,
-                persistent,
-                PassArgs {
-                    delta_time: 0.0,
-                    elapsed: 0.0,
-                    input: InputSnapshot::default(),
-                    mouse: MouseSnapshot::default(),
-                    gamepad: GamepadSnapshot::default(),
-                    spawns: &self.level.spawns,
-                    globals,
-                    clips,
-                    camera_pos: Vec2::new(cam_x, cam_y),
-                    commands: BTreeMap::new(),
-                    turn_number: 0,
-                    viewport_size: (viewport_w, viewport_h),
-                },
-            );
-            // R136: kept for the first step, as `do_on_start` does.
-            let mut outcome = StepOutcome::default();
-            self.apply_script_result(world, res, persistent, &mut logs, &mut outcome);
-            self.start_outcome = outcome;
+            self.do_on_start(viewport_w, viewport_h, &mut logs);
+            self.rebuild_scheduler();
         }
-        drain_diagnostics_into(world, &mut logs);
+        drain_diagnostics_into(&self.state.world, &mut logs);
         logs
+    }
+
+    /// Goes on with the game in `self.state`, which came from a save. All that
+    /// is missing is what can be made again: compiled scripts, the copies
+    /// scripts read, and a few numbers worked out from the level.
+    fn resume_save(&mut self, viewport_w: usize, viewport_h: usize, logs: &mut Vec<LogEntry>) {
+        self.compile_saved_scripts(logs);
+        // Step 9-1: scenes the save had open come back already started.
+        self.restore_scenes(logs);
+        self.script_engine.set_ui_view(self.state.ui.clone());
+        // `Collider`'s layer bits and a tilemap's caches are left out of
+        // saves. With the bits at zero every collider would touch everything,
+        // which nothing on the screen would show — see `Collider`'s own header
+        // comment (components/collider.rs).
+        self.state.world.refresh_collider_bits(&self.layers);
+
+        // Step 7.5-5: `on_load`, once, for every scripted entity. Never
+        // `on_start`: that is where a script sets its starting values.
+        let camera = self.start_camera_origin(viewport_w, viewport_h);
+        let args = start_args(&self.level, self.elapsed(), camera, (viewport_w, viewport_h));
+        let res = self.script_engine.run_on_load_all(&mut self.state, logs, args);
+        self.keep_start_outcome(res, logs);
+    }
+
+    /// R136: the first step carries out what `on_start` or `on_load` asked
+    /// for. It used to be thrown away, so `load_level` there did nothing.
+    fn keep_start_outcome(&mut self, res: ScriptUpdateResult, logs: &mut Vec<LogEntry>) {
+        let mut outcome = StepOutcome::default();
+        self.apply_script_result(res, logs, &mut outcome);
+        self.start_outcome = outcome;
+    }
+
+    /// The camera's top-left corner before the first frame, for scripts that
+    /// ask in `on_start` or `on_load`.
+    fn start_camera_origin(&self, viewport_w: usize, viewport_h: usize) -> Vec2 {
+        let centre = self
+            .state
+            .camera_entity
+            .map(|id| self.state.world.get_global_position(id))
+            .unwrap_or(Vec2::ZERO);
+        // Step 9-5: the viewport is in glyph cells; a world unit spans
+        // `world_cell_scale` of them.
+        let (kx, ky) = self.world_cell_scale;
+        let x = centre.x - viewport_w as f32 / 2.0 / kx;
+        let y = centre.y - viewport_h.max(1) as f32 / 2.0 / ky;
+        Vec2::new(x.max(0.0).round(), y.max(0.0).round())
     }
 
     /// Spawns every tile plus the player, compiles every script, and runs
     /// `on_start` for all of them. Moved near-verbatim from
     /// `bristlebit::play::spawn::do_on_start`.
-    fn do_on_start(
-        &mut self,
-        world: &mut World,
-        viewport_w: usize,
-        viewport_h: usize,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
-        logs: &mut Vec<LogEntry>,
-    ) {
+    fn do_on_start(&mut self, viewport_w: usize, viewport_h: usize, logs: &mut Vec<LogEntry>) {
         let mut scripts_ok = 0u32;
         let mut scripts_fail = 0u32;
 
@@ -152,7 +111,8 @@ impl Simulation {
         // read once however many tiles (cells or entities) use it. Cloned
         // path so the resolver's borrow of it doesn't pin `self`.
         let level_path = self.level.path.clone();
-        let mut sprites = super::tilesets::TilesetResolver::new(&level_path, &*self.level_source);
+        let source = Rc::clone(&self.level_source);
+        let mut sprites = super::tilesets::TilesetResolver::new(&level_path, &*source);
         if let Some(mut map) = tilemap {
             // A level file stores a texture path relative to itself; the
             // renderer needs it resolved — the same `resolve_exit_path` an
@@ -177,26 +137,28 @@ impl Simulation {
                 }
             }
             map.refresh(&self.layers);
-            let id = world.spawn();
+            let id = self.state.world.spawn();
             // The tilemap entity's `Transform` sits at the grid's origin so
             // `entity_exists`/`get_x`/`get_y` answer sensibly for the id a
             // spatial query returns on a cell hit. It's informational only:
             // cell geometry is `Tilemap::origin`, fixed at load — moving
             // the entity does not move the walls (documented on
             // `is_tilemap`, docs/bristlebit-scripting-api.md).
-            world.add_transform(id, Transform::new(map.origin.0 as f32, map.origin.1 as f32));
-            world.add_tilemap(id, map);
+            self.state
+                .world
+                .add_transform(id, Transform::new(map.origin.0 as f32, map.origin.1 as f32));
+            self.state.world.add_tilemap(id, map);
         }
 
         for tile in &entity_tiles {
-            let id = world.spawn();
+            let id = self.state.world.spawn();
             // R7/R93: recorded against the id `spawn()` just returned, on
             // `World` itself — see `World.exits`' own doc comment for why
             // this replaced `index_exits`' "id = tile index + 1" rebuild.
             if let Some(ref path) = tile.next_level {
-                world.add_exit(id, path.clone());
+                self.state.world.add_exit(id, path.clone());
             }
-            world.add_transform(id, Transform::new(tile.x as f32, tile.y as f32));
+            self.state.world.add_transform(id, Transform::new(tile.x as f32, tile.y as f32));
 
             let z = tile.layer as i32 * 10;
             let mut sprite = Sprite::new(tile.glyph, tile.fg, tile.bg, z);
@@ -224,14 +186,16 @@ impl Simulation {
             // tile as whatever it was above (sprite or glyph) and warns once.
             if let Some(ref clip_name) = tile.clip {
                 if let Some(clip) = sprites.resolve_clip_or_warn(clip_name, logs) {
-                    self.clips.insert(clip_name.clone(), clip);
+                    self.state.clips.insert(clip_name.clone(), clip);
                     sprite.source =
                         crate::components::SpriteSource::Clip { name: clip_name.clone() };
                     sprite.size = Some(Vec2::new(1.0, 1.0));
-                    world.add_animator(id, crate::components::Animator::new(clip_name.clone()));
+                    self.state
+                        .world
+                        .add_animator(id, crate::components::Animator::new(clip_name.clone()));
                 }
             }
-            world.add_sprite(id, sprite);
+            self.state.world.add_sprite(id, sprite);
 
             if tile.solid {
                 let mut col = Collider::unit();
@@ -242,16 +206,16 @@ impl Simulation {
                 };
                 col.set_layer(&self.layers, layer);
                 col.set_mask(&self.layers, tile.collider_mask.clone());
-                world.add_collider(id, col);
+                self.state.world.add_collider(id, col);
             } else if tile.trigger {
                 let mut col = Collider::trigger(1.0, 1.0);
                 col.set_layer(&self.layers, tile.collider_layer.clone());
                 col.set_mask(&self.layers, tile.collider_mask.clone());
-                world.add_collider(id, col);
+                self.state.world.add_collider(id, col);
             }
 
             if !tile.tag.is_empty() {
-                world.add_tag(id, Tag::new(&tile.tag));
+                self.state.world.add_tag(id, Tag::new(&tile.tag));
             }
             if let Some(ref ar) = tile.actor {
                 let mut actor = Actor::ai(ar.speed);
@@ -273,68 +237,44 @@ impl Simulation {
                 {
                     actor.controller = crate::components::Controller::Local(n);
                 }
-                world.add_actor(id, actor);
+                self.state.world.add_actor(id, actor);
             }
 
-            // An object can have a graph and a script file: they become one
-            // script. Both defining the same lifecycle function (R34) is an
-            // error the author has to settle, because Rhai refuses a script
-            // that defines a function twice.
-            let mut source = String::new();
-            let mut graph_result: Option<crate::graph::GraphSource> = None;
-            if let Some(ref graph) = tile.graph {
+            // A node graph becomes a script here, joined with the object's own
+            // script file if it has one (`graph_scripts.rs`).
+            let graph = tile.graph.as_ref().and_then(|graph| {
                 let g = crate::graph::generate_graph(graph);
-                source = g.source.clone();
                 for w in &g.warnings {
                     logs.push(LogEntry::warn(format!(
                         "Tile ({}, {}) layer {}: {}",
                         tile.x, tile.y, tile.layer, w
                     )));
                 }
-                graph_result = Some(g);
-            }
-            if !source.is_empty() {
-                let mut collision: Option<Vec<&'static str>> = None;
-                if let Some(ref path) = tile.script {
-                    let full =
-                        resolve_exit_path(path, &self.level.path, &|p| self.level_source_exists(p));
-                    if let Ok(file_src) = self.level_source.read_to_string(&full) {
-                        let hits = graph_result
-                            .as_ref()
-                            .map(|g| crate::graph::concatenation_collisions(g, &file_src))
-                            .unwrap_or_default();
-                        if hits.is_empty() {
-                            source.push('\n');
-                            source.push_str(&file_src);
-                        } else {
-                            collision = Some(hits);
-                        }
-                    }
-                }
-                if let Some(hits) = collision {
-                    logs.push(LogEntry::error(format!(
-                        "Tile ({}, {}) layer {}: node graph and script '{}' both define {} — neither can run until one of the two is removed.",
-                        tile.x,
-                        tile.y,
-                        tile.layer,
-                        tile.script.as_deref().unwrap_or(""),
-                        hits.join(", "),
-                    )));
-                    scripts_fail += 1;
+                let file = tile.script.as_deref().map(|path| {
+                    resolve_exit_path(path, &self.level.path, &|p| self.level_source_exists(p))
+                });
+                let defined_fns = g.defined_fns.iter().map(|f| f.to_string()).collect();
+                (!g.source.is_empty()).then_some(GraphScript {
+                    source: g.source,
+                    defined_fns,
+                    file,
+                })
+            });
+            if let Some(graph) = graph {
+                let object = format!("Tile ({}, {}) layer {}", tile.x, tile.y, tile.layer);
+                if self.compile_graph_script(id, &object, &graph, logs) {
+                    scripts_ok += 1;
+                    let key = graph_key(id);
+                    self.state.world.add_script(id, Script::new(&key));
+                    self.state.graph_scripts.insert(key, graph);
                 } else {
-                    let key = format!("__script_{}", id);
-                    if self.script_engine.compile_str(&key, &source, logs) {
-                        scripts_ok += 1;
-                    } else {
-                        scripts_fail += 1;
-                    }
-                    world.add_script(id, Script::new(&key));
+                    scripts_fail += 1;
                 }
             } else if let Some(script_path) = &tile.script {
                 let full = resolve_exit_path(script_path, &self.level.path, &|p| {
                     self.level_source_exists(p)
                 });
-                world.add_script(id, Script::new(&full));
+                self.state.world.add_script(id, Script::new(&full));
                 if self.script_engine.compile(&full, logs) {
                     scripts_ok += 1;
                 } else {
@@ -342,8 +282,8 @@ impl Simulation {
                 }
             }
 
-            if tile.camera_follow && self.camera_entity.is_none() {
-                self.camera_entity = Some(id);
+            if tile.camera_follow && self.state.camera_entity.is_none() {
+                self.state.camera_entity = Some(id);
             }
         }
 
@@ -357,8 +297,8 @@ impl Simulation {
                 self.level.entry_spawn.as_deref().unwrap_or_default()
             )));
         }
-        let player = world.spawn();
-        world.add_transform(player, Transform::new(sx, sy));
+        let player = self.state.world.spawn();
+        self.state.world.add_transform(player, Transform::new(sx, sy));
 
         let pr = &self.level.player;
         let mut p_sprite = Sprite::new(pr.glyph, pr.fg, pr.bg, pr.layer);
@@ -366,18 +306,18 @@ impl Simulation {
             let full = resolve_exit_path(path, &self.level.path, &|p| self.level_source_exists(p));
             p_sprite = p_sprite.with_texture(full);
         }
-        world.add_sprite(player, p_sprite);
+        self.state.world.add_sprite(player, p_sprite);
         let mut p_col = Collider::new(pr.collider_w, pr.collider_h);
         p_col.set_layer(&self.layers, pr.collider_layer.clone());
         p_col.set_mask(&self.layers, pr.collider_mask.clone());
-        world.add_collider(player, p_col);
-        world.add_tag(player, Tag::new(&pr.tag));
-        world.add_actor(player, Actor::local(0));
+        self.state.world.add_collider(player, p_col);
+        self.state.world.add_tag(player, Tag::new(&pr.tag));
+        self.state.world.add_actor(player, Actor::local(0));
 
         if let Some(ref script_path) = pr.script.clone() {
             let full =
                 resolve_exit_path(script_path, &self.level.path, &|p| self.level_source_exists(p));
-            world.add_script(player, Script::new(&full));
+            self.state.world.add_script(player, Script::new(&full));
             if self.script_engine.compile(&full, logs) {
                 scripts_ok += 1;
             } else {
@@ -385,8 +325,8 @@ impl Simulation {
             }
         }
 
-        if pr.camera_follow && self.camera_entity.is_none() {
-            self.camera_entity = Some(player);
+        if pr.camera_follow && self.state.camera_entity.is_none() {
+            self.state.camera_entity = Some(player);
         }
 
         if scripts_ok + scripts_fail > 0 {
@@ -398,49 +338,30 @@ impl Simulation {
             }
         }
 
-        let cam_pos =
-            self.camera_entity.map(|id| world.get_global_position(id)).unwrap_or(Vec2::ZERO);
-        let game_h = (viewport_h as i32).max(1);
-        // Step 9-5: the viewport is in glyph cells; a world unit spans
-        // `world_cell_scale` of them.
-        let (kx, ky) = self.world_cell_scale;
-        let cam_x = (cam_pos.x - viewport_w as f32 / 2.0 / kx).max(0.0).round();
-        let cam_y = (cam_pos.y - game_h as f32 / 2.0 / ky).max(0.0).round();
+        let camera = self.start_camera_origin(viewport_w, viewport_h);
+        let args = start_args(&self.level, 0.0, camera, (viewport_w, viewport_h));
+        let res = self.script_engine.run_on_start_all(&mut self.state, logs, args);
+        self.keep_start_outcome(res, logs);
+    }
+}
 
-        // Phase 6 Step 3 (docs/bristlebit-phase6-plan.md): `mem::take` instead
-        // of `.clone()` — `self.globals`/`self.clips` are about to be
-        // reassigned wholesale by `apply_script_result` right below
-        // regardless (`self.globals = res.globals`), so their pre-call
-        // value never needs to survive alongside a copy. Safe because
-        // nothing reads `self.globals`/`self.clips` in the gap between the
-        // take and that reassignment — see this module's own note on
-        // `apply_script_result` for the invariant this depends on.
-        let globals = std::mem::take(&mut self.globals);
-        let clips = std::mem::take(&mut self.clips);
-        let res = self.script_engine.run_on_start_all(
-            world,
-            logs,
-            persistent,
-            PassArgs {
-                delta_time: 0.0,
-                elapsed: 0.0,
-                input: InputSnapshot::default(),
-                mouse: MouseSnapshot::default(),
-                gamepad: GamepadSnapshot::default(),
-                spawns: &self.level.spawns,
-                globals,
-                clips,
-                camera_pos: Vec2::new(cam_x, cam_y),
-                commands: BTreeMap::new(),
-                turn_number: 0,
-                viewport_size: (viewport_w, viewport_h),
-            },
-        );
-        // R136: the first step carries out what `on_start` asked for. It
-        // used to be thrown away, so `load_level` here did nothing.
-        let mut outcome = StepOutcome::default();
-        self.apply_script_result(world, res, persistent, logs, &mut outcome);
-        self.start_outcome = outcome;
+/// A pass with no input and no time passing: the level is only starting.
+fn start_args(
+    level: &LevelData,
+    elapsed: f32,
+    camera_pos: Vec2,
+    viewport_size: (usize, usize),
+) -> PassArgs<'_> {
+    PassArgs {
+        delta_time: 0.0,
+        elapsed,
+        input: InputSnapshot::default(),
+        mouse: MouseSnapshot::default(),
+        gamepad: GamepadSnapshot::default(),
+        spawns: &level.spawns,
+        camera_pos,
+        commands: BTreeMap::new(),
+        viewport_size,
     }
 }
 

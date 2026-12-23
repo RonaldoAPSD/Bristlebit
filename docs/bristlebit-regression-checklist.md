@@ -490,6 +490,12 @@ this step, not on a script explicitly flagging one.
 - [ ] Turn-based: a press while waiting for the turn is honoured when the turn arrives
 - [ ] Mouse and gamepad buttons behave the same as keys
 
+- [ ] Step 1-5: save in the roguelike, load, and the monsters, the turn order and
+      the explored map are as they were. The same in Ember Front halfway through
+      a match against the computer. Automated: `tests/save_and_continue.rs`
+- [ ] Step 1-5: a level with a node graph (a counter, say) that also saves and
+      loads: the count goes on after loading (R127)
+- [ ] Step 1-5: a save made before 1-5 still opens (Continue on a title screen)
 - [ ] `save_game` writes a `.ron`; `load_game` restores world + persistent state
 - [ ] Loading a save resumes at the right level with entities intact, including per-entity global state (`hp_<id>`, `aware_<id>`, etc.) — **D17 fixed in Phase 5 Step 5c** (docs/bristlebit-phase5-plan.md): `SaveState` now carries `globals`/`clips` too, restored directly by `PlayState::from_save` without re-running any script's `on_start`. Automated: `tests/save_load_globals.rs`.
 - [ ] `on_start`, `on_input`, `on_update`, `on_turn`, `on_collide` all fire; missing ones don't error

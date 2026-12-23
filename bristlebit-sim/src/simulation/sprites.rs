@@ -15,7 +15,7 @@ use std::rc::Rc;
 use crate::components::{Animator, SpriteSource};
 use crate::math::Vec2;
 use crate::scripting::{LogEntry, SpriteOp};
-use crate::world::{EntityId, World};
+use crate::world::EntityId;
 
 use super::tilesets::TilesetResolver;
 use super::Simulation;
@@ -23,7 +23,6 @@ use super::Simulation;
 impl Simulation {
     pub(super) fn apply_sprite_requests(
         &mut self,
-        world: &mut World,
         requests: Vec<SpriteOp>,
         logs: &mut Vec<LogEntry>,
     ) {
@@ -48,7 +47,7 @@ impl Simulation {
                         self.sprite_regions.insert(key.clone(), found);
                     }
                     let Some(Ok((image, rect))) = self.sprite_regions.get(&key) else { continue };
-                    if let Some(sp) = world.sprites.get_mut(&(id as EntityId)) {
+                    if let Some(sp) = self.state.world.sprites.get_mut(&(id as EntityId)) {
                         sp.source = SpriteSource::Texture { path: image.clone(), src: Some(*rect) };
                         // One level cell, like a painted sprite tile, and
                         // drawn as the art is: a glyph's colour would
@@ -59,13 +58,13 @@ impl Simulation {
                     }
                 }
                 SpriteOp::ProjectClip(id, name, once) => {
-                    if !self.clips.contains_key(&name) {
+                    if !self.state.clips.contains_key(&name) {
                         if self.missing_clips.contains(&name) {
                             continue;
                         }
                         match resolver.resolve_clip(&name) {
                             Ok(clip) => {
-                                self.clips.insert(name.clone(), clip);
+                                self.state.clips.insert(name.clone(), clip);
                             }
                             Err(why) => {
                                 logs.push(LogEntry::warn(format!(
@@ -77,18 +76,22 @@ impl Simulation {
                         }
                     }
                     let eid = id as EntityId;
-                    if !world.transforms.contains_key(&eid) {
+                    if !self.state.world.transforms.contains_key(&eid) {
                         continue;
                     }
                     // The same restart `play_clip` does (scripting/apply.rs).
-                    let animator =
-                        world.animators.entry(eid).or_insert_with(|| Animator::new(name.clone()));
+                    let animator = self
+                        .state
+                        .world
+                        .animators
+                        .entry(eid)
+                        .or_insert_with(|| Animator::new(name.clone()));
                     animator.clip = name.clone();
                     animator.frame = 0;
                     animator.elapsed = 0.0;
                     animator.playing = true;
                     animator.oneshot = once;
-                    if let Some(sp) = world.sprites.get_mut(&eid) {
+                    if let Some(sp) = self.state.world.sprites.get_mut(&eid) {
                         sp.source = SpriteSource::Clip { name };
                         sp.size.get_or_insert(Vec2::new(1.0, 1.0));
                         sp.tint = crate::color::Color::White; // as `set_sprite`

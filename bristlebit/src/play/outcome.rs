@@ -22,7 +22,7 @@ impl PlayState {
     /// something presentation reacts to).
     pub(super) fn apply_outcome(&mut self, outcome: bristlebit_sim::simulation::StepOutcome) {
         // Step 9-2: camera requests no longer come through here — they
-        // land on `Simulation`'s `CameraSettings` (read by camera_ctl.rs).
+        // land on `SimState::camera` (read by camera_ctl.rs).
         if let Some(shake) = outcome.shake_state {
             self.shake_state = Some(shake);
             self.shake_timer = shake.duration;

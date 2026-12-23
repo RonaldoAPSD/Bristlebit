@@ -23,13 +23,15 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use serde::{Deserialize, Serialize};
+
 use crate::world::EntityId;
 
 /// One actor's requested action for a step. `action` is a script-chosen
 /// name the engine never interprets; `params` are whatever numbers that
 /// action needs (e.g. `[dx, dy]` for a "move"). See this module's header
 /// comment for why the shape is this loose.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Command {
     pub actor: EntityId,
     pub action: String,

@@ -13,14 +13,11 @@
 
 use bristlebit::prelude::*;
 use bristlebit_sim::simulation::{Simulation, StepOutcome};
-use std::collections::BTreeMap;
 
-fn spawn(data: LevelData) -> (Simulation, World) {
+fn spawn(data: LevelData) -> Simulation {
     let mut sim = Simulation::new(data);
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, 10, 10, &mut persistent);
-    (sim, world)
+    sim.on_start(10, 10);
+    sim
 }
 
 /// A solid wall tile and a solid AI-actor tile, both at the same cell (a
@@ -38,32 +35,22 @@ fn wall_and_mover_level(physics: bool) -> LevelData {
     data
 }
 
-fn resolve(sim: &mut Simulation, world: &mut World) -> StepOutcome {
+fn resolve(sim: &mut Simulation) -> StepOutcome {
     let mut events = EventBus::new();
-    world.detect_collisions(&mut events);
-    let prev_positions = world.snapshot_positions();
-    sim.late_step(
-        world,
-        &events,
-        &prev_positions,
-        Vec2::ZERO,
-        1.0 / 60.0,
-        0.0,
-        10,
-        10,
-        &mut BTreeMap::new(),
-    )
+    sim.state.world.detect_collisions(&mut events);
+    let prev_positions = sim.state.world.snapshot_positions();
+    sim.late_step(&events, &prev_positions, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10)
 }
 
 #[test]
 fn an_ai_actor_with_physics_is_pushed_out_of_a_wall_it_overlaps() {
-    let (mut sim, mut world) = spawn(wall_and_mover_level(true));
-    let mover = world.find_by_tag("mover").expect("mover should have spawned");
-    let before = world.transforms[&mover].position;
+    let mut sim = spawn(wall_and_mover_level(true));
+    let mover = sim.state.world.find_by_tag("mover").expect("mover should have spawned");
+    let before = sim.state.world.transforms[&mover].position;
 
-    resolve(&mut sim, &mut world);
+    resolve(&mut sim);
 
-    let after = world.transforms[&mover].position;
+    let after = sim.state.world.transforms[&mover].position;
     assert_ne!(
         after, before,
         "an AI actor with physics: true overlapping a solid wall must be pushed out by \
@@ -73,13 +60,13 @@ fn an_ai_actor_with_physics_is_pushed_out_of_a_wall_it_overlaps() {
 
 #[test]
 fn an_ai_actor_with_physics_disabled_is_left_overlapping_the_wall() {
-    let (mut sim, mut world) = spawn(wall_and_mover_level(false));
-    let mover = world.find_by_tag("mover").expect("mover should have spawned");
-    let before = world.transforms[&mover].position;
+    let mut sim = spawn(wall_and_mover_level(false));
+    let mover = sim.state.world.find_by_tag("mover").expect("mover should have spawned");
+    let before = sim.state.world.transforms[&mover].position;
 
-    resolve(&mut sim, &mut world);
+    resolve(&mut sim);
 
-    let after = world.transforms[&mover].position;
+    let after = sim.state.world.transforms[&mover].position;
     assert_eq!(
         after, before,
         "ActorRecord::physics: false must opt an actor out of engine-side solid resolution"
@@ -95,14 +82,14 @@ fn the_local_player_is_still_pushed_out_of_a_wall_it_overlaps() {
     let mut data = LevelData::empty(10, 10);
     data.tiles.push(TileRecord::new(5, 5, 1, '#', Color::White, Color::Reset, true, false, "wall"));
     data.set_player_spawn((5.0, 5.0));
-    let (mut sim, mut world) = spawn(data);
+    let mut sim = spawn(data);
 
-    let player = world.find_by_tag("player").expect("player should have spawned");
-    let before = world.transforms[&player].position;
+    let player = sim.state.world.find_by_tag("player").expect("player should have spawned");
+    let before = sim.state.world.transforms[&player].position;
 
-    resolve(&mut sim, &mut world);
+    resolve(&mut sim);
 
-    let after = world.transforms[&player].position;
+    let after = sim.state.world.transforms[&player].position;
     assert_ne!(after, before, "the local player must still be pushed out of an overlapped wall");
 }
 
@@ -122,8 +109,8 @@ fn an_ai_actor_walking_onto_an_exit_tile_never_triggers_a_level_transition() {
     ai_mover.actor = Some(ActorRecord::default());
     data.tiles.push(ai_mover);
 
-    let (mut sim, mut world) = spawn(data);
-    let outcome = resolve(&mut sim, &mut world);
+    let mut sim = spawn(data);
+    let outcome = resolve(&mut sim);
 
     assert!(
         outcome.pending_level.is_none(),

@@ -7,7 +7,7 @@
 mod common;
 
 use bristlebit::input::Key;
-use bristlebit::prelude::{Vec2, World};
+use bristlebit::prelude::Vec2;
 use bristlebit_editor::editor::graph_ui::{palette_entries, NODE_MIN_W};
 use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
@@ -18,7 +18,6 @@ use bristlebit_sim::simulation::{Simulation, StepInput};
 use common::{
     canvas_pixel_for_grid, click_menu_item, ensure_workspace_root_cwd, open_menu, EditorHarness,
 };
-use std::collections::BTreeMap;
 
 /// Where the graph view starts, and so how far a node's cell on screen is
 /// from its own position.
@@ -114,8 +113,7 @@ impl GraphEditor {
         let _ = std::fs::remove_file(&self.level_path);
 
         let mut sim = Simulation::new(level);
-        let (mut world, mut persistent) = (World::new(), BTreeMap::new());
-        let mut logs = sim.on_start(&mut world, 80, 24, &mut persistent);
+        let mut logs = sim.on_start(80, 24);
         let keys: std::collections::BTreeSet<String> = ["space".to_string()].into();
         for i in 0..steps {
             let step = StepInput {
@@ -130,7 +128,7 @@ impl GraphEditor {
                 viewport_w: 80,
                 viewport_h: 24,
             };
-            logs.extend(sim.step(&mut world, step, &mut persistent).logs);
+            logs.extend(sim.step(step).logs);
         }
         logs.into_iter().map(|l| l.text).filter(|t| !t.contains("compiled, 0 failed")).collect()
     }

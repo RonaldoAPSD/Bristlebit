@@ -9,11 +9,13 @@
 // so a cutscene (pan to the door, hold, pan back) wasn't writable at all.
 //
 // `CameraSettings` is the camera as scripts have set it. It's simulation
-// state (deterministic, what `get_camera_zoom` reads back, owned by
-// `Simulation`), but nothing in the simulation acts on it: play mode reads
-// it every frame and does the following and smoothing itself, on real frame
-// time — the lerp's `exp()` never feeds back into the sim. `set_camera`
+// state (deterministic, what `get_camera_zoom` reads back, part of
+// `SimState` and so of a save), but nothing in the simulation acts on it:
+// play mode reads it every frame and does the following and smoothing
+// itself, on real frame time — the lerp's `exp()` never feeds back into the sim. `set_camera`
 // (the pre-9-2 function) is now just `set_camera_target(x, y)`.
+
+use serde::{Deserialize, Serialize};
 
 use crate::math::{Rect, Vec2};
 use crate::world::EntityId;
@@ -22,7 +24,7 @@ use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
 
 /// What the camera centres on.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum CameraTarget {
     /// The level's camera-follow actor (the player, usually).
     Default,
@@ -39,7 +41,7 @@ pub const MAX_ZOOM: f32 = 8.0;
 pub const DEFAULT_CAMERA_SPEED: f32 = 5.0;
 
 /// The camera as scripts have set it.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct CameraSettings {
     pub target: CameraTarget,
     /// Screen cells per world unit (1.0 = one cell per tile).
@@ -95,12 +97,6 @@ impl CameraWrites {
 }
 
 impl ScriptEngine {
-    /// What `get_camera_zoom` and friends read — set by `Simulation`
-    /// whenever its `CameraSettings` change, copied into each pass.
-    pub fn set_camera_view(&mut self, settings: CameraSettings) {
-        self.camera_view = settings;
-    }
-
     /// Step 9-6: see `path_base`. Set by `Simulation::set_level_source`.
     pub fn set_path_resolver(
         &mut self,
@@ -137,7 +133,6 @@ impl ScriptEngine {
     /// passes, and a fourth would have made it twenty-four.
     pub(super) fn fill_pass_context(&self, state: &mut super::state::ScriptState) {
         state.scene = self.scene_ctx();
-        state.camera_view = self.camera_view;
         state.cell_scale = self.world_cell_scale;
         state.ui = self.ui_ctx();
         // Step 9.5-5: `load_data` reads through the same source as paths.

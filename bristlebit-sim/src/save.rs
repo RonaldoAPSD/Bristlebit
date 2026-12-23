@@ -1,99 +1,86 @@
 // save.rs — Save/Load system for Bristlebit.
 
 use crate::components::AnimationClip;
+use crate::scheduler::TurnScheduler;
+use crate::simulation::scenes::SceneFrame;
+use crate::state::SimState;
+use crate::ui::UiModel;
 use crate::world::{EntityId, World};
+use rhai::Dynamic;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-/// Encapsulates the entire serializable state of a game session.
-#[derive(Serialize, Deserialize)]
+/// The newest save format this program writes and reads. Raise it when a
+/// change to `SimState` would make an older program misread a save, and teach
+/// `from_ron` to bring the previous format up to date.
+///
+/// Saves made before step 1-5 have no number, which counts as 0.
+pub const SAVE_FORMAT_VERSION: u32 = 1;
+
+/// A saved game: `SimState`, and the two things needed to open it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SaveState {
-    /// The current state of the ECS world.
-    pub world: World,
-    /// Persistent script variables. `BTreeMap`, not `HashMap` (Step 5b,
-    /// docs/bristlebit-phase5-plan.md) — RON serializes a `HashMap` in
-    /// whatever order its per-process-random hash state produces, so the
-    /// same logical save could write out as different bytes on different
-    /// runs. A `BTreeMap` always serializes key-sorted, so a save file's
-    /// content is a pure function of the data — old RON saves still load
-    /// unchanged either way, since RON's map syntax doesn't encode which
-    /// Rust collection produced it.
-    pub persistent: BTreeMap<String, rhai::Dynamic>,
-    /// Level-scoped script state kept via `ctx.set_global`/`get_global`.
-    /// Must survive a *mid-run* save/load or that state silently vanishes.
-    /// **Defect D17** (docs/bristlebit-refactor-plan.md §3), fixed in Phase 5
-    /// Step 5c (docs/bristlebit-phase5-plan.md) — before this field existed,
-    /// `SaveState` held only `world` + `persistent`, so globals were
-    /// dropped on every save. `#[serde(default)]` means a save file written
-    /// before this field existed still loads, as an empty map — the same
-    /// starting point a script sees on a fresh level load. The roguelike's
-    /// per-enemy combat state (`hp`, `aware`) used to live here too, keyed
-    /// by `"hp_" + id`/`"aware_" + id` — Step 7.5-3 (docs/bristlebit-master-
-    /// plan.md §5.6) moved that onto a real `Vars` component instead
-    /// (`components/vars.rs`), which needs no entry in `SaveState` at all:
-    /// it lives directly on `World`, which already serializes it as part of
-    /// the `world` field below.
-    #[serde(default)]
-    pub globals: BTreeMap<String, rhai::Dynamic>,
-    /// Script-registered animation clip definitions — see
-    /// `PlayState::clips`'s doc comment. Lost on save/load for the same
-    /// reason `globals` was, fixed the same way and in the same step.
-    #[serde(default)]
-    pub clips: BTreeMap<String, AnimationClip>,
-    /// Path to the level file this session belongs to.
+    /// First in the file, so that it can be read before the rest is trusted.
+    pub version: u32,
+    /// The level the game was in. Its file is read again on loading, for what
+    /// `SimState` leaves out: spawn points, layers and the level's size.
     pub level_path: String,
-    /// R7 (7A-3, docs/bristlebit-master-plan.md): how many turns the local
-    /// player had completed at save time — `ctx.get_turn_number()`'s value.
-    /// Without this, a load always resumed counting from 0. `#[serde(default)]`
-    /// so a save from before this field existed still loads (resuming at 0,
-    /// same as it always did).
+    pub state: SimState,
+}
+
+/// Just the version, read from the front of any save.
+#[derive(Deserialize)]
+struct Version {
     #[serde(default)]
-    pub turn_number: u64,
-    /// R7: the turn scheduler's exact (actor, due) state at save time —
-    /// see `TurnScheduler::snapshot`'s own doc comment for why a full
-    /// rebuild (`Simulation::rebuild_scheduler`, which resets every actor
-    /// to the same due time) isn't a faithful round trip for a save taken
-    /// mid-round. `#[serde(default)]` for the same reason `turn_number`
-    /// has it — an older save falls back to the pre-7A-3 rebuild-from-
-    /// scratch behavior (`Simulation::on_start`'s loading-save branch).
+    version: u32,
+}
+
+/// A save from before step 1-5: a list of what was then copied by hand.
+#[derive(Deserialize)]
+struct UnnumberedSave {
+    world: World,
+    persistent: BTreeMap<String, Dynamic>,
     #[serde(default)]
-    pub scheduler: Vec<(EntityId, u64)>,
-    /// Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack at the
-    /// moment of saving (their entities are in `world`). Empty for a save
-    /// from before scenes existed.
+    globals: BTreeMap<String, Dynamic>,
     #[serde(default)]
-    pub scenes: Vec<crate::simulation::scenes::SceneFrame>,
-    /// Step 9-3: open menus and the dialogue box at the moment of saving.
+    clips: BTreeMap<String, AnimationClip>,
+    level_path: String,
     #[serde(default)]
-    pub ui: crate::ui::UiModel,
+    turn_number: u64,
+    #[serde(default)]
+    scheduler: Vec<(EntityId, u64)>,
+    #[serde(default)]
+    scenes: Vec<SceneFrame>,
+    #[serde(default)]
+    ui: UiModel,
+}
+
+impl From<UnnumberedSave> for SaveState {
+    fn from(old: UnnumberedSave) -> Self {
+        // `Simulation::from_save` starts the random stream from the level's
+        // seed, which is not known here. The rest starts afresh.
+        let mut state = SimState::new(0);
+        state.scheduler = TurnScheduler::from_pairs(&old.scheduler, |id| {
+            old.world.actors.get(&id).map(|a| a.controller)
+        });
+        state.world = old.world;
+        state.persistent = old.persistent;
+        state.globals = old.globals;
+        state.clips = old.clips;
+        state.turn_number = i64::try_from(old.turn_number).unwrap_or(i64::MAX);
+        state.scenes = old.scenes;
+        state.ui = old.ui;
+        SaveState { version: 0, level_path: old.level_path, state }
+    }
 }
 
 impl SaveState {
-    /// Create a new SaveState from the current engine components.
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        world: World,
-        persistent: BTreeMap<String, rhai::Dynamic>,
-        globals: BTreeMap<String, rhai::Dynamic>,
-        clips: BTreeMap<String, AnimationClip>,
-        level_path: String,
-        turn_number: u64,
-        scheduler: Vec<(EntityId, u64)>,
-    ) -> Self {
-        SaveState {
-            world,
-            persistent,
-            globals,
-            clips,
-            level_path,
-            turn_number,
-            scheduler,
-            scenes: Vec::new(),
-            ui: Default::default(),
-        }
+    /// `state` as it is now, in the level at `level_path`.
+    pub fn new(level_path: impl Into<String>, state: SimState) -> Self {
+        SaveState { version: SAVE_FORMAT_VERSION, level_path: level_path.into(), state }
     }
 
     /// Serialize the state to a RON string.
@@ -106,11 +93,8 @@ impl SaveState {
     ///
     /// Step 7.5-9 (docs/bristlebit-master-plan.md §5.6): exempted from
     /// `clippy.toml`'s `disallowed-methods` — this and `load_from_file`
-    /// below are the save format's real, permanent load/save entry points,
-    /// called only between simulation runs (`bristlebit-app`'s save/load
-    /// menu), never reachable mid-step from a running `Simulation`, the
-    /// actual hazard that lint exists to catch — same exemption
-    /// `level.rs`'s `save`/`load` already document.
+    /// below are the save format's real, permanent load/save entry points —
+    /// same exemption `level.rs`'s `save`/`load` already document.
     #[allow(clippy::disallowed_methods)]
     pub fn save_to_file(&self, path: &str) -> Result<(), String> {
         let ron = self.to_ron()?;
@@ -119,9 +103,22 @@ impl SaveState {
 
     // (Step 9.5-5's `write_data_file` is below, outside this impl.)
 
-    /// Load a state from a RON string.
+    /// Load a state from a RON string. A save without a version number is
+    /// brought up to date; one from a newer program is refused (R139), since
+    /// guessing at it could quietly lose part of the game.
     pub fn from_ron(ron_str: &str) -> Result<Self, String> {
-        ron::de::from_str(ron_str).map_err(|e| e.to_string())
+        let Version { version } = ron::de::from_str(ron_str).map_err(|e| e.to_string())?;
+        match version {
+            0 => ron::de::from_str::<UnnumberedSave>(ron_str).map(Into::into),
+            v if v > SAVE_FORMAT_VERSION => {
+                return Err(format!(
+                    "it was saved by a newer version of Bristlebit \
+                     (save format {v}; this one reads up to {SAVE_FORMAT_VERSION})"
+                ))
+            }
+            _ => ron::de::from_str(ron_str),
+        }
+        .map_err(|e| e.to_string())
     }
 
     /// Load a state from a file.
@@ -209,18 +206,27 @@ fn replace(temp: &Path, target: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
 
+    /// The oldest save there is: no version, globals, clips, turns or scenes.
+    /// Players keep their games when the engine is updated.
     #[test]
-    fn a_save_from_before_globals_and_clips_existed_still_loads() {
-        // Defect D17 fix (Phase 5 Step 5c, docs/bristlebit-phase5-plan.md)
-        // added `globals`/`clips` to SaveState; #[serde(default)] is what
-        // keeps an older save file (missing both fields entirely) loading
-        // instead of erroring out — same convention as World's own
-        // `animators` field (Step 3c, see world.rs's own such test).
-        let pre_step_5c_ron = "(world:(next_id:1,transforms:{},sprites:{},colliders:{},tags:{},scripts:{}),persistent:{},level_path:\"x.level\")";
-        let restored: SaveState = ron::de::from_str(pre_step_5c_ron)
-            .expect("a SaveState RON with no globals/clips keys must still deserialize");
-        assert!(restored.globals.is_empty());
-        assert!(restored.clips.is_empty());
+    fn r139_a_save_from_before_version_numbers_still_opens() {
+        let old = "(world:(next_id:1,transforms:{},sprites:{},colliders:{},tags:{},scripts:{}),persistent:{\"gold\":7},level_path:\"x.level\")";
+        let save = SaveState::from_ron(old).expect("it must still open");
+        assert_eq!((save.version, save.level_path.as_str()), (0, "x.level"));
+        assert_eq!(save.state.persistent["gold"].as_int(), Ok(7));
+        assert!(save.state.globals.is_empty() && save.state.scenes.is_empty());
+    }
+
+    #[test]
+    fn r139_a_save_from_a_newer_version_is_refused_by_name() {
+        let ron = SaveState::new("x.level", SimState::new(1)).to_ron().unwrap();
+        let current = format!("version: {SAVE_FORMAT_VERSION}");
+        assert!(ron.contains(&current), "{ron}");
+        assert!(SaveState::from_ron(&ron).is_ok());
+        // The rest may look like anything by then.
+        let error = SaveState::from_ron("(version: 99, cartridge: [1, 2])").unwrap_err();
+        assert!(error.contains("newer version of Bristlebit"), "{error}");
+        assert!(error.contains("99"), "{error}");
     }
 
     /// R140: a file is replaced whole, never emptied and refilled. A second

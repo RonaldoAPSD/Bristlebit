@@ -6,7 +6,7 @@
 // `EditorState` via `&InputManager`/`&MouseState` — there was no way to
 // inject a click, a keypress, or typed text from a test. `EditorHarness`
 // owns everything a real frame needs (`InputManager`, `MouseState`,
-// `GamepadState`, `World`, `EventBus`, the persistent store) at a fixed
+// `GamepadState`, `EventBus`) at a fixed
 // 1280x720 window, and exposes `click`/`key`/`type_text`/`drag`/`frame` —
 // see each method's own doc comment for exactly what one call simulates.
 //
@@ -52,8 +52,8 @@ use bristlebit_editor::editor::ui::{
 use bristlebit_editor::editor::EditorState;
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::math::Vec2;
-use bristlebit_sim::world::{EntityId, World};
-use std::collections::{BTreeMap, HashMap};
+use bristlebit_sim::world::EntityId;
+use std::collections::HashMap;
 
 /// Fixed window size (master plan §5.3, 7C-5's own Change text) — large
 /// enough for every docked panel's minimum size (`panel/mod.rs`'s
@@ -93,9 +93,7 @@ pub struct EditorHarness {
     input: InputManager,
     mouse: MouseState,
     gamepad: GamepadState,
-    world: World,
     events: EventBus,
-    persistent: BTreeMap<String, rhai::Dynamic>,
     prev_positions: HashMap<EntityId, Vec2>,
     /// Step 7.5-11 (docs/bristlebit-master-plan.md §5.6, R30): `bristlebit::sim::
     /// step` now takes `Engine`'s own long-lived `AudioEngine` rather than
@@ -171,9 +169,7 @@ impl EditorHarness {
             input: InputManager::new(),
             mouse: MouseState::new(),
             gamepad: GamepadState::new(),
-            world: World::new(),
             events: EventBus::new(),
-            persistent: BTreeMap::new(),
             prev_positions: HashMap::new(),
             audio: AudioEngine::new(),
             elapsed: 0.0,
@@ -241,12 +237,10 @@ impl EditorHarness {
         let viewport_height = self.pixel_h / CELL_H;
         let _ = bristlebit::sim::step(
             &mut self.state,
-            &mut self.world,
             &mut self.input,
             &mut self.mouse,
             &mut self.gamepad,
             &mut self.events,
-            &mut self.persistent,
             &mut self.audio,
             &mut self.prev_positions,
             FRAME_DT,

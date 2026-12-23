@@ -126,7 +126,6 @@ fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
 /// the latter once the user picks File > Close Project.
 fn run_start_screen(engine: &mut Engine) -> io::Result<()> {
     loop {
-        engine.reset_world();
         // The start screen is chrome, not gameplay — it always runs
         // realtime (D6), same as the editor. This also undoes whatever
         // `run_editor_app` last set while play mode was active.

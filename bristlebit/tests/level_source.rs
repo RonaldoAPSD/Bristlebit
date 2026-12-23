@@ -7,7 +7,6 @@
 use bristlebit::prelude::*;
 use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::simulation::{Simulation, StepOutcome};
-use std::collections::BTreeMap;
 
 /// A trivial in-memory `LevelSource` — knows about exactly one path.
 struct FakeLevelSource {
@@ -42,23 +41,12 @@ fn exit_tile_level() -> LevelData {
     data
 }
 
-fn step_onto_the_exit(sim: &mut Simulation, world: &mut World) -> StepOutcome {
-    let mut persistent = BTreeMap::new();
-    sim.on_start(world, 10, 10, &mut persistent);
+fn step_onto_the_exit(sim: &mut Simulation) -> StepOutcome {
+    sim.on_start(10, 10);
     let mut events = EventBus::new();
-    world.detect_collisions(&mut events);
-    let prev_positions = world.snapshot_positions();
-    sim.late_step(
-        world,
-        &events,
-        &prev_positions,
-        Vec2::ZERO,
-        1.0 / 60.0,
-        0.0,
-        10,
-        10,
-        &mut persistent,
-    )
+    sim.state.world.detect_collisions(&mut events);
+    let prev_positions = sim.state.world.snapshot_positions();
+    sim.late_step(&events, &prev_positions, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10)
 }
 
 #[test]
@@ -68,9 +56,8 @@ fn a_level_transition_succeeds_once_a_working_level_source_is_configured() {
         known_path: "next.level".to_string(),
         next_level: LevelData::empty(10, 10),
     }));
-    let mut world = World::new();
 
-    let outcome = step_onto_the_exit(&mut sim, &mut world);
+    let outcome = step_onto_the_exit(&mut sim);
 
     assert!(
         outcome.pending_level.is_some(),
@@ -82,9 +69,8 @@ fn a_level_transition_succeeds_once_a_working_level_source_is_configured() {
 fn a_level_transition_fails_closed_with_the_default_null_level_source() {
     let mut sim = Simulation::new(exit_tile_level());
     // Deliberately no `set_level_source` call — `Simulation`'s own default.
-    let mut world = World::new();
 
-    let outcome = step_onto_the_exit(&mut sim, &mut world);
+    let outcome = step_onto_the_exit(&mut sim);
 
     assert!(
         outcome.pending_level.is_none(),

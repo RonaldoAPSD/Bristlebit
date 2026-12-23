@@ -30,7 +30,7 @@ fn test_temp_dir() -> std::path::PathBuf {
 /// Mirrors `uniform_typing_tests.rs`'s own `run_source_with_result` — the
 /// only shape these tests need (they all inspect `globals`/`persistent`
 /// after one pass, never a `World` side effect).
-fn run_source_with_result(name: &str, source: &str) -> (ScriptUpdateResult, Vec<LogEntry>) {
+fn run_source_with_result(name: &str, source: &str) -> (SimState, Vec<LogEntry>) {
     run_source_with_result_and_persistent(name, source, BTreeMap::new())
 }
 
@@ -46,7 +46,7 @@ fn run_source_with_result_and_persistent(
     name: &str,
     source: &str,
     persistent: BTreeMap<String, Dynamic>,
-) -> (ScriptUpdateResult, Vec<LogEntry>) {
+) -> (SimState, Vec<LogEntry>) {
     run_source_with_result_full(name, source, BTreeMap::new(), persistent)
 }
 
@@ -58,7 +58,7 @@ fn run_source_with_result_and_globals(
     name: &str,
     source: &str,
     globals: BTreeMap<String, Dynamic>,
-) -> (ScriptUpdateResult, Vec<LogEntry>) {
+) -> (SimState, Vec<LogEntry>) {
     run_source_with_result_full(name, source, globals, BTreeMap::new())
 }
 
@@ -66,27 +66,28 @@ fn run_source_with_result_full(
     name: &str,
     source: &str,
     globals: BTreeMap<String, Dynamic>,
-    mut persistent: BTreeMap<String, Dynamic>,
-) -> (ScriptUpdateResult, Vec<LogEntry>) {
+    persistent: BTreeMap<String, Dynamic>,
+) -> (SimState, Vec<LogEntry>) {
     let mut script = test_temp_dir();
     script.push(format!("bristlebit_test_atomic_{}.rhai", name));
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    state.globals = globals;
+    state.persistent = persistent;
+    let driver = state.world.spawn();
+    state.world.add_script(driver, Script::new(&path));
 
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -94,17 +95,14 @@ fn run_source_with_result_full(
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals,
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
     let _ = std::fs::remove_file(&script);
-    (result, log)
+    (state, log)
 }
 
 /// The core 7.5-2 guarantee, and director.rhai's old "duplicate-tally"

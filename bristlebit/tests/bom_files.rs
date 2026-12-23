@@ -12,7 +12,6 @@ use bristlebit::prelude::*;
 use bristlebit::project::ProjectData;
 use bristlebit_sim::scripting::LogLevel;
 use bristlebit_sim::simulation::Simulation;
-use std::collections::BTreeMap;
 
 const BOM: &str = "\u{feff}";
 
@@ -48,9 +47,7 @@ fn r121_a_script_level_and_project_saved_with_a_bom_all_load() {
 
     let mut sim = Simulation::new(loaded);
     sim.set_level_source(Box::new(FsLevelSource));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
+    let logs = sim.on_start(40, 20);
     let errors: Vec<_> = logs.iter().filter(|l| l.level == LogLevel::Error).collect();
     assert!(errors.is_empty(), "the script with a BOM compiles: {errors:#?}");
     assert!(sim.globals().contains_key("ran"), "and runs");

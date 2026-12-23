@@ -19,7 +19,7 @@
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 const FLOOR2: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor2.level");
@@ -61,19 +61,14 @@ fn floor2(entity_mode: bool) -> LevelData {
     data
 }
 
-fn start(
-    data: LevelData,
-    probe: Option<&str>,
-) -> (Simulation, World, BTreeMap<String, rhai::Dynamic>) {
+fn start(data: LevelData, probe: Option<&str>) -> Simulation {
     let mut data = data;
     if let Some(src) = probe {
         data.player.script = Some(probe_path(src));
     }
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 80, 24, &mut persistent);
+    let logs = sim.on_start(80, 24);
     for l in &logs {
         assert!(
             !matches!(l.level, bristlebit_sim::scripting::LogLevel::Error),
@@ -81,7 +76,7 @@ fn start(
             l.text
         );
     }
-    (sim, world, persistent)
+    sim
 }
 
 /// Runs in the player's `on_start` and writes one big string global. Every
@@ -163,11 +158,18 @@ fn on_start(id, ctx) {
 "##;
 
 fn probe(entity_mode: bool) -> String {
-    let (sim, world, _) = start(floor2(entity_mode), Some(PROBE));
+    let sim = start(floor2(entity_mode), Some(PROBE));
     if entity_mode {
-        assert!(world.tilemaps.is_empty(), "entity mode must really be the pre-8-1 world");
+        assert!(
+            sim.state.world.tilemaps.is_empty(),
+            "entity mode must really be the pre-8-1 world"
+        );
     } else {
-        assert_eq!(world.tilemaps.len(), 1, "tilemap mode must really collapse the walls");
+        assert_eq!(
+            sim.state.world.tilemaps.len(),
+            1,
+            "tilemap mode must really collapse the walls"
+        );
     }
     sim.globals().get("probe").map(|d| d.to_string()).expect("the probe must have run")
 }
@@ -191,31 +193,21 @@ fn every_spatial_query_answers_the_same_for_tilemap_cells_as_for_wall_entities()
 #[test]
 fn a_mover_is_pushed_out_of_tilemap_walls_exactly_as_out_of_wall_entities() {
     let run = |entity_mode: bool| -> Vec<(f32, f32)> {
-        let (mut sim, mut world, mut persistent) = start(floor2(entity_mode), None);
-        let player = world.find_by_tag("player").expect("player");
+        let mut sim = start(floor2(entity_mode), None);
+        let player = sim.state.world.find_by_tag("player").expect("player");
         let mut trace = Vec::new();
         let velocities =
             [(9.0, 0.0), (0.0, 9.0), (-9.0, 0.0), (0.0, -9.0), (7.0, 7.0), (-7.0, 5.0)];
         for (i, &(vx, vy)) in velocities.iter().cycle().take(240).enumerate() {
-            if let Some(tf) = world.transforms.get_mut(&player) {
+            if let Some(tf) = sim.state.world.transforms.get_mut(&player) {
                 tf.velocity = Vec2::new(vx, vy);
             }
-            let prev = world.snapshot_positions();
-            world.integrate_physics(1.0 / 60.0);
+            let prev = sim.state.world.snapshot_positions();
+            sim.state.world.integrate_physics(1.0 / 60.0);
             let mut events = EventBus::new();
-            world.detect_collisions(&mut events);
-            sim.late_step(
-                &mut world,
-                &events,
-                &prev,
-                Vec2::ZERO,
-                1.0 / 60.0,
-                i as f32 / 60.0,
-                80,
-                24,
-                &mut persistent,
-            );
-            let p = world.transforms[&player].position;
+            sim.state.world.detect_collisions(&mut events);
+            sim.late_step(&events, &prev, Vec2::ZERO, 1.0 / 60.0, i as f32 / 60.0, 80, 24);
+            let p = sim.state.world.transforms[&player].position;
             trace.push((p.x, p.y));
         }
         trace
@@ -239,8 +231,8 @@ fn a_mover_is_pushed_out_of_tilemap_walls_exactly_as_out_of_wall_entities() {
 #[test]
 fn floor2_plays_out_identically_with_and_without_the_tilemap() {
     let run = |entity_mode: bool| -> Vec<String> {
-        let (mut sim, mut world, mut persistent) = start(floor2(entity_mode), None);
-        let player = world.find_by_tag("player").expect("player");
+        let mut sim = start(floor2(entity_mode), None);
+        let player = sim.state.world.find_by_tag("player").expect("player");
         let keys = ["d", "d", "s", "s", "d", "w", "a", "space", "d", "s"];
         let mut trace = Vec::new();
         for i in 0..160 {
@@ -248,40 +240,27 @@ fn floor2_plays_out_identically_with_and_without_the_tilemap() {
             held.insert(keys[(i / 3) % keys.len()].to_string());
             let input = InputSnapshot { held: held.clone(), pressed: held };
             let gamepad = GamepadSnapshot::default();
-            let outcome = sim.step(
-                &mut world,
-                StepInput {
-                    input: &input,
-                    mouse: MouseSnapshot::default(),
-                    gamepad: &gamepad,
-                    external_commands: &[],
-                    animating: &[],
-                    camera_origin: Vec2::ZERO,
-                    sim_dt: 1.0 / 60.0,
-                    elapsed: i as f32 / 60.0,
-                    viewport_w: 80,
-                    viewport_h: 24,
-                },
-                &mut persistent,
-            );
+            let outcome = sim.step(StepInput {
+                input: &input,
+                mouse: MouseSnapshot::default(),
+                gamepad: &gamepad,
+                external_commands: &[],
+                animating: &[],
+                camera_origin: Vec2::ZERO,
+                sim_dt: 1.0 / 60.0,
+                elapsed: i as f32 / 60.0,
+                viewport_w: 80,
+                viewport_h: 24,
+            });
             if outcome.turn_triggered {
-                let prev = world.snapshot_positions();
+                let prev = sim.state.world.snapshot_positions();
                 let mut events = EventBus::new();
-                world.detect_collisions(&mut events);
-                sim.late_step(
-                    &mut world,
-                    &events,
-                    &prev,
-                    Vec2::ZERO,
-                    1.0 / 60.0,
-                    i as f32 / 60.0,
-                    80,
-                    24,
-                    &mut persistent,
-                );
+                sim.state.world.detect_collisions(&mut events);
+                sim.late_step(&events, &prev, Vec2::ZERO, 1.0 / 60.0, i as f32 / 60.0, 80, 24);
             }
-            let p = world.transforms.get(&player).map(|t| t.position).unwrap_or(Vec2::ZERO);
-            trace.push(format!("{:?} {:?} {:?}", p, sim.globals(), persistent));
+            let p =
+                sim.state.world.transforms.get(&player).map(|t| t.position).unwrap_or(Vec2::ZERO);
+            trace.push(format!("{:?} {:?} {:?}", p, sim.globals(), sim.state.persistent));
         }
         trace
     };

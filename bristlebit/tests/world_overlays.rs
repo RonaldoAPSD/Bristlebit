@@ -10,9 +10,9 @@ use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::scripting::{LogLevel, WorldOverlay, DEFAULT_TINT_ALPHA};
 use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-fn sim_with(tag: &str, src: &str) -> (Simulation, World, BTreeMap<String, rhai::Dynamic>) {
+fn sim_with(tag: &str, src: &str) -> Simulation {
     let dir = common::test_temp_dir().join(format!("world_overlays_{tag}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -23,37 +23,26 @@ fn sim_with(tag: &str, src: &str) -> (Simulation, World, BTreeMap<String, rhai::
     data.player.script = Some("p.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    let logs = sim.on_start(&mut world, 40, 20, &mut persistent);
+    let logs = sim.on_start(40, 20);
     assert!(logs.iter().all(|l| l.level == LogLevel::Info), "{logs:#?}");
-    (sim, world, persistent)
+    sim
 }
 
-fn step(
-    sim: &mut Simulation,
-    world: &mut World,
-    p: &mut BTreeMap<String, rhai::Dynamic>,
-    key: Option<&str>,
-) {
+fn step(sim: &mut Simulation, key: Option<&str>) {
     let keys: BTreeSet<String> = key.map(|k| [k.to_string()].into()).unwrap_or_default();
     let input = InputSnapshot { held: keys.clone(), pressed: keys };
-    let out = sim.step(
-        world,
-        StepInput {
-            input: &input,
-            mouse: MouseSnapshot::default(),
-            gamepad: &GamepadSnapshot::default(),
-            external_commands: &[],
-            animating: &[],
-            camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
-            viewport_w: 40,
-            viewport_h: 20,
-        },
-        p,
-    );
+    let out = sim.step(StepInput {
+        input: &input,
+        mouse: MouseSnapshot::default(),
+        gamepad: &GamepadSnapshot::default(),
+        external_commands: &[],
+        animating: &[],
+        camera_origin: Vec2::ZERO,
+        sim_dt: 1.0 / 60.0,
+        elapsed: 0.0,
+        viewport_w: 40,
+        viewport_h: 20,
+    });
     assert!(out.logs.iter().all(|l| l.level == LogLevel::Info), "{:#?}", out.logs);
 }
 
@@ -70,8 +59,8 @@ fn overlays_are_queued_for_the_frame_and_redrawn_each_one() {
         ctx.draw_world(7, 6, "", "Yellow", "Reset");   // no glyph: nothing
     }
     "##;
-    let (mut sim, mut world, mut p) = sim_with("queue", src);
-    step(&mut sim, &mut world, &mut p, None);
+    let mut sim = sim_with("queue", src);
+    step(&mut sim, None);
     let o = sim.pending_overlays().to_vec();
     assert_eq!(o.len(), 5, "{o:#?}");
     assert_eq!(
@@ -90,10 +79,10 @@ fn overlays_are_queued_for_the_frame_and_redrawn_each_one() {
         WorldOverlay::Mark { x: 6, y: 6, ch: '@', fg: Color::Yellow, bg: Color::Reset }
     );
     // Redrawn each frame, not added up.
-    step(&mut sim, &mut world, &mut p, None);
+    step(&mut sim, None);
     assert_eq!(sim.pending_overlays().len(), 5);
     // A frame that draws nothing shows nothing.
-    step(&mut sim, &mut world, &mut p, None);
+    step(&mut sim, None);
     assert!(sim.pending_overlays().is_empty());
 }
 
@@ -104,8 +93,8 @@ fn an_overlay_drawn_outside_on_update_is_gone_before_the_frame_is_drawn() {
     fn on_input(id, ctx) { ctx.highlight_cell(1, 1, "Blue"); }
     fn on_update(id, ctx) { ctx.highlight_cell(2, 2, "Green"); }
     "##;
-    let (mut sim, mut world, mut p) = sim_with("on_input", src);
-    step(&mut sim, &mut world, &mut p, Some("x"));
+    let mut sim = sim_with("on_input", src);
+    step(&mut sim, Some("x"));
     let o = sim.pending_overlays();
     assert_eq!(o.len(), 1);
     assert!(matches!(o[0], WorldOverlay::Tint { x: 2, y: 2, .. }));
@@ -120,7 +109,7 @@ fn a_frame_keeps_at_most_max_overlays() {
         ctx.highlight_cells(cells, "Blue");
     }
     "##;
-    let (mut sim, mut world, mut p) = sim_with("cap", src);
-    step(&mut sim, &mut world, &mut p, None);
+    let mut sim = sim_with("cap", src);
+    step(&mut sim, None);
     assert_eq!(sim.pending_overlays().len(), bristlebit_sim::scripting::MAX_OVERLAYS);
 }

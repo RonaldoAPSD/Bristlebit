@@ -54,12 +54,14 @@ fn floor(seed: i64, depth: i64) -> TurnHarness {
 
 /// Every entity tagged `tag`, with its cell.
 fn tagged(h: &TurnHarness, tag: &str) -> Vec<(EntityId, (i32, i32))> {
-    h.world
+    h.sim
+        .state
+        .world
         .tags
         .iter()
         .filter(|(_, t)| t.name == tag)
         .map(|(&id, _)| {
-            let p = h.world.get_global_position(id);
+            let p = h.sim.state.world.get_global_position(id);
             (id, (p.x as i32, p.y as i32))
         })
         .collect()
@@ -68,7 +70,7 @@ fn tagged(h: &TurnHarness, tag: &str) -> Vec<(EntityId, (i32, i32))> {
 /// Every walkable cell reachable from the player, by flood fill over the
 /// generated tilemap.
 fn reachable(h: &TurnHarness) -> BTreeSet<(i32, i32)> {
-    let map = h.world.tilemaps.values().next().expect("the generated map");
+    let map = h.sim.state.world.tilemaps.values().next().expect("the generated map");
     let start = h.player_pos();
     let start = (start.x as i32, start.y as i32);
     let mut seen = BTreeSet::from([start]);
@@ -85,7 +87,7 @@ fn reachable(h: &TurnHarness) -> BTreeSet<(i32, i32)> {
 }
 
 fn floor_cells(h: &TurnHarness) -> usize {
-    let map = h.world.tilemaps.values().next().unwrap();
+    let map = h.sim.state.world.tilemaps.values().next().unwrap();
     map.iter_tiles().filter(|(_, x, y, _)| !map.solid_at(*x, *y, 0)).count()
 }
 
@@ -98,7 +100,7 @@ fn floors_1_10_and_20_are_whole_connected_and_stocked_by_depth() {
     let mut strongest = Vec::new();
     for depth in [1, 10, 20] {
         let h = floor(777, depth);
-        let map = h.world.tilemaps.values().next().expect("a tilemap");
+        let map = h.sim.state.world.tilemaps.values().next().expect("a tilemap");
         assert_eq!((map.width, map.height), (80, 43), "depth {depth}");
         let reach = reachable(&h);
         assert_eq!(reach.len(), floor_cells(&h), "depth {depth}: every floor cell is reachable");
@@ -114,10 +116,15 @@ fn floors_1_10_and_20_are_whole_connected_and_stocked_by_depth() {
         assert_eq!(cells.len(), monsters.len(), "depth {depth}: one monster per cell");
         for (id, at) in &monsters {
             assert!(reach.contains(at), "depth {depth}: monster {id} at {at:?} is on the floor");
-            assert!(h.world.actors.contains_key(id), "depth {depth}: monster {id} takes turns");
+            assert!(
+                h.sim.state.world.actors.contains_key(id),
+                "depth {depth}: monster {id} takes turns"
+            );
         }
         let hp = |id: &EntityId| {
-            h.world
+            h.sim
+                .state
+                .world
                 .vars
                 .get(id)
                 .and_then(|v| v.values.get("hp"))
@@ -133,14 +140,20 @@ fn floors_1_10_and_20_are_whole_connected_and_stocked_by_depth() {
         } else {
             assert!(tagged(&h, "stairs").is_empty(), "the bottom has no way further down");
             let amulet = tagged(&h, "item").into_iter().find(|(id, _)| {
-                h.world.vars.get(id).and_then(|v| v.values.get("kind")).map(|k| k.to_string())
+                h.sim
+                    .state
+                    .world
+                    .vars
+                    .get(id)
+                    .and_then(|v| v.values.get("kind"))
+                    .map(|k| k.to_string())
                     == Some("amulet".into())
             });
             assert!(amulet.is_some_and(|a| reach.contains(&a.1)), "the Amulet lies within reach");
             assert!(monsters.iter().any(|(id, _)| hp(id) >= 100), "and the Ember Drake guards it");
             assert_eq!(tagged(&h, "upstairs").len(), 1, "with the way out where you start");
         }
-        assert!(h.world.fov.is_some(), "depth {depth}: fog of war is on");
+        assert!(h.sim.state.world.fov.is_some(), "depth {depth}: fog of war is on");
         assert!(problems(&h).is_empty(), "depth {depth}: {:#?}", problems(&h));
     }
     assert!(
@@ -152,7 +165,7 @@ fn floors_1_10_and_20_are_whole_connected_and_stocked_by_depth() {
 #[test]
 fn a_seed_and_depth_always_make_the_same_floor() {
     let layout = |h: &TurnHarness| {
-        let map = h.world.tilemaps.values().next().unwrap();
+        let map = h.sim.state.world.tilemaps.values().next().unwrap();
         let cells: Vec<_> = map.iter_tiles().map(|(_, x, y, d)| (x, y, d.name.clone())).collect();
         let mut monsters: Vec<_> = tagged(h, "monster").into_iter().map(|m| m.1).collect();
         monsters.sort();
@@ -171,23 +184,39 @@ fn bumping_a_monster_attacks_it_and_killing_it_pays_experience() {
     // room, so its west neighbour is floor unless that's a wall).
     let p = h.player_id();
     let west = (at.0 - 1, at.1);
-    let map = h.world.tilemaps.values().next().unwrap().clone();
+    let map = h.sim.state.world.tilemaps.values().next().unwrap().clone();
     let from =
         if !map.solid_at(west.0, west.1, 0) { (west, "right") } else { ((at.0 + 1, at.1), "left") };
-    h.world.transforms.get_mut(&p).unwrap().position =
+    h.sim.state.world.transforms.get_mut(&p).unwrap().position =
         Vec2::new(from.0 .0 as f32, from.0 .1 as f32);
-    h.world.vars.get_mut(&rat).unwrap().values.insert("hp".into(), rhai::Dynamic::from(1_i64));
-    h.world.vars.get_mut(&rat).unwrap().values.insert("defense".into(), rhai::Dynamic::from(0_i64));
+    h.sim
+        .state
+        .world
+        .vars
+        .get_mut(&rat)
+        .unwrap()
+        .values
+        .insert("hp".into(), rhai::Dynamic::from(1_i64));
+    h.sim
+        .state
+        .world
+        .vars
+        .get_mut(&rat)
+        .unwrap()
+        .values
+        .insert("defense".into(), rhai::Dynamic::from(0_i64));
     h.turn(from.1);
-    assert!(!h.world.transforms.contains_key(&rat), "one blow killed it");
+    assert!(!h.sim.state.world.transforms.contains_key(&rat), "one blow killed it");
     assert!(!tagged(&h, "corpse").is_empty(), "it left remains");
     let xp = h
+        .sim
+        .state
         .persistent
         .get("xp")
         .and_then(|v| v.as_float().ok().or(v.as_int().ok().map(|i| i as f64)))
         .unwrap();
     assert!(xp > 0.0, "and experience");
-    let log = h.persistent["log"].clone().into_array().unwrap();
+    let log = h.sim.state.persistent["log"].clone().into_array().unwrap();
     assert!(log.iter().any(|m| m.to_string().contains("dies!")), "{log:?}");
     assert!(problems(&h).is_empty(), "{:#?}", problems(&h));
 }
@@ -197,19 +226,20 @@ fn the_stairs_lead_one_floor_deeper() {
     let mut h = floor(5, 3);
     let (_, at) = tagged(&h, "stairs")[0];
     let p = h.player_id();
-    h.world.transforms.get_mut(&p).unwrap().position = Vec2::new(at.0 as f32, at.1 as f32);
+    h.sim.state.world.transforms.get_mut(&p).unwrap().position =
+        Vec2::new(at.0 as f32, at.1 as f32);
     h.turn("enter");
     assert!(
         h.take_pending_level().is_some_and(|l| l.path.ends_with("dungeon.level")),
         "the next floor loads"
     );
-    assert_eq!(h.persistent.get("depth").and_then(|v| v.as_int().ok()), Some(4));
+    assert_eq!(h.sim.state.persistent.get("depth").and_then(|v| v.as_int().ok()), Some(4));
 }
 
 #[test]
 fn dying_shows_the_death_screen_and_enter_returns_to_the_title() {
     let mut h = floor(5, 1);
-    h.persistent.insert("hp".into(), rhai::Dynamic::from(0_i64));
+    h.sim.state.persistent.insert("hp".into(), rhai::Dynamic::from(0_i64));
     h.frame(None);
     h.frame(Some("enter"));
     h.frame(None);
@@ -229,7 +259,7 @@ fn key_toward(a: (i32, i32), b: (i32, i32)) -> &'static str {
 /// The first step of a shortest walk from the player to `goal`, over
 /// floor cells.
 fn first_step(h: &TurnHarness, goal: (i32, i32)) -> Option<(i32, i32)> {
-    let map = h.world.tilemaps.values().next()?;
+    let map = h.sim.state.world.tilemaps.values().next()?;
     let p = h.player_pos();
     let start = (p.x as i32, p.y as i32);
     let mut came: BTreeMap<(i32, i32), (i32, i32)> = BTreeMap::new();
@@ -270,13 +300,16 @@ fn a_bot_plays_down_ten_floors_without_a_single_script_problem() {
             turns += 1;
             here += 1;
             assert!(here < 2000, "stuck on depth {depth}");
-            let max = h.persistent["max_hp"].clone();
-            h.persistent.insert("hp".into(), max);
-            h.persistent.insert("power".into(), rhai::Dynamic::from(2_i64 + depth as i64));
+            let max = h.sim.state.persistent["max_hp"].clone();
+            h.sim.state.persistent.insert("hp".into(), max);
+            h.sim
+                .state
+                .persistent
+                .insert("power".into(), rhai::Dynamic::from(2_i64 + depth as i64));
             // A level-up choice holds the game until it's made: take the
             // first (Toughness).
             let pid = h.player_id();
-            if h.world.vars.get(&pid).is_some_and(|v| v.values.contains_key("menu")) {
+            if h.sim.state.world.vars.get(&pid).is_some_and(|v| v.values.contains_key("menu")) {
                 h.frame(Some("enter"));
                 h.frame(None);
                 continue;
@@ -301,20 +334,22 @@ fn a_bot_plays_down_ten_floors_without_a_single_script_problem() {
         let next = h.take_pending_level().expect("the stairs load the next floor");
         let problems = problems(&h);
         assert!(problems.is_empty(), "depth {depth}: {problems:#?}");
-        let persistent = std::mem::take(&mut h.persistent);
+        let persistent = std::mem::take(&mut h.sim.state.persistent);
         h = TurnHarness::continue_run(next, persistent);
         h.sim.set_ai_turns_per_step(256);
         h.frame(None);
     }
-    assert_eq!(h.persistent.get("depth").and_then(|v| v.as_int().ok()), Some(11));
-    let kills = h.persistent.get("kills").map(|v| v.to_string()).unwrap_or_default();
+    assert_eq!(h.sim.state.persistent.get("depth").and_then(|v| v.as_int().ok()), Some(11));
+    let kills = h.sim.state.persistent.get("kills").map(|v| v.to_string()).unwrap_or_default();
     assert!(problems(&h).is_empty(), "{:#?}", problems(&h));
     println!("bot: {turns} turns, {kills} kills, ten floors");
 }
 
 /// Kind of item entity `id`.
 fn kind_of(h: &TurnHarness, id: EntityId) -> String {
-    h.world
+    h.sim
+        .state
+        .world
         .vars
         .get(&id)
         .and_then(|v| v.values.get("kind"))
@@ -323,7 +358,7 @@ fn kind_of(h: &TurnHarness, id: EntityId) -> String {
 }
 
 fn pack(h: &TurnHarness) -> Vec<String> {
-    h.persistent["inventory"]
+    h.sim.state.persistent["inventory"]
         .clone()
         .into_array()
         .unwrap()
@@ -360,7 +395,9 @@ fn honest_run(seed: i64) -> (i64, usize, i64) {
     // would have it pace back and forth forever).
     let mut chase: Option<(EntityId, usize)> = None;
     loop {
-        if h.persistent
+        if h.sim
+            .state
+            .persistent
             .get("hp")
             .and_then(|v| v.as_int().ok().or(v.as_float().ok().map(|f| f as i64)))
             .unwrap_or(0)
@@ -368,14 +405,14 @@ fn honest_run(seed: i64) -> (i64, usize, i64) {
         {
             break;
         }
-        let depth = h.persistent["depth"].as_int().unwrap_or(1);
+        let depth = h.sim.state.persistent["depth"].as_int().unwrap_or(1);
         turns += 1;
         if turns > 20000 || depth >= 20 {
             break;
         }
         let pid = h.player_id();
-        if h.world.vars.get(&pid).is_some_and(|v| v.values.contains_key("menu")) {
-            let level = h.persistent["level"].as_int().unwrap_or(1);
+        if h.sim.state.world.vars.get(&pid).is_some_and(|v| v.values.contains_key("menu")) {
+            let level = h.sim.state.persistent["level"].as_int().unwrap_or(1);
             if level % 2 == 0 {
                 h.frame(Some("down"));
             }
@@ -385,8 +422,10 @@ fn honest_run(seed: i64) -> (i64, usize, i64) {
         }
         // Wear anything better than what's on.
         let p = pack(&h);
-        let weapon = h.persistent["weapon"].clone().cast::<rhai::Map>()["kind"].to_string();
-        let armour = h.persistent["armour"].clone().cast::<rhai::Map>()["kind"].to_string();
+        let weapon =
+            h.sim.state.persistent["weapon"].clone().cast::<rhai::Map>()["kind"].to_string();
+        let armour =
+            h.sim.state.persistent["armour"].clone().cast::<rhai::Map>()["kind"].to_string();
         let rank = |k: &str| upgrades.iter().position(|u| *u == k).map(|i| i as i32).unwrap_or(-1);
         if let Some(i) = p.iter().position(|k| {
             (["sword", "axe"].contains(&k.as_str()) && rank(k) > rank(&weapon))
@@ -396,15 +435,15 @@ fn honest_run(seed: i64) -> (i64, usize, i64) {
             use_slot(&mut h, i);
             continue;
         }
-        let hp = h.persistent["hp"]
+        let hp = h.sim.state.persistent["hp"]
             .as_int()
             .map(|i| i as f64)
-            .or(h.persistent["hp"].as_float())
+            .or(h.sim.state.persistent["hp"].as_float())
             .unwrap_or(0.0);
-        let max = h.persistent["max_hp"]
+        let max = h.sim.state.persistent["max_hp"]
             .as_int()
             .map(|i| i as f64)
-            .or(h.persistent["max_hp"].as_float())
+            .or(h.sim.state.persistent["max_hp"].as_float())
             .unwrap_or(1.0);
         if hp < max * 0.45 {
             if let Some(i) = p.iter().position(|k| k == "potion" || k == "big_potion") {
@@ -423,7 +462,7 @@ fn honest_run(seed: i64) -> (i64, usize, i64) {
             h.turn(key_toward(me, at));
             continue;
         }
-        let fov = h.world.fov.clone();
+        let fov = h.sim.state.world.fov.clone();
         let seen = |at: (i32, i32)| fov.as_ref().is_some_and(|f| f.is_visible(at.0, at.1));
         let items = tagged(&h, "item");
         let candidate = match chase {
@@ -457,7 +496,7 @@ fn honest_run(seed: i64) -> (i64, usize, i64) {
         if me == stairs {
             h.turn("enter");
             if let Some(next) = h.take_pending_level() {
-                let persistent = std::mem::take(&mut h.persistent);
+                let persistent = std::mem::take(&mut h.sim.state.persistent);
                 h = TurnHarness::continue_run(next, persistent);
                 h.sim.set_ai_turns_per_step(256);
                 h.frame(None);
@@ -469,8 +508,8 @@ fn honest_run(seed: i64) -> (i64, usize, i64) {
             None => break,
         };
     }
-    let depth = h.persistent["depth"].as_int().unwrap_or(0);
-    let level = h.persistent["level"].as_int().unwrap_or(0);
+    let depth = h.sim.state.persistent["depth"].as_int().unwrap_or(0);
+    let level = h.sim.state.persistent["level"].as_int().unwrap_or(0);
     (depth, turns, level)
 }
 

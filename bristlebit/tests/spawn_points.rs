@@ -13,7 +13,6 @@ use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, StepInput, StepOutcome};
-use std::collections::BTreeMap;
 
 /// An in-memory `LevelSource` that knows one level, "town.level".
 struct Town(LevelData);
@@ -52,46 +51,35 @@ fn scripted_level(tag: &str, body: &str) -> LevelData {
     data
 }
 
-fn step(
-    sim: &mut Simulation,
-    world: &mut World,
-    persistent: &mut BTreeMap<String, rhai::Dynamic>,
-) -> StepOutcome {
-    sim.step(
-        world,
-        StepInput {
-            input: &InputSnapshot::default(),
-            mouse: MouseSnapshot::default(),
-            gamepad: &GamepadSnapshot::default(),
-            external_commands: &[],
-            animating: &[],
-            camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
-            viewport_w: 20,
-            viewport_h: 10,
-        },
-        persistent,
-    )
+fn step(sim: &mut Simulation) -> StepOutcome {
+    sim.step(StepInput {
+        input: &InputSnapshot::default(),
+        mouse: MouseSnapshot::default(),
+        gamepad: &GamepadSnapshot::default(),
+        external_commands: &[],
+        animating: &[],
+        camera_origin: Vec2::ZERO,
+        sim_dt: 1.0 / 60.0,
+        elapsed: 0.0,
+        viewport_w: 20,
+        viewport_h: 10,
+    })
 }
 
 /// Starts `level` and returns where its player is, plus its start logs.
 fn enter(level: LevelData) -> (Vec2, Vec<LogEntry>) {
     let mut sim = Simulation::new(level);
-    let mut world = World::new();
-    let logs = sim.on_start(&mut world, 20, 10, &mut BTreeMap::new());
-    let player = world.find_by_tag("player").expect("player spawned");
-    (world.get_global_position(player), logs)
+    let logs = sim.on_start(20, 10);
+    let player = sim.state.world.find_by_tag("player").expect("player spawned");
+    (sim.state.world.get_global_position(player), logs)
 }
 
 /// Runs `level`'s script for one step and returns the level it asked for.
 fn transition_from(level: LevelData) -> LevelData {
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(Town(town())));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, 20, 10, &mut persistent);
-    let out = step(&mut sim, &mut world, &mut persistent);
+    sim.on_start(20, 10);
+    let out = step(&mut sim);
     out.pending_level.expect("the transition loaded the town")
 }
 
@@ -135,23 +123,11 @@ fn an_exit_tile_can_name_the_spawn_it_leads_to() {
 
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(Town(town())));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, 10, 10, &mut persistent);
+    sim.on_start(10, 10);
     let mut events = EventBus::new();
-    world.detect_collisions(&mut events);
-    let prev = world.snapshot_positions();
-    let out = sim.late_step(
-        &mut world,
-        &events,
-        &prev,
-        Vec2::ZERO,
-        1.0 / 60.0,
-        0.0,
-        10,
-        10,
-        &mut persistent,
-    );
+    sim.state.world.detect_collisions(&mut events);
+    let prev = sim.state.world.snapshot_positions();
+    let out = sim.late_step(&events, &prev, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10);
     let next = out.pending_level.expect("the exit resolved \"town.level\" without its #suffix");
     assert_eq!(enter(next).0, Vec2::new(15.0, 7.0));
 }
@@ -166,10 +142,8 @@ fn get_spawn_point_sees_every_spawn_including_the_players() {
     level.set_player_spawn((3.0, 4.0));
     level.add_spawn("inn_door", (15.0, 7.0));
     let mut sim = Simulation::new(level);
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, 20, 10, &mut persistent);
-    step(&mut sim, &mut world, &mut persistent);
+    sim.on_start(20, 10);
+    step(&mut sim);
     let g = |k: &str| sim.globals().get(k).and_then(|d| d.as_float().ok());
     assert_eq!((g("dx"), g("px")), (Some(15.0), Some(3.0)));
 }
@@ -198,25 +172,15 @@ fn a_nested_party_roster_in_persistent_survives_a_save_file() {
         ctx.set_persistent("bag", #{ potion: 3, rope: 1 });
     "#;
     let mut sim = Simulation::new(scripted_level("roster", script));
-    let mut world = World::new();
-    let mut persistent = BTreeMap::new();
-    sim.on_start(&mut world, 20, 10, &mut persistent);
-    step(&mut sim, &mut world, &mut persistent);
-    assert!(persistent.contains_key("party"), "the script stored its roster");
+    sim.on_start(20, 10);
+    step(&mut sim);
+    assert!(sim.state.persistent.contains_key("party"), "the script stored its roster");
 
-    let save = SaveState::new(
-        world,
-        persistent.clone(),
-        BTreeMap::new(),
-        BTreeMap::new(),
-        "x.level".into(),
-        0,
-        vec![],
-    );
+    let save = sim.save();
     let file =
         common::test_temp_dir().join("spawn_points_roster.sav").to_string_lossy().into_owned();
     save.save_to_file(&file).unwrap();
-    let back = SaveState::load_from_file(&file).unwrap().persistent;
+    let back = SaveState::load_from_file(&file).unwrap().state.persistent;
 
     let party = back["party"].clone().into_array().expect("still an array");
     assert_eq!(party.len(), 2);
@@ -230,5 +194,5 @@ fn a_nested_party_roster_in_persistent_survives_a_save_file() {
     let bag = back["bag"].clone().cast::<rhai::Map>();
     assert_eq!((bag["potion"].as_int().unwrap(), bag["rope"].as_int().unwrap()), (3, 1));
     // And it reads back exactly as written, byte for byte.
-    assert_eq!(format!("{:?}", back), format!("{:?}", persistent));
+    assert_eq!(format!("{:?}", back), format!("{:?}", sim.state.persistent));
 }

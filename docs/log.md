@@ -22,6 +22,27 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-5 One SimState, 2026-12-23, done
+
+- **Changed:** the whole running game is one struct, `SimState`, and a save is that struct. Saves now
+  keep the random stream, clock, timers, camera and what it follows (R126) and node graphs (R127).
+  They have a version number: older saves open, newer ones are refused by name (R139).
+- **Decided (Pichu):** timers and camera settings are saved. A save keeps its own copy of each node
+  graph, so correcting a graph does not reach old saves; script files are read again. Old saves open.
+- **Also decided:** a script stopped by an error stays stopped after a load unless its text changed.
+  `on_load` sees the real time and turn number. `API_VERSION` stays 7.
+- **Checked:** 822 tests passed and 1 ignored; replay three times; `check.ps1`. The roguelike (4 save
+  points) and Ember Front (2) match a game never saved for 500 ticks. Breaking any one of nine saved
+  values makes a test fail. On Windows, by screenshot: a graph, clock, dice and zoom go on after a
+  load, a newer save is refused, and the roguelike's Continue works. Copies of Pichu's two old saves
+  open. **Linux was not tested.**
+- **Try by hand:** the checklist, section 13, the three "Step 1-5" lines.
+- **Not done:** nothing. Found on the way and left: R179 (three rare kinds of value become text in a
+  save) and **R180 (S2: a script can freeze the program with `sleep()`)**, both for 1-10.
+- **Next chat should know:** 1-6 is next. `Engine` no longer has a world: `sim.rs` borrows it through
+  `GameState::world_mut` for physics, which 1-6 moves into the simulation. Saving in the middle of a
+  step still loses the rest of it (R128). A new value that affects the game goes in `state.rs`.
+
 ### 1-4 Node graph bugs, 2026-12-23, done
 
 - **Changed:** graph variables last and are saved (R143). Unset values count as 0 (R144). Several

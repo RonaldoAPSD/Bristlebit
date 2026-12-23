@@ -20,37 +20,31 @@ fn test_temp_dir() -> std::path::PathBuf {
 }
 
 /// Compiles `source` onto a fresh driver entity with the given `Actor` and
-/// runs one `on_update` pass, handing back the `ScriptUpdateResult` so a
+/// runs one `on_update` pass, handing back the `SimState` so a
 /// test can inspect a `set_global` write from that same pass — mirrors
 /// `vars_tests.rs`'s own `run_source_with_result`, plus the driver's
 /// `Actor` component this file's tests all need that one doesn't.
-fn run_source_with_actor(
-    name: &str,
-    actor: Actor,
-    source: &str,
-) -> (ScriptUpdateResult, Vec<LogEntry>) {
+fn run_source_with_actor(name: &str, actor: Actor, source: &str) -> (SimState, Vec<LogEntry>) {
     let mut script = test_temp_dir();
     script.push(format!("bristlebit_test_actor_stats_{}.rhai", name));
     std::fs::write(&script, source).unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
-    world.add_actor(driver, actor);
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
+    state.world.add_actor(driver, actor);
 
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -58,17 +52,14 @@ fn run_source_with_actor(
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
     );
     let _ = std::fs::remove_file(&script);
-    (result, log)
+    (state, log)
 }
 
 fn ai_actor_with_stats(stats: &[(&str, f64)]) -> Actor {
@@ -120,23 +111,21 @@ fn get_stat_on_a_non_actor_entity_returns_zero() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
     // Deliberately no `world.add_actor` — this entity has no Actor at all.
 
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -144,11 +133,8 @@ fn get_stat_on_a_non_actor_entity_returns_zero() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
@@ -156,7 +142,7 @@ fn get_stat_on_a_non_actor_entity_returns_zero() {
     let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert_eq!(
-        result.globals.get("hp").and_then(|d| d.as_float().ok()),
+        state.globals.get("hp").and_then(|d| d.as_float().ok()),
         Some(0.0),
         "get_stat on an entity with no Actor component at all must not panic or crash the editor — it reads back 0.0, same as a missing key"
     );
@@ -199,22 +185,20 @@ fn get_tint_on_a_non_actor_entity_returns_reset() {
     .unwrap();
     let path = script.to_string_lossy().to_string();
 
-    let mut engine = ScriptEngine::new(42, test_layers());
+    let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
     assert!(engine.compile(&path, &mut log));
 
-    let mut world = World::new();
-    let driver = world.spawn();
-    world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
-    world.add_script(driver, Script::new(&path));
+    let mut state = SimState::new(42);
+    let driver = state.world.spawn();
+    state.world.add_transform(driver, crate::components::Transform::new(0.0, 0.0));
+    state.world.add_script(driver, Script::new(&path));
 
-    let mut persistent = BTreeMap::new();
-    let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
-    let result = engine.run_scripts(
-        &mut world,
+    let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    engine.run_scripts(
+        &mut state,
         snapshot,
         &mut log,
-        &mut persistent,
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
@@ -222,11 +206,8 @@ fn get_tint_on_a_non_actor_entity_returns_reset() {
             mouse: crate::command::MouseSnapshot::default(),
             gamepad: crate::command::GamepadSnapshot::default(),
             spawns: &Default::default(),
-            globals: BTreeMap::new(),
-            clips: BTreeMap::new(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
-            turn_number: 0,
             viewport_size: (80, 24),
         },
         &[],
@@ -234,7 +215,7 @@ fn get_tint_on_a_non_actor_entity_returns_reset() {
     let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert_eq!(
-        result.globals.get("aware").and_then(|d| d.clone().into_string().ok()),
+        state.globals.get("aware").and_then(|d| d.clone().into_string().ok()),
         Some("Reset".to_string()),
         "get_tint_aware on a non-actor entity must not panic — it reads back Reset, no override"
     );

@@ -26,12 +26,7 @@ mod common;
 
 const FRAME_DT: f32 = 1.0 / 60.0;
 
-fn step(
-    play: &mut PlayState,
-    world: &mut World,
-    persistent: &mut BTreeMap<String, rhai::Dynamic>,
-    audio: &mut AudioEngine,
-) {
+fn step(play: &mut PlayState, audio: &mut AudioEngine) {
     let mut input = InputManager::new();
     let mouse = MouseState::new();
     let gamepad = GamepadState::new();
@@ -40,7 +35,6 @@ fn step(
     let mut quit = false;
     let mut turn_triggered = false;
     play.update(UpdateContext {
-        world,
         input: &mut input,
         mouse: &mouse,
         gamepad: &gamepad,
@@ -53,7 +47,6 @@ fn step(
         turn_triggered: &mut turn_triggered,
         viewport_width: 20,
         viewport_height: 10,
-        persistent,
         audio,
     });
 }
@@ -72,13 +65,7 @@ fn turns(persistent: &BTreeMap<String, rhai::Dynamic>) -> i64 {
 /// inside `update`, so a driver that skips either step wouldn't exercise
 /// the actual failure mode (a real frame claims-then-doesn't-necessarily-read
 /// a buffered press).
-fn play_frame(
-    play: &mut PlayState,
-    world: &mut World,
-    input: &mut InputManager,
-    persistent: &mut BTreeMap<String, rhai::Dynamic>,
-    audio: &mut AudioEngine,
-) {
+fn play_frame(play: &mut PlayState, input: &mut InputManager, audio: &mut AudioEngine) {
     input.consume_step();
     let mouse = MouseState::new();
     let gamepad = GamepadState::new();
@@ -87,7 +74,6 @@ fn play_frame(
     let mut quit = false;
     let mut turn_triggered = false;
     play.update(UpdateContext {
-        world,
         input,
         mouse: &mouse,
         gamepad: &gamepad,
@@ -100,7 +86,6 @@ fn play_frame(
         turn_triggered: &mut turn_triggered,
         viewport_width: 20,
         viewport_height: 10,
-        persistent,
         audio,
     });
     input.decay(FRAME_DT);
@@ -141,23 +126,21 @@ fn a_key_pressed_while_an_animation_plays_is_not_lost() {
     data.player.script = Some(script_path.to_string_lossy().to_string());
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
     let mut audio = AudioEngine::new();
-    let player_id = world.find_by_tag("player").expect("player should have spawned");
-    let start = world.get_global_position(player_id);
+    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
+    let start = play.state().world.get_global_position(player_id);
 
     let mut input = InputManager::new();
 
     // Frame 1: press "d" — resolves the first move and queues a 5-frame
     // animation.
     input.handle_pressed(Key::D);
-    play_frame(&mut play, &mut world, &mut input, &mut persistent, &mut audio);
+    play_frame(&mut play, &mut input, &mut audio);
     input.handle_released(Key::D);
     assert_eq!(
-        world.get_global_position(player_id),
+        play.state().world.get_global_position(player_id),
         Vec2::new(start.x + 1.0, start.y),
         "the first press must move the player one cell"
     );
@@ -168,19 +151,19 @@ fn a_key_pressed_while_an_animation_plays_is_not_lost() {
     // without ever being read, since `update` takes the animation-blocked
     // branch and never used to look at input there at all.
     input.handle_pressed(Key::D);
-    play_frame(&mut play, &mut world, &mut input, &mut persistent, &mut audio);
+    play_frame(&mut play, &mut input, &mut audio);
     input.handle_released(Key::D);
 
     // Frames 3-7: drain the remaining animation with no further input.
     for _ in 0..5 {
-        play_frame(&mut play, &mut world, &mut input, &mut persistent, &mut audio);
+        play_frame(&mut play, &mut input, &mut audio);
     }
 
     // The frame-2 press must have survived and been honored once stepping
     // resumed — the player should now be two cells over, not stuck at one
     // (which is what D19 looked like: the second tap silently vanished).
     assert_eq!(
-        world.get_global_position(player_id),
+        play.state().world.get_global_position(player_id),
         Vec2::new(start.x + 2.0, start.y),
         "a key pressed while the animation queue was draining must not be silently dropped (D19)"
     );
@@ -223,25 +206,23 @@ fn the_scheduler_waits_for_the_animation_queue_to_drain_before_the_next_turn() {
     data.player.script = Some(script_path.to_string_lossy().to_string());
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
     let mut audio = AudioEngine::new();
 
-    step(&mut play, &mut world, &mut persistent, &mut audio);
+    step(&mut play, &mut audio);
     assert_eq!(
-        turns(&persistent),
+        turns(&play.state().persistent),
         1,
         "the first step must resolve exactly one turn and queue its animation"
     );
 
     // Comfortably inside the 5-frame window — no further turn may resolve
     // while that animation is still draining.
-    step(&mut play, &mut world, &mut persistent, &mut audio);
-    step(&mut play, &mut world, &mut persistent, &mut audio);
+    step(&mut play, &mut audio);
+    step(&mut play, &mut audio);
     assert_eq!(
-        turns(&persistent),
+        turns(&play.state().persistent),
         1,
         "no further turn may resolve while the animation queue is still draining"
     );
@@ -252,10 +233,10 @@ fn the_scheduler_waits_for_the_animation_queue_to_drain_before_the_next_turn() {
     // here just as readily as a bug that never resumed would show turns
     // stuck at 1).
     for _ in 0..6 {
-        step(&mut play, &mut world, &mut persistent, &mut audio);
+        step(&mut play, &mut audio);
     }
     assert_eq!(
-        turns(&persistent),
+        turns(&play.state().persistent),
         2,
         "the scheduler must resolve exactly one more turn once the animation queue drains"
     );
@@ -313,10 +294,8 @@ fn two_actors_animations_overlap_instead_of_stacking() {
     data.tiles.push(ai_tile);
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut world = World::new();
     let mut events = EventBus::new();
-    let mut persistent: BTreeMap<String, rhai::Dynamic> = BTreeMap::new();
-    play.on_start(&mut world, &mut events, 20, 10, &mut persistent);
+    play.on_start(&mut events, 20, 10);
     let mut audio = AudioEngine::new();
 
     fn ai_turns(play: &PlayState) -> i64 {
@@ -325,12 +304,16 @@ fn two_actors_animations_overlap_instead_of_stacking() {
 
     // Step 1: player's turn (never blocked — it has no animation of its own,
     // and the scheduler starts with the local actor first).
-    step(&mut play, &mut world, &mut persistent, &mut audio);
-    assert_eq!(turns(&persistent), 1, "the player's first turn must resolve immediately");
+    step(&mut play, &mut audio);
+    assert_eq!(
+        turns(&play.state().persistent),
+        1,
+        "the player's first turn must resolve immediately"
+    );
     assert_eq!(ai_turns(&play), 0, "the AI hasn't had a turn yet");
 
     // Step 2: the AI's turn — resolves and queues its 10-frame animation.
-    step(&mut play, &mut world, &mut persistent, &mut audio);
+    step(&mut play, &mut audio);
     assert_eq!(
         ai_turns(&play),
         1,
@@ -341,9 +324,9 @@ fn two_actors_animations_overlap_instead_of_stacking() {
     // be blocked (the AI's animation from step 2 is still draining) and
     // `turns` would stay at 1. Under D20's per-actor gate the player is
     // never blocked by an animation that isn't its own.
-    step(&mut play, &mut world, &mut persistent, &mut audio);
+    step(&mut play, &mut audio);
     assert_eq!(
-        turns(&persistent),
+        turns(&play.state().persistent),
         2,
         "D20: the player's turn must resolve even while the AI's own animation is still draining"
     );
@@ -353,7 +336,7 @@ fn two_actors_animations_overlap_instead_of_stacking() {
     // one) — it must NOT get a second turn yet. This is the safety
     // invariant D20 must preserve: an actor can't receive a new animation
     // before its previous one finishes.
-    step(&mut play, &mut world, &mut persistent, &mut audio);
+    step(&mut play, &mut audio);
     assert_eq!(
         ai_turns(&play),
         1,
@@ -363,7 +346,7 @@ fn two_actors_animations_overlap_instead_of_stacking() {
     // Drain well past the 10-frame window, stepping throughout so the
     // now-unblocked AI actually gets to act again.
     for _ in 0..12 {
-        step(&mut play, &mut world, &mut persistent, &mut audio);
+        step(&mut play, &mut audio);
     }
     assert_eq!(ai_turns(&play), 2, "the AI's turn must resume once its own animation finishes");
 

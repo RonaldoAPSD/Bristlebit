@@ -6,9 +6,10 @@
 // `apply.rs`/`lifecycle.rs` already established — pure relocation, nothing
 // about this method changed, only location.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
-use crate::world::{EntityId, World};
+use crate::state::SimState;
+use crate::world::EntityId;
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
@@ -18,14 +19,13 @@ use super::types::*;
 impl ScriptEngine {
     pub fn run_collisions(
         &mut self,
-        world: &mut World,
+        state: &mut SimState,
         pairs: &[(EntityId, EntityId)],
         log: &mut Vec<LogEntry>,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
         args: PassArgs,
     ) -> ScriptUpdateResult {
         let scripted_paths: HashMap<EntityId, String> =
-            world.scripts.iter().map(|(id, s)| (*id, s.path.clone())).collect();
+            state.world.scripts.iter().map(|(id, s)| (*id, s.path.clone())).collect();
         let mut calls: Vec<(i64, i64, String)> = Vec::new();
         for &(a, b) in pairs {
             if let Some(p) = scripted_paths.get(&a) {
@@ -48,39 +48,17 @@ impl ScriptEngine {
         // `resolve_solid_collision` on `world` between building `pairs` and
         // calling this function, so a snapshot taken before that would carry
         // stale positions.
-        //
-        // `globals`/`clips`/`persistent` still have to come straight back
-        // out unlanded, exactly what `apply_ctx` would return from a pass
-        // that ran zero scripts — every other field here is that same
-        // pass's quiescent default (nothing spawned, despawned, drawn, or
-        // submitted).
         if calls.is_empty() {
-            return ScriptUpdateResult {
-                pending_level: None,
-                pending_save: None,
-                pending_load: None,
-                globals: args.globals,
-                clips: args.clips,
-                persistent: std::mem::take(persistent),
-                shake_state: None,
-                clear_hud: false,
-                particles: Vec::new(),
-                commands: BTreeMap::new(),
-                act_cost: None,
-                despawned: Vec::new(),
-                animations: Vec::new(),
-                ..Default::default()
-            };
+            return ScriptUpdateResult::default();
         }
 
-        let mut ctx_state =
-            ScriptState::from_world(world, &self.layers, std::mem::take(persistent), args);
-        ctx_state.timers = std::mem::take(&mut self.timers);
+        let mut ctx_state = ScriptState::from_world(state, &self.layers, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
-        let ctx = ScriptCtx::new(ctx_state, self.rng.clone());
+        let ctx = ScriptCtx::new(ctx_state);
         for (entity_id, other_id, path) in calls {
             let entity_ctx = ctx.with_entity(entity_id);
             self.call_lifecycle_fn(
+                state,
                 &path,
                 "on_collide",
                 "on_collide",
@@ -88,6 +66,6 @@ impl ScriptEngine {
                 log,
             );
         }
-        self.apply_ctx(ctx, world, log)
+        self.apply_ctx(ctx, state, log)
     }
 }

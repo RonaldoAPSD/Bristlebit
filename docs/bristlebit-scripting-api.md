@@ -38,9 +38,10 @@ unconditional (a fresh "hp"/"hp_max" seed, say) — re-running them on load
 would silently reset a run already in progress, which is exactly why
 `Simulation::on_start`'s loading-save branch has always skipped `on_start`
 entirely (R7, 7A-3). `on_load` gives a script a hook on that same path for
-whatever it still needs to do once, on load — re-deriving presentation-only
-state a save doesn't carry, say — without touching `persistent`/`globals`,
-which the save already restored faithfully. Missing `on_load` is exactly as
+whatever it still needs to do once, on load — starting its music again, say —
+without touching anything the save already restored faithfully (see "What a
+save holds" under Flow). `get_elapsed()` and `get_turn_number()` give the
+time and turn the game had reached (step 1-5; they gave 0 before). Missing `on_load` is exactly as
 fine as a missing `on_start`; most scripts need neither —
 `demos/roguelike/scripts/player.rhai`'s own `on_start` is the "fresh
 'hp'/'hp_max' seed" example above verbatim (moved there from a lazy-init
@@ -84,9 +85,9 @@ against the rhai 1.24 source, not just observed behavior).
 section used to go on to say the scope persists as a place the *engine*
 writes into directly between calls, with timers as the one example
 (`__timer_*` variables, set via `Scope::set_value` from `apply_ctx`). That
-stopped being true the moment Step 9 gave timers their own store —
-`ScriptEngine.timers`, keyed by entity id directly, never smuggled through
-Rhai `Scope` variables at all. Nothing writes into an entity's `Scope`
+stopped being true the moment Step 9 gave timers their own store (part of
+`SimState` since step 1-5), keyed by entity id directly, never smuggled
+through Rhai `Scope` variables at all. Nothing writes into an entity's `Scope`
 between calls anymore; it is currently dead state, kept alive only for
 hot-reload/despawn bookkeeping (R22, docs/bristlebit-master-plan.md §3.2,
 scheduled for cleanup in step 7.5-10).
@@ -757,9 +758,10 @@ which is what cutscenes need:
   and `get_viewport_width/height` stay on the 8×16 glyph grid, so a
   16×16 project's HUD still has 80 columns while the camera shows 40
   world columns.
-- None of this is saved with the game — a script that wants its camera
-  back after a load sets it again in `on_load`. NaN and other nonsense
-  values are ignored (a negative bounds size, a negative entity id).
+- The target, zoom, bounds and speed are saved with the game (since step
+  1-5). A script that still sets them again in `on_load` does no harm. NaN
+  and other nonsense values are ignored (a negative bounds size, a negative
+  entity id).
 
 > **Not replay-safe** (Step 5d, docs/bristlebit-phase5-plan.md). Camera
 > position is presentation, not simulation: `PlayState`'s follow-lerp runs
@@ -838,17 +840,11 @@ See `demos/shooter/scripts/player.rhai`.
 ### Timers
 `start_timer(name,seconds)` · `timer_done(name)` · `cancel_timer(name)`
 
-Per-entity, so names never collide. Backed by a real per-entity store on
-`ScriptEngine` as of Phase 6 Step 9 (docs/bristlebit-phase6-plan.md) — plain
-engine-owned state now, not smuggled through each entity's Rhai `Scope` as
-`__timer_<name>` variables scanned out by string prefix every script pass.
+Per-entity, so names never collide. Timers count game time, and a despawned
+entity's timers go with it.
 
-> **Not part of any save.** Timers are lost across `save_game`/`load_game` —
-> true before Step 9 and unchanged by it, just now documented rather than an
-> accident of where the state happened to live. If a script's timer-driven
-> behavior matters across a save/load, track the deadline in
-> `set_persistent`/`get_persistent` yourself (e.g. `ctx.get_elapsed()` plus a
-> duration) instead of relying on `start_timer`.
+**Saved with the game** since step 1-5: a timer with two seconds left still
+has two seconds left after a load. They used to be lost.
 
 > **`timer_done` really is "true once, then consumes itself"** (Step 7.5-8,
 > docs/bristlebit-master-plan.md §5.6, D22 fix). Storage is a real
@@ -881,6 +877,9 @@ once. It isn't a deferred write: every later `random_*` call, this pass and
 after, follows from it. A generated level can then be a function of its own
 inputs. The roguelike seeds each floor from the run's seed and the depth,
 so floor 10 of a run is the same floor 10 however the run got there.
+
+A save keeps the stream's place (step 1-5), so loading a game cannot be used
+to roll the dice again. It used to restart from the level's seed.
 
 ### HUD
 `draw_hud(x,y,text,fg,bg)` · `draw_box(x,y,w,h,fg,bg)` · `fill_rect(x,y,w,h,ch,fg,bg)` · `draw_panel(x,y,w,h,title,fg,bg)` · `draw_menu(x,y,w,options,selected,fg,bg,sel_fg,sel_bg)` · `clear_hud()`
@@ -999,6 +998,29 @@ script and its own hidden entity (the `id` its functions receive, so
 `load_level`, `load_game` and `quit_game` also work in `on_start` and
 `on_load`: the level's first step carries them out (step 1-3, R136). A level
 whose `on_start` always loads itself restarts for ever.
+
+**What a save holds** (step 1-5). Everything that decides how the game goes
+on: entities with their components and `set_var` values, tiles, fog of war,
+globals, persistent values, clips, timers, the random stream, the clock, the
+turn order, commands waiting to be carried out, scenes, menus, dialogue, the
+camera settings and node graphs. A loaded game goes on exactly as if it had
+never been saved. Not saved, on purpose:
+
+- What only this screen sees: `set_local` values, HUD drawings, sounds and
+  music, particles, screen shake, animations being played.
+- Script files. They are read again, so a corrected script reaches games that
+  are already saved. A node graph is kept in the save, so a corrected graph
+  does not. A script stopped by an error stays stopped after a load, unless
+  its text has changed.
+- The rest of the step, if `save_game` is called in the middle of one. Saving
+  inside `on_turn` still gives that turn back after loading (R128, step 1-6).
+
+Saves have a version number. Older saves open, with what they did not hold
+starting afresh. `load_game` of a save made by a newer version of the engine
+logs an error, and the game that is running carries on.
+
+Values come back as they were, except for three kinds that turn into text:
+blobs, timestamps and function pointers (R179).
 
 **Spawn points and level transitions** (Step 9-4). A level's spawn points
 are one set of names (format v7's `spawns`): `"player"` is where the
@@ -1128,6 +1150,7 @@ Rhai (`go` is one) and can't name a function.
 | 8 | Step 8-1 (docs/bristlebit-master-plan.md §5.7): static tiles become cells of one `Tilemap` entity; `is_tilemap(id)` and `get_tile_tag(x,y)` added | **No bump** — no signature or return shape changed and `is_solid_at`/`get_path`/`reachable_within` answer identically (pinned by `bristlebit/tests/tilemap_equivalence.rs` against the real floor2). But an *identity* changed: `get_entity_at`/`find_entities_in_rect`/`raycast`/`on_collide`'s `other` now return the tilemap's id where they used to return a wall's, so a script recognising walls by `has_tag(hit, "wall")` needs `is_tilemap(hit)`. Every shipped script that did (`bullet.rhai`, the only one) was updated in the same step. |
 | 1-2 | `quit_game()` in an editor preview goes back to the editor instead of closing the program; `load_game` of a save whose level is missing logs an error instead of closing the program; HUD boxes with a negative or huge size are cut at the screen's edge instead of crashing | **No bump** — an exported game behaves as before, and no working script could rely on the crashes. |
 | 1-3 | `get_entity_at`, `is_solid_at`, `find_entities_in_rect`, `get_distance`, `get_angle_to`, `raycast`, `get_path` and `reachable_within` use an attached entity's place on the map, not its offset from its parent; `reachable_within` stops at 65,536 cells; a turn cost that is not finite counts as a normal turn; `get_path` from or to a place that is not a cell is empty; `clear_hud()`, HUD drawn in `on_input`, and `load_level`, `load_game`, `quit_game`, shakes, particles and animations in `on_start` and `on_load` used to do nothing and now work; Escape that cancels a menu no longer opens the pause menu | **No bump** — names and inputs are the same, and each old result was a bug. Step 1-10 settles the API and its version. |
+| 1-5 | Saves also hold timers, the random stream, the clock, the camera settings, waiting commands and node graphs. `get_elapsed()` and `get_turn_number()` give the real values in `on_load`, and `get_turn_number()` in `on_collide`; all of them gave 0. A script stopped by an error stays stopped after a load unless its text has changed | **No bump** — no call changed, and an older save still opens. A script that starts its timers or sets its camera again in `on_load` still works. |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |
