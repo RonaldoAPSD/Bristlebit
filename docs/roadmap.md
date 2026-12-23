@@ -1,6 +1,6 @@
-# Ember2D roadmap to 1.0
+# Bristlebit roadmap to 1.0
 
-**Now:** v0.5.11 on `claude`. **Next step:** 1-0. **Written:** 2026-12-22.
+**Now:** v0.5.11 on `claude`. **Next step:** compare this plan with Phase 9.6, then 1-1. **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -9,7 +9,7 @@ Markers: `[ ]` not started, `[~]` in progress, `[x]` done. Update the marker in
 the same commit as the code, and start the commit message with the step number.
 What each chat did is in [log.md](log.md); the agreed screens are in [ui](ui/README.md); the logo is in `branding/`.
 
-Ember2D 1.0 is an easy way for people to make 2D games, in ASCII or with sprites, whether or not they can program. This plan gets there in seven phases, starting with the fixes. It replaces the old phase numbers and the old master plan.
+Bristlebit 1.0 is an easy way for people to make 2D games, in ASCII or with sprites, whether or not they can program. This plan gets there in seven phases, starting with the fixes. It replaces the old phase numbers and the old master plan.
 
 R-numbers are entries in the defect register.
 
@@ -43,7 +43,7 @@ Use a new chat for each step, not each phase. Phase 1 alone has 14 steps, and se
 **To start a step:**
 
 ```
-Start the next Ember2D step. Read CLAUDE.md, the newest entry in docs/log.md, and the next unfinished step in docs/roadmap.md (a step marked [~] comes first), plus the parts of docs/design.md, docs/defects.md and docs/ui that it needs. Check that the working tree is clean and the tests pass. Then tell me in plain words what you will change, how we will know it is done, and anything I need to decide. Wait for my go-ahead before writing code. Do only this step.
+Start the next Bristlebit step. Read CLAUDE.md, the newest entry in docs/log.md, and the next unfinished step in docs/roadmap.md (a step marked [~] comes first), plus the parts of docs/design.md, docs/defects.md and docs/ui that it needs. Check that the working tree is clean and the tests pass. Then tell me in plain words what you will change, how we will know it is done, and anything I need to decide. Wait for my go-ahead before writing code. Do only this step.
 ```
 
 **To end a step, finished or not:**
@@ -70,7 +70,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **1-0** | Rename the engine to Bristlebit everywhere, following [rename.md](rename.md) | No file, folder or screen shows the old name, and every test still passes |
+| `[~]` **1-0** | Rename the engine to Bristlebit everywhere. The code is done; the GitHub repository and the PC folder are still to be renamed (see [log.md](log.md)) | No file, folder or screen shows the old name, and every test still passes |
 | `[ ]` **1-1** | Repository: `main` fast-forwarded to `claude`, Rust version pinned, code formatted once, CI repaired, and the hedgehog icon from `branding/` on the program and the editor window (R40, R53, R150, R151) | CI passes on Windows and Linux, and the taskbar shows the hedgehog |
 | `[ ]` **1-2** | Lost work and crashes: R123, R124, R140, R152, R153, R157, R163, R164, R165 | Each has a named test, and closing with unsaved work asks first |
 | `[ ]` **1-3** | Wrong behaviour: R129 to R136, R138 | Each has a named test |
@@ -164,7 +164,7 @@ The developer chooses how players connect, for each game. If Phase 6 has to shri
 | Step | Change | Done when |
 | --- | --- | --- |
 | `[ ]` **7-1** | Freeze project, level, save and script formats, with upgrades for older files | A 0.8 project opens in 1.0 |
-| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder, licence notices included, and an optional "Made with Ember2D" screen that is on by default | It runs on a computer without Ember2D |
+| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder, licence notices included, and an optional "Made with Bristlebit" screen that is on by default | It runs on a computer without Bristlebit |
 | `[ ]` **7-3** | Help inside the editor, plus the five sample games | Every action has a help entry |
 | `[ ]` **7-4** | README, website or store page, licences for bundled art and sound | A stranger can download and start |
 | `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |
@@ -188,17 +188,17 @@ Settled by Pichu on 22 December 2026. Do not ask about these again. If one has t
 | Projects from 0.8 onward open in 1.0. The demos are converted by hand before that | 7-1 |
 | Players can switch between ASCII and sprites only if the developer allows it. It is off by default | 2-1, 2-7 |
 | Game text is stored so it can be translated. The translation screen comes after 1.0 | 3-1, 3-5 |
-| Ember2D ships a tactics sample with made-up units. Private games and their designs are never named in this repo | 4-5 |
+| Bristlebit ships a tactics sample with made-up units. Private games and their designs are never named in this repo | 4-5 |
 | Online play in 1.0 is turn-based, for two players | Phase 6 |
-| The developer picks how players connect. Ember2D does not run a shared server | 6-4 to 6-6 |
-| Ember2D is released on itch.io and GitHub. Steam can come later | 7-4, 7-5 |
-| Exported games show a "Made with Ember2D" screen by default, and the developer can turn it off | 7-2 |
+| The developer picks how players connect. Bristlebit does not run a shared server | 6-4 to 6-6 |
+| Bristlebit is released on itch.io and GitHub. Steam can come later | 7-4, 7-5 |
+| Exported games show a "Made with Bristlebit" screen by default, and the developer can turn it off | 7-2 |
 | Scripts open only in the Script tab, never beside the map. There is no script panel | 1-13, 5-2 |
 | The engine is called Bristlebit. RonaldoAPSD owns it, and NanoMoose Network (NMN) publishes it | 1-0, 7-4 |
 
 ## Where the old phases went
 
-The old plan is [archived](archive/ember2d-master-plan.md). Code comments that
+The old plan is [archived](archive/bristlebit-master-plan.md). Code comments that
 name a step such as `7A-5` or a section such as `§5.4` refer to it.
 
 | Old | New |

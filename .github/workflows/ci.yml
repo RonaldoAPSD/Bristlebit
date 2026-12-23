@@ -1,4 +1,4 @@
-# CI — restored 7A-7 (docs/ember2d-master-plan.md §5.1, R37) from the
+# CI — restored 7A-7 (docs/bristlebit-master-plan.md §5.1, R37) from the
 # archived config at `git show e92f223:.github/workflows/ci.yml`, updated
 # for the workspace this repo is now (Phase 5 Step 5i's four-crate split)
 # and the much larger test suite Phases 5-7A added since that config was
@@ -9,7 +9,7 @@
 # Determinism rules (CLAUDE.md) is cross-platform reproducibility for
 # future netcode. Running the same tests on Linux while the only dev
 # machine is Windows is close to free here — none of these tests touch a
-# GPU, a window, or an audio device (`ember2d-sim`'s whole point) — and
+# GPU, a window, or an audio device (`bristlebit-sim`'s whole point) — and
 # it's the most direct way to catch a determinism regression (a stray
 # HashMap iteration reintroduced somewhere) that could otherwise sit
 # invisible on one OS for months.
@@ -22,7 +22,7 @@
 #
 # Deliberately NOT run here: the "replay 5x as independent fresh processes"
 # discipline documented in tests/replay.rs's own header and
-# docs/ember2d-regression-checklist.md §15 — 3x per OS per push (below) is
+# docs/bristlebit-regression-checklist.md §15 — 3x per OS per push (below) is
 # the right automated scope for this workflow; that 5x discipline stays a
 # manual pre-merge gate for anyone touching sim ordering, deferred writes,
 # or RNG. Also not run here: regenerating demos/roguelike/*.level or
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
 
-      # rustfmt adopted at 7A-9 (docs/ember2d-master-plan.md §5.1 7A-9, §7.6,
+      # rustfmt adopted at 7A-9 (docs/bristlebit-master-plan.md §5.1 7A-9, §7.6,
       # Option A) — rustfmt.toml pins the style closest to the pre-fmt hand
       # formatting; this check keeps every future commit from drifting back
       # into a two-style tree.
@@ -70,7 +70,7 @@ jobs:
             cargo test --test replay
           done
 
-      # scripts/check.ps1 (7A-6, docs/ember2d-master-plan.md §5.1) on
+      # scripts/check.ps1 (7A-6, docs/bristlebit-master-plan.md §5.1) on
       # Windows, its bash twin on Linux — see check.sh's own header for why
       # it's a hand-kept twin rather than one script both OSes share, and
       # for the one thing it doesn't check yet (the doc-number check is

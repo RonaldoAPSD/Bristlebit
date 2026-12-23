@@ -3,11 +3,11 @@
 > Not part of the permanent doc set — a scratch note for picking the current
 > refactor phase back up in a fresh session/chat. Safe to delete once the
 > phase in progress wraps (or fold anything still useful into
-> `ember2d-refactor-plan.md` first). Rewritten from scratch for the Phase 6 →
+> `bristlebit-refactor-plan.md` first). Rewritten from scratch for the Phase 6 →
 > Phase 7 transition — everything below Phase 4-era detail (git log
 > `9795993` and earlier, or `docs/archive/` for the Phase 5/5.5 plan docs) is
-> gone from this file; it lives in `docs/ember2d-phase6-plan.md` and
-> `docs/ember2d-refactor-plan.md` §3/§7 instead, not duplicated here.
+> gone from this file; it lives in `docs/bristlebit-phase6-plan.md` and
+> `docs/bristlebit-refactor-plan.md` §3/§7 instead, not duplicated here.
 > Last updated: 2026-09-06.
 
 ## Where things stand
@@ -20,7 +20,7 @@ same as Phase 4's 4a–4e once did.
 
 **Phase 6 (performance and data-model hardening) is done — all 14 steps.**
 Full step-by-step account, every measured number, and the reasoning behind
-every design call live in `docs/ember2d-phase6-plan.md` — this file is a
+every design call live in `docs/bristlebit-phase6-plan.md` — this file is a
 summary and pointer, not a replacement for reading that one before
 continuing related work.
 
@@ -32,16 +32,16 @@ continuing related work.
   explicit condition — a verified F3 debug-overlay reading of `FPS:59` on an
   unoptimized-own-code debug build confirmed the target was already met by
   Steps 1–12's cumulative work.
-- Step 14 (documentation): done — this pass. `docs/ember2d-refactor-plan.md`
+- Step 14 (documentation): done — this pass. `docs/bristlebit-refactor-plan.md`
   (D11 closed with final numbers, D21 added, §5.3/§5.4 deferrals noted, §7
-  Phase 6 amendment block), `docs/ember2d-scripting-api.md` (collision-layer
+  Phase 6 amendment block), `docs/bristlebit-scripting-api.md` (collision-layer
   bitmask semantics section, previously entirely absent), and
-  `docs/ember2d-regression-checklist.md` (§14 defect table, §17 performance
+  `docs/bristlebit-regression-checklist.md` (§14 defect table, §17 performance
   checkboxes, a collision-layer save/load manual item) were all updated;
   `CLAUDE.md`'s "Current State" section below.
 
 Two items the original Phase 6 plan asked for were **deferred, not built** —
-see `docs/ember2d-phase6-plan.md` §0 for the full reasoning: `EntityId {
+see `docs/bristlebit-phase6-plan.md` §0 for the full reasoning: `EntityId {
 index, generation }` (no benefit until Phase 9's netcode needs
 authority-prefixed ranges; ~79 call sites would need to change) and a binary
 snapshot path (`rhai::Dynamic` can't serialize through a non-self-describing
@@ -59,14 +59,14 @@ hot-reload syscall throttle (D21). One defect was found and deliberately
 left unfixed: D22 (a cancelled timer and a just-fired one share a storage
 sentinel, so `timer_done` over-reports "done" for ~8 minutes) — logged
 because no shipped script calls any timer function, so nothing observable
-breaks today; see `docs/ember2d-refactor-plan.md` §3 for the fix a future
+breaks today; see `docs/bristlebit-refactor-plan.md` §3 for the fix a future
 session would need.
 
 ## What's next
 
-Per `docs/ember2d-refactor-plan.md` §7, **Phase 7 (editor viewport
+Per `docs/bristlebit-refactor-plan.md` §7, **Phase 7 (editor viewport
 panelization and chrome)** is next — not started, not planned out in detail.
-Read that section and `docs/ember2d-refactor-plan.md` §6 (the `EditorUi`
+Read that section and `docs/bristlebit-refactor-plan.md` §6 (the `EditorUi`
 abstraction it references) before starting it.
 
 Separately, the user asked (this session) for a feasibility assessment of a
@@ -79,17 +79,17 @@ party/roster storage, no positional continuity across `load_level`, no
 dialogue-tree/text-wrap helpers, `no_module` blocking script code sharing,
 no inventory/item-catalog concept, and only `TurnModel::Alternating` wired
 up despite `Energy`/`ActionCost` existing in the type system. Full detail in
-`docs/ember2d-rpg-demo-feasibility.md`. The user did not ask for this to be
+`docs/bristlebit-rpg-demo-feasibility.md`. The user did not ask for this to be
 built — it's a reference doc, not a queued task.
 
 ## Housekeeping done this session, unrelated to Phase 6 itself
 
-- `docs/ember2d-phase5-plan.md` and `docs/ember2d-phase5.5-plan.md` moved to
+- `docs/bristlebit-phase5-plan.md` and `docs/bristlebit-phase5.5-plan.md` moved to
   `docs/archive/` (completed phases); `CLAUDE.md`'s references to them
   updated to the new path.
 - `.gemini/` and `.github/` deleted at the user's request (the latter
   because GitHub Actions billing is unavailable — CI is manual-only now;
-  `docs/ember2d-regression-checklist.md` §15/§17's own text about CI running
+  `docs/bristlebit-regression-checklist.md` §15/§17's own text about CI running
   `tests/replay.rs` per-push is stale as a result and should be corrected
   next time that section is touched).
 
@@ -106,8 +106,8 @@ built — it's a reference doc, not a queued task.
 - The 600-line `.rs` file hard limit is enforced by splitting into a sibling
   file (`#[path = "..."] mod ...;`) or a true child module
   (`mod foo;` → `parent/foo.rs`), not by shrinking comments — both patterns
-  are precedented multiple times in `ember2d-sim/src/scripting/` and
-  `ember2d-sim/src/simulation/`.
+  are precedented multiple times in `bristlebit-sim/src/scripting/` and
+  `bristlebit-sim/src/simulation/`.
 - A `SendFeedback` note was filed this session after a real safety mistake:
   an early automated FPS-check attempt trusted `AppActivate`'s reported
   success without independently verifying window focus via
@@ -124,7 +124,7 @@ cargo build --workspace --examples
 cargo test --workspace --lib
 cargo test --test <name> [--test <name> ...]     # all 11 named integration tests
 cargo test --test replay                          # run 5x as independent fresh processes for §3/§7/§8-class changes
-cargo run --release -p ember2d-sim --example bench_sim   # headless perf bench, always --release
+cargo run --release -p bristlebit-sim --example bench_sim   # headless perf bench, always --release
 cargo run --example gen_roguelike                 # regenerate roguelike/*.level after a generator edit
 cargo run -- roguelike/floor2.level               # play mode smoke test (heaviest shipped level)
 cargo run -- --editor roguelike/floor1.level      # editor smoke test
@@ -134,6 +134,6 @@ cargo run -- --editor roguelike/floor1.level      # editor smoke test
 
 - No `.rs` file may exceed 600 lines (CLAUDE.md hard limit).
 - This doc, the phase plan docs, and Claude's own memory
-  (`C:\Users\ronal\.claude\projects\c--dev-Ember2D\memory\`) can drift from
+  (`C:\Users\ronal\.claude\projects\c--dev-Bristlebit\memory\`) can drift from
   the actual code. Before acting on anything above, verify against `git
   log` / the current source rather than trusting this snapshot blindly.

@@ -1,5 +1,5 @@
 # scripts/check.ps1 - the phase-gate lint/hygiene gate (created 7A-6,
-# docs/ember2d-master-plan.md par.5.1; extended as later phases add rules -
+# docs/bristlebit-master-plan.md par.5.1; extended as later phases add rules -
 # see par.6.5). Run from anywhere; resolves paths relative to the repo root.
 #
 # What this does NOT try to be: a full clippy-lint replacement. Several
@@ -23,11 +23,11 @@ function Get-RsFiles($subpath) {
 
 # --- 1. File size: no .rs over 750 lines (CLAUDE.md) ---
 $allRsFiles = @()
-foreach ($crate in @("ember2d-sim", "ember2d", "ember2d-editor", "ember2d-app")) {
+foreach ($crate in @("bristlebit-sim", "bristlebit", "bristlebit-editor", "bristlebit-app")) {
     $allRsFiles += Get-RsFiles $crate
 }
 foreach ($file in $allRsFiles) {
-    # R76 (docs/ember2d-master-plan.md par.3.2): `Get-Content | Measure-Object
+    # R76 (docs/bristlebit-master-plan.md par.3.2): `Get-Content | Measure-Object
     # -Line` silently drops blank lines from the count (an empty string
     # counts as 0 lines to Measure-Object, not 1), undercounting every file
     # that has any - `.Count` on the raw line array counts every element
@@ -39,15 +39,15 @@ foreach ($file in $allRsFiles) {
     }
 }
 
-# --- 2. ember2d-sim determinism rules (CLAUDE.md's Determinism section) ---
-# Scoped to ember2d-sim/src only (not examples/) - bench_sim.rs is a dev
+# --- 2. bristlebit-sim determinism rules (CLAUDE.md's Determinism section) ---
+# Scoped to bristlebit-sim/src only (not examples/) - bench_sim.rs is a dev
 # benchmarking tool that legitimately uses Instant/eprintln!/fs to report
 # perf numbers to stdout; it never ships as part of the simulation a game
 # actually runs, so it isn't the "ambient I/O in game logic" hazard these
 # rules exist for. Test files (name contains "test") are exempt for the
 # same reason: fixtures writing/reading temp files, or a PartialOrd trait
 # impl used only in test-adjacent code, aren't that hazard either.
-$simRsFiles = (Get-RsFiles "ember2d-sim/src") | Where-Object { $_.Name -notmatch "test" }
+$simRsFiles = (Get-RsFiles "bristlebit-sim/src") | Where-Object { $_.Name -notmatch "test" }
 
 # Matches CLAUDE.md's own convention: a comment discussing why a pattern
 # is forbidden (illustrating it as prose, e.g. "Instant::now() would be a
@@ -62,14 +62,14 @@ function Test-IsCommentLine($line) {
 
 # 2a. eprintln! - real call sites only (eprintln! followed by an open
 # paren, not a doc comment discussing the rule). R41 fixed at 7.5-9
-# (docs/ember2d-master-plan.md section 5.6): world.rs now records a
+# (docs/bristlebit-master-plan.md section 5.6): world.rs now records a
 # Diagnostic (World::diagnostics) instead of eprintln!-ing directly - no
 # allowlist needed anymore, scan every file.
 foreach ($file in $simRsFiles) {
     $hits = Select-String -Path $file.FullName -Pattern "eprintln!\("
     foreach ($hit in $hits) {
         if (Test-IsCommentLine $hit.Line) { continue }
-        $failures += "$($file.Name):$($hit.LineNumber): new eprintln! in ember2d-sim (forbidden - CLAUDE.md Determinism)"
+        $failures += "$($file.Name):$($hit.LineNumber): new eprintln! in bristlebit-sim (forbidden - CLAUDE.md Determinism)"
     }
 }
 
@@ -82,14 +82,14 @@ foreach ($file in $simRsFiles) {
 # permanently (not an R17 remnant): those ARE the file format's real
 # load/save entry points, never reachable mid-step from a running
 # simulation, which is the actual hazard this check exists to catch. A
-# blanket "no std::fs anywhere in ember2d-sim" reading of CLAUDE.md's rule
+# blanket "no std::fs anywhere in bristlebit-sim" reading of CLAUDE.md's rule
 # would make loading a level at all forbidden, which was never the intent.
 $fsCheckFiles = $simRsFiles | Where-Object { $_.Name -ne "level.rs" -and $_.Name -ne "save.rs" }
 foreach ($file in $fsCheckFiles) {
     $hits = Select-String -Path $file.FullName -Pattern "std::fs::|\.exists\(\)"
     foreach ($hit in $hits) {
         if (Test-IsCommentLine $hit.Line) { continue }
-        $failures += "$($file.Name):$($hit.LineNumber): new filesystem access in ember2d-sim (forbidden - CLAUDE.md Determinism)"
+        $failures += "$($file.Name):$($hit.LineNumber): new filesystem access in bristlebit-sim (forbidden - CLAUDE.md Determinism)"
     }
 }
 
@@ -98,7 +98,7 @@ foreach ($file in $simRsFiles) {
     $hits = Select-String -Path $file.FullName -Pattern "Instant::now\(\)|SystemTime::now\(\)"
     foreach ($hit in $hits) {
         if (Test-IsCommentLine $hit.Line) { continue }
-        $failures += "$($file.Name):$($hit.LineNumber): wall-clock time in ember2d-sim (forbidden - CLAUDE.md Determinism)"
+        $failures += "$($file.Name):$($hit.LineNumber): wall-clock time in bristlebit-sim (forbidden - CLAUDE.md Determinism)"
     }
 }
 
@@ -111,37 +111,37 @@ foreach ($file in $simRsFiles) {
     $hits = Select-String -Path $file.FullName -Pattern "partial_cmp\([^)]*\)\s*\.unwrap_or"
     foreach ($hit in $hits) {
         if (Test-IsCommentLine $hit.Line) { continue }
-        $failures += "$($file.Name):$($hit.LineNumber): partial_cmp(..).unwrap_or(..) sort in ember2d-sim - use f32::total_cmp instead"
+        $failures += "$($file.Name):$($hit.LineNumber): partial_cmp(..).unwrap_or(..) sort in bristlebit-sim - use f32::total_cmp instead"
     }
 }
 
-# --- 3. cargo tree -p ember2d-sim --depth 1: exactly serde/ron/rhai/rand ---
+# --- 3. cargo tree -p bristlebit-sim --depth 1: exactly serde/ron/rhai/rand ---
 Push-Location $root
 try {
-    $treeOutput = & cargo tree -p ember2d-sim --depth 1 2>&1
+    $treeOutput = & cargo tree -p bristlebit-sim --depth 1 2>&1
     $depNames = @()
     foreach ($line in $treeOutput) {
         if ($line -match '([A-Za-z][A-Za-z0-9_-]*) v\d') {
             $depNames += $matches[1]
         }
     }
-    $depNames = $depNames | Where-Object { $_ -ne "ember2d-sim" } | Select-Object -Unique
+    $depNames = $depNames | Where-Object { $_ -ne "bristlebit-sim" } | Select-Object -Unique
     $allowedDeps = @("serde", "ron", "rhai", "rand")
     foreach ($dep in $depNames) {
         if ($allowedDeps -notcontains $dep) {
-            $failures += "cargo tree -p ember2d-sim --depth 1 shows unexpected dependency '$dep' (allowed: serde, ron, rhai, rand - master plan section 4.2)"
+            $failures += "cargo tree -p bristlebit-sim --depth 1 shows unexpected dependency '$dep' (allowed: serde, ron, rhai, rand - master plan section 4.2)"
         }
     }
 } finally {
     Pop-Location
 }
 
-# --- 4. No chrome file references CELL_W/CELL_H (7D-3, docs/ember2d-master-plan.md
+# --- 4. No chrome file references CELL_W/CELL_H (7D-3, docs/bristlebit-master-plan.md
 # par.5.4, checkpoint 6's "chrome audit") - the editor's panels/bars/menus/
 # modals/dock content/script editor size themselves off the active theme's
 # own row height/border/padding (ChromeMetrics) now, not the engine's fixed
 # 8x16 glyph cell. Comment-only lines are exempt (Test-IsCommentLine, same
-# convention as the ember2d-sim determinism checks above) - this codebase's
+# convention as the bristlebit-sim determinism checks above) - this codebase's
 # own doc comments explain several of these conversions BY quoting the old
 # CELL_W/CELL_H-based formula they replaced. $chromeCellAllowlist is every
 # file with a REAL, deliberate, already-reviewed reason to keep one live
@@ -182,7 +182,7 @@ $chromeCellAllowlist = @(
     "ui\panels\chrome.rs",
     "ui\widgets.rs"
 )
-$editorRoot = Join-Path $root "ember2d-editor\src\editor"
+$editorRoot = Join-Path $root "bristlebit-editor\src\editor"
 $chromeFiles = Get-ChildItem -Path $editorRoot -Recurse -Filter "*.rs" |
     Where-Object { $_.FullName -notmatch "\\start_screen\\" }
 foreach ($file in $chromeFiles) {
@@ -194,18 +194,18 @@ foreach ($file in $chromeFiles) {
     $hits = Select-String -CaseSensitive -Path $file.FullName -Pattern "CELL_W|CELL_H"
     foreach ($hit in $hits) {
         if (Test-IsCommentLine $hit.Line) { continue }
-        $failures += "editor\$rel`:$($hit.LineNumber): chrome code referencing CELL_W/CELL_H (forbidden - docs/ember2d-master-plan.md 7D-3, use ChromeMetrics/theme.metrics instead)"
+        $failures += "editor\$rel`:$($hit.LineNumber): chrome code referencing CELL_W/CELL_H (forbidden - docs/bristlebit-master-plan.md 7D-3, use ChromeMetrics/theme.metrics instead)"
     }
 }
 
-# --- 5. Doc numbers (7A-6, docs/ember2d-master-plan.md par.5.1) ---
+# --- 5. Doc numbers (7A-6, docs/bristlebit-master-plan.md par.5.1) ---
 & (Join-Path $PSScriptRoot "doc-check.ps1")
 if ($LASTEXITCODE -ne 0) {
     $failures += "scripts/doc-check.ps1 failed (see its own output above)"
 }
 
 # --- 6. cargo fmt --check ---
-# Not yet applicable - 7A-9 (docs/ember2d-master-plan.md par.5.1) hasn't
+# Not yet applicable - 7A-9 (docs/bristlebit-master-plan.md par.5.1) hasn't
 # chosen Option A (adopt rustfmt) or Option B (formally opt out) yet. Add
 # the cargo fmt --check call here once it has.
 

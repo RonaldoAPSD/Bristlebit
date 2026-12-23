@@ -1,4 +1,4 @@
-# Ember2D tutorials
+# Bristlebit tutorials
 
 Build-along guides. Each starts from an empty project made with the New
 Project wizard and ends with a working game. Everything is done in the
@@ -36,7 +36,7 @@ cargo run -- demos/tactics/title.level
 
 ## Reference
 
-- `docs/ember2d-scripting-api.md`: every function scripts can call, and
+- `docs/bristlebit-scripting-api.md`: every function scripts can call, and
   the rules they run by (when each lifecycle function runs, deferred
   writes, globals and persistent data).
-- `docs/ember2d-theming.md`: theming the editor itself.
+- `docs/bristlebit-theming.md`: theming the editor itself.

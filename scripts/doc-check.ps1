@@ -1,16 +1,16 @@
 # scripts/doc-check.ps1 - asserts the format version, API_VERSION, and
 # registered-function count quoted in CLAUDE.md match the tree (7A-6,
-# docs/ember2d-master-plan.md par.5.1, R35/R36). Part of check.ps1 (par.6.5) -
+# docs/bristlebit-master-plan.md par.5.1, R35/R36). Part of check.ps1 (par.6.5) -
 # not meant to be run standalone in normal use, but safe to.
 #
 # Deliberately does NOT check a "test count": CLAUDE.md and
-# docs/ember2d-regression-checklist.md stopped quoting one as part of this
+# docs/bristlebit-regression-checklist.md stopped quoting one as part of this
 # same 7A-6 pass - a raw test count goes stale the instant any later step
 # adds a test, so both docs now point at `cargo test --workspace` instead
 # of a number this script (and a human editing CLAUDE.md) would otherwise
 # have to keep re-verifying in lockstep. See those docs' own edits for why.
 #
-# Also deliberately does NOT check docs/ember2d-master-plan.md section 2.3's
+# Also deliberately does NOT check docs/bristlebit-master-plan.md section 2.3's
 # "Baseline numbers" table, even though section 6.1 says check.ps1 covers
 # "CLAUDE.md or 2.3" - that table is explicitly a FROZEN snapshot "at
 # cf59f42" (section 2.1's own header: "Rewrite this section at every phase
@@ -32,7 +32,7 @@ $claudeMd = Get-Content $claudeMdPath -Raw
 $failures = @()
 
 # --- LEVEL_FORMAT_VERSION ---
-$levelRsPath = Join-Path $root "ember2d-sim/src/level.rs"
+$levelRsPath = Join-Path $root "bristlebit-sim/src/level.rs"
 $levelMatch = Select-String -Path $levelRsPath -Pattern "pub const LEVEL_FORMAT_VERSION: u32 = (\d+);"
 if (-not $levelMatch) {
     $failures += "could not find LEVEL_FORMAT_VERSION's definition in $levelRsPath"
@@ -44,7 +44,7 @@ if (-not $levelMatch) {
 }
 
 # --- API_VERSION ---
-$typesRsPath = Join-Path $root "ember2d-sim/src/scripting/types.rs"
+$typesRsPath = Join-Path $root "bristlebit-sim/src/scripting/types.rs"
 $apiMatch = Select-String -Path $typesRsPath -Pattern "pub const API_VERSION: i64 = (\d+);"
 if (-not $apiMatch) {
     $failures += "could not find API_VERSION's definition in $typesRsPath"
@@ -56,13 +56,13 @@ if (-not $apiMatch) {
 }
 
 # --- Registered script function count ---
-# 7A-10 (docs/ember2d-master-plan.md par.5.1, R43): the register_fn calls
+# 7A-10 (docs/bristlebit-master-plan.md par.5.1, R43): the register_fn calls
 # moved out of engine.rs into registry.rs (engine.rs was over CLAUDE.md's
 # 750-line hard limit after 7A-9's cargo fmt pass) - this path follows them.
-# Step 9-1 (docs/ember2d-master-plan.md par.5.8): Phase 9's API groups
+# Step 9-1 (docs/bristlebit-master-plan.md par.5.8): Phase 9's API groups
 # register their own functions beside their code (scripting/scene.rs, ...),
 # so every `engine.register_fn(` line in the scripting module counts.
-$scriptingDir = Join-Path $root "ember2d-sim/src/scripting"
+$scriptingDir = Join-Path $root "bristlebit-sim/src/scripting"
 $actualFnCount = (Get-ChildItem -Path $scriptingDir -Filter *.rs | Select-String -Pattern "^\s*engine\.register_fn\(").Count
 if ($claudeMd -notmatch "$actualFnCount registered functions") {
     $failures += "CLAUDE.md's quoted registered-function count doesn't match the scripting module's actual count (engine.register_fn lines = $actualFnCount)"

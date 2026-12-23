@@ -1,6 +1,6 @@
 # Roadmap to V0.6.0: The Creator Experience Update
 
-This roadmap outlines the evolution of Ember2D from V0.5.1 into the V0.6.0 "Creator Update," focusing on professionalizing the Editor UI and enhancing workflow efficiency.
+This roadmap outlines the evolution of Bristlebit from V0.5.1 into the V0.6.0 "Creator Update," focusing on professionalizing the Editor UI and enhancing workflow efficiency.
 
 ---
 

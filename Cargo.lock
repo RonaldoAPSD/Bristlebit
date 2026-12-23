@@ -342,6 +342,62 @@ dependencies = [
 ]
 
 [[package]]
+name = "bristlebit"
+version = "0.5.11"
+dependencies = [
+ "bristlebit-sim",
+ "bytemuck",
+ "font8x8",
+ "fontdue",
+ "gilrs",
+ "glam",
+ "image",
+ "kira",
+ "pollster 0.3.0",
+ "rand 0.8.6",
+ "rfd",
+ "rhai",
+ "ron",
+ "serde",
+ "wgpu",
+ "winit",
+]
+
+[[package]]
+name = "bristlebit-app"
+version = "0.5.11"
+dependencies = [
+ "bristlebit",
+ "bristlebit-editor",
+ "rhai",
+]
+
+[[package]]
+name = "bristlebit-editor"
+version = "0.5.11"
+dependencies = [
+ "arboard",
+ "bristlebit",
+ "bristlebit-sim",
+ "image",
+ "rand 0.8.6",
+ "rfd",
+ "rhai",
+ "ron",
+ "serde",
+]
+
+[[package]]
+name = "bristlebit-sim"
+version = "0.5.11"
+dependencies = [
+ "rand 0.8.6",
+ "rhai",
+ "ron",
+ "serde",
+]
+
+[[package]]
 name = "built"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -714,62 +770,6 @@ name = "either"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719"
-
-[[package]]
-name = "ember2d"
-version = "0.5.11"
-dependencies = [
- "bytemuck",
- "ember2d-sim",
- "font8x8",
- "fontdue",
- "gilrs",
- "glam",
- "image",
- "kira",
- "pollster 0.3.0",
- "rand 0.8.6",
- "rfd",
- "rhai",
- "ron",
- "serde",
- "wgpu",
- "winit",
-]
-
-[[package]]
-name = "ember2d-app"
-version = "0.5.11"
-dependencies = [
- "ember2d",
- "ember2d-editor",
- "rhai",
-]
-
-[[package]]
-name = "ember2d-editor"
-version = "0.5.11"
-dependencies = [
- "arboard",
- "ember2d",
- "ember2d-sim",
- "image",
- "rand 0.8.6",
- "rfd",
- "rhai",
- "ron",
- "serde",
-]
-
-[[package]]
-name = "ember2d-sim"
-version = "0.5.11"
-dependencies = [
- "rand 0.8.6",
- "rhai",
- "ron",
- "serde",
-]
 
 [[package]]
 name = "equator"

@@ -1,10 +1,10 @@
-# Ember2D open defects
+# Bristlebit open defects
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
 number is **R166**. Rows R123 to R142, R164 and R165 come from the December 2026 review
 of `842701f`. R121 and R122 are older, fixed defects from Phase 9.6; they and the rest of
-the history are in the [archived plan](archive/ember2d-master-plan.md), section 3.
+the history are in the [archived plan](archive/bristlebit-master-plan.md), section 3.
 
 **Confirm before fixing.** The review was done at `842701f`, before Phase 9.6 changed the
 code. Check that each defect still happens in today's code before fixing it. File and line
@@ -19,7 +19,7 @@ numbers may have moved too.
 | --- | --- | --- | --- | --- |
 | R164 | S1 | New Level, Rename and Save As overwrite an existing file without asking | `input/text.rs:296`, `:70`, `:85` | 1-2 |
 | R165 | S1 | A negative HUD size panics in debug, and can loop almost forever in release | `renderer/mod.rs:587`; casts in `api.rs`, `api_ext.rs:297-330` | 1-2 |
-| R123 | S1 | Loading a save whose level file is missing closes the program | `ember2d-app/src/app.rs:87`, `:218` | 1-2 |
+| R123 | S1 | Loading a save whose level file is missing closes the program | `bristlebit-app/src/app.rs:87`, `:218` | 1-2 |
 | R124 | S1 | Closing the window, or `quit_game()` in a preview, discards unsaved work | `engine.rs:389`, `app.rs:162` | 1-2 |
 | R140 | S3 | Levels and saves are written straight over the old file; a crash mid-write loses both | `level.rs:608`, `save.rs:115` | 1-2 |
 | R152 | S1 | New Project with a name already in use replaces that project's `project.ron`, and the first save replaces its `main.level` | `start_screen/logic.rs`, `confirm_template`; `editor/mod.rs`, `new_from_result` | 1-2 |
@@ -34,7 +34,7 @@ numbers may have moved too.
 | R134 | S3 | `reachable_within` has no cell limit; a budget of 800 took 766 ms | `api_spatial.rs:471` | 1-3 |
 | R135 | S3 | `act(1.0/0.0)` and `get_path` with huge coordinates panic in debug | `scheduler.rs:149`, `api_spatial.rs:320` | 1-3 |
 | R136 | S3 | In level scripts, `clear_hud()`, `draw_hud` in `on_input`, and `load_level` in `on_start` do nothing | `types.rs:76`, `scripting/engine.rs:483`, `spawn.rs:340` | 1-3 |
-| R138 | S3 | Running `ember2d main.level` inside a project folder ignores `project.ron` | `main.rs:102`, `project.rs:244` | 1-3 |
+| R138 | S3 | Running `bristlebit main.level` inside a project folder ignores `project.ron` | `main.rs:102`, `project.rs:244` | 1-3 |
 | R143 | S2 | Node graph variables reset to 0 every step | `graph/codegen.rs`, `hoist` | 1-4 |
 | R144 | S2 | A graph that adds to an unset global stops with "Function not found" | `graph/codegen.rs`, Get Global and Get Persistent | 1-4 |
 | R145 | S2 | Wiring a second event to a node silently removes the first wire | `graph/mod.rs`, `add_edge` | 1-4 |
@@ -59,7 +59,7 @@ numbers may have moved too.
 | R53 | S4 | `cargo fmt --check` fails, and no file pins the Rust version | 1-1 |
 | R150 | S4 | CI cannot pass on Linux: ALSA and D-Bus packages are missing, and `prefs_path_uses_appdata_on_windows` compares Windows paths | 1-1 |
 | R94 | S4 | Regenerating the demos changes files nobody edited | 1-10 |
-| R47 | S4 | Unused helpers in `ember2d/tests/common/mod.rs` | 7-7 |
+| R47 | S4 | Unused helpers in `bristlebit/tests/common/mod.rs` | 7-7 |
 | R91 | S4 | About 66 lookup-only `HashMap` uses lack the annotation clippy wants | 7-7 |
 | R151 | S4 | An image named `.png` sits in the repository root | 1-1 |
 
@@ -83,7 +83,7 @@ numbers may have moved too.
 | R80 | S4 | The start screen ignores the theme and UI scale | `start_screen/` | 5-8 |
 | R105 | S4 | Start screen: text overruns its box, and a resting mouse blocks the arrow keys | `start_screen/` | 5-8 |
 | R154 | S3 | Projects go in `Projects/` under the folder the program was started from, not the user's Documents | `start_screen/logic.rs`, `default_projects_dir` | 5-8 |
-| R155 | S3 | When a project cannot be made or opened, the start screen comes back with no message | `ember2d-app/src/main.rs`, `run_start_screen` | 5-8 |
+| R155 | S3 | When a project cannot be made or opened, the start screen comes back with no message | `bristlebit-app/src/main.rs`, `run_start_screen` | 5-8 |
 | R156 | S3 | Fast typing in the project name loses capitals and swaps letters; the field polls keys instead of reading typed text | `start_screen/logic.rs`, `NewName`, `NewFolder` | 5-8 |
 | R158 | S3 | A panel dropped on a side that is in use becomes a hidden tab | `panel/mod.rs`, `end_drag` never sets the active tab | 1-13 |
 | R159 | S3 | The panel layout is not saved | `prefs.rs`, `EditorPrefs` holds only the theme and scale | 1-13 |

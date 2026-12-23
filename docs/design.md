@@ -1,4 +1,4 @@
-# Ember2D design
+# Bristlebit design
 
 How the engine is built, what is changing, and the rules it must keep.
 **Written:** 2026-12-22, against `842701f` (v0.5.11). When a step changes the
@@ -7,7 +7,7 @@ design, update this file in the same commit.
 - "Today" sections describe the code as it is.
 - "Proposed" sections describe where [roadmap.md](roadmap.md) is taking it.
 
-Ember2D's foundation is sound and should stay: four crates, a simulation with no window or GPU in it, and scripts as the way games are built. What needs redesign before 1.0 is ownership. Game state, the order of a step and player identity are each spread over several places, and most of the serious bugs in the December review come from that.
+Bristlebit's foundation is sound and should stay: four crates, a simulation with no window or GPU in it, and scripts as the way games are built. What needs redesign before 1.0 is ownership. Game state, the order of a step and player identity are each spread over several places, and most of the serious bugs in the December review come from that.
 
 This design proposes eight changes. The first four are the ones networking and tactics games depend on, so they come before new features.
 
@@ -19,10 +19,10 @@ Four crates, about 66,000 lines with tests. An arrow means "depends on", and not
 
 ```mermaid
 flowchart TD
-  app["ember2d-app<br/>starts the program, switches editor and play"]
-  editor["ember2d-editor<br/>level grid, scripts, tilesets, clips, export"]
-  engine["ember2d<br/>main loop, renderer, input, audio, PlayState"]
-  sim["ember2d-sim<br/>World, Simulation, ScriptEngine, content formats"]
+  app["bristlebit-app<br/>starts the program, switches editor and play"]
+  editor["bristlebit-editor<br/>level grid, scripts, tilesets, clips, export"]
+  engine["bristlebit<br/>main loop, renderer, input, audio, PlayState"]
+  sim["bristlebit-sim<br/>World, Simulation, ScriptEngine, content formats"]
   app --> editor
   app --> engine
   editor --> engine
@@ -42,14 +42,14 @@ Half of the game's rule order lives outside the simulation. Steps 1, 3 and 5 dec
 
 ```mermaid
 flowchart TD
-  subgraph host["ember2d (window side)"]
+  subgraph host["bristlebit (window side)"]
     s1["1. Pick a clock (engine.rs)"]
     s2["2. Claim input (sim.rs)"]
     s3["3. Check animations (play.rs)"]
     s5["5. Physics and collisions (sim.rs)"]
     s7["7. Draw and change state"]
   end
-  subgraph rules["ember2d-sim (rules)"]
+  subgraph rules["bristlebit-sim (rules)"]
     s4["4. Simulation::step<br/>menus, clips, scenes, on_input, on_update, on_turn"]
     s6["6. Simulation::late_step<br/>walls, exits, on_collide"]
   end
@@ -120,7 +120,7 @@ flowchart TD
 
 **1. One `SimState`.** Move every value that affects the game into one serializable struct. `ScriptEngine` keeps only compiled scripts and its Rhai engine. Saving writes the struct, with a version number, so a new field is saved without anyone remembering to add it. *Closes R126, R127, R139.*
 
-**2. One `tick`, one clock.** Move the order from `ember2d/src/sim.rs` into the simulation and run it 60 times a second in both modes. Turn mode still skips physics. Saves and level changes happen last, after the turn is paid for. *Closes R125, R128.*
+**2. One `tick`, one clock.** Move the order from `bristlebit/src/sim.rs` into the simulation and run it 60 times a second in both modes. Turn mode still skips physics. Saves and level changes happen last, after the turn is paid for. *Closes R125, R128.*
 
 **3. Player slots.** Replace `Local` and `Remote` with `Player(slot)`, and add a `team` to each actor. The host knows which slot is yours. `on_input` may only submit commands or open that player's own menus, so commands are the only thing sent over a network. *Closes R142.*
 
@@ -191,7 +191,7 @@ Three design rules make events dependable:
 
 ## UI kit
 
-The engine gets its own small set of UI parts, shared by the editor and by games. It adds no new libraries: it builds on `UiPainter`, which already draws text, images and framed panels in the `ember2d` crate.
+The engine gets its own small set of UI parts, shared by the editor and by games. It adds no new libraries: it builds on `UiPainter`, which already draws text, images and framed panels in the `bristlebit` crate.
 
 One call places a control, draws it and reports what the user did. Today those are three pieces of code in different files.
 
@@ -259,20 +259,20 @@ Online play is off until the developer turns it on in project settings. They the
 Three rules keep the two choices the same underneath:
 
 1. **Both carry the same messages.** Players send commands, and every computer runs the same simulation. Only the connection differs, so events and scripts cannot tell which one is in use.
-2. **The server never runs the game.** It gives out codes, can list open games, and passes messages along. One server program works for every Ember2D game, and it stays small.
+2. **The server never runs the game.** It gives out codes, can list open games, and passes messages along. One server program works for every Bristlebit game, and it stays small.
 3. **The network code stays out of the simulation.** It lives on the host side, beside the window and the files.
 
 Both refuse to connect players whose game versions differ. Both treat everything that arrives as untrusted: a command is checked against the rules before it runs. Codes run out when a game ends, and the server limits how fast anyone can guess them.
 
 ## Exported games
 
-Today an exported game contains the whole editor. Export copies the running Ember2D program, renames it and adds a marker file that tells it to start as a game.
+Today an exported game contains the whole editor. Export copies the running Bristlebit program, renames it and adds a marker file that tells it to start as a game.
 
 A trial build with the editor left out shows what can be saved. Sizes are for the program alone, on Linux, before any game files.
 
 | Build | Size | Zipped |
 | --- | --- | --- |
-| Ember2D, which is what games ship with today | 20.6 MB | 7.8 MB |
+| Bristlebit, which is what games ship with today | 20.6 MB | 7.8 MB |
 | Game player: editor removed | 18.3 MB | 6.9 MB |
 | Game player: also fully optimised, and reading only PNG and JPEG images | 14.0 MB | 5.7 MB |
 
@@ -340,9 +340,9 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 
 | Rule | Enforced by |
 | --- | --- |
-| No looping over a `HashMap` or `HashSet`; lookups are fine | `ember2d-sim/clippy.toml`, review |
-| Random numbers come only from the seeded generator | `ember2d-sim/Cargo.toml` leaves out system randomness |
-| No clocks, files or printing inside `ember2d-sim` | `scripts/check.*`; script loading and saves still break this until 1-9 |
+| No looping over a `HashMap` or `HashSet`; lookups are fine | `bristlebit-sim/clippy.toml`, review |
+| Random numbers come only from the seeded generator | `bristlebit-sim/Cargo.toml` leaves out system randomness |
+| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; script loading and saves still break this until 1-9 |
 | No `sin`, `cos`, `atan2`, `exp` or `powf`; use `math::atan2_approx` | Review |
 | Sort floats with `total_cmp` | Review |
 | Drawing never affects the rules | True for particles and shake; animations and view size from 1-6 and 1-8 |
@@ -350,12 +350,12 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 
 ### The simulation stands alone
 
-`ember2d-sim` depends on serde, ron, rhai and rand, and nothing else.
+`bristlebit-sim` depends on serde, ron, rhai and rand, and nothing else.
 `scripts/check.sh` fails if that changes.
 
 ### Scripts are a contract
 
-- `ember2d-scripting-api.md` lists every function, updated in the commit that changes it.
+- `bristlebit-scripting-api.md` lists every function, updated in the commit that changes it.
 - A breaking change raises `API_VERSION` and says how to update a script.
 - A script can never crash, hang or close the editor.
 - Setting something on a missing entity does nothing; reading returns the documented default.

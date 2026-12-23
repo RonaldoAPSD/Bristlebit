@@ -1,0 +1,33 @@
+# bristlebit-app/Cargo.toml — the thin bin crate: `main.rs` plus `app.rs`'s
+# Editor <-> Play orchestration.
+#
+# `app.rs` is here, not in the `bristlebit` library crate, because it's the one
+# place that needs BOTH `bristlebit`'s `PlayState`/`Engine` AND
+# `bristlebit-editor`'s `EditorState` — `bristlebit` can't depend on
+# `bristlebit-editor` (which itself depends on `bristlebit`) without the
+# workspace cycling. See `bristlebit`'s own `lib.rs` for the full reasoning
+# (Phase 5 Step 5i, docs/bristlebit-phase5-plan.md §5.5).
+#
+# `[[bin]] name = "bristlebit"` keeps `cargo run` producing the same
+# `target/debug/bristlebit.exe` this project's docs (CLAUDE.md) already
+# document, even though the package itself is named `bristlebit-app` (that
+# package name was already taken by the library crate).
+
+[package]
+name       = "bristlebit-app"
+version    = "0.5.11"
+edition    = "2021"
+license    = "Apache-2.0"
+repository = "https://github.com/RonaldoAPSD/Bristlebit"
+
+[[bin]]
+name = "bristlebit"
+path = "src/main.rs"
+
+[dependencies]
+bristlebit        = { path = "../bristlebit" }
+bristlebit-editor = { path = "../bristlebit-editor" }
+
+# rhai: `AppState::persistent` carries `rhai::Dynamic` values straight from
+# the scripting engine (bristlebit-sim, via bristlebit's re-export).
+rhai = { version = "1", features = ["no_module", "no_closure", "serde"] }

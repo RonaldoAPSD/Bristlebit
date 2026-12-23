@@ -1,17 +1,18 @@
 # Cargo.toml — workspace root.
 #
-# Phase 5 Step 5i (docs/ember2d-phase5-plan.md §5.5) split the single
-# `ember2d` crate into a workspace:
-#   ember2d-sim     math, color, world, components, level, save, scripting,
-#                   command, scheduler, graph, event — no renderer, window,
-#                   or input-device dependency anywhere in its tree.
-#   ember2d         engine, renderer, input, mouse, gamepad, audio, play,
-#                   project, camera, sim (orchestration; see that module's
-#                   own doc comment for why it's here, not in ember2d-sim)
-#                   → depends on ember2d-sim.
-#   ember2d-editor  the level/script editor → depends on both.
-#   ember2d-app     the thin bin crate (main.rs + app.rs's Editor<->Play
-#                   orchestration) → depends on ember2d and ember2d-editor.
+# Phase 5 Step 5i (docs/bristlebit-phase5-plan.md §5.5) split the single
+# `bristlebit` crate into a workspace:
+#   bristlebit-sim     math, color, world, components, level, save, scripting,
+#                      command, scheduler, graph, event — no renderer, window,
+#                      or input-device dependency anywhere in its tree.
+#   bristlebit         engine, renderer, input, mouse, gamepad, audio, play,
+#                      project, camera, sim (orchestration; see that module's
+#                      own doc comment for why it's here, not in bristlebit-sim)
+#                      → depends on bristlebit-sim.
+#   bristlebit-editor  the level/script editor → depends on both.
+#   bristlebit-app     the thin bin crate (main.rs + app.rs's Editor<->Play
+#                      orchestration) → depends on bristlebit and
+#                      bristlebit-editor.
 #
 # This is a "virtual" workspace manifest — no package of its own here, just
 # the member list and the profile settings below (which Cargo requires to
@@ -20,10 +21,10 @@
 [workspace]
 resolver = "2"
 members = [
-    "ember2d-sim",
-    "ember2d",
-    "ember2d-editor",
-    "ember2d-app",
+    "bristlebit-sim",
+    "bristlebit",
+    "bristlebit-editor",
+    "bristlebit-app",
 ]
 
 # Dependencies compile at full optimization even in a `cargo run`/`cargo test`
@@ -36,7 +37,7 @@ members = [
 # disproportionately expensive, on top of whatever the game itself is doing
 # — this is a standard, widely-recommended fix for any wgpu-based Rust
 # project's debug performance, not something specific to this codebase.
-# Found live: floor2 (docs/ember2d-phase5-plan.md Step 5f's follow-up) still
+# Found live: floor2 (docs/bristlebit-phase5-plan.md Step 5f's follow-up) still
 # ran at ~21 fps on capable hardware (RTX 2080, i7-9700K) even after fixing
 # the redundant per-step `ScriptState` snapshot rebuilds — this is the
 # actual dominant cost that fix couldn't touch.
@@ -57,8 +58,8 @@ opt-level = 3
 # compile-time cost than full `--release` (opt-level 3 + LTO +
 # codegen-units=1) — incremental `cargo run` builds of just the changed
 # workspace member's own files stay fast. `[profile.dev]` at the workspace
-# root applies to every member crate (ember2d-sim, ember2d, ember2d-editor,
-# ember2d-app all count as "workspace-local," same as the single root crate
+# root applies to every member crate (bristlebit-sim, bristlebit, bristlebit-editor,
+# bristlebit-app all count as "workspace-local," same as the single root crate
 # did before Step 5i's split).
 [profile.dev]
 opt-level = 1

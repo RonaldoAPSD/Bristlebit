@@ -1,4 +1,4 @@
-# Ember2D work log
+# Bristlebit work log
 
 What each chat did, newest first. It is for whoever picks up next, so keep an
 entry under about 15 lines. Plans go in [roadmap.md](roadmap.md) and bugs in
@@ -22,6 +22,31 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-0 Rename to Bristlebit, 2026-12-23, code done, two renames left
+
+- **Changed:** the engine is Bristlebit in every crate, folder, file name, screen and
+  document, including the archive. The program is `bristlebit.exe`, and the editor theme
+  is `bristle-clean`. The list for this step, `rename.md`, is deleted as it asked.
+- **Checked:** a clean build; 732 tests passed and 1 ignored, the same as before;
+  `check.ps1`, `check.sh`, and replay three times. By hand on Windows: the start screen,
+  editor and shortcuts window show the new name with Pichu's theme and UI size. Emberfall
+  plays and saves, and an exported copy of it runs.
+- **Found on the way:** the start screen's title was spelled with spaces between the
+  letters, so the list's searches missed it. Emberfall's title box is wider to fit the name.
+- **Not done, Pichu does these at home:**
+  1. **Still to do: rename the GitHub repository** to `Bristlebit` in its Settings. Then
+     run `git remote set-url origin https://github.com/RonaldoAPSD/Bristlebit.git` and
+     `git fetch`. Until then `origin` stays on the old address on purpose, and the
+     `repository` links in the four `Cargo.toml` files lead nowhere.
+  2. **Still to do: rename the project folder on the PC** to `bristlebit`, with the editor,
+     terminal and Claude Code closed. Open the new folder in Claude Code for the next chat.
+     Claude Code keeps its memory per folder, so copy the old memory folder across too.
+- **Also open:** `.claude/settings.json` is the one tracked file with the old name. It is a
+  list of old permissions and shows the Windows user name. Pichu has not yet said whether
+  to clear it.
+- **Next chat should know:** mark 1-0 `[x]` once both renames are done. Compare the roadmap
+  with Phase 9.6 before starting 1-1. No `cargo fmt` was run; 1-1 does that.
+
 ### Planning docs merged with Phase 9.6, 2026-12-23
 
 - **Changed:** docs only. The planning docs were written from `842701f` and did not know
@@ -33,7 +58,7 @@ When this file passes 20 entries, move the oldest into
 - **Not done:** the roadmap has not been compared with Phase 9.6. Phase 4 (Tactics) lists
   terrain costs, enemy decisions and a tactics sample as not started, and 9.6 built at
   least some of each.
-- **Next chat should know:** make that comparison with Pichu before starting step 1-0.
+- **Next chat should know:** make that comparison with Pichu before starting step 1-1.
   Confirm each defect against today's code before fixing it.
 
 ### Planning, 2026-12-22

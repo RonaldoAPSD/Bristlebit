@@ -1,7 +1,7 @@
 # Tutorial: Emberfall, a small sprite RPG
 
 You'll build **Emberfall**, a short top-down RPG made from sprite tiles,
-using only the Ember2D editor and its scripting language (Rhai). It
+using only the Bristlebit editor and its scripting language (Rhai). It
 covers:
 
 - a title screen, with New Game and Continue;
@@ -19,7 +19,7 @@ cargo run -- demos/rpg/title.level
 ```
 
 Everything in it was made the way this tutorial makes it. Its levels are
-checked by a test (`ember2d-editor/tests/editor_demo_levels.rs`) to be
+checked by a test (`bristlebit-editor/tests/editor_demo_levels.rs`) to be
 exactly what the editor saves, so you can open any of them in the editor
 (`cargo run -- --editor demos/rpg/town.level`) and compare as you go.
 
@@ -27,7 +27,7 @@ exactly what the editor saves, so you can open any of them in the editor
 
 **What you need:**
 
-- Ember2D, built (`cargo build`).
+- Bristlebit, built (`cargo build`).
 - Two free sprite packs by Kenney, both public domain (CC0):
   [Tiny Town](https://kenney.nl/assets/tiny-town) and
   [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon). From each zip you
@@ -453,7 +453,7 @@ fn encounter_odds() { 7 }      // 1 in this many steps on tall grass
 
 `random_int` and `random_choice` use the level's seeded random numbers.
 The same seed and the same key presses always give the same fights, which
-is what lets `ember2d/tests/rpg_demo.rs` replay a battle exactly.
+is what lets `bristlebit/tests/rpg_demo.rs` replay a battle exactly.
 
 ![The Wild Fields](img/rpg/14_field.png)
 
@@ -559,10 +559,10 @@ game now starts at the title.
 
 ## Where to go next
 
-- `docs/ember2d-scripting-api.md` lists every script function. The ones
+- `docs/bristlebit-scripting-api.md` lists every script function. The ones
   this tutorial leans on are in its "Scenes", "Menus and dialogue",
   "Camera" and "Sprites" sections.
-- The finished project is `demos/rpg/`. `ember2d/tests/rpg_demo.rs` plays
+- The finished project is `demos/rpg/`. `bristlebit/tests/rpg_demo.rs` plays
   it from a test: the title menu, the elder's quest, a battle, the boss
   and a save/load round trip.
 - The art is by Kenney (CC0). See `demos/rpg/assets/CREDITS.md`.

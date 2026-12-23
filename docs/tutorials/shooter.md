@@ -314,8 +314,8 @@ Measured when this tutorial was written:
 | | |
 |---|---|
 | Live, debug build (F3) | **60 FPS** with 315 entities |
-| `cargo run --release -p ember2d-sim --example bench_sim` | 2.6 ms per step for ~293 entities (simulation only: step, physics, collisions) |
-| `cargo test -p ember2d --test shooter_siege` (debug, headless) | about 3.4 ms per step with 310 entities |
+| `cargo run --release -p bristlebit-sim --example bench_sim` | 2.6 ms per step for ~293 entities (simulation only: step, physics, collisions) |
+| `cargo test -p bristlebit --test shooter_siege` (debug, headless) | about 3.4 ms per step with 310 entities |
 
 Most of that time is the director's Rhai loop over every enemy. The
 engine's own share is the per-step world snapshot (0.29 ms) and collision
@@ -325,9 +325,9 @@ detection (0.05 ms).
 
 ## Where to go next
 
-- `docs/ember2d-scripting-api.md`: "Colliders" (layers and masks),
+- `docs/bristlebit-scripting-api.md`: "Colliders" (layers and masks),
   "Entity lifecycle" (`spawn_entity`'s long form, `set_script`), "Save
   data" (`save_data`/`load_data`), "Hierarchy" (`set_parent`).
-- `ember2d/tests/shooter_siege.rs` plays the waves, weapons, gunners and
+- `bristlebit/tests/shooter_siege.rs` plays the waves, weapons, gunners and
   boss headlessly, checks that a death saves the best score, and runs the
   stress level.

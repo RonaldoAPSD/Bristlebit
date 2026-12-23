@@ -25,7 +25,7 @@ The finished game ships with the engine in `demos/tactics/`. Play it first:
 cargo run -- demos/tactics/title.level
 ```
 
-Its levels are checked by a test (`ember2d-editor/tests/editor_demo_levels.rs`)
+Its levels are checked by a test (`bristlebit-editor/tests/editor_demo_levels.rs`)
 to be exactly what the editor saves, so you can open them in the editor
 (`cargo run -- --editor demos/tactics/skirmish.level`) and compare.
 
@@ -33,7 +33,7 @@ to be exactly what the editor saves, so you can open them in the editor
 
 **What you need:**
 
-- Ember2D, built (`cargo build`).
+- Bristlebit, built (`cargo build`).
 - Kenney's [Tiny Battle](https://kenney.nl/assets/tiny-battle) pack
   (public domain, CC0). You only need `Tilemap/tilemap_packed.png`. The
   same file ships as `demos/tactics/assets/tilesets/battle.png`.
@@ -256,7 +256,7 @@ Why go to this trouble? Because then **the orders are the game**. Give
 the same orders to the same map, and the same match comes out, every
 time, on any machine. The engine's tests do exactly that: two computers
 play the map, and their history, fed back in as a hot-seat game's orders,
-rebuilds the same board (`ember2d/tests/tactics_ai.rs`). A networked match
+rebuilds the same board (`bristlebit/tests/tactics_ai.rs`). A networked match
 is two machines exchanging orders. That's why the order check never looks
 at the fog (`targets_from(..., false)`): each screen's view differs, and
 the rules must not.
@@ -394,5 +394,5 @@ scripts run every map.
   `damage_chart`, its regions in the tileset, its name in `build_order`.
 - Make the computer smarter in `ai_choose`. Whatever it does, it can only
   submit orders, so it can't cheat the rules (it does see through fog).
-- `docs/ember2d-scripting-api.md`: "Weighted movement", "World overlays",
+- `docs/bristlebit-scripting-api.md`: "Weighted movement", "World overlays",
   "This screen's state", "Field of view", and "Two players" under "Input".

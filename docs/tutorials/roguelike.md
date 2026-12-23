@@ -371,7 +371,7 @@ ctx.set_random_seed(seed * 1000 + depth);
 
 So a floor depends only on the run's seed and its depth. Floor 10 of a
 run is the same however you got there, and a test can check floors 1, 10
-and 20 of a seed directly (`ember2d/tests/roguelike_dungeon.rs`).
+and 20 of a seed directly (`bristlebit/tests/roguelike_dungeon.rs`).
 
 The run's seed comes from the title screen: it counts frames until you
 choose New game. That makes it different every time, yet a replay
@@ -410,11 +410,11 @@ Carry the Amulet back to those stairs and press Enter to win.
 
 ## Where to go next
 
-- `docs/ember2d-scripting-api.md` covers the functions this game leans on:
+- `docs/bristlebit-scripting-api.md` covers the functions this game leans on:
   "Tiles", "Field of view", "The command boundary" (turns, `make_actor`,
   `ai_turns_per_step`), "Randomness" (`set_random_seed`) and "Menus and
   dialogue".
-- `ember2d/tests/roguelike_dungeon.rs` and `roguelike_items.rs` play the
+- `bristlebit/tests/roguelike_dungeon.rs` and `roguelike_items.rs` play the
   game with real key presses. One test sends a bot down ten floors and
   fails on any script warning. The ignored `honest_bot_depths` prints how
   deep an honest bot gets: a quick way to check balance after changing

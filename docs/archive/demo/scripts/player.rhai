@@ -15,7 +15,7 @@ fn on_update(id, ctx) {
         ctx.fill_rect(5, 5, 40, 10, " ", "Black", "DarkBlue");
         ctx.draw_box(5, 5, 40, 10, "White", "DarkBlue");
         
-        ctx.draw_hud(7, 7,  "WELCOME TO EMBER2D V0.4!", "Yellow", "DarkBlue");
+        ctx.draw_hud(7, 7,  "WELCOME TO BRISTLEBIT V0.4!", "Yellow", "DarkBlue");
         ctx.draw_hud(7, 9,  "WASD/Arrows to Move", "White", "DarkBlue");
         ctx.draw_hud(7, 10, "LEFT/RIGHT Click to TELEPORT (2s CD)", "Cyan", "DarkBlue");
         ctx.draw_hud(7, 12, "Collect all items [*] to unlock the door!", "Green", "DarkBlue");
