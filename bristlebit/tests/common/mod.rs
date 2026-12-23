@@ -5,46 +5,29 @@
 // directly under `tests/`, not in subdirectories, are — so this is
 // included via `mod common;` in whichever test file needs it.
 //
-// **Rewritten in Phase 5.5** (docs/bristlebit-phase5.5-plan.md Part 2, Step
-// 2d): used to own a `PlayState` plus real `InputManager`/`MouseState`/
-// `GamepadState` and drive them all through `bristlebit::sim::step` — a real,
-// if synthetic, device stack, because that was the only place the turn
-// sequence lived at the time (see this file's own history before this
-// rewrite, in `docs/HANDOFF.md`/git blame, for that hazard's original
-// shape). Now that `bristlebit_sim::simulation::Simulation` exists and owns
-// the sequence directly, none of that is needed: this harness builds an
-// `InputSnapshot` by hand and calls `Simulation::step`/`late_step`
-// directly, with zero winit/gilrs types (`InputManager`, `MouseState`,
-// `GamepadState`, `Key`) anywhere in it. This is strictly simpler for test
-// authors and loses nothing functionally — the buffering/decay machinery
-// those device types exist for is `input.rs`'s own concern (already tested
-// there), not something a turn-logic test needs to re-exercise on every
-// synthetic press.
+// It builds an `InputSnapshot` by hand and calls `Simulation::tick`, with no
+// window, keyboard or gamepad type anywhere. How key presses are buffered
+// between frames is `input.rs`'s own concern, and tested there.
 
+use bristlebit::audio::AudioEngine;
 use bristlebit::prelude::*;
+use bristlebit::sim::Devices;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::save::SaveState;
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub struct TurnHarness {
     pub sim: Simulation,
     pub viewport_width: usize,
     pub viewport_height: usize,
-    /// The most recent `load_level`/`load_game` request either `step` or
-    /// `late_step` produced, if any — see `take_pending_level`.
+    /// The most recent `load_level` request or exit a tick
+    /// produced, if any — see `take_pending_level`.
     pending_level: Option<LevelData>,
     /// Step 9.5-3: every log line `on_start` and each step produced, so a
     /// test can assert a level's scripts ran without warnings or errors.
     pub logs: Vec<bristlebit_sim::scripting::LogEntry>,
 }
-
-/// Fixed per-frame time this harness advances by — there's no real
-/// wall-clock here, so this stands in for both `Simulation::step`'s
-/// `sim_dt` (what the real engine calls `SIM_DT`) and the `frame_dt` a real
-/// frame's measured wall-clock delta would be. A perfectly steady simulated
-/// 60 fps is exactly what a headless test with no real timing should assume.
-const HARNESS_DT: f32 = 1.0 / 60.0;
 
 /// Safety cap on `TurnHarness::turn`'s follow-up-frame drain — well above
 /// anything the roguelike's own levels ever schedule (floor3, the busiest,
@@ -124,20 +107,18 @@ impl TurnHarness {
         // from CWD" or every one of them silently resolves wrong (joined
         // against the level's own directory instead of used as-is).
         sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
+        sim.set_gameplay_loop(GameplayLoop::TurnBased);
         let (viewport_width, viewport_height) = (80, 24);
         let logs = sim.on_start(viewport_width, viewport_height);
         TurnHarness { sim, viewport_width, viewport_height, pending_level: None, logs }
     }
 
-    /// One simulation step in TurnBased mode. Returns whether a turn was
-    /// triggered this step (mirrors `Simulation::StepOutcome::turn_triggered`).
+    /// One tick of a turn-based game. Returns whether a turn was taken in it.
     /// `press`, if given, is a key name from `InputSnapshot::snapshot()`'s
     /// `KEY_MAP` (e.g. `"w"`, `"space"`) — a synthetic press is a one-frame
     /// tap (`held` and `pressed` both true for exactly this one step), same
     /// as every existing test's usage pattern assumes.
     pub fn frame(&mut self, press: Option<&str>) -> bool {
-        let prev_positions = self.sim.state.world.snapshot_positions();
-
         let mut keys = BTreeSet::new();
         if let Some(k) = press {
             keys.insert(k.to_string());
@@ -145,17 +126,13 @@ impl TurnHarness {
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
         let mouse = MouseSnapshot::default();
         let gamepad = GamepadSnapshot::default();
-        let elapsed = self.sim.elapsed();
 
-        let outcome = self.sim.step(StepInput {
+        let outcome = self.sim.tick(TickInput {
             input: &input,
             mouse,
             gamepad: &gamepad,
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: HARNESS_DT,
-            elapsed,
             viewport_w: self.viewport_width,
             viewport_h: self.viewport_height,
         });
@@ -164,32 +141,7 @@ impl TurnHarness {
             self.pending_level = outcome.pending_level;
         }
         self.logs.extend(outcome.logs);
-        let turn_triggered = outcome.turn_triggered;
-
-        // Mirrors `bristlebit::sim::step`'s TurnBased branch: the late phase
-        // (collision detection + late_step) only runs on a step that
-        // actually resolved a turn — physics itself never integrates in
-        // turn mode at all (D7 fix, Step 5f), so there's nothing to
-        // integrate here either.
-        if turn_triggered {
-            let mut events = EventBus::new();
-            self.sim.state.world.detect_collisions(&mut events);
-            let late_outcome = self.sim.late_step(
-                &events,
-                &prev_positions,
-                Vec2::ZERO,
-                HARNESS_DT,
-                elapsed,
-                self.viewport_width,
-                self.viewport_height,
-            );
-            if late_outcome.pending_level.is_some() {
-                self.pending_level = late_outcome.pending_level;
-            }
-            self.logs.extend(late_outcome.logs);
-        }
-
-        turn_triggered
+        outcome.turn_triggered
     }
 
     /// A player action, plus every follow-up input-less frame it causes —
@@ -219,7 +171,7 @@ impl TurnHarness {
 
     /// The most recent `load_level`/`load_game` request a step produced, if
     /// any — `Simulation` reports these as an already-loaded `LevelData`
-    /// (see `StepOutcome::pending_level`'s own doc comment); turning that
+    /// (see `TickOutput::pending_level`'s own doc comment); turning that
     /// into a `Transition` is `bristlebit::play::PlayState`'s job, which this
     /// harness deliberately doesn't own. Unused until a stairs-transition
     /// test needs it.
@@ -252,6 +204,20 @@ pub fn find_tagged_entity_at(world: &World, tag: &str, x: f32, y: f32) -> Option
             None
         }
     })
+}
+
+/// One tick of play mode itself, for tests of what `PlayState` adds to the
+/// simulation. `input` is the caller's, so that a key press can wait in it
+/// from one tick to the next. Returns whether the program should close.
+#[allow(dead_code)]
+pub fn play_tick(play: &mut PlayState, input: &mut InputManager, view: (usize, usize)) -> bool {
+    let mut devices = Devices {
+        input,
+        mouse: &mut MouseState::new(),
+        gamepad: &mut GamepadState::new(),
+        audio: &mut AudioEngine::new(),
+    };
+    bristlebit::sim::step(play, &mut devices, view)
 }
 
 /// Reads a persistent/global `Dynamic` as `i64` regardless of whether it's

@@ -6,10 +6,10 @@
 
 use super::*;
 use crate::color::Color;
-use crate::event::EventBus;
 use crate::level::{LevelData, TileRecord};
 use crate::level_source::LevelSource;
 use crate::save::SaveState;
+use crate::simulation::TickInput;
 use crate::state::SimState;
 
 /// Knows no files at all; `load_level` fails with a recognizable message —
@@ -62,12 +62,17 @@ fn start(level: LevelData) -> Simulation {
     sim
 }
 
-/// One detect-collisions → `late_step` pass; returns its log text.
-fn late_step_logs(sim: &mut Simulation) -> String {
-    let mut events = EventBus::new();
-    sim.state.world.detect_collisions(&mut events);
-    let prev = sim.state.world.snapshot_positions();
-    let out = sim.late_step(&events, &prev, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10);
+/// One tick, with nothing pressed; returns its log text.
+fn tick_logs(sim: &mut Simulation) -> String {
+    let out = sim.tick(TickInput {
+        input: &InputSnapshot::default(),
+        mouse: MouseSnapshot::default(),
+        gamepad: &GamepadSnapshot::default(),
+        external_commands: &[],
+        camera_origin: Vec2::ZERO,
+        viewport_w: 10,
+        viewport_h: 10,
+    });
     out.logs.iter().map(|l| l.text.clone()).collect::<Vec<_>>().join("\n")
 }
 
@@ -95,7 +100,7 @@ fn r93_an_exit_after_collapsed_walls_is_keyed_by_its_real_entity_id() {
     assert_eq!(world.exits.get(&stairs).map(String::as_str), Some("next.level"));
     assert_eq!(world.exits.len(), 1);
 
-    let logs = late_step_logs(&mut sim);
+    let logs = tick_logs(&mut sim);
     assert!(
         logs.contains("Exit failed"),
         "standing on the stairs must reach the exit lookup (the level load itself fails here by design), got: {logs}"
@@ -130,7 +135,7 @@ fn r93_a_pre_8_1_save_without_exits_gets_them_rebuilt_from_tile_order() {
         sim.state.world.exits, expected,
         "the legacy rebuild must recover the exact same exit ids"
     );
-    assert!(late_step_logs(&mut sim).contains("Exit failed"));
+    assert!(tick_logs(&mut sim).contains("Exit failed"));
 }
 
 #[test]

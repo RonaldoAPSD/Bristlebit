@@ -260,16 +260,12 @@ pub struct InputManager {
     /// later, unrelated one.
     ///
     /// R55 (7C-5 follow-up, docs/bristlebit-master-plan.md §5.1): despite the
-    /// name, `finish_frame_text_capture` is called once per completed
-    /// SIMULATION STEP now, not once per real frame — `Engine::run` calls
-    /// it right after a step actually ran (`sim::step`, the only place
-    /// `begin_text_capture` can be called from), not from
-    /// `Engine::poll_events` unconditionally. A real frame under
-    /// `GameplayLoop::RealTime`'s fixed-timestep accumulator can complete
-    /// with zero steps (any display faster than 60Hz produces these
-    /// constantly) — checking on one of those wiped `text_buffer` out from
-    /// under keystrokes `poll_events` had just captured that same frame,
-    /// since nothing could have renewed the request yet.
+    /// name, `finish_frame_text_capture` is called only on a frame that ran a
+    /// tick (`sim::run_frame`), because `begin_text_capture` can only be called
+    /// from inside one. A frame with no ticks is ordinary on any display faster
+    /// than 60Hz. Checking on one of those wiped `text_buffer` out from under
+    /// keystrokes `poll_events` had just captured that same frame, since
+    /// nothing could have renewed the request yet.
     text_capture_requested: bool,
 
     /// Set to true when the window is closed or a quit signal is received.

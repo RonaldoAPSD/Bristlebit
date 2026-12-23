@@ -1,5 +1,5 @@
-// play/outcome.rs — folding a `Simulation` step's outcome into PlayState's
-// presentation fields, and playing the audio it queued.
+// play/outcome.rs — folding a tick's output into PlayState's presentation
+// fields, and playing the audio it queued.
 //
 // Moved out of play.rs unchanged at Step 9-1 (docs/bristlebit-master-plan.md
 // §5.8), which play.rs's own scene/flow additions would otherwise have
@@ -14,20 +14,15 @@ use crate::engine::Transition;
 use bristlebit_sim::scripting::FlowRequest;
 
 impl PlayState {
-    /// Folds a `Simulation` step's outcome into this state's own
-    /// presentation fields — shared between `update` and `late_update`
-    /// since both call into `Simulation` and get one of these back.
-    /// `turn_triggered` is handled by the caller directly (it's the one
-    /// field `update` needs to hand back through `UpdateContext`, not
-    /// something presentation reacts to).
-    pub(super) fn apply_outcome(&mut self, outcome: bristlebit_sim::simulation::StepOutcome) {
+    /// Takes over what one tick asked to be shown or done outside the game.
+    pub(super) fn apply_output(&mut self, output: bristlebit_sim::simulation::TickOutput) {
         // Step 9-2: camera requests no longer come through here — they
         // land on `SimState::camera` (read by camera_ctl.rs).
-        if let Some(shake) = outcome.shake_state {
+        if let Some(shake) = output.shake_state {
             self.shake_state = Some(shake);
             self.shake_timer = shake.duration;
         }
-        for req in outcome.particles {
+        for req in output.particles {
             let vx = self.rng.gen_range(-5.0..5.0);
             let vy = self.rng.gen_range(-5.0..5.0);
             let life = self.rng.gen_range(0.2..0.8);
@@ -41,24 +36,24 @@ impl PlayState {
                 life,
             });
         }
-        if let Some(next) = outcome.pending_level {
+        if let Some(next) = output.pending_level {
             self.pending_transition = Some(Transition::ToPlay(next));
         }
-        if let Some(state) = outcome.pending_load {
+        if let Some(state) = output.pending_load {
             self.pending_transition = Some(Transition::LoadGame(state));
         }
         // Step 9-1 (docs/bristlebit-master-plan.md §5.8): a script's
         // `quit_game`/`return_to_editor` — what the Rust pause menu's own
         // Quit/Back to Editor rows used to do directly.
-        match outcome.flow {
+        match output.flow {
             Some(FlowRequest::Quit) => self.pending_transition = Some(Transition::Quit),
             Some(FlowRequest::ToEditor) => self.pending_transition = Some(Transition::ToEditor),
             None => {}
         }
-        for ev in outcome.animations {
+        for ev in output.animations {
             self.animations.push(PlayingAnimation::from_event(ev));
         }
-        self.script_log.extend(outcome.logs);
+        self.script_log.extend(output.logs);
     }
 
     /// `audio` is `Engine`'s own long-lived `AudioEngine` (Step 7.5-11,

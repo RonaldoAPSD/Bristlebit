@@ -14,7 +14,7 @@ use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::graph::{ports_for, split_ports, NodeGraph, NodeId, PortDir};
 use bristlebit_sim::level::LevelData;
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use common::{
     canvas_pixel_for_grid, click_menu_item, ensure_workspace_root_cwd, open_menu, EditorHarness,
 };
@@ -115,20 +115,17 @@ impl GraphEditor {
         let mut sim = Simulation::new(level);
         let mut logs = sim.on_start(80, 24);
         let keys: std::collections::BTreeSet<String> = ["space".to_string()].into();
-        for i in 0..steps {
-            let step = StepInput {
+        for _ in 0..steps {
+            let step = TickInput {
                 input: &InputSnapshot { held: keys.clone(), pressed: keys.clone() },
                 mouse: MouseSnapshot::default(),
                 gamepad: &GamepadSnapshot::default(),
                 external_commands: &[],
-                animating: &[],
                 camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: i as f32 / 60.0,
                 viewport_w: 80,
                 viewport_h: 24,
             };
-            logs.extend(sim.step(step).logs);
+            logs.extend(sim.tick(step).logs);
         }
         logs.into_iter().map(|l| l.text).filter(|t| !t.contains("compiled, 0 failed")).collect()
     }

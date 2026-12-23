@@ -25,7 +25,7 @@ use bristlebit_sim::save::SaveState;
 use std::collections::BTreeMap;
 
 /// A non-solid trigger so nothing here is ever physically blocked or moved
-/// by `late_step`'s solid-collision resolver — this file is purely about
+/// by a tick's solid-collision resolver — this file is purely about
 /// which pairs raise a `Collision` event.
 fn overlapping_tile(tag: &str, layer: &str, mask: Vec<String>) -> TileRecord {
     let mut t = TileRecord::new(0, 0, 1, '*', Color::White, Color::Reset, false, true, tag);

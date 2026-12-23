@@ -5,16 +5,13 @@
 
 mod common;
 
-use bristlebit::audio::AudioEngine;
-use bristlebit::engine::{GameState, UpdateContext};
-use bristlebit::gamepad::GamepadState;
+use bristlebit::engine::GameState;
 use bristlebit::input::InputManager;
-use bristlebit::mouse::MouseState;
 use bristlebit::play::PlayState;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::simulation::{Simulation, StepInput};
-use std::collections::{BTreeMap, HashMap};
+use bristlebit_sim::simulation::{Simulation, TickInput};
+use std::collections::BTreeMap;
 
 const VIEW: (usize, usize) = (20, 10);
 
@@ -32,28 +29,7 @@ fn play_with(tag: &str, script: &str) -> PlayState {
 }
 
 fn update(play: &mut PlayState) {
-    let mut input = InputManager::new();
-    let mouse = MouseState::new();
-    let gamepad = GamepadState::new();
-    let mut events = EventBus::new();
-    let prev: HashMap<EntityId, Vec2> = HashMap::new();
-    let (mut quit, mut turn) = (false, false);
-    let mut audio = AudioEngine::new();
-    play.update(UpdateContext {
-        input: &mut input,
-        mouse: &mouse,
-        gamepad: &gamepad,
-        events: &mut events,
-        prev_positions: &prev,
-        delta_time: 1.0 / 60.0,
-        frame_delta_time: 1.0 / 60.0,
-        elapsed: 0.0,
-        quit: &mut quit,
-        turn_triggered: &mut turn,
-        viewport_width: VIEW.0,
-        viewport_height: VIEW.1,
-        audio: &mut audio,
-    });
+    common::play_tick(play, &mut InputManager::new(), VIEW);
 }
 
 fn run(play: &mut PlayState, frames: usize) {
@@ -175,15 +151,12 @@ fn on_update(id, ctx) {
     let mut sim = Simulation::new(data);
     sim.on_start(VIEW.0, VIEW.1);
     for _ in 0..2 {
-        sim.step(StepInput {
+        sim.tick(TickInput {
             input: &InputSnapshot::default(),
             mouse: MouseSnapshot { cell: (10.0, 4.0), ..Default::default() },
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::new(3.0, 1.0),
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
             viewport_w: VIEW.0,
             viewport_h: VIEW.1,
         });
@@ -216,15 +189,12 @@ fn on_update(id, ctx) {
     sim.set_world_cell_scale((2.0, 1.0));
     sim.set_world_cell_scale((0.0, f32::NAN)); // ignored
     sim.on_start(VIEW.0, VIEW.1);
-    sim.step(StepInput {
+    sim.tick(TickInput {
         input: &InputSnapshot::default(),
         mouse: MouseSnapshot { cell: (10.0, 4.0), ..Default::default() },
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        animating: &[],
         camera_origin: Vec2::new(3.0, 1.0),
-        sim_dt: 1.0 / 60.0,
-        elapsed: 0.0,
         viewport_w: VIEW.0,
         viewport_h: VIEW.1,
     });

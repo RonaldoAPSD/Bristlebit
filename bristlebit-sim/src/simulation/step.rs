@@ -1,256 +1,132 @@
-// simulation/step.rs — Simulation's per-step execution: `step`/`late_step`,
-// their `run_actor_turn` helper, and `apply_script_result` (split out of
-// simulation.rs at R76, docs/bristlebit-master-plan.md §3.2 — simulation.rs
-// was 791 real lines, over CLAUDE.md's 750-line limit; this is purely a
-// file split, no behavior change). A genuine child module, same mechanics
-// as `simulation/spawn.rs` (see that file's own header comment): Rust
-// 2018+'s file+sibling-directory layout lets `simulation.rs` and
-// `simulation/` coexist, so `mod step;` in simulation.rs resolves here.
-// simulation.rs itself keeps the `Simulation` struct, its constructors,
-// accessors, `rebuild_scheduler`/`restore_legacy_exits`, and `on_start` — this file
-// is what a caller drives every step afterward.
+// simulation/step.rs — the level's scripts within one tick: `on_input`,
+// `on_update`, then the turns that are due, and carrying out what each script
+// pass asked for (`apply_script_result`). `tick.rs` decides when all of it
+// runs. A child module, so it can use `Simulation`'s private fields.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+use std::rc::Rc;
 
-use crate::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
+use crate::command::Command;
 use crate::components::Controller;
-use crate::event::EventBus;
-use crate::math::Vec2;
-use crate::save::SaveState;
 use crate::scheduler::{TurnModel, ALTERNATING_COST};
-use crate::scripting::{LogEntry, PassArgs, ScriptUpdateResult, WorldSnapshot};
+use crate::scripting::{LogEntry, ScriptUpdateResult, WorldSnapshot};
 use crate::world::EntityId;
 
-use super::{
-    actor_has_physics, drain_diagnostics_into, is_local_player, Simulation, StepInput, StepOutcome,
-};
+use super::tick::PassInfo;
+use super::{is_local_player, Simulation, TickOutput};
 
 impl Simulation {
-    /// One simulation step: advance animators, run `on_input` for whichever
-    /// local actor the scheduler is waiting on, merge in
-    /// `external_commands` (the seam-2 fix), run the housekeeping
-    /// `on_update` pass for every scripted entity, then `on_turn` for
-    /// whichever single actor is due (if it has a command, or is AI).
-    /// Mirrors `bristlebit::play::PlayState::update`'s former body exactly —
-    /// see that history for why the pass order (on_update before on_turn,
-    /// not after) is load-bearing, not arbitrary.
-    pub fn step(&mut self, input: StepInput<'_>) -> StepOutcome {
-        let StepInput {
-            input: input_snapshot,
-            mouse: mouse_snapshot,
-            gamepad: gamepad_snapshot,
-            external_commands,
-            animating,
-            camera_origin,
-            sim_dt,
-            elapsed,
-            viewport_w,
-            viewport_h,
-        } = input;
-
-        // R16: counts this call — see `SimState::step_count`.
-        self.state.step_count += 1;
-
-        // R136: starts from what the level's `on_start` or `on_load` asked
-        // for, which had no step of its own to be answered in.
-        let mut outcome = std::mem::take(&mut self.start_outcome);
-        let mut logs = Vec::new();
-
-        // Step 9-1 (docs/bristlebit-master-plan.md §5.8): a world-pausing scene
-        // holds the level — animators, every level pass, collisions (see
-        // `late_step`). Decided once, here, at the start of the step.
-        let paused = self.world_paused();
-        self.paused_this_step = paused;
-
-        // Step 9-3: open menus / the dialogue box get the keyboard first;
-        // the keys they use are removed from what scripts see this step.
-        let filtered_input = self.state.ui.handle_input(input_snapshot);
-        if filtered_input.is_some() {
-            self.script_engine.set_ui_view(self.state.ui.clone());
-        }
-        let input_snapshot = filtered_input.as_ref().unwrap_or(input_snapshot);
-
-        // Advance every Animator before scripts run this step, so
-        // `clip_finished(id)` reflects this tick, not last step's.
-        for animator in self.state.world.animators.values_mut().filter(|_| !paused) {
-            if let Some(clip) = self.state.clips.get(&animator.clip) {
-                animator.advance(clip, sim_dt);
-            } else {
-                animator.just_finished = false;
-            }
-        }
-
-        // Built once per step, shared (via cheap `Rc::clone`) across
-        // on_input/on_update/on_turn below — see `WorldSnapshot`'s own doc
-        // comment (scripting/state.rs) for the perf regression this fixes.
-        let world_snapshot = self.world_snapshot();
-
-        // Step 9-1: scene scripts run first; a paused level stops here.
-        self.run_scene_step(
-            world_snapshot.clone(),
-            super::scenes::SceneStepInput {
-                input: input_snapshot,
-                mouse: mouse_snapshot,
-                gamepad: gamepad_snapshot,
-                camera_origin,
-                sim_dt,
-                elapsed,
-                viewport: (viewport_w, viewport_h),
-            },
-            &mut logs,
-            &mut outcome,
-        );
-        if paused {
-            drain_diagnostics_into(&self.state.world, &mut logs);
-            outcome.logs = logs;
-            return outcome;
-        }
-
+    /// Runs `on_input` for the local player whose turn it is, `on_update` for
+    /// every scripted entity, then `on_turn` for whoever is due. The order
+    /// matters: a player's command is given in the first, can be read in the
+    /// second and is carried out in the third.
+    pub(super) fn run_level_scripts(
+        &mut self,
+        snapshot: Rc<WorldSnapshot>,
+        info: &PassInfo<'_>,
+        external_commands: &[Command],
+        logs: &mut Vec<LogEntry>,
+        out: &mut TickOutput,
+    ) {
         // R136: before `on_input`, the level's first pass, so that what it
         // draws is kept. Not while paused: a paused level's HUD stays up.
         self.script_engine.clear_level_hud();
 
         let front = self.state.scheduler.peek();
-        let is_local = front
-            .map(|f| {
-                matches!(
-                    self.state.world.actors.get(&f).map(|a| a.controller),
-                    Some(Controller::Local(_))
-                )
-            })
-            .unwrap_or(false);
+        let is_local = front.is_some_and(|f| is_local_player(&self.state.world, f));
+        // R148: the actor whose turn is next may still be sliding into place.
+        let waiting = front.is_some_and(|f| self.waits_for_animation(f));
 
-        if let Some(front) = front {
-            if is_local {
-                let input_res = self.script_engine.run_on_input(
-                    &mut self.state,
-                    world_snapshot.clone(),
-                    &mut logs,
-                    front,
-                    PassArgs {
-                        delta_time: sim_dt,
-                        elapsed,
-                        input: input_snapshot.clone(),
-                        mouse: mouse_snapshot,
-                        gamepad: gamepad_snapshot.clone(),
-                        spawns: &self.level.spawns,
-                        camera_pos: camera_origin,
-                        commands: BTreeMap::new(),
-                        viewport_size: (viewport_w, viewport_h),
-                    },
-                    animating,
-                );
-                self.apply_script_result(input_res, &mut logs, &mut outcome);
-            }
+        if waiting {
+            // D19: a key tapped meanwhile is for the turn that is coming.
+            self.state.waiting_presses.add(info.input, info.mouse, info.gamepad);
+        } else if let Some(front) = front.filter(|_| is_local) {
+            let mut args = info.args(&self.level.spawns, BTreeMap::new());
+            std::mem::take(&mut self.state.waiting_presses).give_to(
+                &mut args.input,
+                &mut args.mouse,
+                &mut args.gamepad,
+            );
+            let res = self.script_engine.run_on_input(
+                &mut self.state,
+                snapshot.clone(),
+                logs,
+                front,
+                args,
+            );
+            self.apply_script_result(res, logs, out);
         }
 
-        // Seam-2 fix: merge externally-supplied commands in — same effect
-        // as an entity's own `ctx.submit()` during `on_input`, just sourced
-        // from outside instead. Overwrites on a matching actor id, same
-        // "last write wins" rule `ScriptState::pending_commands` already has.
+        // Commands from outside count the same as an entity's own
+        // `ctx.submit()`. A second one for the same actor replaces the first.
         for cmd in external_commands {
             self.state.commands.insert(cmd.actor as i64, cmd.clone());
         }
 
         // Taken, not copied: the passes below replace `state.commands` with
-        // their own. `turn_commands` itself is read twice, by the
-        // housekeeping pass and then by `run_actor_turn`.
-        let turn_commands = std::mem::take(&mut self.state.commands);
+        // their own. `turn_commands` itself is read twice, by `on_update` and
+        // then by the turn.
+        let mut turn_commands = std::mem::take(&mut self.state.commands);
+        // An order for a turn that has to wait is kept until the turn comes.
+        let kept_order = front.filter(|_| waiting).and_then(|f| turn_commands.remove(&(f as i64)));
 
         let res = self.script_engine.run_scripts(
             &mut self.state,
-            world_snapshot.clone(),
-            &mut logs,
-            PassArgs {
-                delta_time: sim_dt,
-                elapsed,
-                input: input_snapshot.clone(),
-                mouse: mouse_snapshot,
-                gamepad: gamepad_snapshot.clone(),
-                spawns: &self.level.spawns,
-                camera_pos: camera_origin,
-                commands: turn_commands.clone(),
-                viewport_size: (viewport_w, viewport_h),
-            },
-            animating,
+            snapshot.clone(),
+            logs,
+            info.args(&self.level.spawns, turn_commands.clone()),
         );
-        self.apply_script_result(res, &mut logs, &mut outcome);
+        self.apply_script_result(res, logs, out);
+        if let Some(order) = kept_order {
+            self.state.commands.entry(order.actor as i64).or_insert(order);
+        }
 
-        // Step 9.6-1: an AI actor that held its turn this step is done until
-        // the next one — the batch below mustn't run it again.
+        // Step 9.6-1: an AI actor that held its turn this tick is done until
+        // the next one, so the loop below mustn't run it again.
         let mut held = false;
-        if let Some(front) = front {
+        if let Some(front) = front.filter(|_| !waiting) {
             let has_command =
                 turn_commands.get(&(front as i64)).map(|c| !c.action.is_empty()).unwrap_or(false);
             if !is_local || has_command {
-                let consumed = self.run_actor_turn(
-                    world_snapshot,
-                    front,
-                    is_local,
-                    turn_commands,
-                    sim_dt,
-                    elapsed,
-                    camera_origin,
-                    viewport_w,
-                    viewport_h,
-                    animating,
-                    &mut logs,
-                    &mut outcome,
-                );
+                let consumed =
+                    self.run_actor_turn(snapshot, front, is_local, turn_commands, info, logs, out);
                 held = !is_local && !consumed;
             }
         }
 
         // Step 9.5-3: with the project's `ai_turns_per_step` above 1, keep
-        // resolving turns this step while the next actor due is AI — so a
-        // floor of forty monsters answers the player's move in the same
-        // frame, instead of one monster per frame (two-thirds of a second
-        // of waiting at 60 fps). Each extra turn gets a fresh snapshot: the
-        // last one changed the world. A level change or a pause ends it.
-        let mut turns = u32::from(outcome.turn_triggered);
+        // resolving turns this tick while the next actor due is AI, so that a
+        // floor of forty monsters answers the player's move at once instead of
+        // one monster per tick (two-thirds of a second of waiting). Each extra
+        // turn gets a fresh snapshot, because the last one changed the world.
+        // A level change, a pause or an animation to wait for ends it.
+        let mut turns = u32::from(out.turn_triggered);
         while !held
             && turns < self.ai_turns_per_step
-            && outcome.pending_level.is_none()
+            && out.pending_level.is_none()
             && !self.world_paused()
         {
             let Some(next) = self.state.scheduler.peek() else { break };
-            if !matches!(
+            let is_ai = matches!(
                 self.state.world.actors.get(&next).map(|a| a.controller),
                 Some(Controller::Ai)
-            ) {
+            );
+            if !is_ai || self.waits_for_animation(next) {
                 break;
             }
             let snapshot = self.world_snapshot();
             // Step 9.6-1: an AI actor that held its turn (`hold_turn`) comes
-            // back next step, not again in this one.
-            let consumed = self.run_actor_turn(
-                snapshot,
-                next,
-                false,
-                BTreeMap::new(),
-                sim_dt,
-                elapsed,
-                camera_origin,
-                viewport_w,
-                viewport_h,
-                animating,
-                &mut logs,
-                &mut outcome,
-            );
-            if !consumed {
+            // back next tick, not again in this one.
+            if !self.run_actor_turn(snapshot, next, false, BTreeMap::new(), info, logs, out) {
                 break;
             }
             turns += 1;
         }
-
-        drain_diagnostics_into(&self.state.world, &mut logs);
-        outcome.logs = logs;
-        outcome
     }
 
-    /// The world as every script pass of one step reads it.
-    fn world_snapshot(&self) -> std::rc::Rc<WorldSnapshot> {
-        std::rc::Rc::new(WorldSnapshot::build(&self.state.world, &self.layers, &self.level.spawns))
+    /// The world as every script pass of one tick reads it.
+    pub(super) fn world_snapshot(&self) -> Rc<WorldSnapshot> {
+        Rc::new(WorldSnapshot::build(&self.state.world, &self.layers, &self.level.spawns))
     }
 
     /// Runs `actor`'s `on_turn`, applies the result, and — unless a `Local`
@@ -260,18 +136,13 @@ impl Simulation {
     #[allow(clippy::too_many_arguments)]
     fn run_actor_turn(
         &mut self,
-        snapshot: std::rc::Rc<WorldSnapshot>,
+        snapshot: Rc<WorldSnapshot>,
         actor: EntityId,
         is_local: bool,
         commands: BTreeMap<i64, Command>,
-        sim_dt: f32,
-        elapsed: f32,
-        camera_origin: Vec2,
-        viewport_w: usize,
-        viewport_h: usize,
-        animating: &[EntityId],
+        info: &PassInfo<'_>,
         logs: &mut Vec<LogEntry>,
-        outcome: &mut StepOutcome,
+        out: &mut TickOutput,
     ) -> bool {
         // Step 7.5-7 (docs/bristlebit-master-plan.md §5.6): captured before
         // `commands` moves into `run_on_turn` below — `TurnModel::ActionCost`'s
@@ -284,22 +155,11 @@ impl Simulation {
             snapshot,
             logs,
             actor,
-            PassArgs {
-                delta_time: sim_dt,
-                elapsed,
-                input: InputSnapshot::default(),
-                mouse: MouseSnapshot::default(),
-                gamepad: GamepadSnapshot::default(),
-                spawns: &self.level.spawns,
-                camera_pos: camera_origin,
-                commands,
-                viewport_size: (viewport_w, viewport_h),
-            },
-            animating,
+            info.args_without_input(&self.level.spawns, commands),
         );
         let act_cost = res.act_cost;
         let hold = res.hold_turn;
-        self.apply_script_result(res, logs, outcome);
+        self.apply_script_result(res, logs, out);
 
         // An AI actor's turn always counts; a Local actor's turn counts only
         // if it called `ctx.act` — see `docs/bristlebit-scripting-api.md`'s
@@ -337,7 +197,7 @@ impl Simulation {
             };
             let cost = act_cost.filter(usable).unwrap_or(model_default).max(1.0) as u64;
             self.state.scheduler.advance(actor, controller, cost);
-            outcome.turn_triggered = true;
+            out.turn_triggered = true;
             if is_local {
                 self.state.turn_number += 1;
             }
@@ -345,131 +205,17 @@ impl Simulation {
         consumed
     }
 
-    /// The late phase: resolve solid collisions and exit triggers from this
-    /// step's collision events, then run `on_collide` for every pair
-    /// involving a scripted entity. `camera_origin` is the same value the
-    /// preceding `step()` call already computed this step (the camera
-    /// doesn't move between the two) — a small, deliberate addition beyond
-    /// docs/bristlebit-phase5.5-plan.md's literal `late_step` sketch, since
-    /// `ScriptEngine::run_collisions` requires one exactly like `step` does.
-    pub fn late_step(
-        &mut self,
-        events: &EventBus,
-        prev_positions: &HashMap<EntityId, Vec2>,
-        camera_origin: Vec2,
-        sim_dt: f32,
-        elapsed: f32,
-        viewport_w: usize,
-        viewport_h: usize,
-    ) -> StepOutcome {
-        let mut outcome = StepOutcome::default();
-        let mut logs = Vec::new();
-        let mut all_pairs = Vec::new();
-        // Step 9-1: a paused world has no collisions to resolve this step.
-        if self.paused_this_step {
-            return outcome;
-        }
-
-        for event in events.events() {
-            let world = &mut self.state.world;
-            let crate::event::GameEvent::Collision { entity_a, entity_b } = event else { continue };
-            let (a, b) = (*entity_a, *entity_b);
-            all_pairs.push((a, b));
-
-            // 7.5-6 (docs/bristlebit-master-plan.md §5.6): solid-collision
-            // resolution now covers any `Actor` with `physics` set
-            // (default true), not just the local player — split out from
-            // the exit-tile check below, which stays local-player-only (an
-            // AI actor stepping onto stairs must never trigger a level
-            // transition; `actor_has_physics` says nothing about who
-            // should be allowed to change levels). The local player's own
-            // resolution used to happen inline in the branch below; it
-            // still does, just through this shared path now instead of a
-            // second, duplicate call.
-            let physics_pair = if actor_has_physics(world, a) {
-                Some((a, b))
-            } else if actor_has_physics(world, b) {
-                Some((b, a))
-            } else {
-                None
-            };
-            if let Some((mover, obstacle)) = physics_pair {
-                if world.colliders.get(&obstacle).map(|c| c.solid).unwrap_or(false) {
-                    world.resolve_solid_collision(mover, obstacle, prev_positions);
-                } else if world.tilemaps.contains_key(&obstacle) {
-                    // Step 8-1: the obstacle is a whole tilemap — push out
-                    // of each overlapped solid cell, the same way this
-                    // branch above pushes out of one wall entity (see
-                    // world/tilemap_collision.rs's header for the contract).
-                    world.resolve_tilemap_collision(mover, obstacle);
-                }
-            }
-
-            let other = if is_local_player(world, a) {
-                b
-            } else if is_local_player(world, b) {
-                a
-            } else {
-                continue;
-            };
-            // Solid pairs already got their resolution above (`physics_pair`
-            // covers the local player too, since `Actor::local` defaults
-            // `physics: true`) — only a non-solid collider (an exit tile)
-            // still needs handling here.
-            if world.colliders.get(&other).map(|c| c.solid).unwrap_or(false) {
-                continue;
-            }
-            let locked = world.colliders.get(&other).map(|c| c.locked).unwrap_or(false);
-            // Step 8-1 (R93): keyed by the exit entity's real id on `World`
-            // itself, not a Simulation-side map rebuilt from tile order.
-            if let Some(path) = world.exits.get(&other).cloned() {
-                if !locked {
-                    match self.load_transition(&path) {
-                        Ok(next) => {
-                            outcome.pending_level = Some(next);
-                        }
-                        Err(e) => {
-                            logs.push(LogEntry::warn(format!("Exit failed: {}", e)));
-                        }
-                    }
-                }
-            }
-        }
-
-        let res = self.script_engine.run_collisions(
-            &mut self.state,
-            &all_pairs,
-            &mut logs,
-            PassArgs {
-                delta_time: sim_dt,
-                elapsed,
-                input: InputSnapshot::default(),
-                mouse: MouseSnapshot::default(),
-                gamepad: GamepadSnapshot::default(),
-                spawns: &self.level.spawns,
-                camera_pos: camera_origin,
-                commands: BTreeMap::new(),
-                viewport_size: (viewport_w, viewport_h),
-            },
-        );
-        self.apply_script_result(res, &mut logs, &mut outcome);
-        drain_diagnostics_into(&self.state.world, &mut logs);
-        outcome.logs = logs;
-        outcome
-    }
-
     /// Carries out what one script pass asked for, where that takes more than
     /// `ScriptEngine::apply_ctx` could do on its own (the turn order, files,
-    /// scenes, menus), and adds to the `outcome`/`logs` a caller is building
-    /// up across however many passes one `step`/`late_step`/`on_start` call
-    /// makes. `pending_level`/`pending_save`/`pending_load` are resolved
-    /// (loaded/written) right here rather than left as raw paths — the
-    /// caller only ever sees an already-loaded `LevelData`/`SaveState`.
+    /// scenes, menus), and adds to the `out`/`logs` a caller is building
+    /// up across however many passes one `tick` or `on_start` makes. A level is
+    /// loaded right here, so that a bad path is reported by the pass that gave
+    /// it; the host changes level after the tick.
     pub(super) fn apply_script_result(
         &mut self,
         mut res: ScriptUpdateResult,
         logs: &mut Vec<LogEntry>,
-        outcome: &mut StepOutcome,
+        out: &mut TickOutput,
     ) {
         // Step 9-1: scene requests and flow requests from this pass.
         if !res.scene_ops.is_empty() {
@@ -477,7 +223,7 @@ impl Simulation {
             self.apply_scene_ops(ops, logs);
         }
         if res.flow.is_some() {
-            outcome.flow = res.flow;
+            out.flow = res.flow;
         }
         // Step 9-3: menu/dialogue requests.
         if !res.ui_ops.is_empty() {
@@ -506,7 +252,7 @@ impl Simulation {
         if let Some(level_path) = res.pending_level {
             match self.load_transition(&level_path) {
                 Ok(next) => {
-                    outcome.pending_level = Some(next);
+                    out.pending_level = Some(next);
                 }
                 Err(e) => {
                     logs.push(LogEntry::warn(format!("load_level failed: {}", e)));
@@ -525,8 +271,6 @@ impl Simulation {
         let fov_ops = std::mem::take(&mut res.fov_ops);
         self.apply_fov_ops(fov_ops, logs);
         self.state.commands = res.commands;
-        // Step 9-2: before the save below, so that a pass that moves the
-        // camera and saves keeps the camera it asked for.
         res.camera.apply_to(&mut self.state.camera);
 
         // Step 9.5-5: `save_data` values, each to its own small file.
@@ -536,38 +280,26 @@ impl Simulation {
             }
         }
 
-        if let Some(save_path) = res.pending_save {
-            // Last of all, once `state` has everything this pass did. What is
-            // left of the step is lost, though: R128, step 1-6.
-            if let Err(e) = self.save().save_to_file(&save_path) {
-                logs.push(LogEntry::error(format!("save_game failed: {}", e)));
-            } else {
-                logs.push(LogEntry::info(format!("Game saved to {}", save_path)));
+        // R128: only noted here. `save_and_load` does them at the end of the
+        // tick, once the turn is paid for and everything has moved.
+        if let Some(path) = res.pending_save {
+            if !self.saves_asked_for.contains(&path) {
+                self.saves_asked_for.push(path);
             }
         }
-
-        if let Some(load_path) = res.pending_load {
-            match SaveState::load_from_file(&load_path) {
-                // R123: the save only names its level. Without that file
-                // there is nothing to load the save into, so refuse here,
-                // while this game can still carry on.
-                Ok(state) => match self.level_source.load_level(&state.level_path) {
-                    Ok(_) => outcome.pending_load = Some(state),
-                    Err(e) => logs.push(LogEntry::error(format!(
-                        "load_game failed: its level '{}' can't be loaded: {e}",
-                        state.level_path
-                    ))),
-                },
-                Err(e) => {
-                    logs.push(LogEntry::error(format!("load_game failed: {}", e)));
-                }
-            }
+        if res.pending_load.is_some() {
+            self.load_asked_for = res.pending_load;
         }
 
         if let Some(shake) = res.shake_state {
-            outcome.shake_state = Some(shake);
+            out.shake_state = Some(shake);
         }
-        outcome.particles.extend(res.particles);
-        outcome.animations.extend(res.animations);
+        out.particles.extend(res.particles);
+        // R148: counted in the game's own state, so the wait is the same on
+        // every machine. Drawing the animation is up to the host.
+        for animation in &res.animations {
+            self.state.start_animation(animation);
+        }
+        out.animations.extend(res.animations);
     }
 }

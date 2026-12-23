@@ -15,7 +15,7 @@
 // builds in seconds instead of pulling in wgpu/winit/kira, and it
 // structurally proves the thing being measured is the sim, not the renderer.
 //
-// WHAT THIS MEASURES: `Simulation::step`/`late_step` cost and allocation
+// WHAT THIS MEASURES: `Simulation::tick` cost and allocation
 // count, both scaling with entity count (synthetic levels at several sizes)
 // and against the real shipped content (`demos/roguelike/floor1|2|3.level`). The
 // counting global allocator below turns "no per-frame allocation
@@ -51,8 +51,9 @@ use bristlebit_sim::event::EventBus;
 use bristlebit_sim::layers::LayerRegistry;
 use bristlebit_sim::level::{ActorRecord, LevelData, TileRecord};
 use bristlebit_sim::math::Vec2;
+use bristlebit_sim::scheduler::GameplayLoop;
 use bristlebit_sim::scripting::WorldSnapshot;
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use bristlebit_sim::world::World;
 
 // ── Counting global allocator ───────────────────────────────────────────────
@@ -168,18 +169,12 @@ fn synth_level(n_tiles: usize, n_actors: usize, seed: u64) -> LevelData {
 
 // ── Driver ───────────────────────────────────────────────────────────────────
 //
-// Duplicates `bristlebit/tests/common/mod.rs`'s `TurnHarness::frame` sequence
-// (consume input -> Simulation::step -> if a turn resolved, detect
-// collisions -> Simulation::late_step) rather than depending on it — that
-// type lives in `bristlebit`'s own test tree, which would pull wgpu/winit/kira
-// into this crate's example build, defeating the reason this file lives in
-// `bristlebit-sim` at all. Accepted duplication; see that file for the
-// production-code twin this mirrors.
-const BENCH_DT: f32 = 1.0 / 60.0;
+// Drives `Simulation::tick` directly. The harness in `bristlebit/tests/common`
+// does the same, but it is part of a crate that would pull wgpu, winit and kira
+// into this example's build.
 
 /// One step's cost: wall-clock time and allocator deltas around the same
-/// `Simulation::step` (+ `late_step` when a turn resolves) sequence the real
-/// engine runs.
+/// `Simulation::tick` the real engine runs.
 struct StepCost {
     duration: Duration,
     allocs: usize,
@@ -202,33 +197,15 @@ fn run_steps(sim: &mut Simulation, n_steps: usize, viewport: (usize, usize)) -> 
         let (alloc_before, bytes_before) = alloc_snapshot();
         let start = Instant::now();
 
-        let outcome = sim.step(StepInput {
+        sim.tick(TickInput {
             input: &input,
             mouse,
             gamepad: &gamepad,
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: BENCH_DT,
-            elapsed: i as f32 * BENCH_DT,
             viewport_w: viewport.0,
             viewport_h: viewport.1,
         });
-
-        if outcome.turn_triggered {
-            let prev_positions = sim.state.world.snapshot_positions();
-            let mut events = EventBus::new();
-            sim.state.world.detect_collisions(&mut events);
-            sim.late_step(
-                &events,
-                &prev_positions,
-                Vec2::ZERO,
-                BENCH_DT,
-                i as f32 * BENCH_DT,
-                viewport.0,
-                viewport.1,
-            );
-        }
 
         let duration = start.elapsed();
         let (alloc_after, bytes_after) = alloc_snapshot();
@@ -241,9 +218,7 @@ fn run_steps(sim: &mut Simulation, n_steps: usize, viewport: (usize, usize)) -> 
     costs
 }
 
-/// Step 9.5-5: a REAL-TIME level, stepped the way the engine steps one
-/// (`bristlebit::sim::step`'s RealTime branch): the simulation step, then
-/// physics, collision detection and the late step, every frame. The first
+/// Step 9.5-5: a tick with nothing pressed, over and over. The first
 /// `warmup` steps aren't measured — the shooter's stress level takes a
 /// second to fill its crowd.
 // A benchmark times itself: `Instant::now` is what it's for.
@@ -254,24 +229,15 @@ fn run_realtime(sim: &mut Simulation, warmup: usize, n_steps: usize) -> Vec<Step
         let input = InputSnapshot::default();
         let (alloc_before, bytes_before) = alloc_snapshot();
         let start = Instant::now();
-        let elapsed = i as f32 * BENCH_DT;
-        let prev_positions = sim.state.world.snapshot_positions();
-        sim.step(StepInput {
+        sim.tick(TickInput {
             input: &input,
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: BENCH_DT,
-            elapsed,
             viewport_w: 80,
             viewport_h: 24,
         });
-        sim.state.world.integrate_physics(BENCH_DT);
-        let mut events = EventBus::new();
-        sim.state.world.detect_collisions(&mut events);
-        sim.late_step(&events, &prev_positions, Vec2::ZERO, BENCH_DT, elapsed, 80, 24);
         let duration = start.elapsed();
         let (alloc_after, bytes_after) = alloc_snapshot();
         if i >= warmup {
@@ -320,6 +286,7 @@ fn bench_tactics_watch(path: &str, n_steps: usize) {
         return;
     };
     let mut sim = Simulation::new(data);
+    sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.state.persistent.insert("mode".to_string(), rhai::Dynamic::from("watch".to_string()));
     sim.state.persistent.insert("fog".to_string(), rhai::Dynamic::from(false));
     sim.set_level_source(Box::new(FsSource));
@@ -426,6 +393,7 @@ fn load_problems(label: &str, logs: &[bristlebit_sim::scripting::LogEntry]) -> b
 fn bench_synthetic(n_tiles: usize, n_actors: usize, n_steps: usize) {
     let data = synth_level(n_tiles, n_actors, 12345);
     let mut sim = Simulation::new(data);
+    sim.set_gameplay_loop(GameplayLoop::TurnBased);
     let viewport = (80, 24);
     let logs = sim.on_start(viewport.0, viewport.1);
     let label = format!("synthetic n={n_tiles}");
@@ -474,6 +442,7 @@ fn bench_real_level(path: &str, n_steps: usize) {
         }
     };
     let mut sim = Simulation::new(data);
+    sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_level_source(Box::new(FsSource));
     let viewport = (80, 24);
     let logs = sim.on_start(viewport.0, viewport.1);

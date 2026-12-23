@@ -9,7 +9,7 @@ use bristlebit::level_source::FsLevelSource;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::scripting::{LogLevel, WorldOverlay, DEFAULT_TINT_ALPHA};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use std::collections::BTreeSet;
 
 fn sim_with(tag: &str, src: &str) -> Simulation {
@@ -31,15 +31,12 @@ fn sim_with(tag: &str, src: &str) -> Simulation {
 fn step(sim: &mut Simulation, key: Option<&str>) {
     let keys: BTreeSet<String> = key.map(|k| [k.to_string()].into()).unwrap_or_default();
     let input = InputSnapshot { held: keys.clone(), pressed: keys };
-    let out = sim.step(StepInput {
+    let out = sim.tick(TickInput {
         input: &input,
         mouse: MouseSnapshot::default(),
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        animating: &[],
         camera_origin: Vec2::ZERO,
-        sim_dt: 1.0 / 60.0,
-        elapsed: 0.0,
         viewport_w: 40,
         viewport_h: 20,
     });

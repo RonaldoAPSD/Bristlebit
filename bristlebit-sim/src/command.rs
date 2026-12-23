@@ -99,3 +99,40 @@ pub struct GamepadSnapshot {
     pub pressed: HashSet<(usize, String)>,
     pub axes: HashMap<(usize, String), f32>,
 }
+
+/// Presses made while the next turn was waiting for an animation, kept for the
+/// `on_input` that comes after it. Without this a key tapped a moment too early
+/// would be lost instead of merely late (D19).
+///
+/// Part of `SimState`, because it decides what a player's next turn is. Only
+/// presses need keeping: whether a key is held is true or not at the time.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WaitingPresses {
+    keys: BTreeSet<String>,
+    /// (left, right).
+    mouse: (bool, bool),
+    gamepad: BTreeSet<(usize, String)>,
+}
+
+impl WaitingPresses {
+    pub fn add(&mut self, keys: &InputSnapshot, mouse: MouseSnapshot, gamepad: &GamepadSnapshot) {
+        self.keys.extend(keys.pressed.iter().cloned());
+        self.mouse.0 |= mouse.pressed.0;
+        self.mouse.1 |= mouse.pressed.1;
+        // Out of a `HashSet` in any order, into a set that sorts them.
+        self.gamepad.extend(gamepad.pressed.iter().cloned());
+    }
+
+    /// Adds these presses to what is pressed now.
+    pub fn give_to(
+        self,
+        keys: &mut InputSnapshot,
+        mouse: &mut MouseSnapshot,
+        gamepad: &mut GamepadSnapshot,
+    ) {
+        keys.pressed.extend(self.keys);
+        mouse.pressed.0 |= self.mouse.0;
+        mouse.pressed.1 |= self.mouse.1;
+        gamepad.pressed.extend(self.gamepad);
+    }
+}

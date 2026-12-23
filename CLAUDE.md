@@ -68,7 +68,8 @@ cargo test --workspace
 | The whole running game, `SimState` | bristlebit-sim/src/state.rs |
 | Saves: `SaveState`, `SAVE_FORMAT_VERSION` (1), older saves | bristlebit-sim/src/save.rs; "goes on as if never saved": bristlebit/tests/save_and_continue.rs |
 | Random numbers | bristlebit-sim/src/random.rs |
-| Shared per-step simulation sequence | bristlebit/src/sim.rs |
+| One tick, in order: `Simulation::tick` | bristlebit-sim/src/simulation/tick.rs; scripts and turns within it: simulation/step.rs |
+| How many ticks a drawn frame runs (`run_frame`, `StepClock`) | bristlebit/src/sim.rs, bristlebit/tests/one_clock.rs |
 | Turn scheduler | bristlebit-sim/src/scheduler.rs |
 | Tactics demo, Ember Front (Steps 9.6-4/9.6-5) + its tests | demos/tactics/ (scripts/game.rhai the director, scripts/commander.rhai the cursor, orders and the computer player, scripts/title.rhai, scenes/pause.rhai; skirmish.level, the 60x40 great_war.level), bristlebit/tests/tactics_demo.rs, tactics_ai.rs (a computer match replayed from its orders), shared harness bristlebit/tests/tactics/mod.rs; locals: bristlebit-sim/src/scripting/locals.rs |
 | World overlays (Step 9.6-3) | bristlebit-sim/src/scripting/overlay.rs, bristlebit/src/play/overlay_draw.rs, bristlebit/src/renderer/overlay.rs |

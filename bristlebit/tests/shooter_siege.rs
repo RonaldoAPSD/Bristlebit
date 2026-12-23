@@ -7,18 +7,15 @@
 use bristlebit::level_source::FsLevelSource;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::event::EventBus;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use std::collections::BTreeSet;
 
-const DT: f32 = 1.0 / 60.0;
 const ARENA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/shooter/arena.level");
 const STRESS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/shooter/stress.level");
 
 struct H {
     sim: Simulation,
-    elapsed: f32,
     logs: Vec<LogEntry>,
 }
 
@@ -28,32 +25,22 @@ impl H {
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(FsLevelSource));
         let logs = sim.on_start(80, 24);
-        H { sim, elapsed: 0.0, logs }
+        H { sim, logs }
     }
 
     fn step_with(&mut self, held: &[&str], mouse: MouseSnapshot) {
-        let prev = self.sim.state.world.snapshot_positions();
         let keys: BTreeSet<String> = held.iter().map(|k| k.to_string()).collect();
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
-        let out = self.sim.step(StepInput {
+        let out = self.sim.tick(TickInput {
             input: &input,
             mouse,
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: DT,
-            elapsed: self.elapsed,
             viewport_w: 80,
             viewport_h: 24,
         });
         self.logs.extend(out.logs);
-        self.sim.state.world.integrate_physics(DT);
-        let mut events = EventBus::new();
-        self.sim.state.world.detect_collisions(&mut events);
-        let late = self.sim.late_step(&events, &prev, Vec2::ZERO, DT, self.elapsed, 80, 24);
-        self.logs.extend(late.logs);
-        self.elapsed += DT;
     }
 
     fn run(&mut self, steps: usize) {

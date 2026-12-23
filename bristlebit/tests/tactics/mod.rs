@@ -11,7 +11,7 @@ use bristlebit_sim::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnap
 use bristlebit_sim::level::{ActorRecord, TileRecord};
 use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use bristlebit_sim::tileset::SpriteRef;
 
 pub const DEMO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/tactics");
@@ -132,6 +132,7 @@ impl H {
         let fog = std::fs::read_to_string(fog).map(|s| s == "on").unwrap_or(true);
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(FsLevelSource));
+        sim.set_gameplay_loop(GameplayLoop::TurnBased);
         sim.state.persistent.insert("fog".to_string(), rhai::Dynamic::from(fog));
         sim.state.persistent.insert("mode".to_string(), rhai::Dynamic::from(mode.to_string()));
         if let Some(d) = days {
@@ -150,22 +151,19 @@ impl H {
         let save = SaveState::from_ron(&text).expect("the save must load");
         let mut sim = Simulation::from_save(self.sim.level().clone(), save);
         sim.set_level_source(Box::new(FsLevelSource));
+        sim.set_gameplay_loop(GameplayLoop::TurnBased);
         let logs = sim.on_start(89, 26);
         H { sim, logs }
     }
 
     pub fn step(&mut self, cmds: &[Command]) {
         let input = InputSnapshot::default();
-        let elapsed = self.sim.elapsed();
-        let out = self.sim.step(StepInput {
+        let out = self.sim.tick(TickInput {
             input: &input,
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: cmds,
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed,
             viewport_w: 89,
             viewport_h: 26,
         });

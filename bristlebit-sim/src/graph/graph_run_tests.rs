@@ -9,7 +9,7 @@ use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use crate::level::{LevelData, TileRecord};
 use crate::level_source::LevelSource;
 use crate::math::Vec2;
-use crate::simulation::{Simulation, StepInput};
+use crate::simulation::{Simulation, TickInput};
 use rhai::Dynamic;
 
 /// The port of `node` called `label`, counted the way wires count them.
@@ -85,20 +85,17 @@ fn play_with(graph: NodeGraph, steps: usize, script: Option<&'static str>) -> Pl
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(OneScript(script.unwrap_or_default())));
     let mut logs = sim.on_start(80, 24);
-    for i in 0..steps {
-        let step = StepInput {
+    for _ in 0..steps {
+        let step = TickInput {
             input: &InputSnapshot::default(),
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: i as f32 / 60.0,
             viewport_w: 80,
             viewport_h: 24,
         };
-        logs.extend(sim.step(step).logs);
+        logs.extend(sim.tick(step).logs);
     }
     let logs =
         logs.into_iter().map(|l| l.text).filter(|t| !t.contains("compiled, 0 failed")).collect();

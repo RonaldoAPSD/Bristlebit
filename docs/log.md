@@ -22,6 +22,27 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-6 One tick, one clock, 2026-12-23, done
+
+- **Changed:** one function, `Simulation::tick`, has the whole order of a step, and both time modes run
+  it 60 times a second. Timers in turn-based games no longer follow the frame rate (R125). Saves are
+  written at the end of the tick, so saving in a turn does not give it back (R128). The wait for an
+  animation is counted in ticks and saved (R148). An attached object slides beside its parent (R169).
+- **Decided (Pichu):** an animation holds up only its own actor's turn; `on_update`, timers and menus go
+  on. Nothing waits in real time. Saves hold the waits, still save format 1. `animate_move` takes the
+  numbers `set_position` does. `API_VERSION` stays 7.
+- **Found on the way, fixed:** a slow frame could run a level again after it was left, a save made in
+  `on_start` had no turn order, and F3 always said 60 in real-time games.
+- **Checked:** 833 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings.
+  Breaking any one of seven parts makes a test fail. Speed is unchanged (Great War's slow steps 8.4 ms,
+  8.7 before). On Windows at 74 Hz a 5-second timer took 4.99 s in both modes. By screenshot: all four
+  demos, save and Continue in the roguelike, a computer match, and F5. **Linux was not tested.**
+- **Try by hand:** the checklist, section 13, the four "Step 1-6" lines.
+- **Not done:** nothing. Found and left: R181 (timers in a pausing scene never fire), for 1-10.
+- **Next chat should know:** 1-7 is next. Turn-based games run slower than before on a screen faster
+  than 60 Hz; that is the fix. `GameState::advance_frame` is for looks only, and `update` is one tick.
+  The camera still moves at the screen's speed and scripts can read it, until 1-8.
+
 ### 1-5 One SimState, 2026-12-23, done
 
 - **Changed:** the whole running game is one struct, `SimState`, and a save is that struct. Saves now

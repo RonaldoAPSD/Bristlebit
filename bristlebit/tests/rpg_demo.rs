@@ -11,7 +11,7 @@ use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use std::collections::{BTreeMap, BTreeSet};
 
 const RPG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/rpg");
@@ -41,15 +41,12 @@ impl Game {
         let held: BTreeSet<String> = keys.iter().map(|s| s.to_string()).collect();
         let pressed = if press { held.clone() } else { BTreeSet::new() };
         let input = InputSnapshot { held, pressed };
-        let mut out = self.sim.step(StepInput {
+        let mut out = self.sim.tick(TickInput {
             input: &input,
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
             viewport_w: 80,
             viewport_h: 24,
         });

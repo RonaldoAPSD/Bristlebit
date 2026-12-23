@@ -5,8 +5,8 @@
 // stopping and another from a save of it, with the same input, and compares
 // everything a save holds after every stretch. That finds what the rule in
 // `bristlebit-sim/src/state.rs` is about: a value that changes the game and is
-// not in `SimState` makes the two drift apart. The rest are the defects this
-// step fixed, one by one: R126, R127 and R139.
+// not in `SimState` makes the two drift apart. The rest are defects, one by one:
+// R126, R127 and R139 from step 1-5, and R128 from step 1-6.
 
 mod common;
 mod tactics;
@@ -19,9 +19,9 @@ use bristlebit_sim::graph::{ports_for, NodeGraph, NodeId, NodeKind, PortDir};
 use bristlebit_sim::level::TileRecord;
 use bristlebit_sim::save::SAVE_FORMAT_VERSION;
 use bristlebit_sim::scripting::LogLevel;
-use bristlebit_sim::simulation::{Simulation, StepInput, StepOutcome};
+use bristlebit_sim::simulation::{Simulation, TickInput, TickOutput};
 use common::TurnHarness;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const ROGUELIKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/roguelike");
@@ -204,17 +204,18 @@ impl Small {
         Self::begin(self.dir.clone(), Simulation::from_save(level, save))
     }
 
-    fn step(&mut self) -> StepOutcome {
-        let elapsed = self.sim.elapsed();
-        let mut out = self.sim.step(StepInput {
-            input: &InputSnapshot::default(),
+    fn step(&mut self) -> TickOutput {
+        self.step_with(&[])
+    }
+
+    fn step_with(&mut self, keys: &[&str]) -> TickOutput {
+        let keys: BTreeSet<String> = keys.iter().map(|k| k.to_string()).collect();
+        let mut out = self.sim.tick(TickInput {
+            input: &InputSnapshot { held: keys.clone(), pressed: keys },
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed,
             viewport_w: 80,
             viewport_h: 24,
         });
@@ -423,4 +424,119 @@ fn r139_loading_a_save_from_a_newer_version_leaves_the_game_running() {
     assert_eq!(game.global("steps"), "5.0", "the game that was running carries on");
     let told: Vec<_> = game.logs.iter().filter(|l| l.contains("newer version")).collect();
     assert_eq!(told.len(), 1, "{:?}", game.logs);
+}
+
+// ── Step 1-6: saving in the middle of a tick ────────────────────────────
+
+/// What `save_game("mid.sav")` wrote must be the game as it is once the tick
+/// is over, whichever script asked for it. A game loaded from it then has to
+/// go on like the one that was never saved.
+fn check_save_made_by_a_script(mut kept: Small, pressed_later: &[&str]) {
+    let file = kept.dir.join("mid.sav");
+    let mut ticks = 0;
+    while !file.exists() {
+        kept.step();
+        ticks += 1;
+        assert!(ticks < 200, "nothing was saved: {:?}", kept.logs);
+    }
+    let written = std::fs::read_to_string(&file).unwrap();
+    let save = SaveState::from_ron(&written).unwrap();
+    let level = LevelData::load(&save.level_path).unwrap();
+    let mode = kept.sim.gameplay_loop();
+    let mut loaded = Small::begin(kept.dir.clone(), Simulation::from_save(level, save));
+    loaded.sim.set_gameplay_loop(mode);
+    assert_same_game(&kept.sim, &loaded.sim, "just loaded");
+    for stretch in 1..=5 {
+        for game in [&mut kept, &mut loaded] {
+            game.step_with(pressed_later);
+            game.run(COMPARE_EVERY);
+        }
+        assert_same_game(&kept.sim, &loaded.sim, &format!("stretch {stretch}"));
+    }
+}
+
+/// `save_game` needs a full path here: a script's own is found from the folder
+/// the program was started in.
+fn saving_script(tag: &str, source: &str) -> String {
+    let file = common::test_temp_dir().join(format!("save_and_continue_{tag}")).join("mid.sav");
+    source.replace("SAVE", &format!("ctx.save_game({:?})", file.to_string_lossy()))
+}
+
+#[test]
+fn r128_saving_during_a_turn_does_not_give_the_turn_back() {
+    // An actor that saves in its third turn, and slides after every one.
+    let source = r#"fn on_turn(id, ctx) {
+        let n = ctx.add_global("turns", 1);
+        ctx.set_position(id, ctx.get_x(id) + 1.0, 3.0);
+        ctx.animate_move(id, ctx.get_x(id) + 1.0, 3.0, 0.1);
+        if n == 3.0 { SAVE; }
+        ctx.act(150.0);
+    }
+    fn on_update(id, ctx) { if ctx.is_animating(id) { ctx.add_global("sliding", 1); } }"#;
+    let mut game = Small::new("r128_turn", |dir, tile| {
+        std::fs::write(dir.join("object.rhai"), saving_script("r128_turn", source)).unwrap();
+        tile.script = Some("object.rhai".into());
+        tile.actor = Some(bristlebit_sim::level::ActorRecord::default());
+    });
+    game.sim.set_gameplay_loop(GameplayLoop::TurnBased);
+    // The player only passes, or the object would never get a second turn.
+    let player = game.sim.state.world.find_by_tag("player").unwrap();
+    game.sim.state.scheduler.remove(player);
+    check_save_made_by_a_script(game, &[]);
+}
+
+#[test]
+fn a_save_made_during_a_collision_goes_on_as_if_never_saved() {
+    let source = r#"
+    fn on_update(id, ctx) { ctx.set_velocity(id, 0.0, 2.0); }
+    fn on_collide(id, other, ctx) {
+        ctx.set_position(id, 3, 1);
+        if ctx.add_global("hits", 1) == 2.0 { SAVE; }
+        ctx.start_timer("again", 0.5);
+    }"#;
+    let mut game = Small::new("r128_collide", |dir, tile| {
+        std::fs::write(dir.join("object.rhai"), saving_script("r128_collide", source)).unwrap();
+        tile.script = Some("object.rhai".into());
+        tile.y = 1;
+    });
+    let player = game.sim.state.world.find_by_tag("player").unwrap();
+    game.sim.state.world.transforms.get_mut(&player).unwrap().position = Vec2::new(3.0, 3.0);
+    check_save_made_by_a_script(game, &[]);
+}
+
+/// Written before the turn order was made, a save from `on_start` opened as a
+/// turn-based game in which nobody ever got a turn.
+#[test]
+fn a_save_made_in_on_start_has_the_turn_order() {
+    let source = r#"fn on_start(id, ctx) { SAVE; }"#;
+    let game = Small::scripted("on_start", &saving_script("on_start", source));
+    assert!(!game.sim.state.scheduler.is_empty(), "the player has a turn");
+    check_save_made_by_a_script(game, &[]);
+}
+
+#[test]
+fn a_key_pressed_during_an_animation_is_saved_with_the_wait() {
+    let mut kept = Small::scripted("waiting_key", "");
+    kept.sim.set_gameplay_loop(GameplayLoop::TurnBased);
+    let player = kept.sim.state.world.find_by_tag("player").unwrap();
+    let script = kept.dir.join("player.rhai").to_string_lossy().into_owned();
+    std::fs::write(
+        &script,
+        r#"fn on_input(id, ctx) { if ctx.just_pressed("d") { ctx.add_global("steps", 1); } }"#,
+    )
+    .unwrap();
+    kept.sim.state.world.add_script(player, bristlebit_sim::components::Script::new(&script));
+    kept.sim.state.animations.insert(player, 10);
+    // Loading compiles the script the player has just been given.
+    let mut kept = kept.save_and_reload();
+    kept.sim.set_gameplay_loop(GameplayLoop::TurnBased);
+    kept.step_with(&["d"]);
+    assert_eq!(kept.global("steps"), "", "it waits");
+    let mut loaded = kept.save_and_reload();
+    loaded.sim.set_gameplay_loop(GameplayLoop::TurnBased);
+    for game in [&mut kept, &mut loaded] {
+        game.run(30);
+        assert_eq!(game.global("steps"), "1.0", "pressed once, seen once");
+    }
+    assert_same_game(&kept.sim, &loaded.sim, "after the wait");
 }

@@ -41,14 +41,9 @@ use std::fs;
 // have (`an_old_project_ron_with_visual_style_still_loads`). A sprite game
 // sets its square cell in Project Settings (World cell, Pixels per unit).
 
-/// The core gameplay execution model.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-pub enum GameplayLoop {
-    /// Standard 60 FPS update/render loop.
-    RealTime,
-    /// Logic only updates when the player or events trigger it.
-    TurnBased,
-}
+/// Whether the game is real-time or turn-based. The rules need to know, so it
+/// is defined in the simulation.
+pub use bristlebit_sim::scheduler::GameplayLoop;
 
 /// Metadata stored in a project's `project.ron` file.
 #[derive(Debug, Clone, Serialize, Deserialize)]

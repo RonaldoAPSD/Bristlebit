@@ -38,7 +38,6 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
 }
 
@@ -100,7 +99,6 @@ fn run_source_with_result(name: &str, source: &str) -> (SimState, Vec<LogEntry>)
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     let _ = std::fs::remove_file(&script);
     (state, log)

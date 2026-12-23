@@ -12,7 +12,7 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
-use bristlebit_sim::simulation::{Simulation, StepInput, StepOutcome};
+use bristlebit_sim::simulation::{Simulation, TickInput, TickOutput};
 
 /// An in-memory `LevelSource` that knows one level, "town.level".
 struct Town(LevelData);
@@ -51,16 +51,13 @@ fn scripted_level(tag: &str, body: &str) -> LevelData {
     data
 }
 
-fn step(sim: &mut Simulation) -> StepOutcome {
-    sim.step(StepInput {
+fn step(sim: &mut Simulation) -> TickOutput {
+    sim.tick(TickInput {
         input: &InputSnapshot::default(),
         mouse: MouseSnapshot::default(),
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        animating: &[],
         camera_origin: Vec2::ZERO,
-        sim_dt: 1.0 / 60.0,
-        elapsed: 0.0,
         viewport_w: 20,
         viewport_h: 10,
     })
@@ -124,10 +121,7 @@ fn an_exit_tile_can_name_the_spawn_it_leads_to() {
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(Town(town())));
     sim.on_start(10, 10);
-    let mut events = EventBus::new();
-    sim.state.world.detect_collisions(&mut events);
-    let prev = sim.state.world.snapshot_positions();
-    let out = sim.late_step(&events, &prev, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10);
+    let out = step(&mut sim);
     let next = out.pending_level.expect("the exit resolved \"town.level\" without its #suffix");
     assert_eq!(enter(next).0, Vec2::new(15.0, 7.0));
 }

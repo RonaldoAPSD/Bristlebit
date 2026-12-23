@@ -6,7 +6,7 @@
 // records key names, not `Command`s, replayed through `on_input`'s own
 // key-to-command translation — deliberately, not for lack of an injection
 // point. Phase 5.5 (docs/bristlebit-phase5.5-plan.md Part 2) built the real
-// one: `Simulation::step`'s `StepInput::external_commands`. That seam is
+// one: `Simulation::tick`'s `TickInput::external_commands`. That seam is
 // tested on its own in `tests/external_commands.rs`, which drives a bare
 // `Simulation` with a hand-built `Command` and nothing else — proving
 // seam 2 actually works. This test's job is different and still worth

@@ -135,7 +135,6 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
 }
 
@@ -561,7 +560,6 @@ fn clip_finished_reports_true_for_entities_whose_animator_just_finished_this_tic
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
 
     assert_eq!(state.globals.get("finished").and_then(|d| d.as_bool().ok()), Some(true));
@@ -569,13 +567,12 @@ fn clip_finished_reports_true_for_entities_whose_animator_just_finished_this_tic
 }
 
 // ── Tests: 7.5-7 (docs/bristlebit-master-plan.md §5.6) — is_animating tells
-// the truth now, plumbed via StepInput/ScriptState::animating ────────────
+// the truth now, from `SimState::animations` ─────────────────────────────
 
 /// Runs a single-entity script that reports `ctx.is_animating(id)` into the
-/// "animating" global — `animating_is_self: true` puts the driver's own id
-/// in the caller's `animating` list, `false` puts a different id in it (the
-/// driver itself is never animating either way), so the two tests below
-/// exercise both sides of the membership check with one shared helper.
+/// "animating" global. `animating_is_self: true` gives the driver itself an
+/// animation, `false` gives one to a different entity, so the two tests below
+/// cover both answers with one helper.
 fn run_source_reporting_is_animating(
     name: &str,
     animating_is_self: bool,
@@ -602,8 +599,7 @@ fn run_source_reporting_is_animating(
     state.world.add_transform(driver, Transform::new(0.0, 0.0));
     state.world.add_script(driver, Script::new(&path));
 
-    let animating_ids: Vec<EntityId> =
-        if animating_is_self { vec![driver] } else { vec![driver + 1] };
+    state.animations.insert(if animating_is_self { driver } else { driver + 1 }, 5);
     let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
         &mut state,
@@ -620,25 +616,24 @@ fn run_source_reporting_is_animating(
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &animating_ids,
     );
     let _ = std::fs::remove_file(&script);
     (state.globals.get("animating").and_then(|d| d.as_bool().ok()), log)
 }
 
 #[test]
-fn is_animating_is_true_for_an_id_in_the_animating_list() {
+fn is_animating_is_true_for_an_entity_with_an_animation_playing() {
     let (animating, log) = run_source_reporting_is_animating("true", true);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert_eq!(
         animating,
         Some(true),
-        "is_animating must read true for an id the caller's own animating list names"
+        "is_animating must read true while the entity's own animation plays"
     );
 }
 
 #[test]
-fn is_animating_is_false_for_an_id_not_in_the_animating_list() {
+fn is_animating_is_false_for_an_entity_with_none_playing() {
     // A DIFFERENT entity id is animating, not this script's own — proves
     // `is_animating` checks real membership, not "the list is non-empty."
     let (animating, log) = run_source_reporting_is_animating("false", false);
@@ -646,7 +641,7 @@ fn is_animating_is_false_for_an_id_not_in_the_animating_list() {
     assert_eq!(
         animating,
         Some(false),
-        "is_animating must read false for an id NOT in the caller's own animating list"
+        "is_animating must read false when only another entity is animating"
     );
 }
 
@@ -697,7 +692,6 @@ fn get_spawn_point_resolves_through_the_snapshots_extra_spawns() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert_eq!(state.globals.get("x").and_then(|d| d.as_float().ok()), Some(3.0));

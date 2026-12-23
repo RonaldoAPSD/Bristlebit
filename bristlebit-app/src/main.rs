@@ -65,8 +65,7 @@ fn main() -> io::Result<()> {
             .with_prefs(PrefsStore::user());
             let project_dir = ProjectData::folder_of(&path);
             // The editor has no time model of its own (D6) — only the project's
-            // name applies here. `gameplay_loop` (in `settings`) only
-            // takes effect once the editor actually enters play mode.
+            // name applies here. `settings` only takes effect in play mode.
             let (settings, name) = load_project(&project_dir);
             if name.is_some() {
                 editor.project_name = name;
@@ -126,10 +125,6 @@ fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
 /// the latter once the user picks File > Close Project.
 fn run_start_screen(engine: &mut Engine) -> io::Result<()> {
     loop {
-        // The start screen is chrome, not gameplay — it always runs
-        // realtime (D6), same as the editor. This also undoes whatever
-        // `run_editor_app` last set while play mode was active.
-        engine.gameplay_loop = GameplayLoop::RealTime;
         engine.push_state(Box::new(StartScreen::new()));
 
         match engine.run()? {

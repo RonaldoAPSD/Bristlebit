@@ -6,14 +6,9 @@
 //
 // ── WHY THIS EXISTS SEPARATELY FROM tests/common/mod.rs ──────────────────────
 //
-// `TurnHarness` drives a TurnBased simulation: it gates the late phase on
-// `turn_triggered` and never integrates physics at all (the D7 fix, Step 5f).
-// A realtime game is the opposite on both counts — physics integrates every
-// step and the late phase always runs — so this file carries its own small
-// driver rather than adding a mode flag to a harness whose entire value is
-// being the single, unambiguous copy of the turn sequence. This driver mirrors
-// `bristlebit::sim::step`'s `gate_late_phase_on_turn: false` branch; if that
-// sequence ever changes, this must change with it.
+// `TurnHarness` drives a turn-based game, one key press and its answers at a
+// time. This is a real-time one, where keys are held and every tick moves
+// things, so this file has its own small driver.
 //
 // ── WHAT THIS IS ACTUALLY GUARDING ──────────────────────────────────────────
 //
@@ -31,9 +26,8 @@ use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::components::{Collider, Script, Tag, Vars};
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 
-const DT: f32 = 1.0 / 60.0;
 const LEVEL: &str = "bristlebit/tests/fixtures/classic_shooter/arena.level";
 
 /// See `tests/common/mod.rs`'s copy of this — `cargo test` runs each test
@@ -46,7 +40,6 @@ fn ensure_workspace_root_cwd() {
 
 struct RealtimeHarness {
     sim: Simulation,
-    elapsed: f32,
     logs: Vec<LogEntry>,
 }
 
@@ -62,11 +55,10 @@ impl RealtimeHarness {
         // `Simulation`'s own no-op default).
         sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
         sim.on_start(80, 24);
-        RealtimeHarness { sim, elapsed: 0.0, logs: Vec::new() }
+        RealtimeHarness { sim, logs: Vec::new() }
     }
 
-    /// One realtime step: `Simulation::step`, then unconditionally integrate
-    /// physics, detect collisions and `late_step`. `held` is the set of keys
+    /// One real-time tick. `held` is the set of keys
     /// down this step; they're reported as both held and pressed, which is
     /// what a synthetic one-step tap looks like to `is_held`/`just_pressed`.
     ///
@@ -79,33 +71,19 @@ impl RealtimeHarness {
     }
 
     fn step_with_mouse(&mut self, held: &[&str], mouse: MouseSnapshot) {
-        let prev_positions = self.sim.state.world.snapshot_positions();
-
         let keys: BTreeSet<String> = held.iter().map(|k| k.to_string()).collect();
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
 
-        let outcome = self.sim.step(StepInput {
+        let outcome = self.sim.tick(TickInput {
             input: &input,
             mouse,
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: DT,
-            elapsed: self.elapsed,
             viewport_w: 80,
             viewport_h: 24,
         });
         self.logs.extend(outcome.logs);
-
-        self.sim.state.world.integrate_physics(DT);
-        let mut events = EventBus::new();
-        self.sim.state.world.detect_collisions(&mut events);
-        let late =
-            self.sim.late_step(&events, &prev_positions, Vec2::ZERO, DT, self.elapsed, 80, 24);
-        self.logs.extend(late.logs);
-
-        self.elapsed += DT;
     }
 
     fn run(&mut self, steps: usize, held: &[&str]) {

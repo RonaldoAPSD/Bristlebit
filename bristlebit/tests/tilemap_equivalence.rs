@@ -18,7 +18,7 @@
 
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use std::collections::BTreeSet;
 
 const FLOOR2: &str =
@@ -187,7 +187,7 @@ fn every_spatial_query_answers_the_same_for_tilemap_cells_as_for_wall_entities()
 }
 
 /// A body driven into walls from several directions, stepped through the
-/// real detect-collisions → `late_step` resolution sequence, must end every
+/// real tick, collisions and pushing out included, must end every
 /// frame at exactly the same position in both worlds — the push-out order
 /// and arithmetic (`World::push_out_of`) are the same, so the floats are.
 #[test]
@@ -198,15 +198,19 @@ fn a_mover_is_pushed_out_of_tilemap_walls_exactly_as_out_of_wall_entities() {
         let mut trace = Vec::new();
         let velocities =
             [(9.0, 0.0), (0.0, 9.0), (-9.0, 0.0), (0.0, -9.0), (7.0, 7.0), (-7.0, 5.0)];
-        for (i, &(vx, vy)) in velocities.iter().cycle().take(240).enumerate() {
+        for &(vx, vy) in velocities.iter().cycle().take(240) {
             if let Some(tf) = sim.state.world.transforms.get_mut(&player) {
                 tf.velocity = Vec2::new(vx, vy);
             }
-            let prev = sim.state.world.snapshot_positions();
-            sim.state.world.integrate_physics(1.0 / 60.0);
-            let mut events = EventBus::new();
-            sim.state.world.detect_collisions(&mut events);
-            sim.late_step(&events, &prev, Vec2::ZERO, 1.0 / 60.0, i as f32 / 60.0, 80, 24);
+            sim.tick(TickInput {
+                input: &InputSnapshot::default(),
+                mouse: MouseSnapshot::default(),
+                gamepad: &GamepadSnapshot::default(),
+                external_commands: &[],
+                camera_origin: Vec2::ZERO,
+                viewport_w: 80,
+                viewport_h: 24,
+            });
             let p = sim.state.world.transforms[&player].position;
             trace.push((p.x, p.y));
         }
@@ -232,6 +236,7 @@ fn a_mover_is_pushed_out_of_tilemap_walls_exactly_as_out_of_wall_entities() {
 fn floor2_plays_out_identically_with_and_without_the_tilemap() {
     let run = |entity_mode: bool| -> Vec<String> {
         let mut sim = start(floor2(entity_mode), None);
+        sim.set_gameplay_loop(GameplayLoop::TurnBased);
         let player = sim.state.world.find_by_tag("player").expect("player");
         let keys = ["d", "d", "s", "s", "d", "w", "a", "space", "d", "s"];
         let mut trace = Vec::new();
@@ -240,24 +245,15 @@ fn floor2_plays_out_identically_with_and_without_the_tilemap() {
             held.insert(keys[(i / 3) % keys.len()].to_string());
             let input = InputSnapshot { held: held.clone(), pressed: held };
             let gamepad = GamepadSnapshot::default();
-            let outcome = sim.step(StepInput {
+            sim.tick(TickInput {
                 input: &input,
                 mouse: MouseSnapshot::default(),
                 gamepad: &gamepad,
                 external_commands: &[],
-                animating: &[],
                 camera_origin: Vec2::ZERO,
-                sim_dt: 1.0 / 60.0,
-                elapsed: i as f32 / 60.0,
                 viewport_w: 80,
                 viewport_h: 24,
             });
-            if outcome.turn_triggered {
-                let prev = sim.state.world.snapshot_positions();
-                let mut events = EventBus::new();
-                sim.state.world.detect_collisions(&mut events);
-                sim.late_step(&events, &prev, Vec2::ZERO, 1.0 / 60.0, i as f32 / 60.0, 80, 24);
-            }
             let p =
                 sim.state.world.transforms.get(&player).map(|t| t.position).unwrap_or(Vec2::ZERO);
             trace.push(format!("{:?} {:?} {:?}", p, sim.globals(), sim.state.persistent));

@@ -8,7 +8,7 @@ use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::math::Vec2;
 use bristlebit_sim::scripting::{HudDraw, LogEntry, LogLevel};
-use bristlebit_sim::simulation::{Simulation, StepInput, StepOutcome};
+use bristlebit_sim::simulation::{Simulation, TickInput, TickOutput};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -40,18 +40,15 @@ impl Game {
         Game { dir, sim, logs }
     }
 
-    fn step(&mut self, pressed: &[&str]) -> StepOutcome {
+    fn step(&mut self, pressed: &[&str]) -> TickOutput {
         let keys: BTreeSet<String> = pressed.iter().map(|k| k.to_string()).collect();
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
-        let mut out = self.sim.step(StepInput {
+        let mut out = self.sim.tick(TickInput {
             input: &input,
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
             viewport_w: 80,
             viewport_h: 24,
         });

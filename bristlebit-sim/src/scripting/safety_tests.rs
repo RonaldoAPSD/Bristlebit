@@ -53,7 +53,6 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
 }
 
@@ -302,7 +301,6 @@ fn clear_all_persistent_empties_a_populated_store() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     assert_eq!(state.persistent.len(), 2, "the store must be populated after pass 1");
 
@@ -324,7 +322,6 @@ fn clear_all_persistent_empties_a_populated_store() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     assert!(state.persistent.is_empty(), "clear_all_persistent must empty the real store");
 

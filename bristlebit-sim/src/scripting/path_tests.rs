@@ -36,7 +36,6 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
 }
 

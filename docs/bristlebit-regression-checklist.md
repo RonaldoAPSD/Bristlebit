@@ -437,12 +437,12 @@ those tests can't see: how it actually *feels* to play.
 **Rewritten in Phase 5 Step 5f** (docs/bristlebit-phase5-plan.md): `ctx.trigger_turn()`
 is gone, replaced by `TurnScheduler` (`scheduler.rs`) plus the `on_turn`
 lifecycle function and `ctx.act(cost)` — see `docs/bristlebit-scripting-api.md`'s
-"The command boundary" section. The late phase (collisions, `late_update`)
+"The command boundary" section. Looking for collisions
 is now gated on whether `TurnScheduler` actually resolved an actor's turn
 this step, not on a script explicitly flagging one.
 
-- [ ] A TurnBased project only advances the late phase (collisions,
-      `late_update`) on a step that actually resolved an actor's turn —
+- [ ] A TurnBased project only looks for collisions
+      (and runs `on_collide`) on a step that actually resolved an actor's turn —
       physics itself never integrates in turn mode at all anymore (D7,
       fixed Step 5f)
 - [ ] Rendering stays responsive while the world is idle
@@ -496,6 +496,14 @@ this step, not on a script explicitly flagging one.
 - [ ] Step 1-5: a level with a node graph (a counter, say) that also saves and
       loads: the count goes on after loading (R127)
 - [ ] Step 1-5: a save made before 1-5 still opens (Continue on a title screen)
+- [ ] Step 1-6: Ember Front against the computer, on a screen faster than 60 Hz
+      if there is one: units slide and the computer moves at a comfortable
+      speed, the same as on a 60 Hz screen. Automated: `tests/one_clock.rs`
+- [ ] Step 1-6: in the roguelike, hold a direction key and then tap quickly:
+      every tap is one step, none are lost, and the camera glides smoothly
+- [ ] Step 1-6: save in the roguelike straight after a monster hits you, then
+      load: the health, the monsters and whose turn it is are the same (R128)
+- [ ] Step 1-6: F3 shows the real frame rate in real-time games as well
 - [ ] `save_game` writes a `.ron`; `load_game` restores world + persistent state
 - [ ] Loading a save resumes at the right level with entities intact, including per-entity global state (`hp_<id>`, `aware_<id>`, etc.) — **D17 fixed in Phase 5 Step 5c** (docs/bristlebit-phase5-plan.md): `SaveState` now carries `globals`/`clips` too, restored directly by `PlayState::from_save` without re-running any script's `on_start`. Automated: `tests/save_load_globals.rs`.
 - [ ] `on_start`, `on_input`, `on_update`, `on_turn`, `on_collide` all fire; missing ones don't error
@@ -548,7 +556,7 @@ changes because of it.
 wgpu/winit/kira in its build), run via
 `cargo run --release -p bristlebit-sim --example bench_sim` from the repo root.
 Not a CI gate (shared runners make ms numbers noise) — a manual perf check
-to re-run after any change touching `Simulation::step`/`late_step`,
+to re-run after any change touching `Simulation::tick`,
 `WorldSnapshot`, or `World::detect_collisions`, and compare against the
 baseline table in `docs/bristlebit-phase6-plan.md` §1.
 

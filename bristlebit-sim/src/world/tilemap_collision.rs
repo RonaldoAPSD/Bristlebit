@@ -1,7 +1,7 @@
 // world/tilemap_collision.rs — colliders against `Tilemap` cells: the
 // detection half (`tilemap_hits`, called from `World::detect_collisions`)
 // and the resolution half (`resolve_tilemap_collision`, called from
-// `Simulation::late_step`).
+// `Simulation::tick`).
 //
 // Step 8-1 (docs/bristlebit-master-plan.md §5.7). A genuine child module of
 // world.rs (Rust 2018's non-`mod.rs` layout, same as `simulation/`), so
@@ -12,7 +12,7 @@
 //
 // Before 8-1 a wall was an entity with a unit `Collider`; the sweep-and-
 // prune in `detect_collisions` found every (wall, mover) overlap, and
-// `late_step` pushed the mover out of each wall in ascending pair order.
+// the step pushed the mover out of each wall in ascending pair order.
 // Now the same wall is a cell, and scripts must not be able to tell:
 //
 //   - One `Collision` event per (collider, tilemap) pair, however many

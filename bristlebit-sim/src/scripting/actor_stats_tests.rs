@@ -56,7 +56,6 @@ fn run_source_with_actor(name: &str, actor: Actor, source: &str) -> (SimState, V
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     let _ = std::fs::remove_file(&script);
     (state, log)
@@ -137,7 +136,6 @@ fn get_stat_on_a_non_actor_entity_returns_zero() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
@@ -210,7 +208,6 @@ fn get_tint_on_a_non_actor_entity_returns_reset() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);

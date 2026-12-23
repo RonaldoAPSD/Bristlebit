@@ -75,6 +75,8 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
 
     let snapshot1 =
         Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    // A tick moves timers on just before its scripts run (simulation/tick.rs).
+    state.count_down_timers(1.0 / 60.0);
     engine.run_scripts(
         &mut state,
         snapshot1,
@@ -90,7 +92,6 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     assert_eq!(
         state.globals.get("done").and_then(|d| d.as_bool().ok()),
@@ -100,6 +101,7 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
 
     let snapshot2 =
         Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+    state.count_down_timers(1.0 / 60.0);
     engine.run_scripts(
         &mut state,
         snapshot2,
@@ -115,7 +117,6 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     assert_eq!(
         state.globals.get("done").and_then(|d| d.as_bool().ok()),
@@ -158,7 +159,6 @@ fn despawn_removes_the_entitys_timers() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
 
     assert!(
@@ -256,7 +256,6 @@ fn timer_done_returns_true_exactly_once_not_forever() {
                 commands: BTreeMap::new(),
                 viewport_size: (80, 24),
             },
-            &[],
         );
         state.globals.get("done").and_then(|d| d.as_bool().ok())
     };
@@ -318,7 +317,6 @@ fn cancel_timer_prevents_timer_done_from_ever_firing() {
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     assert_eq!(
         state.globals.get("done").and_then(|d| d.as_bool().ok()),

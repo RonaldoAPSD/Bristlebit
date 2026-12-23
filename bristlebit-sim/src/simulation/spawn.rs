@@ -30,7 +30,7 @@ use crate::scripting::{LogEntry, PassArgs, ScriptUpdateResult};
 use crate::state::GraphScript;
 
 use super::graph_scripts::graph_key;
-use super::{drain_diagnostics_into, resolve_exit_path, Simulation, StepOutcome};
+use super::{drain_diagnostics_into, resolve_exit_path, Simulation, TickOutput};
 
 impl Simulation {
     /// Begins the game: a new one by spawning the level, a saved one by
@@ -45,6 +45,11 @@ impl Simulation {
             self.rebuild_scheduler();
         }
         drain_diagnostics_into(&self.state.world, &mut logs);
+        // A save asked for in `on_start` waits for the turn order, made just
+        // above. Written any earlier, it opened as a game with no turns.
+        let mut out = std::mem::take(&mut self.start_output);
+        self.save_and_load(&mut logs, &mut out);
+        self.start_output = out;
         logs
     }
 
@@ -67,15 +72,15 @@ impl Simulation {
         let camera = self.start_camera_origin(viewport_w, viewport_h);
         let args = start_args(&self.level, self.elapsed(), camera, (viewport_w, viewport_h));
         let res = self.script_engine.run_on_load_all(&mut self.state, logs, args);
-        self.keep_start_outcome(res, logs);
+        self.keep_start_output(res, logs);
     }
 
-    /// R136: the first step carries out what `on_start` or `on_load` asked
+    /// R136: the first tick carries out what `on_start` or `on_load` asked
     /// for. It used to be thrown away, so `load_level` there did nothing.
-    fn keep_start_outcome(&mut self, res: ScriptUpdateResult, logs: &mut Vec<LogEntry>) {
-        let mut outcome = StepOutcome::default();
-        self.apply_script_result(res, logs, &mut outcome);
-        self.start_outcome = outcome;
+    fn keep_start_output(&mut self, res: ScriptUpdateResult, logs: &mut Vec<LogEntry>) {
+        let mut out = TickOutput::default();
+        self.apply_script_result(res, logs, &mut out);
+        self.start_output = out;
     }
 
     /// The camera's top-left corner before the first frame, for scripts that
@@ -341,7 +346,7 @@ impl Simulation {
         let camera = self.start_camera_origin(viewport_w, viewport_h);
         let args = start_args(&self.level, 0.0, camera, (viewport_w, viewport_h));
         let res = self.script_engine.run_on_start_all(&mut self.state, logs, args);
-        self.keep_start_outcome(res, logs);
+        self.keep_start_output(res, logs);
     }
 }
 

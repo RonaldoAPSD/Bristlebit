@@ -64,9 +64,8 @@ fn no_input_triggers_no_turn_and_nothing_moves() {
     let mut h = TurnHarness::load(FLOOR1);
     let before = h.player_pos();
 
-    // on_update still runs every frame in TurnBased mode (only
-    // integrate_physics/detect_collisions/late_update are gated on
-    // turn_triggered) — this proves that alone doesn't advance the world.
+    // on_update still runs every tick in a turn-based game (only collisions
+    // wait for a turn) — this proves that alone doesn't advance the world.
     let triggered = h.frame(None);
 
     assert!(!triggered, "no keypress must mean no turn");

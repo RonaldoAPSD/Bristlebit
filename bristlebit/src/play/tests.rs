@@ -8,9 +8,7 @@
 
 use super::*;
 use bristlebit_sim::components::{Sprite, Transform};
-use bristlebit_sim::event::GameEvent;
-use bristlebit_sim::world::EntityId;
-use std::collections::HashMap;
+use bristlebit_sim::world::{EntityId, World};
 
 /// A per-process scratch dir under the OS temp dir (7A-8) — every test
 /// script/level this file writes lives under here instead of directly in
@@ -145,7 +143,7 @@ fn in_viewport_never_panics_on_a_degenerate_viewport() {
 }
 
 // ── Tests: D12 locked exits use a real flag, not a magic layer string ──────────
-// (docs/bristlebit-refactor-plan.md §3 — late_update used to compare a
+// (docs/bristlebit-refactor-plan.md §3 — the collision step used to compare a
 // collider's `layer` string against "locked", corrupting the layer field's
 // real purpose for any locked exit tile.)
 
@@ -153,6 +151,7 @@ use crate::audio::AudioEngine;
 use crate::gamepad::GamepadState;
 use crate::input::InputManager;
 use crate::mouse::MouseState;
+use crate::sim::Devices;
 use bristlebit_sim::level::TileRecord;
 
 /// Build a level with one exit tile (tagged "exit") pointing at a small
@@ -179,35 +178,23 @@ fn level_with_exit(name: &str) -> (LevelData, std::path::PathBuf) {
     (data, target_path)
 }
 
+/// One tick of `play`, with nothing pressed.
+fn tick(play: &mut PlayState, view: (usize, usize)) {
+    let mut devices = Devices {
+        input: &mut InputManager::new(),
+        mouse: &mut MouseState::new(),
+        gamepad: &mut GamepadState::new(),
+        audio: &mut AudioEngine::new(),
+    };
+    crate::sim::step(play, &mut devices, view);
+}
+
 fn collide_player_with_exit(play: &mut PlayState, exit_id: EntityId) -> Option<Transition> {
-    let mut events = EventBus::new();
-    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
-    events.emit(GameEvent::Collision { entity_a: player_id, entity_b: exit_id });
-
-    let mut input = InputManager::new();
-    let mouse = MouseState::new();
-    let gamepad = GamepadState::new();
-    let prev_positions: HashMap<EntityId, Vec2> = HashMap::new();
-    let mut quit = false;
-    let mut turn_triggered = false;
-    let mut audio = AudioEngine::new();
-
-    play.late_update(UpdateContext {
-        input: &mut input,
-        mouse: &mouse,
-        gamepad: &gamepad,
-        events: &mut events,
-        prev_positions: &prev_positions,
-        delta_time: 1.0 / 60.0,
-        frame_delta_time: 1.0 / 60.0,
-        elapsed: 0.0,
-        quit: &mut quit,
-        turn_triggered: &mut turn_triggered,
-        viewport_width: 20,
-        viewport_height: 10,
-        audio: &mut audio,
-    });
-
+    let world = &mut play.state_mut().world;
+    let player = world.find_by_tag("player").expect("player should have spawned");
+    let on_the_exit = world.transforms[&exit_id].position;
+    world.transforms.get_mut(&player).unwrap().position = on_the_exit;
+    tick(play, (20, 10));
     play.take_transition()
 }
 
@@ -496,29 +483,7 @@ fn script_camera_origin_uses_the_full_viewport_now_that_the_hud_bars_are_gone() 
     let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
     play.state_mut().world.transforms.get_mut(&player_id).unwrap().position = Vec2::new(20.0, 10.0);
 
-    let mut input = InputManager::new();
-    let mouse = MouseState::new();
-    let gamepad = GamepadState::new();
-    let prev_positions: HashMap<EntityId, Vec2> = HashMap::new();
-    let mut quit = false;
-    let mut turn_triggered = false;
-    let mut audio = AudioEngine::new();
-
-    play.update(UpdateContext {
-        input: &mut input,
-        mouse: &mouse,
-        gamepad: &gamepad,
-        events: &mut events,
-        prev_positions: &prev_positions,
-        delta_time: 1.0 / 60.0,
-        frame_delta_time: 1.0 / 60.0,
-        elapsed: 0.0,
-        quit: &mut quit,
-        turn_triggered: &mut turn_triggered,
-        viewport_width: 40,
-        viewport_height: 20,
-        audio: &mut audio,
-    });
+    tick(&mut play, (40, 20));
 
     // The formula, by hand: game_h = viewport_height = 20 (Step 4g — no
     // more HUD bars reserving rows), so half_h = 10; the camera snaps
@@ -577,7 +542,7 @@ fn sprite_size_of_a_sheet_cell_is_the_cell_not_the_whole_sheet() {
 #[test]
 fn render_time_shake_jitter_never_touches_the_deterministic_rng_stream() {
     // Before this fix, camera/entity shake jitter drew from the same
-    // stream `apply_outcome`'s particle spawning does — calling it a
+    // stream `apply_output`'s particle spawning does — calling it a
     // different number of times (i.e. rendering at a different real frame
     // rate) would desync two otherwise-identical sessions' particle draws.
     let mut data_a = LevelData::empty(10, 10);
@@ -603,7 +568,7 @@ fn render_time_shake_jitter_never_touches_the_deterministic_rng_stream() {
 }
 
 #[test]
-fn get_elapsed_derives_from_step_count_not_the_wall_clock_value_passed_in() {
+fn get_elapsed_derives_from_step_count_not_the_wall_clock() {
     let mut script_path = test_temp_dir();
     script_path.push("bristlebit_test_get_elapsed_step_count.rhai");
     std::fs::write(
@@ -624,33 +589,10 @@ fn get_elapsed_derives_from_step_count_not_the_wall_clock_value_passed_in() {
     let mut events = EventBus::new();
     play.on_start(&mut events, 10, 10);
 
-    const SIM_DT: f32 = 1.0 / 60.0; // mirrors engine.rs's own SIM_DT
+    const SIM_DT: f32 = bristlebit_sim::simulation::SIM_DT;
     let steps = 5;
-    let mut audio = AudioEngine::new();
-    for i in 0..steps {
-        let mut input = InputManager::new();
-        let mouse = MouseState::new();
-        let gamepad = GamepadState::new();
-        let prev_positions: HashMap<EntityId, Vec2> = HashMap::new();
-        let mut quit = false;
-        let mut turn_triggered = false;
-        play.update(UpdateContext {
-            input: &mut input,
-            mouse: &mouse,
-            gamepad: &gamepad,
-            events: &mut events,
-            prev_positions: &prev_positions,
-            delta_time: SIM_DT,
-            frame_delta_time: SIM_DT,
-            // Deliberately garbage, varying "wall-clock" elapsed — if the
-            // fix works the script must never see this value at all.
-            elapsed: 999.0 + i as f32 * 37.0,
-            quit: &mut quit,
-            turn_triggered: &mut turn_triggered,
-            viewport_width: 10,
-            viewport_height: 10,
-            audio: &mut audio,
-        });
+    for _ in 0..steps {
+        tick(&mut play, (10, 10));
     }
 
     let seen = play
@@ -659,7 +601,12 @@ fn get_elapsed_derives_from_step_count_not_the_wall_clock_value_passed_in() {
         .and_then(|d| d.as_float().ok())
         .expect("script must have set elapsed_seen") as f32;
     let expected = (steps - 1) as f32 * SIM_DT;
-    assert!((seen - expected).abs() < 1e-4, "get_elapsed() must derive from step_count * sim_dt ({}), not the wall-clock value passed in; got {}", expected, seen);
+    assert!(
+        (seen - expected).abs() < 1e-4,
+        "get_elapsed() must derive from step_count * sim_dt ({}), not a clock; got {}",
+        expected,
+        seen
+    );
 
     let _ = std::fs::remove_file(&script_path);
 }
@@ -674,4 +621,30 @@ fn cull_slack_is_zero_on_the_classic_grid_and_grows_with_the_cell() {
     assert_eq!(cull_slack(Vec2::new(2.0, 1.0)), (1, 0));
     assert_eq!(cull_slack(Vec2::new(4.0, 2.0)), (3, 1));
     assert_eq!(cull_slack(Vec2::new(0.5, 0.5)), (0, 0));
+}
+
+/// `animate_move` takes the numbers `set_position` does. For something held by
+/// a character those are measured from the character, and used to be drawn as a
+/// place on the map: the sword flew in from the level's corner.
+#[test]
+fn r169_an_attached_object_slides_beside_its_parent() {
+    use bristlebit_sim::scripting::AnimationEvent;
+    let mut world = World::new();
+    let hero = spawn_at(&mut world, 30.0, 12.0, 0, '@');
+    let sword = spawn_at(&mut world, 1.0, 0.0, 0, '/');
+    world.transforms.get_mut(&sword).unwrap().parent = Some(hero);
+    let slide = AnimationEvent::Move {
+        entity: sword,
+        from: Vec2::new(1.0, 0.0),
+        to: Vec2::new(3.0, 0.0),
+        duration: 1.0,
+    };
+    let mut playing = PlayingAnimation::from_event(slide);
+    playing.advance(0.5);
+    let shown = |world: &World, playing| RenderOverrides::build(playing, world).position(sword);
+    let playing = [playing];
+    assert_eq!(shown(&world, &playing), Some(Vec2::new(32.0, 12.0)));
+    // It keeps up with a parent that moves on meanwhile.
+    world.transforms.get_mut(&hero).unwrap().position.y = 13.0;
+    assert_eq!(shown(&world, &playing), Some(Vec2::new(32.0, 13.0)));
 }

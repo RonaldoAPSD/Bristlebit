@@ -44,7 +44,7 @@ impl ScriptEngine {
         // return value nothing would read. On most turn-resolving steps a
         // colliding pair doesn't involve a scripted entity at all, so this
         // is the common case, not an edge case — this is deliberately NOT
-        // done by sharing `step`'s own snapshot instead: `late_step` calls
+        // done by sharing the tick's own snapshot instead: the tick calls
         // `resolve_solid_collision` on `world` between building `pairs` and
         // calling this function, so a snapshot taken before that would carry
         // stale positions.

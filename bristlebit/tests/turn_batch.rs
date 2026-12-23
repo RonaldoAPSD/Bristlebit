@@ -9,7 +9,7 @@ use bristlebit::level_source::FsLevelSource;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::scripting::LogLevel;
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use std::collections::BTreeSet;
 
 /// The player spawns five monsters in `on_start`, makes each an actor, and
@@ -44,6 +44,7 @@ fn project(tag: &str, ai_turns: u32) -> H {
     data.player.script = Some("player.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
+    sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_ai_turns_per_step(ai_turns);
     let logs = sim.on_start(40, 20);
     let log_problems = logs.iter().filter(|l| l.level != LogLevel::Info).count();
@@ -56,15 +57,12 @@ impl H {
         let keys: BTreeSet<String> =
             if space { ["space".to_string()].into() } else { BTreeSet::new() };
         let input = InputSnapshot { held: keys.clone(), pressed: keys };
-        let out = self.sim.step(StepInput {
+        let out = self.sim.tick(TickInput {
             input: &input,
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
             viewport_w: 40,
             viewport_h: 20,
         });

@@ -13,7 +13,7 @@ use bristlebit_sim::components::Tilemap;
 use bristlebit_sim::layers::LayerRegistry;
 use bristlebit_sim::level::TileRecord;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 
 const TILESET: &str = r#"(
     name: "dun", image: "dun.png", cell_w: 16, cell_h: 16, margin: 0, spacing: 0,
@@ -68,15 +68,12 @@ fn project(tag: &str, script: &str, painted: &[(i32, i32)]) -> H {
 
 impl H {
     fn step(&mut self) {
-        let out = self.sim.step(StepInput {
+        let out = self.sim.tick(TickInput {
             input: &InputSnapshot::default(),
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
             viewport_w: 40,
             viewport_h: 20,
         });

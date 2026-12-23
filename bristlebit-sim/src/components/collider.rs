@@ -18,9 +18,9 @@
 //   TRIGGER — ghost zone; detects overlap but doesn't block movement.
 //             Examples: pickup items, damage zones, room transitions.
 //
-//   The Collider itself doesn't enforce this distinction — the game's
-//   late_update() responds to collision events and decides what to do
-//   based on whether the other entity is solid.
+//   The Collider itself doesn't enforce this distinction — a tick
+//   (simulation/tick.rs) answers each collision event by whether the other
+//   entity is solid.
 //
 // POSITION:
 //   The Collider doesn't store a position. It's always the size of the box,
@@ -71,7 +71,7 @@ pub struct Collider {
     pub height: f32,
 
     /// If true: this is a physical obstacle. The game should prevent other solid
-    /// entities from overlapping it (via position rollback in late_update).
+    /// entities from overlapping it (simulation/tick.rs pushes them out).
     ///
     /// If false: this is a "trigger zone." It detects overlap and fires a
     /// Collision event, but movement is not blocked.

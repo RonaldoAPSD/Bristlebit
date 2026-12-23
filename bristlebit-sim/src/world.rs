@@ -17,8 +17,8 @@ pub type EntityId = u64;
 /// `eprintln!`-ing directly — Step 7.5-9 (docs/bristlebit-master-plan.md §5.6,
 /// R41 fix: `get_global_position`'s hierarchy-cycle bail-out used to print
 /// straight to stderr, forbidden inside `bristlebit-sim` by CLAUDE.md's
-/// Determinism section). Drained into `StepOutcome::diagnostics`
-/// (simulation.rs) once per `step`/`late_step`/`on_start` call, the same
+/// Determinism section). Drained into `TickOutput::logs`
+/// (simulation.rs) once per `tick`/`on_start` call, the same
 /// "accumulate now, drain later" shape `ScriptEngine.pending_hud_draws`
 /// already uses. A separate type from `scripting::types::LogEntry` rather
 /// than reusing it: `world.rs` sits BELOW `scripting` in this crate's own
@@ -470,7 +470,7 @@ impl World {
     /// destroys the old double loop's emission order (walking `collidables`
     /// in ascending `EntityId`, since it was built from `self.colliders`'s
     /// `BTreeMap` iteration), and `on_collide` call order
-    /// (`Simulation::late_step` → `ScriptEngine::run_collisions`) is exactly
+    /// (`Simulation::tick` → `ScriptEngine::run_collisions`) is exactly
     /// that emission order — two scripts writing the same global in one pass
     /// last-write-wins on whichever ran later (see `player.rhai`'s own header
     /// comment), so a changed emission order is a real behavior change, not
@@ -574,20 +574,11 @@ impl World {
     }
 
     /// Same content as `snapshot_positions`, written into a caller-owned
-    /// buffer instead of allocating a fresh `HashMap` every call. Phase 6
-    /// Step 10 (docs/bristlebit-phase6-plan.md): `bristlebit::sim::step` calls
-    /// this once per real frame (`Engine` owns the buffer across frames),
-    /// where a fresh `HashMap::collect()` at floor2 scale (2,570 entities)
-    /// was a real per-step allocation with nothing to show for it — the
-    /// content is identical every time this runs, only the entity
-    /// positions change. `HashMap::clear()` drops every entry but keeps the
-    /// table's allocated capacity, so after the first frame that grows `out`
-    /// to fit the level's entity count, every later call reuses that
-    /// capacity: zero allocation from frame two onward. `snapshot_positions`
-    /// itself stays as-is — this is additive, not a replacement, since its
-    /// other callers (`TurnHarness`, `tests/shooter_arena.rs`,
-    /// `bench_sim.rs`) are one-off per-test/per-benchmark uses with nothing
-    /// to gain from a caller-owned buffer they'd only ever call once anyway.
+    /// buffer instead of allocating a fresh `HashMap` every call. A tick calls
+    /// this once, and `Simulation` keeps the buffer from tick to tick: at
+    /// floor2 scale (2,570 entities) a new map each time was a real cost with
+    /// nothing to show for it. `HashMap::clear()` drops the entries and keeps
+    /// the memory, so after the first tick nothing is allocated.
     pub fn snapshot_positions_into(&self, out: &mut HashMap<EntityId, Vec2>) {
         out.clear();
         out.extend(self.transforms.iter().map(|(id, tf)| (*id, tf.position)));

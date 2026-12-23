@@ -99,7 +99,6 @@ fn run_source_with_result_full(
             commands: BTreeMap::new(),
             viewport_size: (80, 24),
         },
-        &[],
     );
     let _ = std::fs::remove_file(&script);
     (state, log)

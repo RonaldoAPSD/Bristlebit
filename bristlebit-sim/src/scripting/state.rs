@@ -42,7 +42,7 @@ use super::types::*;
 // ~2.5ms/step with just one — the redundant rebuilds were themselves over
 // half the per-step cost, worse in an unoptimized debug build (where the
 // user actually saw it) since none of that allocation gets inlined away.
-// `WorldSnapshot::build` now runs once per step in `PlayState::update`
+// `WorldSnapshot::build` now runs once per tick in `Simulation::tick`
 // (play.rs) and its `Rc` is cloned (O(1)) into every pass that step needs.
 //
 // Consequence to know about: because the snapshot is frozen at the start of
@@ -514,21 +514,9 @@ pub(super) struct ScriptState {
     /// (Phase 5.5 Part 3, docs/bristlebit-phase5.5-plan.md) — drained into
     /// `ScriptUpdateResult::animations`, same shape as `pending_particles`.
     pub(super) pending_animations: Vec<AnimationEvent>,
-    /// Step 7.5-7 (docs/bristlebit-master-plan.md §5.6): entity ids
-    /// `bristlebit::play::PlayState`'s own animation queue has an in-flight
-    /// `PlayingAnimation` for, this real step — read-only, what
-    /// `ctx.is_animating(id)` (scripting/api_animation.rs) checks
-    /// membership against. Always empty unless the caller sets it — only
-    /// `run_scripts`/`run_on_input`/`run_on_turn` (engine.rs), the three
-    /// passes `Simulation::step` actually drives from a real `StepInput`,
-    /// ever populate it; `run_on_start_all`/`run_on_load_all`/
-    /// `run_collisions` leave it at this default, correctly, since nothing
-    /// can be mid-animation before a level has even started stepping (the
-    /// former two) or has a `StepInput` of its own to read one from (the
-    /// latter, called from `late_step`, not `step`). A plain `Vec`, not a
-    /// `HashSet` — never more than a handful of entities animate at once,
-    /// so a linear `.contains()` scan in `is_animating` is simpler than
-    /// justifying a set for it.
+    /// The entities of `SimState::animations` as this pass began: what
+    /// `is_animating(id)` answers from. A plain `Vec`, because never more than
+    /// a handful animate at once.
     pub(super) animating: Vec<i64>,
     /// Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack as it
     /// stood when this pass began, plus this pass's scene/flow requests —
@@ -581,7 +569,7 @@ impl ScriptState {
     }
 
     /// The frequent-caller path: `snapshot` was already built once this
-    /// step (`Simulation::step`) and is shared — an `Rc` clone is O(1), not
+    /// step (`Simulation::tick`) and is shared — an `Rc` clone is O(1), not
     /// another full pass over `World`. `next_spawn_id` is still read fresh
     /// from `World` (not the frozen snapshot) since `apply_ctx` updates
     /// `world.next_id` directly and a later pass this same step must see any
@@ -697,7 +685,7 @@ impl ScriptState {
             pending_actors: Vec::new(),
             players: Default::default(),
             pending_animations: Vec::new(),
-            animating: Vec::new(),
+            animating: state.animations.keys().map(|&id| id as i64).collect(),
             scene: Default::default(),
         }
     }

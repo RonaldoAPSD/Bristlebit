@@ -15,7 +15,7 @@
 // only if it called ctx.act" comment) — `player.rhai` below does exactly
 // that, with a huge cost; (2) `run_actor_turn` itself only runs for a Local
 // actor when it already has a command queued (`!is_local || has_command`,
-// `Simulation::step`) — an external "wait" command is fed in for the
+// `Simulation::tick`) — an external "wait" command is fed in for the
 // player on EVERY step below (harmless once its due is astronomically
 // high; it just never becomes front again) so its on_turn actually gets
 // the chance to call `ctx.act` at all. Skipping either half leaves the
@@ -25,7 +25,7 @@
 
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 
 mod common;
 
@@ -61,15 +61,12 @@ fn step(sim: &mut Simulation, player: EntityId, extra: &[Command]) {
     let mut external =
         vec![Command { actor: player, action: "wait".to_string(), params: vec![], cost: None }];
     external.extend_from_slice(extra);
-    sim.step(StepInput {
+    sim.tick(TickInput {
         input: &input,
         mouse: MouseSnapshot::default(),
         gamepad: &gamepad,
         external_commands: &external,
-        animating: &[],
         camera_origin: Vec2::ZERO,
-        sim_dt: 1.0 / 60.0,
-        elapsed: 0.0,
         viewport_w: 20,
         viewport_h: 20,
     });
@@ -80,6 +77,7 @@ fn energy_model_makes_a_faster_actor_act_about_twice_as_often() {
     let script = write_player_out_script("energy");
     let data = two_ai_actors_level(200, 100, &script.to_string_lossy());
     let mut sim = Simulation::new(data);
+    sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_turn_model(TurnModel::Energy);
 
     sim.on_start(20, 20);
@@ -118,6 +116,7 @@ fn action_cost_model_honors_an_externally_supplied_commands_cost() {
     let script = write_player_out_script("action_cost");
     let data = two_ai_actors_level(100, 100, &script.to_string_lossy());
     let mut sim = Simulation::new(data);
+    sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_turn_model(TurnModel::ActionCost);
 
     sim.on_start(20, 20);
@@ -170,6 +169,7 @@ fn alternating_is_still_the_default_turn_model_for_a_fresh_simulation() {
     let script = write_player_out_script("alternating");
     let data = two_ai_actors_level(200, 100, &script.to_string_lossy());
     let mut sim = Simulation::new(data);
+    sim.set_gameplay_loop(GameplayLoop::TurnBased);
     // Deliberately no sim.set_turn_model(...) call.
 
     sim.on_start(20, 20);

@@ -95,20 +95,15 @@ fn leave_preview(engine: &mut Engine) {
 
 /// Run the editor, switching into play mode and back as the user requests.
 ///
-/// `settings.gameplay_loop` is the project's target loop model (RealTime
-/// or TurnBased) for actual gameplay. The editor itself has no time model
-/// of its own (D6 — it must not inherit the project's setting) and always
-/// runs realtime; the loop only takes effect for the stretches where a
-/// `PlayState` is on top of the stack. The rest of `settings` (pixels per
-/// unit, turn model, world cell — Step 9-5 bundled them into one
-/// `PlaySettings`) is handed to each `PlayState` as it's built, since
-/// `PlayState::from_level` takes only a `LevelData`, not a `ProjectData`.
+/// `settings` is the project's play settings (real time or turns, pixels per
+/// unit, turn model, world cell — Step 9-5 bundled them). They are handed to
+/// each `PlayState` as it's built, since `PlayState::from_level` takes only a
+/// `LevelData`, not a `ProjectData`. The editor itself uses none of them (D6).
 pub fn run_editor_app(
     engine: &mut Engine,
     editor: EditorState,
     settings: PlaySettings,
 ) -> io::Result<bool> {
-    engine.gameplay_loop = GameplayLoop::RealTime;
     engine.push_state(Box::new(editor));
 
     while let Some(transition) = engine.run()? {
@@ -124,7 +119,6 @@ pub fn run_editor_app(
                     (s, Some(_)) => s,
                     (_, None) => settings,
                 };
-                engine.gameplay_loop = settings.gameplay_loop;
                 // R96: a FRESH run (F5 / File > Play from the editor), so it
                 // starts with no persistent values. A level change within the
                 // run, below, hands them on.
@@ -179,8 +173,6 @@ pub fn run_editor_app(
                         }
                     }
                 }
-                // Back under editor control — restore realtime (D6).
-                engine.gameplay_loop = GameplayLoop::RealTime;
             }
             // R19 (7A-2, docs/bristlebit-master-plan.md): same orphan as the
             // inner loop's `ToStart` arm above — this is the editor itself
@@ -207,7 +199,6 @@ pub fn run_play_app(
     data: LevelData,
     settings: PlaySettings,
 ) -> io::Result<()> {
-    engine.gameplay_loop = settings.gameplay_loop;
     let mut begin = Begin::Level(data, BTreeMap::new());
     loop {
         engine.push_state(Box::new(begin.into_play(&settings, false)));

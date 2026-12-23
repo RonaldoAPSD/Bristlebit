@@ -5,8 +5,9 @@
 // touching a filesystem `bristlebit-sim` isn't supposed to know exists.
 
 use bristlebit::prelude::*;
+use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::level_source::LevelSource;
-use bristlebit_sim::simulation::{Simulation, StepOutcome};
+use bristlebit_sim::simulation::{Simulation, TickInput, TickOutput};
 
 /// A trivial in-memory `LevelSource` — knows about exactly one path.
 struct FakeLevelSource {
@@ -41,12 +42,17 @@ fn exit_tile_level() -> LevelData {
     data
 }
 
-fn step_onto_the_exit(sim: &mut Simulation) -> StepOutcome {
+fn step_onto_the_exit(sim: &mut Simulation) -> TickOutput {
     sim.on_start(10, 10);
-    let mut events = EventBus::new();
-    sim.state.world.detect_collisions(&mut events);
-    let prev_positions = sim.state.world.snapshot_positions();
-    sim.late_step(&events, &prev_positions, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10)
+    sim.tick(TickInput {
+        input: &InputSnapshot::default(),
+        mouse: MouseSnapshot::default(),
+        gamepad: &GamepadSnapshot::default(),
+        external_commands: &[],
+        camera_origin: Vec2::ZERO,
+        viewport_w: 10,
+        viewport_h: 10,
+    })
 }
 
 #[test]

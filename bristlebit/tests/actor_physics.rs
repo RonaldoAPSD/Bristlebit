@@ -1,9 +1,9 @@
 // tests/actor_physics.rs — regression coverage for Step 7.5-6 (docs/bristlebit-
-// master-plan.md §5.6): Simulation::late_step's engine-side solid-collision
+// master-plan.md §5.6): a tick's engine-side solid-collision
 // resolution now covers any Actor with its own `physics` flag set (default
 // true, an opt-out), not just the local player. Driven directly against
 // Simulation/World with no script involved — the behavior under test is
-// purely late_step's own dispatch logic, not anything a script triggers.
+// purely the tick's own dispatch logic, not anything a script triggers.
 //
 // `resolve_solid_collision` itself doesn't care about velocity or movement
 // history (its own `prev` parameter is unused) — only the CURRENT overlap —
@@ -12,7 +12,8 @@
 // call with far less setup.
 
 use bristlebit::prelude::*;
-use bristlebit_sim::simulation::{Simulation, StepOutcome};
+use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
+use bristlebit_sim::simulation::{Simulation, TickInput, TickOutput};
 
 fn spawn(data: LevelData) -> Simulation {
     let mut sim = Simulation::new(data);
@@ -35,11 +36,17 @@ fn wall_and_mover_level(physics: bool) -> LevelData {
     data
 }
 
-fn resolve(sim: &mut Simulation) -> StepOutcome {
-    let mut events = EventBus::new();
-    sim.state.world.detect_collisions(&mut events);
-    let prev_positions = sim.state.world.snapshot_positions();
-    sim.late_step(&events, &prev_positions, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10)
+/// One real-time tick with nothing pressed: collisions are found and resolved.
+fn resolve(sim: &mut Simulation) -> TickOutput {
+    sim.tick(TickInput {
+        input: &InputSnapshot::default(),
+        mouse: MouseSnapshot::default(),
+        gamepad: &GamepadSnapshot::default(),
+        external_commands: &[],
+        camera_origin: Vec2::ZERO,
+        viewport_w: 10,
+        viewport_h: 10,
+    })
 }
 
 #[test]
@@ -54,7 +61,7 @@ fn an_ai_actor_with_physics_is_pushed_out_of_a_wall_it_overlaps() {
     assert_ne!(
         after, before,
         "an AI actor with physics: true overlapping a solid wall must be pushed out by \
-         late_step's own solid-collision resolution, not just the local player"
+         the tick's own solid-collision resolution, not just the local player"
     );
 }
 
@@ -74,7 +81,7 @@ fn an_ai_actor_with_physics_disabled_is_left_overlapping_the_wall() {
 }
 
 /// The local player still gets solid resolution too, unaffected by this
-/// step's restructuring of late_step's collision loop (it used to be the
+/// step's restructuring of the tick's collision loop (it used to be the
 /// ONLY case resolved; now it's resolved through the same shared path an
 /// AI actor's own case above uses).
 #[test]
@@ -93,7 +100,7 @@ fn the_local_player_is_still_pushed_out_of_a_wall_it_overlaps() {
     assert_ne!(after, before, "the local player must still be pushed out of an overlapped wall");
 }
 
-/// Regression for this step's own late_step restructuring: exit-tile
+/// Regression for this step's own tick restructuring: exit-tile
 /// handling must stay local-player-only. Before this step there was no
 /// other way to reach it at all (only the local player's own branch ever
 /// checked `exit_targets`); after splitting solid resolution into its own

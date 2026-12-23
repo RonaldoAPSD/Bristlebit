@@ -14,10 +14,10 @@
 // writes are unconditional, e.g. enemy_rat.rhai's own hp lazy-init, and
 // re-running it would reset every enemy back to full health).
 
-use bristlebit::audio::AudioEngine;
 use bristlebit::prelude::*;
-use bristlebit_sim::simulation::Simulation;
-use std::collections::{BTreeMap, HashMap};
+use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
+use bristlebit_sim::simulation::{Simulation, TickInput};
+use std::collections::BTreeMap;
 
 mod common;
 use common::TurnHarness;
@@ -58,28 +58,7 @@ fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
 
     // Run one real frame so on_update's set_global lands — deferred writes
     // apply at the end of the frame, same as everywhere else in this engine.
-    let mut input = InputManager::new();
-    let mouse = MouseState::new();
-    let gamepad = GamepadState::new();
-    let prev_positions: HashMap<EntityId, Vec2> = HashMap::new();
-    let mut quit = false;
-    let mut turn_triggered = false;
-    let mut audio = AudioEngine::new();
-    play.update(UpdateContext {
-        input: &mut input,
-        mouse: &mouse,
-        gamepad: &gamepad,
-        events: &mut events,
-        prev_positions: &prev_positions,
-        delta_time: 1.0 / 60.0,
-        frame_delta_time: 1.0 / 60.0,
-        elapsed: 0.0,
-        quit: &mut quit,
-        turn_triggered: &mut turn_triggered,
-        viewport_width: 10,
-        viewport_height: 10,
-        audio: &mut audio,
-    });
+    common::play_tick(&mut play, &mut InputManager::new(), (10, 10));
 
     let key = format!("hp_{}", rat_id);
     assert_eq!(
@@ -200,18 +179,17 @@ fn a_saved_and_loaded_session_still_transitions_when_the_player_steps_onto_the_s
     // again.
     let mut loaded = h.save_and_reload();
 
-    let mut events = EventBus::new();
-    loaded.sim.state.world.detect_collisions(&mut events);
-    let prev_positions = loaded.sim.state.world.snapshot_positions();
-    let outcome = loaded.sim.late_step(
-        &events,
-        &prev_positions,
-        Vec2::ZERO,
-        1.0 / 60.0,
-        0.0,
-        h.viewport_width,
-        h.viewport_height,
-    );
+    // Real time, so that the tick looks for collisions without a turn taken.
+    loaded.sim.set_gameplay_loop(GameplayLoop::RealTime);
+    let outcome = loaded.sim.tick(TickInput {
+        input: &InputSnapshot::default(),
+        mouse: MouseSnapshot::default(),
+        gamepad: &GamepadSnapshot::default(),
+        external_commands: &[],
+        camera_origin: Vec2::ZERO,
+        viewport_w: h.viewport_width,
+        viewport_h: h.viewport_height,
+    });
 
     assert!(outcome.pending_level.is_some(), "stepping onto the stairs after a save/load must still trigger a level transition — exit_targets must survive the load");
 }

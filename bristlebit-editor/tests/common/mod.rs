@@ -6,15 +6,13 @@
 // `EditorState` via `&InputManager`/`&MouseState` — there was no way to
 // inject a click, a keypress, or typed text from a test. `EditorHarness`
 // owns everything a real frame needs (`InputManager`, `MouseState`,
-// `GamepadState`, `EventBus`) at a fixed
+// `GamepadState`) at a fixed
 // 1280x720 window, and exposes `click`/`key`/`type_text`/`drag`/`frame` —
 // see each method's own doc comment for exactly what one call simulates.
 //
 // HOW A FRAME WORKS HERE: mirrors `Engine::run()`'s real per-frame shape
-// (`engine.rs`) exactly, reusing the same `bristlebit::sim::step` both the
-// real engine and `bristlebit/tests/common/mod.rs`'s `TurnHarness` call — see
-// that module's own header comment for why it's the one place this
-// sequence lives. The one piece `sim::step` doesn't cover is the
+// (`engine.rs`) exactly, reusing the same `bristlebit::sim::step` the
+// real engine calls for every tick. The one piece `sim::step` doesn't cover is the
 // clear-before/decay-after pair `Engine::poll_events`/`run` wrap around
 // it (`input.clear()` at the top of a frame, `input.decay()` after
 // `sim::step` returns) — `begin_frame`/`end_frame` below reproduce that
@@ -46,14 +44,11 @@ use bristlebit::input::{InputManager, Key};
 use bristlebit::mouse::{MouseButton, MouseState};
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::{DisplayScale, NullRenderer, ScreenMapping, CELL_H, CELL_W};
+use bristlebit::sim::Devices;
 use bristlebit_editor::editor::ui::{
     menu_entries, theme_menu_entries, ChromeMetrics, MenuEntry, MenuKind, ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::EditorState;
-use bristlebit_sim::event::EventBus;
-use bristlebit_sim::math::Vec2;
-use bristlebit_sim::world::EntityId;
-use std::collections::HashMap;
 
 /// Fixed window size (master plan §5.3, 7C-5's own Change text) — large
 /// enough for every docked panel's minimum size (`panel/mod.rs`'s
@@ -93,8 +88,6 @@ pub struct EditorHarness {
     input: InputManager,
     mouse: MouseState,
     gamepad: GamepadState,
-    events: EventBus,
-    prev_positions: HashMap<EntityId, Vec2>,
     /// Step 7.5-11 (docs/bristlebit-master-plan.md §5.6, R30): `bristlebit::sim::
     /// step` now takes `Engine`'s own long-lived `AudioEngine` rather than
     /// `PlayState` owning one — this harness drives `EditorState` (never
@@ -102,7 +95,6 @@ pub struct EditorHarness {
     /// here (not per `end_frame` call) is purely a signature requirement,
     /// not a real audio need.
     audio: AudioEngine,
-    elapsed: f32,
     /// The `NullRenderer`'s reported render/OS display scale (7D-3, master
     /// plan §5.4) — `(2, 1.0)` by default: `UiScaleChoice::Auto` (every
     /// `EditorState`'s own default preference) resolves a 100% OS scale
@@ -169,10 +161,7 @@ impl EditorHarness {
             input: InputManager::new(),
             mouse: MouseState::new(),
             gamepad: GamepadState::new(),
-            events: EventBus::new(),
-            prev_positions: HashMap::new(),
             audio: AudioEngine::new(),
-            elapsed: 0.0,
             display,
             pixel_w: PIXEL_W,
             pixel_h: PIXEL_H,
@@ -235,23 +224,14 @@ impl EditorHarness {
         self.input.finish_frame_text_capture();
         let viewport_width = self.pixel_w / CELL_W;
         let viewport_height = self.pixel_h / CELL_H;
-        let _ = bristlebit::sim::step(
-            &mut self.state,
-            &mut self.input,
-            &mut self.mouse,
-            &mut self.gamepad,
-            &mut self.events,
-            &mut self.audio,
-            &mut self.prev_positions,
-            FRAME_DT,
-            FRAME_DT,
-            FRAME_DT,
-            self.elapsed,
-            viewport_width,
-            viewport_height,
-            false,
-        );
-        self.elapsed += FRAME_DT;
+        let mut devices = Devices {
+            input: &mut self.input,
+            mouse: &mut self.mouse,
+            gamepad: &mut self.gamepad,
+            audio: &mut self.audio,
+        };
+        let viewport = (viewport_width, viewport_height);
+        let _ = bristlebit::sim::step(&mut self.state, &mut devices, viewport);
         self.input.decay(FRAME_DT);
         self.mouse.decay(FRAME_DT);
         self.gamepad.decay(FRAME_DT);

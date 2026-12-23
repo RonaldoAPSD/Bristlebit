@@ -62,8 +62,8 @@ pub struct Actor {
     #[serde(default = "default_tint")]
     pub tint_asleep: Color,
     /// Step 7.5-6 (docs/bristlebit-master-plan.md §5.6): opts this actor OUT
-    /// of engine-side solid collision resolution (`late_step`'s
-    /// `physics_actor_pair`, simulation/step.rs) — an opt-out, not an
+    /// of engine-side solid collision resolution (`physics_pair`
+    /// in simulation/tick.rs) — an opt-out, not an
     /// opt-in, so `#[serde(default = "default_physics")]` reads `true` for
     /// every pre-7.5-6 save (this field didn't exist before), matching the
     /// behavior every existing `Actor` already had. An actor that moves

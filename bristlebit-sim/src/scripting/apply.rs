@@ -414,6 +414,7 @@ impl ScriptEngine {
             // but still dead weight; see `check_hot_reload`'s matching
             // cleanup for the other lifecycle event that must clear this).
             sim.timers.remove(&(id as EntityId));
+            sim.animations.remove(&(id as EntityId));
         }
         result
     }

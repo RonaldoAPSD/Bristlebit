@@ -1,6 +1,6 @@
 // tests/external_commands.rs — proves seam 2 (docs/bristlebit-phase5.5-plan.md
 // Part 2, docs/bristlebit-refactor-plan.md §5.4) actually works:
-// `Simulation::step`'s `StepInput::external_commands` lets something OTHER
+// `Simulation::tick`'s `TickInput::external_commands` lets something OTHER
 // than a script's own `on_input`/`ctx.submit()` drive an actor's turn.
 //
 // `tests/replay.rs` migrating to the rewritten `TurnHarness` (Step 2e)
@@ -13,7 +13,7 @@
 mod common;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::simulation::StepInput;
+use bristlebit_sim::simulation::TickInput;
 use common::TurnHarness;
 
 // `CARGO_MANIFEST_DIR`-relative, not CWD-relative — see tests/replay.rs's
@@ -34,7 +34,7 @@ fn an_externally_supplied_command_resolves_a_turn_with_no_key_ever_pressed() {
     // player.rhai's on_input never runs anything for this actor since
     // nothing was pressed; the "move" command below is injected straight
     // past on_input, at the same point ctx.submit() would have landed it
-    // (see Simulation::step's own doc comment on the merge point).
+    // (see run_level_scripts' own doc comment on the merge point).
     let empty_input = InputSnapshot::default();
     let mouse = MouseSnapshot::default();
     let gamepad = GamepadSnapshot::default();
@@ -45,15 +45,12 @@ fn an_externally_supplied_command_resolves_a_turn_with_no_key_ever_pressed() {
         cost: None,
     }];
 
-    let outcome = h.sim.step(StepInput {
+    let outcome = h.sim.tick(TickInput {
         input: &empty_input,
         mouse,
         gamepad: &gamepad,
         external_commands: &external,
-        animating: &[],
         camera_origin: Vec2::ZERO,
-        sim_dt: 1.0 / 60.0,
-        elapsed: h.sim.elapsed(),
         viewport_w: h.viewport_width,
         viewport_h: h.viewport_height,
     });
@@ -89,15 +86,12 @@ fn an_external_command_for_an_actor_not_awaiting_input_is_silently_ignored_this_
         cost: None,
     }];
 
-    let outcome = h.sim.step(StepInput {
+    let outcome = h.sim.tick(TickInput {
         input: &empty_input,
         mouse,
         gamepad: &gamepad,
         external_commands: &external,
-        animating: &[],
         camera_origin: Vec2::ZERO,
-        sim_dt: 1.0 / 60.0,
-        elapsed: h.sim.elapsed(),
         viewport_w: h.viewport_width,
         viewport_h: h.viewport_height,
     });

@@ -1,35 +1,15 @@
 // simulation.rs — Simulation: the device-free, headless-steppable
 // simulation core (Phase 5.5, docs/bristlebit-phase5.5-plan.md Part 2).
 //
-// This is the real seam-1/seam-2 closure the refactor plan's §5.4 asked
-// for and `sim.rs`'s own header comment (in the `bristlebit` crate) admitted
-// never happened: "scaffolding toward the real `Simulation::step()` a
-// later Phase 5 step builds... not that seam itself." `sim.rs` stays
-// exactly where it is — it's the generic per-frame pump shared by
-// `PlayState`/`EditorState`/`StartScreen`/`PauseMenuState`, all riding the
-// same `Engine::run()` loop, and the editor genuinely needs the raw device
-// types (`InputManager::take_text()`, mouse wheel, a much larger `Key` set
-// than any snapshot covers) that pump threads through — see
-// docs/bristlebit-phase5.5-plan.md §0.4 for the verified findings behind that
-// split. `Simulation` is the actual sim, extracted from what used to be
-// spread across `bristlebit::play::PlayState`'s methods: it owns every piece
-// of state a script/turn/collision pass reads or writes, all of it in one
-// `SimState` since step 1-5 (state.rs), and its `step`/
-// `late_step`/`on_start` take only device-free types (`InputSnapshot`,
-// `MouseSnapshot`, `GamepadSnapshot`, `Command`) — no `InputManager`,
-// `MouseState`, `GamepadState`, or `winit`/`gilrs` type anywhere in this
-// file. `PlayState` now owns only presentation state (camera, particles,
-// shake, fps, the debug flag, audio) and delegates to a `Simulation` it
-// holds.
+// It owns every value a script, a turn or a collision reads or writes, all of
+// it in one `SimState` (state.rs), and moves it on one `tick` at a time. A tick
+// takes only plain data (`InputSnapshot`, `MouseSnapshot`, `GamepadSnapshot`,
+// `Command`), never a window, a keyboard or a clock. What only the screen
+// needs, such as the camera's smooth position, particles and shake, belongs to
+// `bristlebit::play::PlayState`, which holds a `Simulation` and ticks it.
 //
-// `StepInput::external_commands` is the seam-2 fix: commands used to flow
-// only internally (`ctx.submit()` in `on_input` -> `ScriptState::pending_commands`
-// -> that same step's `on_turn`), with no way for anything outside a step
-// to hand it a command. It's merged into `state.commands` at the exact point
-// `PlayState::update` used to snapshot them for `on_turn` to
-// read — see `step`'s own body. A test drives this directly
-// (`tests/external_commands.rs`); Phase 9's netcode is the eventual other
-// caller.
+// `TickInput::external_commands` is how something other than a script gives an
+// actor an order: a test (`tests/external_commands.rs`), and later the network.
 
 // `Simulation::do_on_start` lives in `simulation/spawn.rs` — a genuine
 // child module (Rust 2018+'s file+sibling-directory layout: `simulation.rs`
@@ -37,13 +17,9 @@
 // `simulation/spawn.rs`), not a `scripting`-style module-tree sibling. See
 // that file's own header comment for why this one is a child instead.
 mod spawn;
-// `Simulation::step`/`late_step`/`run_actor_turn`/`apply_script_result`
-// live in `simulation/step.rs` (R76, docs/bristlebit-master-plan.md §3.2) —
-// same child-module mechanics as `spawn` above; this file was 791 real
-// lines, over CLAUDE.md's 750-line limit, and the per-step execution was
-// the single largest remaining piece to pull out. See that file's own
-// header comment.
+// The order of one tick, and the level's scripts and turns within it.
 mod step;
+mod tick;
 // R127: the scripts made from node graphs — see that file's header comment.
 mod graph_scripts;
 // Step 9-1: the scene stack — see that file's header comment.
@@ -64,7 +40,7 @@ use crate::level::LevelData;
 use crate::level_source::{LevelSource, NullLevelSource};
 use crate::math::Vec2;
 use crate::save::SaveState;
-use crate::scheduler::{TurnModel, TurnScheduler};
+use crate::scheduler::{GameplayLoop, TurnModel, TurnScheduler};
 use crate::scripting::{HudDraw, LogEntry, ScriptEngine, ShakeState};
 use crate::state::SimState;
 use crate::world::{EntityId, World};
@@ -74,7 +50,7 @@ use std::rc::Rc;
 //
 // Moved here from `bristlebit::play` (Step 5a-era code) — it's pure string/Path
 // logic with no engine dependency, and every one of its callers
-// (`Simulation::do_on_start`, `late_step`'s exit-tile resolution) is sim-side
+// (`Simulation::do_on_start`, a tick's exit-tile resolution) is sim-side
 // now. `bristlebit::play` keeps a `pub use` re-export so
 // `bristlebit-editor/src/editor/impl_state.rs`'s existing
 // `use bristlebit::play::resolve_exit_path` import is untouched.
@@ -138,7 +114,7 @@ pub fn resolve_exit_path(
 
 /// Step 7.5-9 (docs/bristlebit-master-plan.md §5.6, R41 fix): folds whatever
 /// `World::diagnostics` accumulated this call (e.g. `get_global_position`'s
-/// hierarchy-cycle safety net) into the same `logs` a `step`/`late_step`/
+/// hierarchy-cycle safety net) into the same `logs` a `tick` or
 /// `on_start` call already returns — reusing the existing `LogEntry`
 /// pipeline (already surfaced through the editor console) rather than
 /// adding a second, unwired reporting channel nothing downstream reads yet.
@@ -161,7 +137,7 @@ fn is_local_player(world: &World, id: EntityId) -> bool {
 
 /// True if `id` is any `Actor` (local, AI, or a future `Remote`) whose own
 /// `physics` flag is set — Step 7.5-6 (docs/bristlebit-master-plan.md §5.6):
-/// what `late_step`'s solid-collision resolution gates on now, broader
+/// what a tick's solid-collision resolution gates on, broader
 /// than `is_local_player`'s narrower "who receives on_input" question.
 /// `unwrap_or(false)`: an entity with no `Actor` at all (every enemy in
 /// the shooter demo, deliberately — an actor in a real-time level would
@@ -184,51 +160,32 @@ fn local_player_ids(world: &World) -> impl Iterator<Item = EntityId> + '_ {
         .map(|(&id, _)| id)
 }
 
-/// The length of one step, in seconds: 60 a second.
+/// The length of one tick, in seconds. Every game runs 60 a second, turn-based
+/// ones too.
 pub const SIM_DT: f32 = 1.0 / 60.0;
 
-// ── Step input/output ────────────────────────────────────────────────────────
+// ── Tick input/output ────────────────────────────────────────────────────────
 
-/// Everything one step needs from outside the simulation. A struct rather
-/// than a parameter list: Phase 9 will add fields here (peer command
-/// batches, authority id) and a struct means those additions don't touch
-/// every call site.
-pub struct StepInput<'a> {
+/// Everything one tick needs from outside the simulation.
+///
+/// There is no time in it: a tick is always `SIM_DT` long, and how many have
+/// run is counted in `SimState`. A caller cannot get either of them wrong.
+pub struct TickInput<'a> {
     pub input: &'a InputSnapshot,
     pub mouse: MouseSnapshot,
     pub gamepad: &'a GamepadSnapshot,
-    /// Commands injected from outside — a test harness today
-    /// (`tests/external_commands.rs`), a network peer in Phase 9. Merged
-    /// into `state.commands` at the point `bristlebit::play::PlayState::update`
-    /// used to snapshot it for `on_turn` to read (see `step`'s own body).
-    /// This is the seam-2 fix.
-    ///
-    /// One command per actor per step: a matching actor id overwrites.
-    /// Correct for `TurnModel::Alternating`; `Declared` and netcode will
-    /// want a queue per actor, so revisit here rather than at the call site.
+    /// Orders from outside: a test today (`tests/external_commands.rs`), a
+    /// player on another computer in Phase 6. They count the same as an
+    /// actor's own `ctx.submit()`. One per actor: a second replaces the first.
     pub external_commands: &'a [Command],
-    /// Step 7.5-7 (docs/bristlebit-master-plan.md §5.6): entity ids
-    /// `bristlebit::play::PlayState`'s own presentation-side animation queue
-    /// currently has an in-flight `PlayingAnimation` for, this real step —
-    /// what `ctx.is_animating(id)` (scripting/api_animation.rs) reads.
-    /// `Simulation` doesn't own that queue (it's presentation state, same
-    /// reasoning `camera_origin` below gives), so the caller hands in a
-    /// snapshot of it each step, same shape `external_commands` already
-    /// uses. A borrowed slice, not an owned `Vec` — `PlayState::update`
-    /// already has `self.animations` alive for the whole call, so nothing
-    /// here needs its own allocation. Empty for every caller that has no
-    /// animation queue of its own (every test harness, `bench_sim`).
-    pub animating: &'a [EntityId],
     /// Caller-supplied — `Simulation` does not own the presentation
     /// `Camera` (that stays in `bristlebit::play::PlayState`).
     pub camera_origin: Vec2,
-    pub sim_dt: f32,
-    pub elapsed: f32,
     pub viewport_w: usize,
     pub viewport_h: usize,
 }
 
-/// What a caller needs back after a `step`/`late_step`/`on_start` call.
+/// What a caller needs back after a tick.
 /// `pending_level`/`pending_load` are already-resolved (loaded from disk),
 /// not raw path strings — the caller's only job is turning a `Some` here
 /// into its own `Transition` (a `bristlebit`-only type `Simulation` can't
@@ -237,16 +194,16 @@ pub struct StepInput<'a> {
 /// here too, as `camera_override`; since Step 9-2 they live on
 /// `SimState::camera` instead.)
 #[derive(Default)]
-pub struct StepOutcome {
+pub struct TickOutput {
     pub turn_triggered: bool,
     pub shake_state: Option<ShakeState>,
     pub particles: Vec<crate::scripting::ParticleRequest>,
     pub pending_level: Option<LevelData>,
     pub pending_load: Option<SaveState>,
-    /// Visual events queued this step (Phase 5.5 Part 3,
+    /// Visual events queued this tick (Phase 5.5 Part 3,
     /// docs/bristlebit-phase5.5-plan.md) — `bristlebit::play::PlayState` drains
-    /// these into its own presentation-side playback queue; `Simulation`
-    /// never reads them back.
+    /// these into its own presentation-side playback queue. How long each one
+    /// holds up its actor's next turn is counted in `SimState::animations`.
     pub animations: Vec<crate::scripting::AnimationEvent>,
     /// Step 9-1: a script's `quit_game`/`return_to_editor` this step.
     pub flow: Option<crate::scripting::FlowRequest>,
@@ -280,8 +237,8 @@ pub struct Simulation {
     pub state: SimState,
     /// R136: what the level's `on_start` or `on_load` asked for (a level
     /// change, a load, quitting, a shake). `on_start` returns only log
-    /// lines, so the first `step` hands this over as its own outcome.
-    start_outcome: StepOutcome,
+    /// lines, so the first tick hands this over as its own output.
+    start_output: TickOutput,
     /// Whether `state` came from a save, so that `on_start` must not spawn
     /// the level again.
     is_loading_save: bool,
@@ -317,10 +274,18 @@ pub struct Simulation {
     level_source: Rc<dyn LevelSource>,
     /// Step 9-1: this run was started from the editor (F5).
     editor_preview: bool,
-    /// Step 9-1: whether the world was paused when this step began — what
-    /// `late_step` checks, so a scene popped mid-step can't unpause a step
-    /// that already skipped the level's own passes.
-    paused_this_step: bool,
+    /// Files `save_game` named during this tick, and the one `load_game` did.
+    /// Always empty between two ticks: `save_and_load` ends each one.
+    saves_asked_for: Vec<String>,
+    load_asked_for: Option<String>,
+    /// Where everything was when this tick began, for `resolve_solid_collision`.
+    /// Kept only so that its memory is used again. Looked up by id, never
+    /// looped over, so its order cannot matter.
+    #[allow(clippy::disallowed_types)]
+    prev_positions: std::collections::HashMap<EntityId, Vec2>,
+    /// Whether this is a real-time or a turn-based game: a project setting,
+    /// like `turn_model`.
+    gameplay_loop: GameplayLoop,
     /// Step 9-5 (docs/bristlebit-master-plan.md §5.8): screen (glyph) cells
     /// one world unit spans at zoom 1, per axis — (1, 1) unless the project
     /// sets a non-8×16 world cell. See `set_world_cell_scale`.
@@ -344,14 +309,17 @@ impl Simulation {
             level,
             script_engine,
             state,
-            start_outcome: StepOutcome::default(),
+            start_output: TickOutput::default(),
             is_loading_save: false,
             layers,
             turn_model: TurnModel::default(),
             ai_turns_per_step: 1,
             level_source: Rc::new(NullLevelSource),
             editor_preview: false,
-            paused_this_step: false,
+            saves_asked_for: Vec::new(),
+            load_asked_for: None,
+            prev_positions: Default::default(),
+            gameplay_loop: GameplayLoop::default(),
             world_cell_scale: (1.0, 1.0),
             sprite_regions: BTreeMap::new(),
             missing_clips: Default::default(),
@@ -432,7 +400,15 @@ impl Simulation {
         self.turn_model = model;
     }
 
-    /// Step 9.5-3: see `ai_turns_per_step` and `step`'s turn loop. Clamped
+    /// Real time or turns — see `GameplayLoop`. Set like `set_turn_model`.
+    pub fn set_gameplay_loop(&mut self, gameplay_loop: GameplayLoop) {
+        self.gameplay_loop = gameplay_loop;
+    }
+    pub fn gameplay_loop(&self) -> GameplayLoop {
+        self.gameplay_loop
+    }
+
+    /// Step 9.5-3: see `ai_turns_per_step` and `run_level_scripts`'s turn loop. Clamped
     /// to 1..=1024 — a cap so a level of actors that never wait can't hang
     /// a frame.
     pub fn set_ai_turns_per_step(&mut self, n: u32) {
@@ -491,7 +467,7 @@ impl Simulation {
     pub fn ui(&self) -> &crate::ui::UiModel {
         &self.state.ui
     }
-    /// Whose turn is up — lets a caller target `StepInput::external_commands`
+    /// Whose turn is up — lets a caller target `TickInput::external_commands`
     /// at the right actor.
     pub fn current_actor(&self) -> Option<EntityId> {
         self.state.scheduler.peek()
@@ -562,11 +538,7 @@ impl Simulation {
 
     // on_start lives beside do_on_start, in simulation/spawn.rs.
 
-    // step/late_step (and their run_actor_turn/apply_script_result helpers)
-    // moved to simulation/step.rs (R76, docs/bristlebit-master-plan.md §3.2) —
-    // this file was over the project's 750-line hard limit (CLAUDE.md); the
-    // per-step execution was the single largest, most self-contained unit
-    // left to pull out. See that file's own header comment.
+    // tick is in simulation/tick.rs.
 }
 
 #[cfg(test)]

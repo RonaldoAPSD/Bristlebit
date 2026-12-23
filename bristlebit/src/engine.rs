@@ -1,6 +1,6 @@
 // engine.rs — The main game engine: the game loop and the trait your game implements.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::io;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -14,15 +14,12 @@ use crate::audio::AudioEngine;
 use crate::gamepad::GamepadState;
 use crate::input::InputManager;
 use crate::mouse::MouseState;
-use crate::project::{GameplayLoop, StartResult};
+use crate::project::StartResult;
 use crate::renderer::{AssetManager, Renderer};
-use crate::sim;
+use crate::sim::{self, Devices, StepClock};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
-use bristlebit_sim::math::Vec2;
 use bristlebit_sim::scripting::LogEntry;
-use bristlebit_sim::simulation::SIM_DT;
-use bristlebit_sim::world::{EntityId, World};
 
 // R76 (docs/bristlebit-master-plan.md §3.2): the winit `ApplicationHandler`
 // shims (`WindowInit`/`EventPump`) split out to their own file — see
@@ -63,42 +60,16 @@ pub enum Transition {
     Quit,
 }
 
-// ── Frame rate ────────────────────────────────────────────────────────────────
-
-const MAX_SIM_STEPS: u32 = 8;
-
 // ── Context structs ───────────────────────────────────────────────────────────
 
 pub struct UpdateContext<'a> {
     pub input: &'a mut InputManager,
     pub mouse: &'a MouseState,
     pub gamepad: &'a GamepadState,
-    pub events: &'a mut EventBus,
-    pub prev_positions: &'a HashMap<EntityId, Vec2>,
-    /// The **fixed** simulation timestep — what scripts (`ctx.get_delta()`),
-    /// `World::integrate_physics`, and `Animator::advance` see. Always a
-    /// constant (`SIM_DT` in realtime mode; the same constant in turn-based
-    /// mode as of Step 5d, docs/bristlebit-phase5-plan.md — it used to be real
-    /// wall-clock time there, which made scripts' own notion of "how much
-    /// time passed" nondeterministic between runs). Never derive presentation
-    /// timing from this in engine code — that's what `frame_delta_time` is
-    /// for.
+    /// How long a tick is, in seconds: always `SIM_DT`. What should move at
+    /// the screen's own speed belongs in `GameState::advance_frame`.
     pub delta_time: f32,
-    /// The **real** wall-clock time since the last frame — for presentation
-    /// state a script never reads back: camera lerp, camera-shake decay, the
-    /// particle system, the F3 debug overlay's FPS counter. Added in Step 5d
-    /// (docs/bristlebit-phase5-plan.md) specifically so those stay visually
-    /// smooth at whatever the real framerate is, without smuggling wall-clock
-    /// time into anything a script or the simulation reads — see
-    /// `delta_time`'s own doc comment for the boundary this maintains.
-    /// Equal to `delta_time` in realtime mode (a heavy frame's several sim
-    /// steps already sum to approximately the real frame time, by
-    /// construction of the accumulator, so a separate value isn't needed
-    /// there); only turn-based mode's value differs from `delta_time`.
-    pub frame_delta_time: f32,
-    pub elapsed: f32,
     pub quit: &'a mut bool,
-    pub turn_triggered: &'a mut bool,
     pub viewport_width: usize,
     pub viewport_height: usize,
     /// `Engine`'s own `AudioEngine` (Step 7.5-11, docs/bristlebit-master-
@@ -107,14 +78,8 @@ pub struct UpdateContext<'a> {
     /// is (a level transition destroys and rebuilds it). Borrowed, not
     /// owned, for the same reason `input`/every other field here
     /// is: `Engine` keeps it across frames; a `GameState` only gets it for
-    /// the duration of one `update`/`late_update` call.
+    /// the duration of one `update` call.
     pub audio: &'a mut AudioEngine,
-}
-
-impl<'a> UpdateContext<'a> {
-    pub fn trigger_turn(&mut self) {
-        *self.turn_triggered = true;
-    }
 }
 
 pub struct RenderContext<'a> {
@@ -145,8 +110,18 @@ pub trait GameState {
     ) {
     }
 
+    /// One tick, a sixtieth of a second: the rules, and reading input.
     fn update(&mut self, ctx: UpdateContext);
-    fn late_update(&mut self, _ctx: UpdateContext) {}
+    /// Once per drawn frame, before its ticks, with the real time since the
+    /// last one. Only for what is purely looks, such as a gliding camera, so
+    /// that it is as smooth as the screen allows. Nothing here may change
+    /// what happens in the game.
+    fn advance_frame(&mut self, _frame_dt: f32, _viewport_width: usize, _viewport_height: usize) {}
+    /// Whether this state has a transition waiting to be taken, and so must
+    /// not run another tick (`sim::run_frame`).
+    fn is_leaving(&self) -> bool {
+        false
+    }
     fn render(&mut self, ctx: RenderContext);
     /// Whether the states BENEATH this one should still be drawn each frame
     /// (R51, docs/bristlebit-master-plan.md §3.2). Default `false`: an ordinary
@@ -157,12 +132,6 @@ pub trait GameState {
     /// it a scene) returns `true`. See `state_stack::render_start_index` for
     /// how the engine uses this.
     fn is_overlay(&self) -> bool {
-        false
-    }
-    /// Step 9-1 (docs/bristlebit-master-plan.md §5.8): true when this state's
-    /// world is paused this step (a world-pausing scene is open), so
-    /// `sim::step` skips physics and the late phase. Default `false`.
-    fn world_paused(&self) -> bool {
         false
     }
     fn take_transition(&mut self) -> Option<Transition> {
@@ -177,13 +146,6 @@ pub trait GameState {
     /// save, so it says yes, and `app.rs` then asks the editor beneath it.
     fn close_requested(&mut self) -> bool {
         true
-    }
-
-    /// The world this state's physics and collisions run in, for the shared
-    /// step (`sim.rs`). Only a running game has one (`PlayState`); the editor
-    /// and the start screen do not.
-    fn world_mut(&mut self) -> Option<&mut World> {
-        None
     }
 
     /// Takes the `set_persistent` values out of a game that is ending, so
@@ -220,7 +182,6 @@ pub struct Engine {
     /// things that are not drawing, such as its icon.
     window: Arc<Window>,
     pub event_loop: EventLoop<()>,
-    pub gameplay_loop: GameplayLoop,
     pub assets: AssetManager,
     pub input: InputManager,
     pub mouse: MouseState,
@@ -231,20 +192,10 @@ pub struct Engine {
     /// transition (which destroys and recreates `PlayState` entirely) —
     /// see `audio.rs`'s own header comment for the full reasoning. Threaded
     /// into whichever `GameState` is running via `UpdateContext::audio`
-    /// (`sim::step`'s two construction sites).
+    /// (`sim::step`).
     pub audio: AudioEngine,
     pub width: usize,
     pub height: usize,
-
-    /// Phase 6 Step 10 (docs/bristlebit-phase6-plan.md): the buffer `sim::step`
-    /// snapshots each step's pre-move positions into
-    /// (`World::snapshot_positions_into`), owned here so it survives across
-    /// frames instead of being a fresh `HashMap` allocated inside `step`
-    /// every single call. `HashMap` (not `BTreeMap`) is fine here — this is
-    /// presentation/scratch state consumed entirely within the frame that
-    /// fills it (`UpdateContext::prev_positions`), never iterated in an
-    /// order-sensitive way, unlike sim-side stores.
-    prev_positions_buf: HashMap<EntityId, Vec2>,
 
     /// The keyboard modifier keys (Ctrl/Shift/Alt/Super) currently held —
     /// see `EventPump::modifiers`'s own doc comment (R24, 7B-4) for why
@@ -252,7 +203,7 @@ pub struct Engine {
     modifiers: ModifiersState,
 
     state_stack: Vec<Box<dyn GameState>>,
-    simulation_accumulator: f32,
+    clock: StepClock,
 }
 
 impl Engine {
@@ -285,7 +236,6 @@ impl Engine {
             renderer,
             window,
             event_loop,
-            gameplay_loop: GameplayLoop::RealTime,
             assets: AssetManager::new(),
             input: InputManager::new(),
             mouse: MouseState::new(),
@@ -294,10 +244,9 @@ impl Engine {
             audio: AudioEngine::new(),
             width,
             height,
-            prev_positions_buf: HashMap::new(),
             modifiers: ModifiersState::empty(),
             state_stack: Vec::new(),
-            simulation_accumulator: 0.0,
+            clock: StepClock::new(),
         })
     }
 
@@ -314,6 +263,7 @@ impl Engine {
         }
         state.on_start(&mut self.events, self.width, self.height);
         self.state_stack.push(state);
+        self.clock.restart();
         // R19 (7A-2, docs/bristlebit-master-plan.md): the deepest legitimate
         // stack is EditorState -> PlayState -> one overlay (3; the Rust
         // pause menu was that overlay until Step 9-1 made it a scene). A
@@ -407,134 +357,26 @@ impl Engine {
             let elapsed = now.duration_since(start_time).as_secs_f32();
             last_frame = now;
 
-            self.simulation_accumulator += delta_time;
-
-            // Only update the top-most state. The actual per-step sequence
-            // (consume input, update, then conditionally
-            // physics/collisions/late_update) lives in `sim::step` now —
-            // see that module's header comment for why (Step 5d,
-            // docs/bristlebit-phase5-plan.md): this loop and
-            // `tests/common/mod.rs`'s `TurnHarness` used to hand-duplicate
-            // it, which is exactly the kind of divergence-between-copies
-            // hazard `docs/HANDOFF.md` warns about.
+            // Only the top-most state runs. How many ticks this frame is worth,
+            // and what a tick is, is sim.rs's business.
             if let Some(state) = self.state_stack.last_mut() {
-                if self.gameplay_loop == GameplayLoop::RealTime {
-                    let mut steps = 0u32;
-                    while self.simulation_accumulator >= SIM_DT && steps < MAX_SIM_STEPS {
-                        steps += 1;
-                        // frame_dt == sim_dt (SIM_DT) here, deliberately: a
-                        // heavy frame's several fixed-SIM_DT steps already
-                        // sum to approximately the real frame time, by
-                        // construction of this accumulator, so presentation
-                        // code (camera lerp, shake, the FPS counter) doesn't
-                        // need a separate real-time signal in realtime mode
-                        // — see `UpdateContext::frame_delta_time`'s own doc
-                        // comment. `gate_late_phase_on_turn: false` — the
-                        // late phase (physics/collisions/late_update) always
-                        // runs every step in realtime mode, unconditionally.
-                        let result = sim::step(
-                            state.as_mut(),
-                            &mut self.input,
-                            &mut self.mouse,
-                            &mut self.gamepad,
-                            &mut self.events,
-                            &mut self.audio,
-                            &mut self.prev_positions_buf,
-                            SIM_DT,
-                            SIM_DT,
-                            SIM_DT,
-                            elapsed,
-                            self.width,
-                            self.height,
-                            false,
-                        );
-                        if result.should_quit {
-                            return Ok(Some(Transition::Quit));
-                        }
-                        self.simulation_accumulator -= SIM_DT;
-                    }
-                    if steps >= MAX_SIM_STEPS {
-                        self.simulation_accumulator = 0.0;
-                    }
-                    // R55 (7C-5 follow-up, docs/bristlebit-master-plan.md
-                    // §5.1): used to be an unconditional call inside
-                    // `poll_events` (once per REAL frame) instead of here
-                    // (once per completed step, when one actually ran).
-                    // `begin_text_capture` — the only thing that can
-                    // renew a capture request — only ever runs inside
-                    // `update()`, i.e. inside a step; on any display
-                    // faster than 60Hz, the accumulator above legitimately
-                    // produces real frames with `steps == 0` (not enough
-                    // real time has accumulated for a full `SIM_DT` yet).
-                    // Calling `finish_frame_text_capture` on one of those
-                    // frames anyway found nothing renewed it (nothing
-                    // COULD have, no step ran) and wiped `text_buffer` —
-                    // discarding whatever `poll_events` just captured from
-                    // real keystrokes typed during that same light frame.
-                    // At a typical 144Hz refresh, roughly half of all
-                    // frames run zero steps, so this silently dropped
-                    // scattered characters out of ordinary fast typing —
-                    // found live by the user testing the script editor
-                    // this step's own fix just made reachable.
-                    if steps > 0 {
-                        self.input.finish_frame_text_capture();
-                    }
-                } else {
-                    // Turn-based mode still only runs one step per frame,
-                    // but a buffered press may have been waiting several
-                    // frames for the turn to come around — `sim::step`'s own
-                    // `consume_step` is what claims it. See INPUT_BUFFER_WINDOW.
-                    //
-                    // sim_dt is the fixed SIM_DT here, not the real
-                    // `delta_time` (Step 5d fix, docs/bristlebit-phase5-plan.md)
-                    // — scripts/physics/animators must see a deterministic
-                    // timestep even though turn-based mode only advances on
-                    // player action, or a future replay can't reproduce a
-                    // run exactly. `delta_time` (real wall-clock) still
-                    // flows through as frame_dt, for the camera lerp/shake/
-                    // FPS counter that must stay visually smooth regardless.
-                    // `gate_late_phase_on_turn: true` — the late phase only
-                    // runs if this step actually resolved an actor's turn
-                    // (`PlayState::run_actor_turn`'s `TurnScheduler`-driven
-                    // decision, Step 5f — there's no more script-callable
-                    // `ctx.trigger_turn()`).
-                    let result = sim::step(
-                        state.as_mut(),
-                        &mut self.input,
-                        &mut self.mouse,
-                        &mut self.gamepad,
-                        &mut self.events,
-                        &mut self.audio,
-                        &mut self.prev_positions_buf,
-                        SIM_DT,
-                        delta_time,
-                        1.0,
-                        elapsed,
-                        self.width,
-                        self.height,
-                        true,
-                    );
-                    if result.should_quit {
-                        return Ok(Some(Transition::Quit));
-                    }
-                    self.simulation_accumulator = 0.0;
-                    // R55 (docs/bristlebit-master-plan.md §5.1): turn-based
-                    // mode always runs exactly one step per frame (above,
-                    // unconditionally), so `finish_frame_text_capture` is
-                    // always paired with a step here too — see the
-                    // RealTime branch's own note for why that pairing is
-                    // the actual fix, not just where the call moved to.
-                    self.input.finish_frame_text_capture();
+                let mut devices = Devices {
+                    input: &mut self.input,
+                    mouse: &mut self.mouse,
+                    gamepad: &mut self.gamepad,
+                    audio: &mut self.audio,
+                };
+                let viewport = (self.width, self.height);
+                if sim::run_frame(
+                    state.as_mut(),
+                    &mut devices,
+                    &mut self.clock,
+                    delta_time,
+                    viewport,
+                ) {
+                    return Ok(Some(Transition::Quit));
                 }
             }
-
-            // Age the input buffer by real wall-clock time, once per frame,
-            // regardless of how many (or how few) simulation steps ran above.
-            // A press that no step claimed stays buffered for a future frame
-            // until INPUT_BUFFER_WINDOW runs out.
-            self.input.decay(delta_time);
-            self.mouse.decay(delta_time);
-            self.gamepad.decay(delta_time);
 
             // Render from the topmost OPAQUE state up — not every state from
             // the bottom (R51, docs/bristlebit-master-plan.md §3.2). This loop

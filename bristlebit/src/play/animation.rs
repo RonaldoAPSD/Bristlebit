@@ -4,19 +4,17 @@
 // `bristlebit_sim::scripting::AnimationEvent` is what a script queues
 // (`ctx.animate_move`/`animate_flash`/`animate_shake`) — a one-shot request
 // with no notion of "how far along it is." `PlayingAnimation` is that
-// request plus the real-time progress `PlayState` tracks turning it into
-// something drawable: `PlayState::update` advances `elapsed` by
-// `frame_delta_time` every frame the queue is non-empty (deliberately real
-// wall-clock, not the fixed sim step — see that call site's own comment),
-// and `PlayState::render` reads it back out through `RenderOverrides`
-// without ever touching `World` — grid state already resolved the instant
-// the script called `ctx.set_position`; this is purely what's shown while
-// real time passes before the sim is allowed to step again.
+// request plus how much of it has been shown: `PlayState::advance_looks` moves
+// it on, and `PlayState::render` reads it back out through `RenderOverrides`
+// without ever changing `World`, where the move has already happened.
+//
+// This is only the picture. The turn that waits for the animation is counted
+// by the simulation, in ticks (`SimState::animations`).
 
 use crate::renderer::color::Color;
 use bristlebit_sim::math::Vec2;
 use bristlebit_sim::scripting::AnimationEvent;
-use bristlebit_sim::world::EntityId;
+use bristlebit_sim::world::{EntityId, World};
 use std::collections::HashMap;
 
 /// Per-entity jitter magnitude for `AnimationEvent::Shake` — unlike camera
@@ -60,11 +58,10 @@ impl PlayingAnimation {
         }
     }
 
-    /// Advance by one real frame; returns whether this animation is still
-    /// playing (false once it's finished and should be dropped). Called
-    /// from `PlayState::update`'s `self.animations.retain_mut(...)`.
-    pub fn advance(&mut self, frame_delta_time: f32) -> bool {
-        self.elapsed += frame_delta_time;
+    /// Moves on by `dt` seconds; returns whether this animation is still
+    /// playing (false once it's finished and should be dropped).
+    pub fn advance(&mut self, dt: f32) -> bool {
+        self.elapsed += dt;
         self.elapsed < self.duration
     }
 
@@ -95,16 +92,17 @@ pub(super) struct RenderOverrides {
 }
 
 impl RenderOverrides {
-    pub fn build(playing: &[PlayingAnimation]) -> Self {
+    pub fn build(playing: &[PlayingAnimation], world: &World) -> Self {
         let mut overrides = RenderOverrides::default();
         for anim in playing {
             let t = anim.progress();
             match &anim.kind {
                 PlayingKind::Move { from, to } => {
-                    overrides.positions.insert(
-                        anim.entity,
-                        Vec2::new(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t),
-                    );
+                    // R169: `from` and `to` are measured from the entity's
+                    // parent, if it has one, so add where that is right now.
+                    let parent = world.transforms.get(&anim.entity).and_then(|tf| tf.parent);
+                    let base = parent.map_or(Vec2::ZERO, |p| world.get_global_position(p));
+                    overrides.positions.insert(anim.entity, base + *from + (*to - *from) * t);
                 }
                 PlayingKind::Flash { color } => {
                     overrides.tints.insert(anim.entity, *color);

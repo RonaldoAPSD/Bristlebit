@@ -494,7 +494,7 @@ Pass `-1` as parent to detach. `set_parent` rejects a reparent that would create
 
 **Semantics (from Phase 1 onward): buffered until consumed.** `just_pressed` is true in exactly **one** simulation step per physical press — no matter how many steps run in a frame — and a press is never lost to a frame that ran zero steps. A press held for less than one frame still registers. `is_held` is continuous state and is unbuffered.
 
-The buffer window is ~100–150ms, which also gives you input forgiveness for free: a jump pressed slightly before landing still fires. In turn-based mode the buffer is what lets a keypress wait for the actor's turn to come around instead of being dropped.
+The buffer window is ~100–150ms, which also gives you input forgiveness for free: a jump pressed slightly before landing still fires. In a turn-based game, a key tapped while the next character's animation is still playing is kept for the `on_input` that follows it (see "Turn animation").
 
 > Before Phase 1 the behaviour is broken in both directions: a press can fire on several sub-steps in one frame, or be dropped entirely on a light frame (defect D1).
 
@@ -578,7 +578,7 @@ scheduling functions:
   while the next actor due is AI. The scheduler hands out one turn at a
   time, and by default (1, every project before this step) one per step,
   so a level with forty monsters answers each player move one monster per
-  frame, about two-thirds of a second. A higher number (the roguelike uses
+  step, about two-thirds of a second. A higher number (the roguelike uses
   256; a new turn-based project starts there) resolves them all in the
   player's own step; it always stops when the player is due, the level
   changes or a scene pauses. Each extra turn gets a fresh snapshot, so
@@ -664,53 +664,35 @@ state (falls through to "no turn consumed", same as no command at all).
 
 Grid/game state has already resolved by the time you call any of these —
 call `set_position`/whatever the real consequence is exactly as before,
-then queue one of these to say what to *show* while real time passes.
-`duration` is **real seconds**, unrelated to a turn's energy cost — a
-100-cost turn might animate for 0.1s or 1.0s with identical game
-consequences, which is what would let a future "fast-forward animations"
-setting exist without touching balance.
+then queue one of these to say what to *show* meanwhile. `duration` is in
+**seconds**, unrelated to a turn's cost — a 100-cost turn might animate for
+0.1s or 1.0s with identical game consequences.
 
-**An actor's own turn will not resolve again until its own previously
-queued animation has finished playing.** This is the actual point, not a
-side effect: skip it and an animation is purely decorative while the sim
-races ahead underneath it for that same entity. **Corrected in defect D20
-(docs/bristlebit-refactor-plan.md §3)** — this used to gate the WHOLE
-scheduler on the WHOLE animation queue (no actor's turn could resolve while
-ANY entity's animation was still draining, even an unrelated one), which
-meant several actors acting in one round each paid their own animation's
-duration serially. The gate is per-actor now: a different actor's turn
-resolves immediately regardless of what's still playing, so their
-animations overlap in real time instead of stacking.
-`demos/roguelike/scripts/enemy.rhai` calls `animate_move`
-right alongside its own `set_position`; the player's own movement is
-deliberately left un-animated, both to avoid adding input latency to
-something that already felt instant, and because it means the player is
-*never* gated by this at all — only an actor that animates itself waits on
-its own animation.
+**In a turn-based game, an actor's own turn waits until its own animation has
+finished playing.** Without that, an animation is only decoration while the
+game races ahead of it. What waits, since step 1-6:
 
-`is_animating(id)` tells the truth now (Step 7.5-7, docs/bristlebit-master-
-plan.md §5.6): whether `id` has an in-flight `PlayingAnimation` in
-`bristlebit::play::PlayState`'s own queue this real step. It used to always
-return `false` — not because nothing scripted could run while an animation
-was in flight (D20 already made the gate per-actor, so that was never the
-real reason even before this step), but because the function is registered
-in `bristlebit-sim`, which by design has no visibility into
-`PlayState.animations` — presentation state, owned entirely by the
-`bristlebit` crate. `PlayState::update` now hands a snapshot of which entity
-ids are currently animating in through `StepInput::animating` each real
-step, the same way it already threads in `external_commands`; `Simulation`
-carries it into `ScriptState` for whichever passes actually see a
-`StepInput` (`on_input`/`on_update`/`on_turn` — not `on_start`/`on_load`,
-which run before any animation could exist, and not `on_collide`, which
-runs from `late_step`, no `StepInput` of its own). A script can therefore
-ask about ANY entity, not just itself — an enemy whose `animate_move`
-outlives its own turn is a `true` for everyone else's `is_animating` call
-on it in the meantime, even though the scheduler-front gate above only
-ever waited on that one entity's own next turn.
+- **Only that actor's turn** (and `on_input`, if it is the player's). Timers,
+  `on_update`, menus and everyone else's turns go on. Before, every script and
+  timer stopped whenever the actor next in line was still animating.
+- **A key tapped meanwhile is not lost.** The next `on_input` sees it.
+- **The wait is counted in steps**, rounded up: 0.06 s is 4 of them. It is the
+  same on every computer and at every frame rate, and it is saved with the
+  game (R148).
 
-In realtime mode these still work the same way, but are usually
-unnecessary — movement there is typically already continuous via velocity,
-so there's rarely a "resolved instantly, now show it" gap to bridge.
+**In a real-time game nothing waits.** A player that flashes red goes on
+moving. Before step 1-6, all scripts stopped until the flash was over.
+
+`demos/tactics/scripts/game.rhai` slides its units this way. A player's own
+move is often better left without an animation, so that it feels instant.
+
+**`animate_move` takes the same numbers as `set_position`**, so for an entity
+attached to another with `set_parent` they are measured from its parent, and
+the slide follows the parent about (step 1-6, R169). They used to be drawn as
+a place on the map.
+
+`is_animating(id)` answers for any entity, in every pass, as things stood when
+the pass began.
 
 Gamepad: `gp_is_held(pad,btn)` · `gp_just_pressed(pad,btn)` · `gp_axis(pad,axis)`
 
@@ -765,8 +747,7 @@ which is what cutscenes need:
 
 > **Not replay-safe** (Step 5d, docs/bristlebit-phase5-plan.md). Camera
 > position is presentation, not simulation: `PlayState`'s follow-lerp runs
-> on real wall-clock time (`UpdateContext::frame_delta_time`, not the fixed
-> `delta_time` scripts otherwise see) so it stays visually smooth regardless
+> at the screen's own speed in turn-based games (`GameState::advance_frame`) so it stays visually smooth regardless
 > of the sim's own clock, and that lerp uses `exp()` — a named
 > cross-platform determinism hazard (§5.2 H2, docs/bristlebit-refactor-plan.md)
 > since transcendental math isn't guaranteed bit-identical across platform
@@ -840,8 +821,14 @@ See `demos/shooter/scripts/player.rhai`.
 ### Timers
 `start_timer(name,seconds)` · `timer_done(name)` · `cancel_timer(name)`
 
-Per-entity, so names never collide. Timers count game time, and a despawned
-entity's timers go with it.
+Per-entity, so names never collide. A despawned entity's timers go with it.
+
+Timers count game time, and since step 1-6 that is the same as real time on
+every screen: a step is always 1/60 of a second and 60 of them run a second, in
+turn-based games too. Before, turn-based games ran one step for every drawn
+frame, so a 5-second timer took 2 seconds at 144 Hz (R125). All timers move on
+at the start of a step, before any script runs. They stop while a scene pauses
+the world, and so do the pausing scene's own (R181).
 
 **Saved with the game** since step 1-5: a timer with two seconds left still
 has two seconds left after a load. They used to be lost.
@@ -1007,13 +994,18 @@ camera settings and node graphs. A loaded game goes on exactly as if it had
 never been saved. Not saved, on purpose:
 
 - What only this screen sees: `set_local` values, HUD drawings, sounds and
-  music, particles, screen shake, animations being played.
+  music, particles, screen shake, the picture of an animation being played. How
+  long a turn still has to wait for one is saved.
 - Script files. They are read again, so a corrected script reaches games that
   are already saved. A node graph is kept in the save, so a corrected graph
   does not. A script stopped by an error stays stopped after a load, unless
   its text has changed.
-- The rest of the step, if `save_game` is called in the middle of one. Saving
-  inside `on_turn` still gives that turn back after loading (R128, step 1-6).
+
+**When it is written:** at the very end of the step, whichever function called
+`save_game` (step 1-6, R128). By then the turn is paid for, things have moved
+and `on_collide` has run, so the save also holds what other scripts did later in
+the same step. `load_game` comes after it: saving and loading one file in the
+same step loads the new save.
 
 Saves have a version number. Older saves open, with what they did not hold
 starting afresh. `load_game` of a save made by a newer version of the engine
@@ -1151,6 +1143,7 @@ Rhai (`go` is one) and can't name a function.
 | 1-2 | `quit_game()` in an editor preview goes back to the editor instead of closing the program; `load_game` of a save whose level is missing logs an error instead of closing the program; HUD boxes with a negative or huge size are cut at the screen's edge instead of crashing | **No bump** — an exported game behaves as before, and no working script could rely on the crashes. |
 | 1-3 | `get_entity_at`, `is_solid_at`, `find_entities_in_rect`, `get_distance`, `get_angle_to`, `raycast`, `get_path` and `reachable_within` use an attached entity's place on the map, not its offset from its parent; `reachable_within` stops at 65,536 cells; a turn cost that is not finite counts as a normal turn; `get_path` from or to a place that is not a cell is empty; `clear_hud()`, HUD drawn in `on_input`, and `load_level`, `load_game`, `quit_game`, shakes, particles and animations in `on_start` and `on_load` used to do nothing and now work; Escape that cancels a menu no longer opens the pause menu | **No bump** — names and inputs are the same, and each old result was a bug. Step 1-10 settles the API and its version. |
 | 1-5 | Saves also hold timers, the random stream, the clock, the camera settings, waiting commands and node graphs. `get_elapsed()` and `get_turn_number()` give the real values in `on_load`, and `get_turn_number()` in `on_collide`; all of them gave 0. A script stopped by an error stays stopped after a load unless its text has changed | **No bump** — no call changed, and an older save still opens. A script that starts its timers or sets its camera again in `on_load` still works. |
+| 1-6 | Turn-based games run 60 steps a second at every frame rate. `save_game` writes at the end of the step, wherever it is called. An animation holds up only its own actor's turn, and nothing at all in a real-time game. `animate_move` of an attached entity is measured from its parent, like `set_position`. Timers move on at the start of the step, so `on_input` sees one that has just fired. `is_animating` also works in `on_start`, `on_load` and `on_collide`, and `get_elapsed()` in `on_collide` is no longer one step ahead of the other functions | **No bump** — names and inputs are the same, and each old result was a bug. A turn-based game made on a screen faster than 60 Hz now runs slower than it did there. |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |
@@ -1198,7 +1191,7 @@ Clips referenced **by name**, never by atlas coordinates — that's what keeps l
 **Phase 5 — turns and animation events**
 `act(cost)` · `get_turn_number()` · `get_speed(id)` · `set_speed(id,n)` shipped in Step 5f and are documented under §3 "The command boundary" — live, not planned. `animate_move(id,x,y,dur)` · `animate_flash(id,color,dur)` · `animate_shake(id,dur)` · `is_animating(id)` shipped in Phase 5.5 Part 3 and are documented under §3 "Turn animation" — also live, not planned. Still outstanding: `end_turn()` · `is_my_turn(id)`.
 
-Costs are simulation time; animation durations are real seconds. Keeping them separate is what allows a "fast-forward animations" setting later without touching balance.
+Costs decide turn order; animation durations are seconds, counted in steps. A "fast-forward animations" setting would shorten the wait without touching balance.
 
 In realtime these are no-ops with sensible defaults, so one script runs under either time model.
 

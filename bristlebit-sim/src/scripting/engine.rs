@@ -371,7 +371,7 @@ impl ScriptEngine {
     /// Step 5e's `on_input` pass (docs/bristlebit-phase5-plan.md): runs once
     /// per step, for a single locally-controlled actor only — callers pass
     /// whichever `EntityId` `TurnScheduler` is currently resolving (see
-    /// `PlayState::update`), not a stored id: player identity comes from
+    /// `run_level_scripts`), not a stored id: player identity comes from
     /// `Actor::controller` being `Controller::Local` (Step 5g), and even
     /// with more than one local player only one can be "up" at a time. Its
     /// own `apply_ctx` commits `ctx.submit()`'s queued command into
@@ -379,7 +379,6 @@ impl ScriptEngine {
     /// pass runs — that ordering (caller's responsibility: call this,
     /// apply its result, then call `run_scripts`) is what lets `on_update`
     /// read the command back out via `command_action`/`command_param`.
-    #[allow(clippy::too_many_arguments)]
     pub fn run_on_input(
         &mut self,
         state: &mut SimState,
@@ -387,12 +386,10 @@ impl ScriptEngine {
         log: &mut Vec<LogEntry>,
         actor_id: EntityId,
         args: PassArgs,
-        animating: &[EntityId],
     ) -> ScriptUpdateResult {
         let path = state.world.scripts.get(&actor_id).map(|s| s.path.clone());
         let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
-        ctx_state.animating = animating.iter().map(|&id| id as i64).collect(); // 7.5-7
         let ctx = ScriptCtx::new(ctx_state);
         if let Some(path) = path {
             let entity_ctx = ctx.with_entity(actor_id as i64);
@@ -415,8 +412,7 @@ impl ScriptEngine {
     /// actual game-state mutation (movement, attacks, quaffing) happens.
     /// `ctx.command_action()`/`command_param()` inside it read whatever the
     /// *same* step's `on_input` pass (for a `Local` actor) already
-    /// committed — see `PlayState::update`'s call order.
-    #[allow(clippy::too_many_arguments)]
+    /// committed — see `run_level_scripts` (simulation/step.rs).
     pub fn run_on_turn(
         &mut self,
         state: &mut SimState,
@@ -424,12 +420,10 @@ impl ScriptEngine {
         log: &mut Vec<LogEntry>,
         actor_id: EntityId,
         args: PassArgs,
-        animating: &[EntityId],
     ) -> ScriptUpdateResult {
         let path = state.world.scripts.get(&actor_id).map(|s| s.path.clone());
         let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
-        ctx_state.animating = animating.iter().map(|&id| id as i64).collect();
         let ctx = ScriptCtx::new(ctx_state);
         if let Some(path) = path {
             let entity_ctx = ctx.with_entity(actor_id as i64);
@@ -457,21 +451,14 @@ impl ScriptEngine {
         self.pending_hud_draws.clear();
     }
 
-    // Phase 6 Step 3 (docs/bristlebit-phase6-plan.md): dropped the `_events:
-    // &mut EventBus` parameter — it was never read (the leading underscore
-    // already said so), so every caller had to allocate a throwaway
-    // `EventBus::new()` just to satisfy the signature. Collision events are
-    // populated by `World::detect_collisions` and consumed by `late_step`
-    // directly; this pass never touched them.
+    /// The `on_update` pass: every scripted entity, once per tick.
     pub fn run_scripts(
         &mut self,
         state: &mut SimState,
         snapshot: Rc<WorldSnapshot>,
         log: &mut Vec<LogEntry>,
         args: PassArgs,
-        animating: &[EntityId],
     ) -> ScriptUpdateResult {
-        let delta_time = args.delta_time;
         // Phase 6 Step 6: throttled here, at the one call site (`run_scripts`
         // runs exactly once per simulation step), rather than inside
         // `check_hot_reload` itself — that function's own unit test
@@ -487,29 +474,6 @@ impl ScriptEngine {
         self.pending_overlays.clear();
         let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
-        ctx_state.animating = animating.iter().map(|&id| id as i64).collect();
-        // Decay happens exactly once per real step, here — `run_scripts` is
-        // the one call site the engine's own `update()` invokes unconditionally
-        // (see `check_hot_reload`'s throttle comment above for the same
-        // "exactly once per step" property) — unlike the old scope-scan
-        // version, every entry in this map IS a timer by construction now
-        // (no more `__timer_` prefix filtering needed: this map holds nothing
-        // else), so decaying is a plain nested `values_mut()` walk. Step
-        // 7.5-8 (D22): only a `Running` timer decays; crossing zero
-        // transitions it to `Fired` right here rather than leaving it as a
-        // negative `Running` value for `timer_done` to interpret later —
-        // `Fired`/`Cancelled`/`Consumed` are all terminal until a script
-        // acts on them, never touched by decay.
-        for entity_timers in ctx_state.timers.values_mut() {
-            for state in entity_timers.values_mut() {
-                if let TimerState::Running(remaining) = state {
-                    *remaining -= delta_time;
-                    if *remaining <= 0.0 {
-                        *state = TimerState::Fired;
-                    }
-                }
-            }
-        }
         let scripted: Vec<(i64, String)> =
             state.world.scripts.iter().map(|(id, s)| (*id as i64, s.path.clone())).collect();
         let ctx = ScriptCtx::new(ctx_state);

@@ -33,16 +33,14 @@ use std::rc::Rc;
 use rhai::Dynamic;
 use serde::{Deserialize, Serialize};
 
-use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use crate::components::Transform;
-use crate::math::Vec2;
 use crate::scripting::{
-    HudDraw, LogEntry, PassArgs, SceneInfo, SceneOp, WorldSnapshot, BUILTIN_PAUSE_KEY,
-    BUILTIN_PAUSE_SOURCE,
+    HudDraw, LogEntry, SceneInfo, SceneOp, WorldSnapshot, BUILTIN_PAUSE_KEY, BUILTIN_PAUSE_SOURCE,
 };
 use crate::world::EntityId;
 
-use super::{resolve_exit_path, Simulation, StepOutcome};
+use super::tick::PassInfo;
+use super::{resolve_exit_path, Simulation, TickOutput};
 
 /// One scene on the stack. Also what a save file stores for it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -65,27 +63,10 @@ fn started_default() -> bool {
     true
 }
 
-/// The input-side pieces of a step a scene pass needs.
-pub(super) struct SceneStepInput<'a> {
-    pub input: &'a InputSnapshot,
-    pub mouse: MouseSnapshot,
-    pub gamepad: &'a GamepadSnapshot,
-    pub camera_origin: Vec2,
-    pub sim_dt: f32,
-    pub elapsed: f32,
-    pub viewport: (usize, usize),
-}
-
 impl Simulation {
     /// Whether any scene on the stack pauses the world right now.
     pub fn world_paused(&self) -> bool {
         self.state.scenes.iter().any(|s| s.pauses_world)
-    }
-
-    /// Whether the world was paused when the current step began — what
-    /// play mode reads to hold physics for the rest of that step.
-    pub fn paused_this_step(&self) -> bool {
-        self.paused_this_step
     }
 
     /// The stack's scene names, bottom to top.
@@ -208,13 +189,13 @@ impl Simulation {
         self.sync_scene_view();
     }
 
-    /// The scene half of `step` — see this file's header for the rules.
+    /// The scene half of a tick — see this file's header for the rules.
     pub(super) fn run_scene_step(
         &mut self,
         snapshot: Rc<WorldSnapshot>,
-        input: SceneStepInput<'_>,
+        info: &PassInfo<'_>,
         logs: &mut Vec<LogEntry>,
-        outcome: &mut StepOutcome,
+        outcome: &mut TickOutput,
     ) {
         if self.state.scenes.is_empty() {
             // R112: the scene HUD queue is otherwise cleared only by a scene
@@ -247,17 +228,7 @@ impl Simulation {
             &mut self.state,
             snapshot,
             logs,
-            PassArgs {
-                delta_time: input.sim_dt,
-                elapsed: input.elapsed,
-                input: input.input.clone(),
-                mouse: input.mouse,
-                gamepad: input.gamepad.clone(),
-                spawns: &self.level.spawns,
-                camera_pos: input.camera_origin,
-                commands: BTreeMap::new(),
-                viewport_size: input.viewport,
-            },
+            info.args(&self.level.spawns, BTreeMap::new()),
             &calls,
         );
         self.apply_script_result(res, logs, outcome);

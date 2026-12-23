@@ -17,7 +17,7 @@
 //   - Compiled scripts and copies made for scripts to read. `ScriptEngine`
 //     builds them again from this.
 //   - What only this screen sees: `set_local` values, HUD drawings, sounds,
-//     animations being played back, the camera's smoothed position.
+//     how far an animation has been drawn, the camera's smoothed position.
 
 use std::collections::BTreeMap;
 
@@ -25,12 +25,13 @@ use rand::SeedableRng;
 use rhai::Dynamic;
 use serde::{Deserialize, Serialize};
 
-use crate::command::Command;
+use crate::command::{Command, WaitingPresses};
 use crate::components::AnimationClip;
 use crate::random::RandomStream;
 use crate::scheduler::TurnScheduler;
-use crate::scripting::{CameraSettings, TimerState};
+use crate::scripting::{AnimationEvent, CameraSettings, TimerState};
 use crate::simulation::scenes::SceneFrame;
+use crate::simulation::SIM_DT;
 use crate::ui::UiModel;
 use crate::world::{EntityId, World};
 
@@ -54,14 +55,23 @@ pub struct SimState {
     pub scheduler: TurnScheduler,
     /// How many turns local players have finished: `get_turn_number()`.
     pub turn_number: i64,
-    /// How many steps have run. `get_elapsed()` is this times the length of
-    /// one step, never a clock, so it comes out the same on every machine and
+    /// How many ticks have run. `get_elapsed()` is this times the length of
+    /// one tick, never a clock, so it comes out the same on every machine and
     /// at every frame rate (R16).
     pub step_count: u64,
     /// Where `random_*` has got to.
     pub random: RandomStream,
     /// `start_timer` timers, by the entity that started them.
     pub timers: BTreeMap<EntityId, BTreeMap<String, TimerState>>,
+    /// Entities whose `animate_…` is still playing, and for how many more
+    /// ticks. In a turn-based game their next turn waits for it (R148), so it
+    /// belongs to the game and not to the screen that draws it. New in step
+    /// 1-6; a save from before it has nothing playing.
+    #[serde(default)]
+    pub animations: BTreeMap<EntityId, u32>,
+    /// What was pressed during such a wait, for the turn that follows (D19).
+    #[serde(default)]
+    pub waiting_presses: WaitingPresses,
     /// Entities given a script by `set_script`, whose `on_start` runs at the
     /// beginning of the next step. A list, not a set: `set_script` twice in
     /// one pass means two calls.
@@ -108,6 +118,8 @@ impl SimState {
             step_count: 0,
             random: RandomStream::seed_from_u64(seed),
             timers: BTreeMap::new(),
+            animations: BTreeMap::new(),
+            waiting_presses: WaitingPresses::default(),
             waiting_for_on_start: Vec::new(),
             stopped_scripts: BTreeMap::new(),
             graph_scripts: BTreeMap::new(),
@@ -116,5 +128,63 @@ impl SimState {
             camera: CameraSettings::default(),
             camera_entity: None,
         }
+    }
+
+    /// Whether an `animate_…` of `id` is still playing: `is_animating(id)`.
+    pub fn is_animating(&self, id: EntityId) -> bool {
+        self.animations.contains_key(&id)
+    }
+
+    /// Starts counting an animation a script asked for. A shorter one does not
+    /// cut a longer one off: a flash during a slide leaves the slide's wait.
+    pub(crate) fn start_animation(&mut self, event: &AnimationEvent) {
+        let (id, ticks) = (event.entity(), ticks_in(event.duration()));
+        if ticks > 0 && self.world.transforms.contains_key(&id) {
+            let left = self.animations.entry(id).or_insert(0);
+            *left = ticks.max(*left);
+        }
+    }
+
+    /// One tick less to wait for every animation.
+    pub(crate) fn count_down_animations(&mut self) {
+        self.animations.retain(|_, left| {
+            *left = left.saturating_sub(1);
+            *left > 0
+        });
+    }
+
+    /// Moves every running timer on by `seconds`. One that reaches zero has
+    /// fired, and stays that way until a script asks `timer_done` (D22).
+    pub(crate) fn count_down_timers(&mut self, seconds: f32) {
+        for timer in self.timers.values_mut().flat_map(|of_entity| of_entity.values_mut()) {
+            if let TimerState::Running(left) = timer {
+                *left -= seconds;
+                if *left <= 0.0 {
+                    *timer = TimerState::Fired;
+                }
+            }
+        }
+    }
+}
+
+/// How many whole ticks an animation of `seconds` takes, rounded up. The
+/// little bit taken off is for lengths like `5.0 / 60.0`, which come out a
+/// hair above 5. Zero, below zero and not-a-number are no wait at all.
+fn ticks_in(seconds: f32) -> u32 {
+    // A cast from float to int stops at the limits and turns NaN into 0.
+    (seconds / SIM_DT - 0.001).ceil() as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn animations_last_whole_ticks_rounded_up() {
+        assert_eq!(ticks_in(5.0 / 60.0), 5);
+        assert_eq!(ticks_in(0.06), 4); // 3.6 ticks
+        assert_eq!(ticks_in(1.0), 60);
+        assert_eq!([ticks_in(0.0), ticks_in(-1.0), ticks_in(f32::NAN)], [0, 0, 0]);
+        assert_eq!(ticks_in(f32::INFINITY), u32::MAX);
     }
 }

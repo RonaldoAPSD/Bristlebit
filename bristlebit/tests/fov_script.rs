@@ -11,7 +11,7 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::fov::FovVisibility;
 use bristlebit_sim::layers::LayerRegistry;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 
 /// Two 5x5 rooms side by side (x 1..=5 and 9..=13, y 1..=5) joined by a
 /// corridor along y = 3, inside a wall-filled 15x7 map; the player starts
@@ -61,15 +61,12 @@ fn project(tag: &str, src: &str) -> H {
 
 impl H {
     fn step(&mut self) {
-        let out = self.sim.step(StepInput {
+        let out = self.sim.tick(TickInput {
             input: &InputSnapshot::default(),
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: 0.0,
             viewport_w: 40,
             viewport_h: 20,
         });

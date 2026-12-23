@@ -42,7 +42,7 @@ pub trait LevelSource {
     /// to, concatenated.
     fn read_to_string(&self, path: &str) -> Result<String, String>;
     /// Loads and parses a whole level file — what a level transition
-    /// (`late_step`'s exit-tile handling, `ctx.load_level` via
+    /// (an exit tile, or `ctx.load_level` via
     /// `apply_script_result`) needs.
     fn load_level(&self, path: &str) -> Result<LevelData, String>;
 }

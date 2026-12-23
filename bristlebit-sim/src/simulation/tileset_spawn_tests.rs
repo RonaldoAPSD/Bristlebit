@@ -201,7 +201,7 @@ fn an_animated_tile_plays_its_project_clip_as_a_rects_animation() {
 #[test]
 fn an_animated_tiles_frame_advances_with_simulation_steps() {
     use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-    use crate::simulation::StepInput;
+    use crate::simulation::TickInput;
     let level = level_with(vec![clip_tile(2, "torch")]);
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(files_with_torch_clip()));
@@ -210,16 +210,13 @@ fn an_animated_tiles_frame_advances_with_simulation_steps() {
     let input = InputSnapshot::default();
     let gamepad = GamepadSnapshot::default();
     // 4 fps: 0.3 s of 1/60 steps crosses one frame boundary.
-    for i in 0..18 {
-        sim.step(StepInput {
+    for _ in 0..18 {
+        sim.tick(TickInput {
             input: &input,
             mouse: MouseSnapshot::default(),
             gamepad: &gamepad,
             external_commands: &[],
-            animating: &[],
             camera_origin: Vec2::ZERO,
-            sim_dt: 1.0 / 60.0,
-            elapsed: i as f32 / 60.0,
             viewport_w: 10,
             viewport_h: 10,
         });

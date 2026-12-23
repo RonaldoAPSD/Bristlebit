@@ -5,18 +5,9 @@
 // `scheduler` alongside `sim`/`commands` under the future `bristlebit-sim`
 // crate.
 //
-// DEVIATION FROM THE PLAN'S OWN SKETCH: the plan's pseudocode has this type
-// itself decide "AwaitingCommand" vs "run on_turn", threaded through
-// `sim::step`'s generic `GameState`/`StepResult` types. That would mean
-// teaching the fully-generic `sim::step` (used by every `GameState`, not
-// just `PlayState`) about `Actor`/`Controller` — a `PlayState`-specific
-// concept `sim.rs` otherwise knows nothing about. Instead this type stays a
-// dumb ordering primitive (`peek`/`advance`/`insert`/`remove`);
-// `PlayState::update` (play.rs) owns the actual "is the front actor local,
-// does it have a command yet" policy, using `World::actors` directly. Same
-// observable behavior — one actor's turn resolved per step, render-and-wait
-// when a local actor has nothing queued yet — for a smaller diff to the
-// generic engine plumbing.
+// Only the order is kept here (`peek`/`advance`/`insert`/`remove`). Whether the
+// actor in front may act yet, because it has a command or its animation is
+// over, is decided by `run_level_scripts` (simulation/step.rs).
 
 use std::collections::BTreeSet;
 
@@ -24,6 +15,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::components::Controller;
 use crate::world::EntityId;
+
+/// Whether a game runs in real time or in turns. Both run 60 ticks a second,
+/// and timers, `on_update` and clips go on in both.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+pub enum GameplayLoop {
+    /// Things move by their velocity, and touch, on every tick.
+    #[default]
+    RealTime,
+    /// Nothing moves by velocity, and collisions are looked for only when a
+    /// turn was taken. An actor's turn waits for its own animation.
+    TurnBased,
+}
 
 /// Every actor in this phase costs exactly this much "energy" per turn —
 /// see the plan's `Energy`/`ActionCost`/`Declared` note in §5f; only

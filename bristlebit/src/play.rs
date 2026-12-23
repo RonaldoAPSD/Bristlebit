@@ -1,27 +1,21 @@
 // play.rs — Play mode: run a level built from a LevelData file.
 //
-// Phase 5.5 (docs/bristlebit-phase5.5-plan.md Part 2): the actual simulation —
-// scripts, the turn scheduler, World mutation, the whole
-// on_input/on_update/on_turn/on_collide orchestration — moved into
-// `bristlebit_sim::simulation::Simulation`, which `PlayState` now owns and
-// delegates to on every `update`/`late_update`/`on_start` call. What's left
-// here is genuinely presentation: the camera (follow/lerp/clamp), particles,
-// camera shake, the FPS counter and F3 debug overlay, audio playback, and
-// drawing. See `simulation.rs`'s own header comment (`bristlebit-sim`) for the
-// full reasoning — why this split, and why `sim.rs`/`GameState`/
-// `UpdateContext`/the editor are all untouched by it.
+// The game itself (scripts, turns, physics, collisions) is a `Simulation`,
+// which `PlayState` owns and ticks once per `update`. What is left here is
+// presentation: the camera (follow/lerp/clamp), particles, camera shake, the
+// FPS counter and F3 debug overlay, audio playback, and drawing.
 
 mod animation;
 // Step 9-2: the per-frame camera follow — see that file's header.
 mod camera_ctl;
 // Step 9-3: drawing script menus and dialogue — see that file's header.
 mod ui_draw;
-// Step 9-1: apply_outcome/flush_audio — see that file's header.
+// Step 9-1: apply_output/flush_audio — see that file's header.
 mod outcome;
 mod overlay_draw;
 mod render; // Step 9.6-3
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::BTreeMap;
 
 use crate::camera::Camera;
 use crate::engine::{GameState, RenderContext, Transition, UpdateContext};
@@ -33,10 +27,10 @@ use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::math::{Rect, Vec2};
 use bristlebit_sim::save::SaveState;
+use bristlebit_sim::scheduler::GameplayLoop;
 use bristlebit_sim::scripting::LogEntry;
-use bristlebit_sim::simulation::{Simulation, StepInput};
+use bristlebit_sim::simulation::{Simulation, TickInput};
 use bristlebit_sim::state::SimState;
-use bristlebit_sim::world::{EntityId, World};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use render::{
@@ -76,7 +70,7 @@ pub struct Particle {
 // ── PlayState ─────────────────────────────────────────────────────────────────
 
 // ShakeState lives in scripting/types.rs (bristlebit-sim) — it's a
-// scripting-facing value (ctx.shake_camera queues one, StepOutcome carries
+// scripting-facing value (ctx.shake_camera queues one, TickOutput carries
 // it out), not something PlayState itself defines the shape of.
 pub use bristlebit_sim::scripting::ShakeState;
 
@@ -106,37 +100,14 @@ pub struct PlayState {
     /// `script_camera_origin` for the one place that reads it back out.
     pub camera: Camera,
     pub particles: Vec<Particle>,
-    /// In-flight visual playback for the animation queue (Phase 5.5 Part 3,
-    /// docs/bristlebit-phase5.5-plan.md) — see `apply_outcome` for how a
-    /// script's `ctx.animate_move`/etc. requests land here, `update` for how
-    /// the sim is gated on this per actor (D20 fix, not globally — see that
-    /// defect's note in docs/bristlebit-refactor-plan.md §3), and
-    /// `render`/`animation.rs` for how it's drawn without ever touching
-    /// `World`. Multiple entities' animations coexist here freely and drain
-    /// independently — `apply_outcome` just pushes, never assumes empty.
+    /// The animations being shown (`ctx.animate_move` and so on). Only how far
+    /// each has got on screen: how long a turn waits for one is counted by the
+    /// simulation, in ticks (`SimState::animations`, R148). Several entities'
+    /// animations play side by side.
     animations: Vec<PlayingAnimation>,
-    /// Presses/clicks/gamepad-button-presses claimed by `bristlebit::sim::step`
-    /// (untouched, generic per-frame pump)'s unconditional `consume_step()`
-    /// calls during a frame where the scheduler's front actor still had an
-    /// animation of its own in flight and `update` never called
-    /// `Simulation::step` at all — found live (D19,
-    /// docs/bristlebit-refactor-plan.md §3) as "player movement feels bad while
-    /// an enemy is animating": `consume_step()` claims and clears a buffered
-    /// press whether or not anything downstream reads it, so a tap made
-    /// mid-animation was silently discarded rather than merely delayed —
-    /// see `update`'s own comment on the fix. Only `pressed` needs carrying
-    /// forward, never `held` (that's live physical state, always correct
-    /// fresh on whichever frame finally reads it). D20's per-actor gate
-    /// (below) made these frames far rarer than they used to be, but not
-    /// impossible — a player holding a direction key fast enough to catch
-    /// up to an enemy still finishing its own previous animation still hits
-    /// this path, so the buffer stays exactly as necessary as it always was.
-    buffered_pressed: BTreeSet<String>,
-    buffered_mouse_pressed: (bool, bool),
-    buffered_gamepad_pressed: HashSet<(usize, String)>,
     /// Drives particle velocity/life at spawn time (defect D3) — the one
     /// draw site here at a deterministic once-per-sim-step cadence
-    /// (`apply_outcome`). Seeded once from the level seed, never
+    /// (`apply_output`). Seeded once from the level seed, never
     /// reallocated from OS entropy. R15 (7A-5): shake jitter used to draw
     /// from this same stream inside `render` (once per real frame, making
     /// particle spawns frame-rate dependent) — shake now uses `render_rng`.
@@ -187,9 +158,6 @@ impl PlayState {
             camera: Camera::new(0.0, 0.0), // real dimensions set every update()
             particles: Vec::new(),
             animations: Vec::new(),
-            buffered_pressed: BTreeSet::new(),
-            buffered_mouse_pressed: (false, false),
-            buffered_gamepad_pressed: HashSet::new(),
             rng: SmallRng::seed_from_u64(seed.wrapping_add(PLAYSTATE_RNG_SEED_OFFSET)),
             render_rng: SmallRng::seed_from_u64(seed ^ RENDER_RNG_SEED_OFFSET),
             pixels_per_unit: crate::project::default_pixels_per_unit(),
@@ -261,6 +229,7 @@ impl PlayState {
     /// What `bristlebit-app` calls; the single setters stay for tests.
     pub fn apply_play_settings(&mut self, settings: &crate::project::PlaySettings) {
         self.set_pixels_per_unit(settings.pixels_per_unit);
+        self.sim.set_gameplay_loop(settings.gameplay_loop);
         self.set_turn_model(settings.turn_model);
         self.sim.set_ai_turns_per_step(settings.ai_turns_per_step); // Step 9.5-3
         self.set_world_cell(settings);
@@ -286,11 +255,34 @@ impl PlayState {
     /// and (added to the mouse's screen cell) `get_mouse_world_x/y` both key
     /// off this. Rounded to whole cells, matching the precision scripts have
     /// always seen; only the render path benefits from `self.camera`'s true
-    /// float precision. A dedicated method so `update`/`late_update` don't
-    /// hand-duplicate this formula.
+    /// float precision.
     fn script_camera_origin(&self) -> Vec2 {
         let tl = self.camera.top_left();
         Vec2::new(tl.x.round(), tl.y.round())
+    }
+}
+
+impl PlayState {
+    /// Moves on everything that is only looks by `dt` seconds: camera shake,
+    /// the camera, animations being shown and particles. Scripts read none of
+    /// it back except the camera's place, which step 1-8 takes care of.
+    fn advance_looks(&mut self, dt: f32, viewport_width: usize, viewport_height: usize) {
+        if self.shake_timer > 0.0 {
+            self.shake_timer -= dt;
+            if self.shake_timer <= 0.0 {
+                self.shake_state = None;
+            }
+        }
+        // Step 9-2: what the camera follows, its zoom, bounds and speed are
+        // set by scripts — see `play/camera_ctl.rs`.
+        self.update_camera(dt, viewport_width, viewport_height);
+        self.animations.retain_mut(|a| a.advance(dt));
+        self.particles.retain_mut(|p| {
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            p.life > 0.0
+        });
     }
 }
 
@@ -300,196 +292,65 @@ impl GameState for PlayState {
         self.script_log.extend(logs);
     }
 
+    /// The looks of a turn-based game move with the screen, so that a camera
+    /// glide is smooth on a fast one. In real time they move with the ticks,
+    /// below: there, everything the camera follows does too, and the two at
+    /// different speeds would shake against each other.
+    fn advance_frame(&mut self, frame_dt: f32, viewport_width: usize, viewport_height: usize) {
+        if frame_dt > 0.0 {
+            self.fps = self.fps * 0.9 + (1.0 / frame_dt) * 0.1;
+        }
+        if self.sim.gameplay_loop() == GameplayLoop::TurnBased {
+            self.advance_looks(frame_dt, viewport_width, viewport_height);
+        }
+    }
+
+    fn is_leaving(&self) -> bool {
+        self.pending_transition.is_some()
+    }
+
+    /// One tick: what the keys do outside the game, then the game's own tick,
+    /// which has the whole order of things (`Simulation::tick`).
     fn update(&mut self, ctx: UpdateContext) {
-        // R16 (7A-5): `ctx.elapsed` deliberately not bound — see sim_elapsed below.
         let UpdateContext {
             input,
             mouse,
+            gamepad,
             delta_time,
-            frame_delta_time,
             viewport_width,
             viewport_height,
-            turn_triggered,
             audio,
             ..
         } = ctx;
 
-        // FPS counter and shake-timer decay are presentation only (the F3
-        // debug overlay, the render-time shake jitter) — never read back by
-        // scripts — so they use frame_delta_time (real wall-clock), not
-        // delta_time (the fixed sim step). See UpdateContext::frame_delta_time's
-        // own doc comment.
-        if frame_delta_time > 0.0 {
-            self.fps = self.fps * 0.9 + (1.0 / frame_delta_time) * 0.1;
-        }
-        if self.shake_timer > 0.0 {
-            self.shake_timer -= frame_delta_time;
-            if self.shake_timer <= 0.0 {
-                self.shake_state = None;
-            }
-        }
-
         // Step 9-1: Esc opens the pause scene when no scene is open (an
         // open scene gets Esc in its own `on_input` instead). Not a return:
-        // the step below runs, starting the scene this same frame — and a
-        // scene never gets `on_input` on the step it was pushed, so this
+        // the tick below runs, starting the scene this same frame — and a
+        // scene never gets `on_input` on the tick it was pushed, so this
         // same Esc press can't immediately close it again.
         if input.just_pressed(Key::Escape) {
             self.sim.request_pause(&mut self.script_log);
         }
-
         if input.just_pressed(Key::F3) {
             self.show_debug = !self.show_debug;
         }
 
-        // Step 9-2 (docs/bristlebit-master-plan.md §5.8): what the camera
-        // follows, its zoom, bounds and speed are script-set now — see
-        // `play/camera_ctl.rs`.
-        self.update_camera(frame_delta_time, viewport_width, viewport_height);
-
-        // Phase 5.5 Part 3 (docs/bristlebit-phase5.5-plan.md) gated the whole
-        // scheduler on the WHOLE animation queue being empty — no actor's
-        // turn could resolve while ANY entity's animation was still
-        // draining, even one that had nothing to do with whoever was about
-        // to act next. Defect D20 (docs/bristlebit-refactor-plan.md §3): with
-        // several actors acting in one round (floor2's 3 rats), that meant
-        // paying every one of their animation durations back to back —
-        // 3×0.08s = up to 240ms of the player's input going nowhere, every
-        // single round, reported live as "movement feels bad when taking
-        // turns with the enemy." Fixed by gating PER ACTOR instead: only the
-        // specific actor about to act next (`current_actor()`) needs its OWN
-        // prior animation to have finished — a different actor's turn
-        // resolves immediately regardless of what's still playing, so their
-        // animations overlap in real time instead of stacking. This still
-        // can't let the same actor receive a second `animate_move` before
-        // its first one finishes (the one thing the old global gate
-        // actually had to prevent, per the Phase 5.5 Part 3 comment this
-        // replaces) — `current_actor()` only changes to a NEW actor once the
-        // current one's turn has fully resolved, so checking "is the actor
-        // *now* at the front still animating" is exactly "has THIS actor's
-        // own most recent animation finished," never anyone else's. The
-        // player's own movement is deliberately never animated (see
-        // `enemy.rhai`'s header comment), so the player is never gated
-        // by this at all — turn resolution resumes the instant it's
-        // genuinely the player's turn again, not after a fixed animation
-        // tax paid on enemies' behalf.
-        //
-        // Draining on `frame_delta_time` (real wall-clock), not `delta_time`
-        // (the fixed sim step), is what makes an animation last a fixed
-        // real-world duration regardless of the sim's own cadence — same
-        // category as the camera lerp/particle motion above. Camera/
-        // particles/audio keep flowing either way ("letting render frames
-        // continue" per the plan) — only stepping itself is gated, and now
-        // only for the one actor it actually needs to wait on.
-        self.animations.retain_mut(|a| a.advance(frame_delta_time));
-        let front_is_animating = self
-            .sim
-            .current_actor()
-            .map(|id| self.animations.iter().any(|a| a.entity == id))
-            .unwrap_or(false);
-
-        if front_is_animating {
-            // Defect D19 (docs/bristlebit-refactor-plan.md §3): `bristlebit::sim::step`
-            // already called `input`/`mouse`/`gamepad`'s `consume_step()`
-            // *before* this method even ran, unconditionally — that's what
-            // actually claims a buffered press and clears it from the
-            // buffer, whether or not we go on to read it. Left alone, a key
-            // tapped while the front actor's animation is playing would be
-            // claimed here and then never looked at, vanishing instead of
-            // merely waiting — the buffer's whole "survives a frame that ran
-            // zero steps" guarantee (§4.1) didn't anticipate a step that
-            // runs but chooses not to consume input. Folding this frame's
-            // just-pressed sets into our own buffer, merged into the real
-            // step below once this actor's animation drains, restores that
-            // guarantee. D20's per-actor gate made this path far rarer than
-            // it used to be (see this struct's `buffered_pressed` field doc
-            // comment), but not impossible.
-            self.buffered_pressed.extend(input.snapshot().pressed);
-            let ms = mouse.snapshot();
-            self.buffered_mouse_pressed.0 |= ms.pressed.0;
-            self.buffered_mouse_pressed.1 |= ms.pressed.1;
-            self.buffered_gamepad_pressed.extend(ctx.gamepad.snapshot().pressed);
-        } else {
-            let camera_origin = self.script_camera_origin();
-            let mut input_snapshot = input.snapshot();
-            input_snapshot.pressed.extend(std::mem::take(&mut self.buffered_pressed));
-
-            let mut mouse_snapshot = mouse.snapshot();
-            mouse_snapshot.pressed.0 |= self.buffered_mouse_pressed.0;
-            mouse_snapshot.pressed.1 |= self.buffered_mouse_pressed.1;
-            self.buffered_mouse_pressed = (false, false);
-
-            let mut gamepad_snapshot = ctx.gamepad.snapshot();
-            gamepad_snapshot.pressed.extend(std::mem::take(&mut self.buffered_gamepad_pressed));
-
-            // No externally-supplied commands from real play — that's the
-            // seam `tests/external_commands.rs` exercises directly against
-            // `Simulation`, not something `PlayState` itself ever needs to feed.
-            // R16 (7A-5): step_count is read before this call.
-            let sim_elapsed = self.sim.state.step_count as f32 * delta_time;
-            // Step 7.5-7 (docs/bristlebit-master-plan.md §5.6): what
-            // `ctx.is_animating(id)` reads — see `StepInput::animating`'s
-            // own doc comment (simulation.rs) for why this crosses the
-            // sim/presentation boundary as a borrowed snapshot rather than
-            // `Simulation` owning the queue itself.
-            let animating: Vec<EntityId> = self.animations.iter().map(|a| a.entity).collect();
-            let outcome = self.sim.step(StepInput {
-                input: &input_snapshot,
-                mouse: mouse_snapshot,
-                gamepad: &gamepad_snapshot,
-                external_commands: &[],
-                animating: &animating,
-                camera_origin,
-                sim_dt: delta_time,
-                elapsed: sim_elapsed,
-                viewport_w: viewport_width,
-                viewport_h: viewport_height,
-            });
-
-            *turn_triggered = outcome.turn_triggered;
-            self.apply_outcome(outcome);
+        // Before the tick, so that scripts see where the camera is now.
+        if self.sim.gameplay_loop() == GameplayLoop::RealTime {
+            self.advance_looks(delta_time, viewport_width, viewport_height);
         }
 
-        // Particles are cosmetic and never read back by scripts (same
-        // category as the camera lerp/shake above), so they move at real
-        // wall-clock speed rather than the fixed sim step.
-        self.particles.retain_mut(|p| {
-            p.x += p.vx * frame_delta_time;
-            p.y += p.vy * frame_delta_time;
-            p.life -= frame_delta_time;
-            p.life > 0.0
+        let output = self.sim.tick(TickInput {
+            input: &input.snapshot(),
+            mouse: mouse.snapshot(),
+            gamepad: &gamepad.snapshot(),
+            // Nobody else gives orders in local play; a network will (Phase 6).
+            external_commands: &[],
+            camera_origin: self.script_camera_origin(),
+            viewport_w: viewport_width,
+            viewport_h: viewport_height,
         });
-        self.flush_audio(audio);
-    }
-
-    fn late_update(&mut self, ctx: UpdateContext) {
-        // R16 (7A-5): step_count is unchanged since update() ran this step.
-        let UpdateContext {
-            events,
-            prev_positions,
-            delta_time,
-            viewport_width,
-            viewport_height,
-            audio,
-            ..
-        } = ctx;
-        let sim_elapsed = self.sim.state.step_count as f32 * delta_time;
-
-        // self.camera was already refreshed this step by the preceding
-        // update() call (see engine.rs's per-step order: update, physics,
-        // collisions, late_update) — no need to recompute it here, just
-        // read the same origin update() already used.
-        let camera_origin = self.script_camera_origin();
-        let outcome = self.sim.late_step(
-            &*events,
-            prev_positions,
-            camera_origin,
-            delta_time,
-            sim_elapsed,
-            viewport_width,
-            viewport_height,
-        );
-        self.apply_outcome(outcome);
+        self.apply_output(output);
         self.flush_audio(audio);
     }
 
@@ -522,7 +383,7 @@ impl GameState for PlayState {
         // the loop below can look up a position/tint/shake override per
         // command without ever touching `World` — grid state has already
         // resolved (see play/animation.rs's own header comment).
-        let overrides = RenderOverrides::build(&self.animations);
+        let overrides = RenderOverrides::build(&self.animations, world);
 
         // Step 8-1: tilemap cells only inside the camera's view (one cell
         // of slack is `Tilemap::visible_cells`' own, for shake/rounding).
@@ -693,16 +554,6 @@ impl GameState for PlayState {
         // ScriptEngine::run_scripts's own clear for why: clearing on every
         // render, regardless of whether a script actually ran that frame,
         // made a script's drawn HUD vanish the instant the game paused.
-    }
-
-    /// Step 9-1: while a world-pausing scene was on top at the start of
-    /// this step, the engine skips physics and the late phase too.
-    fn world_paused(&self) -> bool {
-        self.sim.paused_this_step()
-    }
-
-    fn world_mut(&mut self) -> Option<&mut World> {
-        Some(&mut self.sim.state.world)
     }
 
     fn take_persistent(&mut self) -> BTreeMap<String, rhai::Dynamic> {

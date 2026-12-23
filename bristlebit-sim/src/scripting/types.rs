@@ -213,19 +213,36 @@ pub enum TimerWrite {
     Consume,
 }
 
-/// One visual event a resolved action emitted. Durations are REAL SECONDS,
-/// with no relationship to simulation time — a 100-cost turn may animate
-/// for 0.1s or 1.0s with identical game consequences, since the state this
-/// describes has already resolved in the sim. Keeping durations separate
-/// from simulation cost is what would let a future "fast-forward
-/// animations" setting exist without touching balance (see
-/// `docs/bristlebit-scripting-api.md` §7's existing note on this for the
-/// turn-cost/animation-duration split).
+/// One visual event a resolved action emitted. The state it describes has
+/// already changed; this is only what to show. Durations are in seconds and
+/// have nothing to do with what a turn costs: a 100-cost turn may take 0.1 s
+/// or 1 s to show. In a turn-based game the actor's next turn waits for it,
+/// counted in ticks (`SimState::animations`).
+///
+/// `from` and `to` are what `get_x` and `set_position` use, so for an entity
+/// attached to another they are measured from its parent (R169).
 #[derive(Debug, Clone)]
 pub enum AnimationEvent {
     Move { entity: EntityId, from: crate::math::Vec2, to: crate::math::Vec2, duration: f32 },
     Flash { entity: EntityId, color: Color, duration: f32 },
     Shake { entity: EntityId, duration: f32 },
+}
+
+impl AnimationEvent {
+    pub fn entity(&self) -> EntityId {
+        match self {
+            Self::Move { entity, .. } | Self::Flash { entity, .. } | Self::Shake { entity, .. } => {
+                *entity
+            }
+        }
+    }
+    pub fn duration(&self) -> f32 {
+        match self {
+            Self::Move { duration, .. }
+            | Self::Flash { duration, .. }
+            | Self::Shake { duration, .. } => *duration,
+        }
+    }
 }
 
 /// Camera shake request/state — `ctx.shake_camera` queues one, PlayState reads

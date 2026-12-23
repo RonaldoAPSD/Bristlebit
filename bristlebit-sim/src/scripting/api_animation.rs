@@ -10,10 +10,10 @@
 //
 // Grid/game state has already resolved by the time any of these are
 // called — a script calls `ctx.set_position`/despawn/etc. for the real
-// consequence same as always, then queues one of these purely to tell the
-// presentation layer (`bristlebit::play::PlayState`) what to show while real
-// time passes. None of this is read back by the sim; see
-// `AnimationEvent`'s own doc comment (scripting/types.rs).
+// consequence same as always, then queues one of these purely to say what to
+// show meanwhile. The one thing the game itself does with it is wait: in a
+// turn-based game, the actor's next turn comes after its animation has played
+// (`SimState::animations`).
 
 use super::api::ScriptCtx;
 use super::types::AnimationEvent;
@@ -23,7 +23,9 @@ impl ScriptCtx {
     /// `set_position` this same call makes takes effect — deferred writes,
     /// same rule as every other `get_*` in api.rs), not passed by the
     /// caller, so a script can't accidentally desync the animation's start
-    /// point from where the entity actually was.
+    /// point from where the entity actually was. Both ends are the numbers
+    /// `get_x` gives and `set_position` takes, so for an entity attached to
+    /// another they are measured from its parent (R169).
     pub fn animate_move(&mut self, id: i64, to_x: f64, to_y: f64, duration: f64) {
         let mut state = self.inner.borrow_mut();
         let (from_x, from_y) = state.positions.get(&id).copied().unwrap_or((0.0, 0.0));
@@ -56,22 +58,8 @@ impl ScriptCtx {
         });
     }
 
-    /// Step 7.5-7 (docs/bristlebit-master-plan.md §5.6): whether `id` has an
-    /// in-flight `PlayingAnimation` in `bristlebit::play::PlayState`'s own
-    /// queue this real step — see `ScriptState::animating`'s own doc
-    /// comment (state.rs) for exactly which passes populate it.
-    ///
-    /// This used to be permanently `false`: `PlayState::update` skips
-    /// calling `Simulation::step` at all while the SCHEDULER'S FRONT actor
-    /// is still animating (docs/bristlebit-phase5.5-plan.md Part 3), so no
-    /// script could ever observe that ONE entity's animation in progress —
-    /// by the time any script ran again, it had already finished. That
-    /// gate is (and stays) per-actor, though, not whole-queue: a step can
-    /// still run normally while a DIFFERENT entity's animation lingers in
-    /// the queue (an enemy whose `animate_move` outlives its own turn,
-    /// say), and `is_animating` can genuinely answer `true` for THAT
-    /// entity from any other script that asks — the case this always
-    /// honestly could have covered, once the real membership data existed.
+    /// Whether an animation of `id` was still playing when this pass began.
+    /// Any entity's, not only the script's own.
     pub fn is_animating(&mut self, id: i64) -> bool {
         self.inner.borrow_mut().animating.contains(&id)
     }
