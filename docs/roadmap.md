@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-3. Skip three steps that are waiting: 1-0 (two renames Pichu does at home), 1-2 (only a Linux check is left) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-3. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -72,7 +72,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | --- | --- | --- |
 | `[~]` **1-0** | Rename the engine to Bristlebit everywhere. The code is done; the GitHub repository and the PC folder are still to be renamed (see [log.md](log.md)) | No file, folder or screen shows the old name, and every test still passes |
 | `[x]` **1-1** | Repository: `main` fast-forwarded to `claude`, Phase 9.6 tagged `v0.5.12` at `982d89c`, Rust version pinned, code formatted once, automatic CI turned off until 1-14, and the hedgehog icon from `branding/` on the program and the editor window (R40, R53, R151) | Formatting, the tests, `check.ps1` and three replay runs pass, and the taskbar shows the hedgehog |
-| `[~]` **1-2** | Lost work and crashes: R123, R124, R140, R152, R153, R157, R163, R164, R165, and two found on the way: R166, R167. All done but R163: its fix is in, but has no test and has never run on Linux. Check it with 1-14, then mark this done | Each has a named test, and closing with unsaved work asks first |
+| `[x]` **1-2** | Lost work and crashes: R123, R124, R140, R152, R153, R157, R163, R164, R165, and two found on the way: R166, R167 | Each has a named test, and closing with unsaved work asks first |
 | `[ ]` **1-3** | Wrong behaviour: R129 to R136, R138 | Each has a named test |
 | `[ ]` **1-4** | Node graph bugs: R143 to R146 | A counter, a score and a dice roll work as graphs |
 | `[ ]` **1-5** | One `SimState` holding the whole game: R126, R127, R139 | Save, reload, run 500 ticks: identical to never having saved, in the roguelike and in Ember Front |
@@ -84,7 +84,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[ ]` **1-11** | A small UI kit for the editor and for games, with the Inspector rebuilt on it | The Inspector works by mouse and keyboard, and an idle editor draws nothing |
 | `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-13** | The panel system: five places around the work area, two panels stacked on one side, a preview while dragging, panels that shrink to the edge, and a saved layout. Stats is removed. Needs 1-11 (R98, R158, R159, R162) | A dropped panel is always visible, and closing and reopening the editor brings back the same layout |
-| `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). Try the engine on Linux without Vulkan (R163). **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
+| `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). On Linux, CI also starts the engine on a virtual screen with the Vulkan drivers hidden and confirms it is still running after a few seconds. That is R163's test. **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
 
 Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. Each step is its own commit, and the engine runs after every one.
 
@@ -174,7 +174,7 @@ The developer chooses how players connect, for each game. If Phase 6 has to shri
 | `[ ]` **7-4** | README, website or store page, licences for bundled art and sound | A stranger can download and start |
 | `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |
 | `[ ]` **7-6** | An updater for people who download directly. It is a separate small program, asks first, and is never part of an exported game | An older version updates itself in one click, and a failed update leaves the old one working |
-| `[ ]` **7-7** | Cleanup: dead code, stale comments, a final speed check | The ASCII demo holds 60 frames a second on a 2-core computer, and a release candidate is tagged |
+| `[ ]` **7-7** | Cleanup: dead code, stale comments, a final speed check. Try the engine on a real old computer without Vulkan | The ASCII demo holds 60 frames a second on a 2-core computer, and a release candidate is tagged |
 | `[ ]` **7-8** | Public test: the release candidate goes on itch.io, and what people report gets fixed | Two weeks pass with no open S1 or S2 defect, then 1.0 is tagged |
 
 After 1.0: real-time online play, more than two players online, a translation screen, a Steam release, browser and mobile export, lighting and custom shaders, physics joints, and add-ons made by other people.

@@ -19,7 +19,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
-| R163 | S2 | Without a Vulkan driver the engine exits at start on Linux: "gl not compatible with provided surface". **A fix went in with 1-2, but it has no test and has never run on Linux:** the window is now passed as the display handle, and the engine asks only for WebGL2-level limits. Try it on Linux without Vulkan and on an old computer, then delete this row | `renderer/mod.rs`, `Renderer::new` | 1-14 |
 | R129 | S2 | Spatial queries use a child's local position, not its world position | `state.rs:207`, `api_spatial.rs` | 1-3 |
 | R130 | S2 | Non-ASCII HUD text and glyphs draw the wrong character | `backend/draw.rs:42`, `:94` | 1-3 |
 | R131 | S2 | Escape closes a menu and opens the pause menu | `play.rs:358` | 1-3 |
