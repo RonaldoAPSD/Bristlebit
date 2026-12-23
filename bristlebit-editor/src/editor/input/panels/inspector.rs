@@ -150,6 +150,7 @@ impl EditorState {
                                 self.graph_view_oy = 3;
                                 self.graph_selected_node = None;
                                 self.graph_connecting = None;
+                                self.graph_notice = None;
                                 self.graph_palette_open = None;
                             }
                             Some(WidgetId::InspectorRow(InspectorField::Glyph)) => {

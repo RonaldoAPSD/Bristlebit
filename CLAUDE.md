@@ -57,7 +57,7 @@ cargo test --workspace
 
 `scripts/doc-check.ps1` fails if these fall behind the code.
 
-- Level format: `LEVEL_FORMAT_VERSION` (currently 7), in `bristlebit-sim/src/level.rs`
+- Level format: `LEVEL_FORMAT_VERSION` (currently 8), in `bristlebit-sim/src/level.rs`
 - Scripting: 268 registered functions, `API_VERSION` 7
 
 ## Key Source Locations

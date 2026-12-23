@@ -5,12 +5,7 @@
 // phase touched it, and 1f's undo-batching tests would have pushed it well
 // further over. The production code below is unchanged from the single-file
 // version; only the `#[cfg(test)] mod tests { ... }` block moved out to its
-// own file. `migrate_graph_sidecars` moved out to `graph_sidecars.rs` (7D-3,
-// docs/bristlebit-master-plan.md §5.4, declared alongside `export.rs` near the
-// bottom of this file) once the R70 fix (`switch_to_level`'s theme/font/
-// prefs carry-over) left no room under the 750-line hard limit — see that
-// file's own header comment for why it's not folded into the pre-existing
-// `export.rs` (a different feature).
+// own file.
 
 use super::commands::Command;
 use super::palette::same_paint;
@@ -86,8 +81,7 @@ impl EditorState {
     /// Saves the level. `false` when it could not be written; the reason is
     /// then in the message bar and the level is still marked unsaved.
     pub(super) fn save(&mut self) -> bool {
-        let mut data = self.grid.to_level_data();
-        self.migrate_graph_sidecars(&mut data);
+        let data = self.grid.to_level_data();
         match data.save(&self.save_path) {
             Ok(()) => {
                 self.unsaved = false;
@@ -119,9 +113,6 @@ impl EditorState {
         // editor's own explicit "Save & Close" / delete actions.
         !self.unsaved
     }
-
-    // `migrate_graph_sidecars` moved to `graph_sidecars.rs` (7D-3, master
-    // plan §5.4) — see that file's own header comment.
 
     /// Saves the palette into the project. `false` when it could not be.
     pub(super) fn save_palette(&mut self) -> bool {
@@ -708,10 +699,6 @@ mod export;
 
 // New Level, Rename Level and Save As: see `level_files.rs`.
 mod level_files;
-
-// `migrate_graph_sidecars` lives in its own file too (7D-3, master plan
-// §5.4) — see `graph_sidecars.rs`'s own header comment.
-mod graph_sidecars;
 
 // The canvas viewport seam (`mouse_to_grid`/`center_on`/`clamp_scroll`)
 // lives in its own file too (7D-3 checkpoint 7, master plan §5.4) — see

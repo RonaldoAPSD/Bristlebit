@@ -219,32 +219,28 @@ pub fn draw_graph(
         let row: String = std::iter::repeat_n(' ', screen_w).collect();
         renderer.draw_str(0, y, &row, dim, panel_bg);
     }
-    let mut port_positions: Vec<(NodeId, Vec<(i32, i32)>, Vec<(i32, i32)>)> = Vec::new();
+    // Where each node's ports are on screen, indexed by port number the way
+    // wires store it: the place in `ports_for`'s whole list.
+    let mut port_positions: Vec<(NodeId, Vec<(i32, i32)>)> = Vec::new();
     for node in &graph.nodes {
         let ports = ports_for(&node.kind);
         let (ins, outs) = split_ports(&ports);
-        let in_pos: Vec<(i32, i32)> = ins
-            .iter()
-            .enumerate()
-            .map(|(di, (_, p))| {
-                port_screen_pos(font, node, p, di, view_ox, view_oy).unwrap_or((-1, -1))
-            })
-            .collect();
-        let out_pos: Vec<(i32, i32)> = outs
-            .iter()
-            .enumerate()
-            .map(|(di, (_, p))| {
-                port_screen_pos(font, node, p, di, view_ox, view_oy).unwrap_or((-1, -1))
-            })
-            .collect();
-        port_positions.push((node.id, in_pos, out_pos));
+        let mut positions = vec![(-1, -1); ports.len()];
+        for side in [&ins, &outs] {
+            for (row, (port, spec)) in side.iter().enumerate() {
+                if let Some(at) = port_screen_pos(font, node, spec, row, view_ox, view_oy) {
+                    positions[*port] = at;
+                }
+            }
+        }
+        port_positions.push((node.id, positions));
     }
     for (ei, edge) in graph.edges.iter().enumerate() {
-        let src = port_positions.iter().find(|(id, _, _)| *id == edge.from_node);
-        let dst = port_positions.iter().find(|(id, _, _)| *id == edge.to_node);
-        if let (Some((_, _, out_pos)), Some((_, in_pos, _))) = (src, dst) {
+        let src = port_positions.iter().find(|(id, _)| *id == edge.from_node);
+        let dst = port_positions.iter().find(|(id, _)| *id == edge.to_node);
+        if let (Some((_, src_pos)), Some((_, dst_pos))) = (src, dst) {
             if let (Some(&(ox, oy)), Some(&(ix, iy))) =
-                (out_pos.get(edge.from_port), in_pos.get(edge.to_port))
+                (src_pos.get(edge.from_port), dst_pos.get(edge.to_port))
             {
                 let sel = selected_node.is_some_and(|s| s == edge.from_node || s == edge.to_node);
                 let color = if sel { accent } else { dim };
@@ -256,20 +252,20 @@ pub fn draw_graph(
     // `accent` (was a distinct literal Yellow before theming) — no third
     // themed role exists between "selected" and "idle" wire states, and
     // this one already stands out by following the mouse every frame.
-    if let Some((from_id, from_port_di)) = connecting {
-        if let Some((_, _, out_pos)) = port_positions.iter().find(|(id, _, _)| *id == from_id) {
-            if let Some(&(ox, oy)) = out_pos.get(from_port_di) {
+    if let Some((from_id, from_port)) = connecting {
+        if let Some((_, from_pos)) = port_positions.iter().find(|(id, _)| *id == from_id) {
+            if let Some(&(ox, oy)) = from_pos.get(from_port) {
                 // Snap to valid input port
                 let mut target_x = mouse_col as i32;
                 let mut target_y = mouse_row as i32;
-                if let Some((nid, di, dir, _)) =
+                if let Some((nid, port, dir)) =
                     port_at(font, graph, target_x, target_y, view_ox, view_oy)
                 {
                     if dir == PortDir::In {
-                        if let Some((_, in_positions, _)) =
-                            port_positions.iter().find(|(id, _, _)| *id == nid)
+                        if let Some((_, positions)) =
+                            port_positions.iter().find(|(id, _)| *id == nid)
                         {
-                            if let Some(&(sx, sy)) = in_positions.get(di) {
+                            if let Some(&(sx, sy)) = positions.get(port) {
                                 target_x = sx;
                                 target_y = sy;
                             }
@@ -509,6 +505,10 @@ pub fn node_at(
     None
 }
 
+/// The port under a cell: its node, its port number and its direction. The
+/// number is the one wires store, not the row on its side of the node. This
+/// used to return the row, so every output after an input got the wrong
+/// number, and nothing wired to it ran (R171).
 pub fn port_at(
     font: &mut dyn Font,
     graph: &NodeGraph,
@@ -516,7 +516,7 @@ pub fn port_at(
     row: i32,
     view_ox: i32,
     view_oy: i32,
-) -> Option<(NodeId, usize, PortDir, PortKind)> {
+) -> Option<(NodeId, usize, PortDir)> {
     for node in &graph.nodes {
         let (w, _h) = node_size(font, &node.kind);
         let sx = node.x + view_ox;
@@ -524,18 +524,16 @@ pub fn port_at(
         let ports = ports_for(&node.kind);
         let (ins, outs) = split_ports(&ports);
         if col == sx {
-            for (di, (_, spec)) in ins.iter().enumerate() {
-                let pr = sy + 1 + di as i32;
-                if row == pr {
-                    return Some((node.id, di, PortDir::In, spec.kind));
+            for (di, (port, _)) in ins.iter().enumerate() {
+                if row == sy + 1 + di as i32 {
+                    return Some((node.id, *port, PortDir::In));
                 }
             }
         }
         if col == sx + w as i32 - 1 {
-            for (di, (_, spec)) in outs.iter().enumerate() {
-                let pr = sy + 1 + di as i32;
-                if row == pr {
-                    return Some((node.id, di, PortDir::Out, spec.kind));
+            for (di, (port, _)) in outs.iter().enumerate() {
+                if row == sy + 1 + di as i32 {
+                    return Some((node.id, *port, PortDir::Out));
                 }
             }
         }

@@ -23,7 +23,7 @@
 // (bristlebit/src/level_source.rs) is the real, disk-backed implementation
 // every actual game wires up; a test that needs real level transitions
 // (`bristlebit/tests/common/mod.rs`'s `TurnHarness`) does the same. A test
-// that doesn't touch level transitions or graph-script sidecars (most of
+// that doesn't touch level transitions or script files (most of
 // them) never needs to know this trait exists at all.
 
 use crate::level::LevelData;

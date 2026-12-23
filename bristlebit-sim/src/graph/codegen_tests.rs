@@ -43,7 +43,7 @@ fn a_path_containing_a_backslash_round_trips_through_escaping() {
 }
 
 #[test]
-fn a_variable_name_with_invalid_identifier_characters_is_sanitized_and_warned_about() {
+fn a_variable_name_can_hold_any_characters_without_becoming_code() {
     let mut graph = NodeGraph::default();
     let on_start = graph.add_node(NodeKind::OnStart, 0, 0);
     let lit = graph.add_node(NodeKind::FloatLit { value: 1.0 }, 0, 50);
@@ -53,10 +53,9 @@ fn a_variable_name_with_invalid_identifier_characters_is_sanitized_and_warned_ab
 
     let result = generate_graph(&graph);
     assert!(compiles(&result.source), "generated source must still compile:\n{}", result.source);
-    assert!(
-        !result.warnings.is_empty(),
-        "sanitizing an invalid identifier must be recorded as a warning"
-    );
+    // Names are quoted keys now, so none is invalid and none is changed.
+    assert!(result.source.contains(r#"ctx.set_var(id, "1; ctx.despawn(id", 1.000000)"#));
+    assert!(result.warnings.is_empty());
 }
 
 // ── Cycle guards ─────────────────────────────────────────────────────────
@@ -137,9 +136,9 @@ fn a_legitimate_data_diamond_is_not_mistaken_for_a_cycle() {
     assert!(compiles(&result.source), "generated source must still compile:\n{}", result.source);
     assert!(result.warnings.is_empty(), "a legitimate fan-in must not be reported as a cycle");
     assert_eq!(
-        result.source.matches("ctx.get_x(id)").count(),
-        2,
-        "both MathOp inputs must still resolve to the shared upstream expression"
+        result.source.matches("__graph_add(v1_0, v1_0)").count(),
+        1,
+        "both MathOp inputs must read the one shared value"
     );
 }
 
@@ -174,10 +173,10 @@ fn an_unconnected_branch_condition_defaults_to_a_real_bool() {
     assert!(compiles(&result.source), "generated source must still compile:\n{}", result.source);
 }
 
-// ── Variable hoisting ────────────────────────────────────────────────────
+// ── Variables and branches ───────────────────────────────────────────────
 
 #[test]
-fn a_variable_set_inside_a_branch_arm_is_still_readable_after_the_branch_closes() {
+fn a_variable_set_in_one_branch_arm_can_be_read_in_the_other() {
     let mut graph = NodeGraph::default();
     let on_start = graph.add_node(NodeKind::OnStart, 0, 0);
     let branch = graph.add_node(NodeKind::Branch, 100, 0);
@@ -194,7 +193,7 @@ fn a_variable_set_inside_a_branch_arm_is_still_readable_after_the_branch_closes(
     assert!(graph.add_edge(on_start, 0, branch, 0));
     assert!(graph.add_edge(cond_a, 0, cond, 0));
     assert!(graph.add_edge(cond_b, 0, cond, 1));
-    assert!(graph.add_edge(cond, 0, branch, 1));
+    assert!(graph.add_edge(cond, 2, branch, 1));
     assert!(graph.add_edge(branch, 2, set, 0)); // True arm sets x
     assert!(graph.add_edge(set_val, 0, set, 1));
     assert!(graph.add_edge(branch, 3, log, 0)); // False arm reads x (never set on this path)
@@ -202,15 +201,10 @@ fn a_variable_set_inside_a_branch_arm_is_still_readable_after_the_branch_closes(
 
     let result = generate_graph(&graph);
     assert!(compiles(&result.source), "generated source must still compile:\n{}", result.source);
-    assert!(
-        result.source.contains("let __var_x = 0.0;"),
-        "x must be hoisted to one `let` at the top of on_start:\n{}",
-        result.source
-    );
-    // The hoisted declaration must come before either branch arm's own use.
-    let decl_pos = result.source.find("let __var_x").unwrap();
+    // `mem` belongs to the whole function, not to one arm's `{ }` block.
+    let mem_pos = result.source.find("let mem").unwrap();
     let branch_pos = result.source.find("if ").unwrap();
-    assert!(decl_pos < branch_pos, "the hoisted let must precede the branch:\n{}", result.source);
+    assert!(mem_pos < branch_pos, "mem must be made before the branch:\n{}", result.source);
 }
 
 // ── Graph/script concatenation collision (R34) ──────────────────────────
@@ -263,8 +257,8 @@ fn concatenation_collisions_ignores_a_lifecycle_function_the_graph_never_used() 
 /// from a fixed seed per iteration rather than reaching for `proptest`/
 /// `quickcheck` — neither is in the dependency tree, and §6.3 asks new ones
 /// be justified; a handful of fixed seeds already exercises the escaping,
-/// cycle-guard, typed-default, and hoisting paths together.
-fn random_graph(seed: u64) -> NodeGraph {
+/// cycle-guard and typed-default paths together.
+pub(super) fn random_graph(seed: u64) -> NodeGraph {
     use rand::rngs::StdRng;
     use rand::{Rng, SeedableRng};
 

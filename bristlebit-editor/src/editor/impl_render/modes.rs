@@ -52,7 +52,7 @@ impl EditorState {
         let tag =
             self.grid.get(gx, gy, self.active_layer).map(|t| t.tag.clone()).unwrap_or_default();
         let title = format!(
-            " GRAPH — {} ({},{})   Esc=back  F=layout  RClick=add  Del=remove",
+            " GRAPH: {} ({},{})   Esc=back  F=layout  RClick=add  Del=remove  Same wire again=unwire",
             if tag.is_empty() { "(tile)" } else { &tag },
             gx,
             gy
@@ -62,10 +62,19 @@ impl EditorState {
 
         // Status bar (row 1 — help / connection hint)
         let status = if self.graph_editing_param.is_some() {
-            let buf = self.graph_editing_param.as_ref().map(|(_, b)| b.as_str()).unwrap_or("");
-            format!(" Editing param: {}█", buf)
+            let (prompt, buf) = self
+                .graph_editing_param
+                .as_ref()
+                .map(|(id, b)| {
+                    let kind = graph.get(*id).map(|n| &n.kind);
+                    (kind.map_or("", super::super::helpers::param_prompt_for), b.as_str())
+                })
+                .unwrap_or_default();
+            format!(" {prompt}: {buf}█")
+        } else if let Some(notice) = self.graph_notice {
+            format!(" {notice}")
         } else if self.graph_connecting.is_some() {
-            " Drawing wire — click an input port to connect, Esc to cancel".into()
+            " Drawing wire: click an input port to connect, Esc to cancel".into()
         } else {
             " LClick=select/drag  RClick=add node  Click port>wire  F=auto-layout".into()
         };

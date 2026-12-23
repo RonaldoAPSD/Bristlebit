@@ -80,11 +80,10 @@ use std::rc::Rc;
 // `bristlebit-sim`, reachable from every step that resolves a script/texture/
 // exit path. Now an injected closure instead: every `bristlebit-sim`-internal
 // caller passes `&|p| self.level_source.exists(p)` (routing through
-// `Simulation`'s own `LevelSource`, never touching `std::fs` itself), and
-// `bristlebit-editor`'s own call site (`graph_sidecars.rs`, allowed real fs
-// access — it isn't `bristlebit-sim`) passes a plain `Path::new(p).exists()`
-// closure directly. Neither side needs to know about the other's own
-// notion of "exists."
+// `Simulation`'s own `LevelSource`, never touching `std::fs` itself), and a caller outside
+// `bristlebit-sim`, where real files are allowed, passes a plain
+// `Path::new(p).exists()` closure. Neither side needs to know about the
+// other's own notion of "exists."
 //
 // Step 9-6 (docs/bristlebit-master-plan.md §5.8): a project's own paths are
 // PROJECT-relative now (`scripts/player.rhai`, `audio/hit.ogg`,

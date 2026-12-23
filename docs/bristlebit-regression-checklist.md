@@ -197,12 +197,24 @@ completely separate system — checked in §8 instead.)*
 
 ## 10. Editor — node graph
 
-Visual scripting stays: roadmap step 1-4 fixes its bugs and 5-4 rebuilds it.
+Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 
 - [✓] Graph editor opens for a tile; add/drag/connect/delete nodes (8 gate, 2026-10-01)
 - [ ] Inline parameter editing; node copy/paste
-- [ ] Graph saves into the `.level` and reloads
+- [ ] Graph saves into the `.level`; close the level, open it, and the graph is
+      still there to edit (R174)
 - [ ] Generated Rhai runs in play mode
+- [ ] A counter: On Update > Set Variable > Draw HUD, with Get Variable + 1 wired
+      into Set Variable. The number climbs and shows without ".0" (R143, R171, R172)
+- [ ] A score: Key Press > Set Global, with Get Global + 1. It starts at 0 (R144)
+- [ ] A dice roll: Random Int with number nodes 1 and 6. Show it and store it:
+      both get the same number (R146)
+- [ ] Two events wired to one action both run it (R145), and two wires from one
+      output both run (R173)
+- [ ] Drawing the same wire again removes it. A wrong wire is refused, with the
+      reason in the grey bar
+- [ ] Click a Math or Compare node, type a sign and press Enter (R175)
+- [ ] An object with a graph and a script file runs both (R176)
 
 ## 11. Play mode
 

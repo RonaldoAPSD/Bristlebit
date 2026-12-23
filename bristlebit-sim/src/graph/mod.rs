@@ -52,15 +52,17 @@ impl CmpOp {
             CmpOp::Le => "LE",
         }
     }
-    pub fn next(self) -> Self {
-        match self {
-            CmpOp::Gt => CmpOp::Lt,
-            CmpOp::Lt => CmpOp::Eq,
-            CmpOp::Eq => CmpOp::Ne,
-            CmpOp::Ne => CmpOp::Ge,
-            CmpOp::Ge => CmpOp::Le,
-            CmpOp::Le => CmpOp::Gt,
-        }
+    /// Reads what the author typed into the node: a sign, or the label above.
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text.trim().to_ascii_uppercase().as_str() {
+            ">" | "GT" => CmpOp::Gt,
+            "<" | "LT" => CmpOp::Lt,
+            "=" | "==" | "EQ" => CmpOp::Eq,
+            "!=" | "<>" | "NE" => CmpOp::Ne,
+            ">=" | "GE" => CmpOp::Ge,
+            "<=" | "LE" => CmpOp::Le,
+            _ => return None,
+        })
     }
 }
 
@@ -89,13 +91,15 @@ impl MathOp {
             MathOp::Div => "Div",
         }
     }
-    pub fn next(self) -> Self {
-        match self {
-            MathOp::Add => MathOp::Sub,
-            MathOp::Sub => MathOp::Mul,
-            MathOp::Mul => MathOp::Div,
-            MathOp::Div => MathOp::Add,
-        }
+    /// Reads what the author typed into the node: a sign, or the label above.
+    pub fn parse(text: &str) -> Option<Self> {
+        Some(match text.trim().to_ascii_uppercase().as_str() {
+            "+" | "ADD" => MathOp::Add,
+            "-" | "SUB" => MathOp::Sub,
+            "*" | "X" | "MUL" => MathOp::Mul,
+            "/" | "DIV" => MathOp::Div,
+            _ => return None,
+        })
     }
 }
 
@@ -266,20 +270,11 @@ pub enum PortKind {
     Data,
 }
 
-/// 7.5-12 (R34, docs/bristlebit-master-plan.md §5.6): what kind of value a
-/// `Data` port carries, used only to pick a *type-correct* Rhai literal for
-/// an unconnected `data_in` port — `codegen.rs::default_for_port` is the
-/// one reader. Before this existed every unconnected data port defaulted to
-/// the bare float literal `0.0`, which happened to compile for the many
-/// registered API functions with both an `f64` and an `i64` overload
-/// (uniform typing, 7.5-1) but broke any string-, bool-, or entity-id-only
-/// one outright (`ctx.log(0.0)` — `log` has no numeric overload at all).
-/// Not a general type system: exec ports and most data ports still default
-/// to `Float` via the plain `exec_in`/`exec_out`/`data_in`/`data_out`
-/// constructors below (unused for exec, and correct-enough for data, since
-/// most numeric ports really are float/int-overloaded either way) —
-/// `data_in_typed` opts a specific port into a different default only where
-/// the port's single registered API call actually requires it.
+/// The type of value a data input wants. `codegen.rs` uses it twice: for the
+/// default when nothing is wired in, and to convert whatever is (R146). A
+/// number then works in a whole-number input or a text one. Most inputs are
+/// plain numbers, which is what `data_in` gives; `data_in_typed` is for the
+/// rest. Outputs do not say what they carry yet; typed wires are step 5-4.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DataType {
     Float,
@@ -290,12 +285,15 @@ pub enum DataType {
     /// the scripting API (§4.3, 7.5-1), not `0`.
     Entity,
     Array,
+    /// Takes whatever comes, unconverted: the inputs of Set Variable, Math and
+    /// Compare, which work on text as well as numbers. Unwired, it is 0.
+    Any,
 }
 
 impl DataType {
     pub fn default_literal(self) -> &'static str {
         match self {
-            DataType::Float => "0.0",
+            DataType::Float | DataType::Any => "0.0",
             DataType::Int => "0",
             DataType::Bool => "false",
             DataType::String => "\"\"",
@@ -326,9 +324,8 @@ impl PortSpec {
     const fn data_out(label: &'static str) -> Self {
         PortSpec { label, dir: PortDir::Out, kind: PortKind::Data, data_type: DataType::Float }
     }
-    /// Same as `data_in`, for the minority of input ports whose one
-    /// registered API call doesn't accept a bare float (a string, a bool, an
-    /// entity id, or an array) — see the `DataType` doc comment above.
+    /// Same as `data_in`, for an input that wants something other than a
+    /// plain number; see `DataType` above.
     const fn data_in_typed(label: &'static str, data_type: DataType) -> Self {
         PortSpec { label, dir: PortDir::In, kind: PortKind::Data, data_type }
     }
@@ -351,7 +348,8 @@ pub fn ports_for(kind: &NodeKind) -> Vec<PortSpec> {
         }
         NodeKind::Sequence { outputs } => {
             let mut v = vec![P::exec_in("In")];
-            for i in 0..*outputs {
+            // The editor allows up to 8. A damaged file could ask for billions.
+            for i in 0..(*outputs).min(8) {
                 v.push(P::exec_out(match i {
                     0 => "0",
                     1 => "1",
@@ -400,19 +398,21 @@ pub fn ports_for(kind: &NodeKind) -> Vec<PortSpec> {
         NodeKind::FloatLit { .. } => vec![P::data_out("Value")],
         NodeKind::StringLit { .. } => vec![P::data_out("Value")],
         NodeKind::CompareFloat { .. } => {
-            vec![P::data_in("A"), P::data_in("B"), P::data_out("Bool")]
+            vec![
+                P::data_in_typed("A", DataType::Any),
+                P::data_in_typed("B", DataType::Any),
+                P::data_out("Bool"),
+            ]
         }
-        NodeKind::MathOp { .. } => vec![P::data_in("A"), P::data_in("B"), P::data_out("Result")],
+        NodeKind::MathOp { .. } => vec![
+            P::data_in_typed("A", DataType::Any),
+            P::data_in_typed("B", DataType::Any),
+            P::data_out("Result"),
+        ],
         NodeKind::GetVar { .. } => vec![P::data_out("Value")],
-        NodeKind::SetVar { .. } => vec![P::exec_in("In"), P::data_in("Value"), P::exec_out("Out")],
-
-        NodeKind::GetGlobal { .. } => vec![P::data_out("Value")],
-        NodeKind::SetGlobal { .. } => {
-            vec![P::exec_in("In"), P::data_in("Value"), P::exec_out("Out")]
-        }
-        NodeKind::GetPersistent { .. } => vec![P::data_out("Value")],
-        NodeKind::SetPersistent { .. } => {
-            vec![P::exec_in("In"), P::data_in("Value"), P::exec_out("Out")]
+        NodeKind::GetGlobal { .. } | NodeKind::GetPersistent { .. } => vec![P::data_out("Value")],
+        NodeKind::SetVar { .. } | NodeKind::SetGlobal { .. } | NodeKind::SetPersistent { .. } => {
+            vec![P::exec_in("In"), P::data_in_typed("Value", DataType::Any), P::exec_out("Out")]
         }
         NodeKind::GetMousePos => vec![P::data_out("X"), P::data_out("Y")],
         NodeKind::IsSolidAt => vec![P::data_in("X"), P::data_in("Y"), P::data_out("Bool")],
@@ -530,6 +530,8 @@ pub struct Node {
     pub y: i32,
 }
 
+/// One wire. A port number is the port's place in `ports_for`'s whole list,
+/// inputs and outputs together: Log's "Out" is port 2, after "In" and "Msg".
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Edge {
     pub from_node: NodeId,
@@ -562,18 +564,12 @@ impl NodeGraph {
     pub fn get_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         self.nodes.iter_mut().find(|n| n.id == id)
     }
-    /// Returns `false` (and leaves the graph unchanged) if this edge would
-    /// close a cycle — 7.5-12, R34: `codegen.rs`'s traversal follows exec
-    /// edges forward (`from_node` -> `to_node`) and data edges backward
-    /// (`to_node` looks up its own producer), so a cycle in either
-    /// direction sends `gen_exec_chain`/`codegen_expr` into unbounded
-    /// recursion. Rejecting the edge here (checked against the combined
-    /// exec+data edge set, since a cycle is a cycle regardless of which
-    /// port kind closes it) stops one from being drawn in the editor in the
-    /// first place; `gen_exec_chain`/`resolve_data`'s own visited-set guards
-    /// stay as defense in depth for a cycle already sitting in a saved
-    /// level file from before this existed (deserializing a `.level`
-    /// doesn't go through `add_edge` at all).
+    /// Draws a wire. Returns `false`, and changes nothing, when it cannot
+    /// work: it must run from an output to an input of the same kind, and must
+    /// not close a loop, because running a loop would never end (R34).
+    ///
+    /// A data input holds one wire, so a new one replaces the old. An exec
+    /// input takes any number: several events may lead to one action (R145).
     pub fn add_edge(
         &mut self,
         from_node: NodeId,
@@ -581,12 +577,31 @@ impl NodeGraph {
         to_node: NodeId,
         to_port: usize,
     ) -> bool {
+        let port =
+            |id, port: usize| self.get(id).and_then(|n| ports_for(&n.kind).get(port).cloned());
+        let (Some(from), Some(to)) = (port(from_node, from_port), port(to_node, to_port)) else {
+            return false;
+        };
+        if from.dir != PortDir::Out || to.dir != PortDir::In || from.kind != to.kind {
+            return false;
+        }
         if self.path_exists(to_node, from_node) {
             return false;
         }
-        self.edges.retain(|e| !(e.to_node == to_node && e.to_port == to_port));
-        self.edges.push(Edge { from_node, from_port, to_node, to_port });
+        let edge = Edge { from_node, from_port, to_node, to_port };
+        if to.kind == PortKind::Data {
+            self.edges.retain(|e| !(e.to_node == to_node && e.to_port == to_port));
+        }
+        if !self.edges.contains(&edge) {
+            self.edges.push(edge);
+        }
         true
+    }
+    /// Removes one wire. `false` if there was no such wire.
+    pub fn remove_edge(&mut self, edge: &Edge) -> bool {
+        let before = self.edges.len();
+        self.edges.retain(|e| e != edge);
+        self.edges.len() != before
     }
     /// Is there already a directed path (over every edge, exec or data)
     /// from `from` to `to`? `from == to` trivially counts, so this also
@@ -621,9 +636,6 @@ impl NodeGraph {
     pub fn remove_edges_for(&mut self, id: NodeId) {
         self.edges.retain(|e| e.from_node != id && e.to_node != id);
     }
-    pub fn exec_out_edge(&self, from_node: NodeId, from_port: usize) -> Option<&Edge> {
-        self.edges.iter().find(|e| e.from_node == from_node && e.from_port == from_port)
-    }
     pub fn data_in_edge(&self, to_node: NodeId, to_port: usize) -> Option<&Edge> {
         self.edges.iter().find(|e| e.to_node == to_node && e.to_port == to_port)
     }
@@ -652,10 +664,15 @@ impl NodeGraph {
                 .map(|(i, _)| i)
                 .collect();
             for (slot, &port_i) in out_exec.iter().enumerate() {
-                if let Some(e) = self.exec_out_edge(nid, port_i) {
-                    let child = e.to_node;
-                    col.entry(child).or_insert(c + 1);
-                    queue.push_back((child, c + 1, slot as i32));
+                let wires = self.edges.iter();
+                for e in wires.filter(|e| e.from_node == nid && e.from_port == port_i) {
+                    // Each node is placed the first time it is reached. Going
+                    // through it again would take twice as long at every
+                    // point where two paths meet.
+                    if let std::collections::hash_map::Entry::Vacant(spot) = col.entry(e.to_node) {
+                        spot.insert(c + 1);
+                        queue.push_back((e.to_node, c + 1, slot as i32));
+                    }
                 }
             }
         }

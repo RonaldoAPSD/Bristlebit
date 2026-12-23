@@ -22,6 +22,27 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-4 Node graph bugs, 2026-12-23, done
+
+- **Changed:** graph variables last and are saved (R143). Unset values count as 0 (R144). Several
+  events can lead to one action (R145). Numbers fit whole-number and text inputs (R146, R172).
+- **Found on the way, fixed:** the editor numbered output ports differently from the code, so only
+  the first action of a graph ever ran (R171). A second wire from one output never ran (R173).
+  Saving a level threw its graph away (R174). Math and Compare were stuck on + and > (R175). An
+  object with both a graph and a script file ran neither (R176).
+- **Decided (Pichu):** levels keep their graphs, so the level format is 8. Older levels still open,
+  and still run from their generated `_graph_` files. The demos only had their version number raised.
+- **Also decided:** a random node rolls once per event. Drawing a wire again removes it.
+- **Checked:** 809 tests passed and 1 ignored; replay three times; `check.ps1`. The new tests in
+  `graph_run_tests.rs` fail on the old code. `editor_graph.rs` builds the counter, score and dice
+  with clicks, saves, loads and plays them. On Windows, by screenshot: a saved graph opened, wires
+  drawn and refused, and all three playing with F5. **Linux was not tested.**
+- **Try by hand:** the checklist, section 10. Start with the counter, then close and reopen the level.
+- **Not done:** nothing. Ctrl+Z still only works after leaving the graph; 5-4 rebuilds that editor.
+- **Next chat should know:** 1-5 is next. **R127 now matters more:** graphs in saved levels also stop
+  after loading a saved game. A port number is its place in `ports_for`'s whole list. In
+  `codegen.rs`, `mem` is why a value can be read back in the event that set it.
+
 ### 1-3 Wrong behaviour, 2026-12-23, done
 
 - **Changed:** script queries find an attached object where it really is (R129). Accents, lines,

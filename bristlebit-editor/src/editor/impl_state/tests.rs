@@ -2,70 +2,48 @@
 // Part 1f (docs/bristlebit-phase7-plan.md) purely to keep mod.rs under
 // CLAUDE.md's 600-line hard limit; no behavioral change from being its own
 // file. `super::*` reaches `impl_state/mod.rs`'s own imports (`EditorState`,
-// `Command`, etc.) exactly as it did as a nested `mod tests`. `node_graph`
-// is imported directly below, not via `super::*` — `mod.rs` stopped
-// importing it once `migrate_graph_sidecars` (the only production user)
-// moved to its own file, `graph_sidecars.rs` (7D-3, master plan §5.4).
+// `Command`, etc.) exactly as it did as a nested `mod tests`.
 
 use super::*;
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::graph as node_graph;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::{LevelData, TileRecord};
 
-/// Step 3d's "done when": a level round-trip where a tile carries a live
-/// node-graph confirms `graph` never reaches the saved `.level` output
-/// and the sidecar `.rhai` file actually contains the generated code.
+/// R174: saving used to replace the graph with the script made from it, so
+/// after closing the level there was no graph left to edit.
 #[test]
-fn graph_migrates_to_a_sidecar_script_and_never_appears_in_saved_output() {
+fn r174_a_saved_level_keeps_its_node_graph() {
     // Scoped by process id (7A-8) so two `cargo test` processes can never
     // collide on the same path.
     let dir = std::env::temp_dir()
         .join(format!("bristlebit-{}", std::process::id()))
-        .join("graph_sidecar");
+        .join("r174_graph_saved");
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
     let level_path = dir.join("test_level.level");
-    let sidecar_path = dir.join("test_level_graph_5_5_1.rhai");
-    let _ = std::fs::remove_file(&level_path);
-    let _ = std::fs::remove_file(&sidecar_path);
-
-    let mut editor = EditorState::new(level_path.to_str().unwrap());
 
     let mut graph = node_graph::NodeGraph::default();
-    let on_start = graph.add_node(node_graph::NodeKind::OnStart, 0, 0);
-    let log_node = graph.add_node(node_graph::NodeKind::Log, 100, 0);
-    let str_lit = graph.add_node(
-        node_graph::NodeKind::StringLit { value: "hello from graph".to_string() },
-        100,
-        50,
-    );
-    graph.add_edge(on_start, 0, log_node, 0); // OnStart.Out -> Log.In
-    graph.add_edge(str_lit, 0, log_node, 1); // StringLit.Value -> Log.Msg
+    let on_start = graph.add_node(node_graph::NodeKind::OnStart, 3, 4);
+    let log = graph.add_node(node_graph::NodeKind::Log, 100, 0);
+    let text = graph.add_node(node_graph::NodeKind::StringLit { value: "hello".into() }, 100, 50);
+    assert!(graph.add_edge(on_start, 0, log, 0)); // On Start.Out -> Log.In
+    assert!(graph.add_edge(text, 0, log, 1)); // Str.Value -> Log.Msg
 
     let mut tile = TileRecord::new(5, 5, 1, '#', Color::White, Color::Reset, false, false, "npc");
-    tile.graph = Some(graph);
+    tile.script = Some("npc.rhai".into());
+    tile.graph = Some(graph.clone());
+    let mut editor = EditorState::new(level_path.to_str().unwrap());
     editor.grid.place(5, 5, 1, tile);
+    assert!(editor.save());
 
-    editor.save();
+    let data = LevelData::load(level_path.to_str().unwrap()).expect("the level must load again");
+    let tile = data.tiles.iter().find(|t| t.tag == "npc").expect("the tile must be there");
+    let saved = tile.graph.as_ref().expect("the graph must be saved with the level");
+    assert_eq!(format!("{saved:?}"), format!("{graph:?}"), "and come back unchanged");
+    assert_eq!(tile.script.as_deref(), Some("npc.rhai"), "beside the object's own script");
+    let files = std::fs::read_dir(&dir).unwrap().count();
+    assert_eq!(files, 1, "no generated script is written next to the level any more");
 
-    let saved = std::fs::read_to_string(&level_path).expect("level file must be written");
-    assert!(!saved.contains("graph:"), "a saved level must never carry a `graph` field");
-    assert!(
-        saved.contains("test_level_graph_5_5_1.rhai"),
-        "the tile's script field must point at the sidecar"
-    );
-
-    let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar script must be written");
-    assert!(
-        sidecar.contains("hello from graph"),
-        "the sidecar must contain the generated Rhai source"
-    );
-
-    // Mutating `to_level_data()`'s own clone must never touch the live
-    // grid — the node-graph editor keeps working on the real graph.
-    assert!(editor.grid.get(5, 5, 1).unwrap().graph.is_some());
-
-    let _ = std::fs::remove_file(&level_path);
-    let _ = std::fs::remove_file(&sidecar_path);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ── R45 (7A-12, docs/bristlebit-master-plan.md §5.1) ──────────────────────

@@ -3,7 +3,7 @@
 use crate::editor::grid::LevelGrid;
 use bristlebit::input::Key;
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::graph::NodeKind;
+use bristlebit_sim::graph::{CmpOp, MathOp, NodeKind};
 use bristlebit_sim::level::TileRecord;
 
 pub fn key_to_char(key: Key, shift: bool) -> Option<char> {
@@ -152,6 +152,9 @@ pub fn apply_param_edit(kind: &mut NodeKind, buf: &str) {
         NodeKind::GetVar { name } => *name = buf.to_string(),
         NodeKind::SetVar { name } => *name = buf.to_string(),
         NodeKind::Sequence { outputs } => *outputs = buf.parse().unwrap_or(3).clamp(2, 8),
+        // Anything that is not a sign leaves the node as it was.
+        NodeKind::MathOp { op } => *op = MathOp::parse(buf).unwrap_or(*op),
+        NodeKind::CompareFloat { op } => *op = CmpOp::parse(buf).unwrap_or(*op),
 
         NodeKind::GetGlobal { name } => *name = buf.to_string(),
         NodeKind::SetGlobal { name } => *name = buf.to_string(),
@@ -165,6 +168,17 @@ pub fn apply_param_edit(kind: &mut NodeKind, buf: &str) {
     }
 }
 
+/// What the status bar asks for while a node's setting is being typed.
+pub fn param_prompt_for(kind: &NodeKind) -> &'static str {
+    match kind {
+        NodeKind::MathOp { .. } => "Type + - * or / then Enter",
+        NodeKind::CompareFloat { .. } => "Type > < = != >= or <= then Enter",
+        _ => "Editing param",
+    }
+}
+
+/// The text a node's setting starts from. Math and Compare start empty, so
+/// one key and Enter changes the sign.
 pub fn param_default_for(kind: &NodeKind) -> String {
     match kind {
         NodeKind::OnKeyHeld { key } => key.clone(),

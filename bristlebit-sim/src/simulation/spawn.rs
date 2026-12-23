@@ -276,15 +276,10 @@ impl Simulation {
                 world.add_actor(id, actor);
             }
 
-            // 7.5-12 (R34, docs/bristlebit-master-plan.md §5.6): `generate_graph`
-            // now returns a `GraphSource` (source + which lifecycle
-            // functions it actually gave real content + any generation-time
-            // warnings) rather than a bare `String`, so this combine can
-            // detect the case where the tile's own script file redefines a
-            // lifecycle function the graph already owns — concatenating the
-            // two used to let Rhai's own last-definition-wins semantics
-            // silently discard the graph's version (always the graph's,
-            // since the file's text is appended after it).
+            // An object can have a graph and a script file: they become one
+            // script. Both defining the same lifecycle function (R34) is an
+            // error the author has to settle, because Rhai refuses a script
+            // that defines a function twice.
             let mut source = String::new();
             let mut graph_result: Option<crate::graph::GraphSource> = None;
             if let Some(ref graph) = tile.graph {
@@ -318,7 +313,7 @@ impl Simulation {
                 }
                 if let Some(hits) = collision {
                     logs.push(LogEntry::error(format!(
-                        "Tile ({}, {}) layer {}: node graph and script '{}' both define {} — the graph's own logic would be silently discarded by concatenation; rename the duplicate before this tile's script can run.",
+                        "Tile ({}, {}) layer {}: node graph and script '{}' both define {} — neither can run until one of the two is removed.",
                         tile.x,
                         tile.y,
                         tile.layer,

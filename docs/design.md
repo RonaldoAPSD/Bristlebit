@@ -304,17 +304,18 @@ Phase 2 covers the High rows and the effects. Its platformer demo, playable in b
 
 ## Visual scripting
 
-The node graph runs, but simple graphs fail in ways a beginner cannot diagnose. It was last changed in September (step 7.5-12), which made the generated code safer without adding nodes. No demo uses it.
+Step 1-4 fixed the bugs that made simple graphs fail. A counter, a score and a dice roll now work when built in the editor. No demo uses the node graph yet.
 
-### Broken now
+### How it works now
 
-The first, second and fourth were confirmed by running small graphs through the simulation, and the third by connecting nodes in the graph code.
+- **The level file keeps the graph.** When the level starts, the graph becomes a Rhai script, joined with the object's own script file if it has one. They cannot both define the same event function; that is reported by name.
+- **Variables belong to the object.** They are stored with `set_var`, start at 0, last between steps and go into saved games. Globals and persistent values that were never set also count as 0.
+- **An action sees what the actions before it stored,** although the engine applies a script's writes after the script ends. This covers one event of one object. Two objects adding to the same global in the same step still lose one of the two, as `set_global` does in scripts.
+- **Values convert on the way in.** Numbers fit whole-number inputs (the fraction is dropped), text inputs (5 shows as "5") and conditions (0 is false). Text plus a number joins them.
+- **A random node rolls once per event,** however many wires leave it.
+- **Several wires may lead to one action, and several may leave one output.** They run in the order drawn. Drawing the same wire again removes it.
 
-- **Variables forget their value every step.** A counter that should reach 5 stays at 1, because each variable is reset to 0 whenever the script runs.
-- **Adding to an unset global stops the script.** A score counter fails on its first step with `Function not found: + ((), f64)`.
-- **Two events cannot lead to the same node.** Connecting the second one silently removes the first.
-- **Number nodes do not fit whole-number inputs.** A 1 to 6 dice roll built with them stops the script.
-- **Graph scripts stop working after loading a save (R127).**
+**Still broken:** graph scripts stop working after loading a saved game (R127, step 1-5).
 
 ### Missing
 
@@ -322,7 +323,7 @@ There are 63 kinds of node, which reach about 55 of the 206 differently named sc
 
 ### Proposed redesign
 
-1. **Fix the five bugs first.** Store graph variables with `set_var`, so they last and are saved.
+1. **Fix the bugs first.** Done in 1-4, apart from R127.
 2. **Describe each script function once:** name, inputs, types, category and help text. Build the Rhai registration, the node and the documentation from that entry, so new functions get a node without extra work.
 3. **Type the connections.** Colour them by type, convert numbers automatically and refuse wires that cannot work.
 4. **Add a Target input, loops, and the `on_input` and `on_turn` events.**
@@ -331,7 +332,7 @@ There are 63 kinds of node, which reach about 55 of the 206 differently named sc
 
 In the plan, item 1 is steps 1-4 and 1-5, item 2 is step 3-1, and the rest is step 5-4.
 
-The claims about today's engine come from reading the code, the review's tests and the graph tests above. Nothing was changed in the repository, and none of the proposed changes has been prototyped.
+Items 2 to 6 have not been prototyped.
 
 ## Rules the engine must keep
 

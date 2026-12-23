@@ -2,8 +2,9 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R171**. Rows R123 to R142 come from the December 2026 review
-of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R121 and
+number is **R177**. Rows R123 to R142 come from the December 2026 review
+of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
+R176 were found and fixed in step 1-4. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -20,12 +21,8 @@ in today's code before fixing it. File and line numbers may have moved too.
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
 | R169 | S3 | `animate_move` on an entity attached to another starts from its offset, not from where it is on the map, so it flies in from the corner | `scripting/api_animation.rs`, `animate_move` | 1-6 |
-| R143 | S2 | Node graph variables reset to 0 every step | `graph/codegen.rs`, `hoist` | 1-4 |
-| R144 | S2 | A graph that adds to an unset global stops with "Function not found" | `graph/codegen.rs`, Get Global and Get Persistent | 1-4 |
-| R145 | S2 | Wiring a second event to a node silently removes the first wire | `graph/mod.rs`, `add_edge` | 1-4 |
-| R146 | S2 | Number nodes fail on whole-number inputs such as Random Int | `graph/codegen.rs`, `FloatLit` | 1-4 |
 | R126 | S2 | Saves leave out the random state, elapsed time and camera settings | `save.rs:11`, `simulation.rs:488` | 1-5 |
-| R127 | S2 | Node graph scripts stop working after a load | `simulation.rs:649` | 1-5 |
+| R127 | S2 | Node graph scripts stop working after loading a saved game. Since 1-4 this includes graphs in saved levels, which used to run from a generated file | `simulation.rs:649` | 1-5 |
 | R139 | S3 | Saves have no version number | `save.rs:11` | 1-5 |
 | R125 | S2 | Turn-mode time follows the frame rate | `engine.rs:491` | 1-6 |
 | R128 | S2 | Saving inside `on_turn` gives a free turn after loading | `step.rs:551` | 1-6 |

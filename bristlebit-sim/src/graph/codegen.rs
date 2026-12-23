@@ -1,206 +1,209 @@
-// graph/codegen.rs — Rhai code generation from node graph.
+// graph/codegen.rs — turns a node graph into Rhai source.
 //
-// 7.5-12 (R34, docs/bristlebit-master-plan.md §5.6) hardened this file: every
-// user-entered string spliced into the generated source is now escaped
-// (`escape_rhai_string`) or, for the two fields that become bare Rhai
-// identifiers rather than string literals, sanitized to one
-// (`sanitize_ident`) — before this, a tag/path/name containing `"` or `\`
-// could break out of its Rhai string literal and inject arbitrary script
-// code. `gen_exec_chain`/`resolve_data` also carry cycle guards now
-// (`GenCtx::exec_visited`/`data_visited`) as defense in depth against a
-// cycle already sitting in a saved level file — `NodeGraph::add_edge`
-// (graph/mod.rs) is the primary defense, refusing to let the editor draw
-// one in the first place. Unconnected data ports default per the target
-// port's own `DataType` (`default_for_port`) instead of an unconditional
-// `0.0`, and a `SetVar`/`GetVar`'s `__var_*` local is now declared once at
-// the top of whichever lifecycle function references it
-// (`GenCtx::declared_vars`) rather than wherever `SetVar` happens to sit —
-// a `let` written inside a `Branch` arm is Rhai-block-scoped to that arm,
-// so a variable set only inside a branch used to be unreadable once the
-// `if`/`else` closed.
+// The generated script is ordinary Rhai: one lifecycle function for each kind
+// of event the graph uses, plus small helper functions. Reading it top to
+// bottom should tell the same story as the graph. A counter comes out as:
+//
+//     fn on_update(id, ctx) {
+//         let mem = #{};
+//         let v2_0 = mem["v:x"] ?? ctx.get_var(id, "x") ?? 0.0;
+//         let v3_2 = __graph_add(v2_0, 1.000000);
+//         mem["v:x"] = v3_2; ctx.set_var(id, "x", v3_2);
+//     }
+//
+// Four ideas explain the rest of the file (step 1-4, docs/roadmap.md):
+//
+// 1. `mem` is a map that lives for one call of one lifecycle function. The
+//    engine applies a script's writes after the script has finished, so
+//    `set_var` followed by `get_var` still reads the old value. A graph's
+//    author expects the new one, so every write also goes into `mem`, and
+//    every read looks there first. Being a map, it is not tied to a `{ }`
+//    block: what one arm of a Branch stores, the nodes after it can read.
+// 2. Values are worked out once per action, into `let` lines just before it.
+//    Two wires from one node then cost one evaluation, not two, and a long
+//    sum never becomes one deeply nested expression.
+// 3. An action that several wires lead to becomes a function of its own,
+//    `__graph_node_<id>`, called from each place. Copying it instead would
+//    double the script at every point where two paths meet.
+// 4. Each input port says what type it wants (`DataType`), and a wired value
+//    is converted on the way in. Numbers fit everywhere: into whole-number
+//    inputs, and into text.
+//
+// A graph can come from a hand-edited level file, so nothing here trusts it:
+// loops are cut, nesting is limited, and every typed text is escaped.
 
 use super::*;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
-/// `generate_graph`'s result: the generated Rhai source, which of the three
-/// lifecycle functions it actually gave real content (used by the
-/// graph/script concatenation collision check below), and any warnings
-/// generation itself had to work around (a sanitized identifier, a cycle
-/// that got truncated) — both `bristlebit-sim/src/simulation/spawn.rs` and
-/// `bristlebit-editor/src/editor/impl_state/graph_sidecars.rs` forward these
-/// into their own `LogEntry` sink (7C-7's console-log mechanism) rather
-/// than dropping them silently.
+/// How deep actions may nest (a Branch inside a Branch...) and how long a
+/// chain of value nodes may be. Far beyond anything drawn by hand; the limit
+/// is there so a damaged level file cannot overflow the stack.
+const MAX_NESTING: usize = 100;
+
+/// The helper functions a generated script can call, as `(name, source)`. Only
+/// the ones a graph uses are written into it.
+const HELPERS: [(&str, &str); 5] = [
+    // Text joins, numbers add. So "Score: " + 5 reads "Score: 5".
+    (
+        "__graph_add",
+        r#"fn __graph_add(a, b) {
+    if type_of(a) == "string" || type_of(b) == "string" {
+        __graph_text(a) + __graph_text(b)
+    } else {
+        a + b
+    }
+}
+"#,
+    ),
+    // Any number counts as true unless it is 0, like an unset value.
+    (
+        "__graph_bool",
+        r#"fn __graph_bool(v) {
+    if type_of(v) == "bool" { v } else { v != 0 && v != () && v != "" }
+}
+"#,
+    ),
+    // Drops the fraction, as positions on the grid do. The limits keep
+    // `to_int` from failing on a number too large for it.
+    (
+        "__graph_int",
+        r#"fn __graph_int(v) {
+    if type_of(v) != "f64" { return v; }
+    if v != v { return 0; }
+    if v > 9000000000000000.0 { return 9000000000000000; }
+    if v < -9000000000000000.0 { return -9000000000000000; }
+    v.to_int()
+}
+"#,
+    ),
+    (
+        "__graph_num",
+        r#"fn __graph_num(v) {
+    if type_of(v) == "i64" { v.to_float() } else { v }
+}
+"#,
+    ),
+    // A whole number shows without ".0": graph numbers are all decimals
+    // inside, and nobody wants a score of "5.0".
+    (
+        "__graph_text",
+        r#"fn __graph_text(v) {
+    if type_of(v) == "string" { return v; }
+    if v == () { return ""; }
+    if type_of(v) == "f64" && v == v.floor() && v.abs() < 9000000000000000.0 {
+        return v.to_int().to_string();
+    }
+    v.to_string()
+}
+"#,
+    ),
+];
+
+/// What `generate_graph` returns: the Rhai source, the lifecycle functions it
+/// defines (for `concatenation_collisions` below), and warnings about anything
+/// it had to leave out. `simulation/spawn.rs` puts the warnings in the console.
 pub struct GraphSource {
     pub source: String,
     pub defined_fns: Vec<&'static str>,
     pub warnings: Vec<String>,
 }
 
-impl GraphSource {
-    fn empty() -> Self {
-        GraphSource { source: String::new(), defined_fns: Vec::new(), warnings: Vec::new() }
-    }
-}
-
-/// Threaded through the whole recursive codegen pass — one instance per
-/// `generate_graph` call, reused across every event node's own exec chain.
-/// Bundled into a struct once the flat parameter list (temp-var counter,
-/// spawn-result variable names, two distinct cycle-guard sets, the hoisted-
-/// variable collector, and the diagnostic sink) grew past what's readable
-/// as individual `&mut` arguments.
-struct GenCtx<'a> {
-    tmp: &'a mut usize,
-    // Lookup-only by `NodeId` (inserted once when a `Spawn` node is
-    // generated, read back later at `codegen_expr` for that same node id,
-    // never iterated) — pre-existing, not part of 7.5-12's own scope
-    // (R91/R92 already track annotating this crate's remaining lookup-only
-    // `Hash*` sites); left as found rather than opportunistically migrated.
-    spawn_vars: &'a mut HashMap<NodeId, String>,
-    // Nodes already reached by the current exec-chain traversal. Monotonic
-    // for the whole graph, never removed: `NodeGraph::add_edge` refuses any
-    // new edge that would close a cycle, and every node's single exec-in
-    // port can have at most one predecessor at a time, so the "reachable
-    // via exec" graph is a forest with no legitimate merge points — a node
-    // can only be seen twice here via an actual cycle (e.g. one hand-edited
-    // into a saved level file, bypassing `add_edge` entirely).
-    exec_visited: &'a mut BTreeSet<NodeId>,
-    // Nodes on the CURRENT data-expression recursion path only. Unlike
-    // `exec_visited`, data ports legitimately fan in — two different
-    // statements can each read the same upstream node's output (e.g. two
-    // sibling arguments both wired to the same `GetPosition`) — so this one
-    // is pushed right before descending into a producer and popped again
-    // right after (`resolve_data`): a real "currently on the call stack"
-    // set, not an ever-visited one.
-    data_visited: &'a mut BTreeSet<NodeId>,
-    // Every `__var_*` identifier the CURRENT lifecycle function (on_start,
-    // on_update, or on_collide — `generate_graph` gives each its own fresh
-    // set) references, from either a `SetVar` write or a `GetVar` read.
-    // Hoisted to one `let` block at the top of that function's body once
-    // the whole body is generated, so a variable set inside a `Branch` arm
-    // is still readable once the `if`/`else` closes.
-    declared_vars: &'a mut BTreeSet<String>,
-    warnings: &'a mut Vec<String>,
+/// Everything one `generate_graph` call keeps track of.
+struct Gen<'a> {
+    graph: &'a NodeGraph,
+    nodes: BTreeMap<NodeId, &'a Node>,
+    /// Where each exec output leads, in the order the wires were drawn.
+    exec: BTreeMap<(NodeId, usize), Vec<NodeId>>,
+    /// Actions that more than one wire leads to: each becomes a function.
+    shared: BTreeSet<NodeId>,
+    /// Shared actions already called from somewhere, and those of them whose
+    /// function is still to be written.
+    called: BTreeSet<NodeId>,
+    to_write: Vec<NodeId>,
+    /// The `let` lines for the action being generated, and the name each
+    /// value got. Both start empty for every action.
+    setup: String,
+    values: BTreeMap<(NodeId, usize), String>,
+    indent: String,
+    /// Value nodes being worked out right now: meeting one again is a loop.
+    on_path: BTreeSet<NodeId>,
+    nesting: usize,
+    /// Whether `other` (what was bumped into) exists in the current function.
+    has_other: bool,
+    helpers: BTreeSet<&'static str>,
+    warnings: Vec<String>,
 }
 
 pub fn generate_graph(graph: &NodeGraph) -> GraphSource {
-    if graph.nodes.is_empty() {
-        return GraphSource::empty();
-    }
-
-    let mut on_start = String::new();
-    let mut on_update = String::new();
-    let mut on_collide = String::new();
-    let mut start_vars: BTreeSet<String> = BTreeSet::new();
-    let mut update_vars: BTreeSet<String> = BTreeSet::new();
-    let mut collide_vars: BTreeSet<String> = BTreeSet::new();
-
-    let mut tmp_counter = 0usize;
-    let mut spawn_vars: HashMap<NodeId, String> = HashMap::new();
-    let mut exec_visited: BTreeSet<NodeId> = BTreeSet::new();
-    let mut data_visited: BTreeSet<NodeId> = BTreeSet::new();
-    let mut warnings: Vec<String> = Vec::new();
+    let mut gen = Gen::new(graph);
+    let mut bodies: [(&'static str, &str, String); 3] = [
+        ("on_start", "id, ctx", String::new()),
+        ("on_update", "id, ctx", String::new()),
+        ("on_collide", "id, other, ctx", String::new()),
+    ];
 
     for node in &graph.nodes {
-        if !node.kind.is_event() {
-            continue;
-        }
-        let ports = ports_for(&node.kind);
-        let (_, outs) = split_ports(&ports);
-        let bucket_vars = match &node.kind {
-            NodeKind::OnStart => &mut start_vars,
-            NodeKind::OnCollide { .. } => &mut collide_vars,
-            _ => &mut update_vars, // OnUpdate, OnKeyHeld, OnKeyPress
-        };
-        let exec_body = if let Some((pidx, _)) = outs.iter().find(|(_, p)| p.kind == PortKind::Exec)
-        {
-            let mut ctx = GenCtx {
-                tmp: &mut tmp_counter,
-                spawn_vars: &mut spawn_vars,
-                exec_visited: &mut exec_visited,
-                data_visited: &mut data_visited,
-                declared_vars: bucket_vars,
-                warnings: &mut warnings,
-            };
-            gen_exec_chain(graph, node.id, *pidx, 1, &mut ctx)
-        } else {
-            String::new()
-        };
-
-        match &node.kind {
-            NodeKind::OnStart => {
-                on_start.push_str(&exec_body);
-            }
-            NodeKind::OnUpdate => {
-                on_update.push_str(&exec_body);
-            }
+        // Which function the event lives in, and what has to be true first.
+        let (slot, condition) = match &node.kind {
+            NodeKind::OnStart => (0, None),
+            NodeKind::OnUpdate => (1, None),
             NodeKind::OnKeyHeld { key } => {
-                on_update.push_str(&format!(
-                    "    if ctx.is_held({}) {{\n{}    }}\n",
-                    escape_rhai_string(key),
-                    exec_body
-                ));
+                (1, Some(format!("ctx.is_held({})", escape_rhai_string(key))))
             }
             NodeKind::OnKeyPress { key } => {
-                on_update.push_str(&format!(
-                    "    if ctx.just_pressed({}) {{\n{}    }}\n",
-                    escape_rhai_string(key),
-                    exec_body
-                ));
+                (1, Some(format!("ctx.just_pressed({})", escape_rhai_string(key))))
             }
+            NodeKind::OnCollide { tag_filter } if tag_filter.is_empty() => (2, None),
             NodeKind::OnCollide { tag_filter } => {
-                if tag_filter.is_empty() {
-                    on_collide.push_str(&exec_body);
-                } else {
-                    on_collide.push_str(&format!(
-                        "    if ctx.get_tag(other) == {} {{\n{}    }}\n",
-                        escape_rhai_string(tag_filter),
-                        exec_body
-                    ));
-                }
+                (2, Some(format!("ctx.get_tag(other) == {}", escape_rhai_string(tag_filter))))
             }
-            _ => {}
+            _ => continue,
+        };
+        gen.has_other = slot == 2;
+        // Every event's exec output is its first port.
+        let depth = if condition.is_some() { 2 } else { 1 };
+        let body = gen.chain(node.id, 0, depth);
+        if body.is_empty() {
+            continue;
+        }
+        match condition {
+            Some(c) => bodies[slot].2 += &format!("    if {c} {{\n{body}    }}\n"),
+            None => bodies[slot].2 += &body,
         }
     }
 
+    // Only functions with something in them are written. Rhai refuses a script
+    // that defines a function twice, so an empty `on_update` here would clash
+    // with a real one in the script file on the same object.
+    let mut source = String::new();
     let mut defined_fns = Vec::new();
-    if !on_start.trim().is_empty() {
-        defined_fns.push("on_start");
+    for (name, params, body) in bodies {
+        if !body.is_empty() {
+            source += &format!("fn {name}({params}) {{\n    let mem = #{{}};\n{body}}}\n");
+            defined_fns.push(name);
+        }
     }
-    if !on_update.trim().is_empty() {
-        defined_fns.push("on_update");
+    // Writing one shared action can call others for the first time, so this
+    // runs until none are left. Each is written once.
+    gen.has_other = true;
+    while let Some(id) = gen.to_write.pop() {
+        let (mut body, next) = gen.action(id, 1);
+        if let Some(port) = next {
+            body += &gen.chain(id, port, 1);
+        }
+        source +=
+            &format!("fn __graph_node_{id}(id, other, ctx, mem) {{\n{body}    return mem;\n}}\n");
     }
-    if !on_collide.trim().is_empty() {
-        defined_fns.push("on_collide");
+    for (name, text) in HELPERS {
+        if gen.helpers.contains(name) {
+            source += text;
+        }
     }
-
-    let source = format!(
-        "fn on_start(id, ctx) {{\n{}}}\nfn on_update(id, ctx) {{\n{}}}\nfn on_collide(id, other, ctx) {{\n{}}}\n",
-        hoist(on_start, &start_vars),
-        hoist(on_update, &update_vars),
-        hoist(on_collide, &collide_vars),
-    );
-
-    GraphSource { source, defined_fns, warnings }
-}
-
-/// Prepends one `let __var_name = 0.0;` per name in `vars` (sorted —
-/// `BTreeSet`'s own iteration order — so the generated source is
-/// deterministic run to run) to `body`. A no-op when `vars` is empty, which
-/// covers every event that never touches a graph variable.
-fn hoist(body: String, vars: &BTreeSet<String>) -> String {
-    if vars.is_empty() {
-        return body;
-    }
-    let mut out = String::new();
-    for name in vars {
-        out.push_str(&format!("    let __var_{} = 0.0;\n", name));
-    }
-    out.push_str(&body);
-    out
+    GraphSource { source, defined_fns, warnings: gen.warnings }
 }
 
 /// Cheap textual check for whether `src` defines a Rhai function named
-/// `name` — good enough for the concatenation collision check below, not a
+/// `name` — good enough for the `concatenation_collisions` below, not a
 /// substitute for actually parsing the file (this only needs to catch the
 /// common case of a level author accidentally naming a script function the
 /// graph already owns, R34).
@@ -209,16 +212,10 @@ fn file_defines_fn(src: &str, name: &str) -> bool {
     src.match_indices(&needle).any(|(i, _)| src[i + needle.len()..].trim_start().starts_with('('))
 }
 
-/// The R34 concatenation-collision check: does `file_src` (a tile's own
-/// hand-written script) redefine any lifecycle function `graph_source`
-/// already generated real content for? Both `bristlebit-sim`'s runtime combine
-/// (`simulation/spawn.rs::do_on_start`) and `bristlebit-editor`'s save-time
-/// export (`impl_state/graph_sidecars.rs::migrate_graph_sidecars`) call
-/// this with the same two sources before concatenating them, so the check
-/// can't drift between the two mirrored call sites. Before this existed,
-/// concatenating the two let Rhai's own last-definition-wins semantics
-/// silently discard whichever version came first — always the graph's,
-/// since the file's text is appended after it.
+/// Which of the graph's lifecycle functions the object's own script file also
+/// defines (R34). Rhai refuses a script with two functions of the same name,
+/// so `simulation/spawn.rs` reports these by name instead of joining the two
+/// and leaving the author with a parser message.
 pub fn concatenation_collisions(graph_source: &GraphSource, file_src: &str) -> Vec<&'static str> {
     graph_source
         .defined_fns
@@ -230,11 +227,9 @@ pub fn concatenation_collisions(graph_source: &GraphSource, file_src: &str) -> V
 
 /// Escapes `s` into a double-quoted Rhai string literal — every character
 /// that would otherwise end the literal early or inject a control character
-/// is backslash-escaped. Used for every user-entered value spliced in as a
-/// Rhai *string literal* (a tag, a path, a global/persistent/timer name, a
-/// `StringLit`'s own value); `sanitize_ident` below is the sibling for the
-/// two fields (`SetVar`/`GetVar`'s `name`) that become a bare Rhai
-/// *identifier* instead, where quoting would be wrong.
+/// is backslash-escaped. Every value the author typed (a tag, a path, a
+/// variable or timer name, a text node's own text) reaches the source through
+/// here, so none of them can add code of their own.
 fn escape_rhai_string(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
@@ -253,439 +248,410 @@ fn escape_rhai_string(s: &str) -> String {
     out
 }
 
-/// Turns `name` into a safe Rhai identifier suffix (`[A-Za-z_][A-Za-z0-9_]*`
-/// — the plan's own validation pattern), replacing every other character
-/// with `_` and prefixing with `_` if the result would otherwise be empty
-/// or start with a digit. `SetVar`/`GetVar`'s `name` becomes a bare
-/// `__var_{name}` Rhai variable, not a quoted argument, so this can't just
-/// reuse `escape_rhai_string` — an unescaped name here would let it inject
-/// arbitrary code the same way an unescaped string literal would. Records a
-/// warning when sanitizing actually changed the name — the plan's own text
-/// asks for "a UI error"; there's no UI in this step's chosen scope (sim-
-/// side hardening only), so the sanitized-and-warned fallback is the
-/// pragmatic substitute, surfaced through `GraphSource::warnings`.
-fn sanitize_ident(name: &str, warnings: &mut Vec<String>) -> String {
-    let mut out = String::with_capacity(name.len());
-    for (i, c) in name.chars().enumerate() {
-        let ok = if i == 0 {
-            c.is_ascii_alphabetic() || c == '_'
-        } else {
-            c.is_ascii_alphanumeric() || c == '_'
+/// Whether `node`'s port number `port` exists and is of this direction and kind.
+fn port_is(node: &Node, port: usize, dir: PortDir, kind: PortKind) -> bool {
+    ports_for(&node.kind).get(port).is_some_and(|p| p.dir == dir && p.kind == kind)
+}
+
+impl<'a> Gen<'a> {
+    fn new(graph: &'a NodeGraph) -> Self {
+        let nodes: BTreeMap<NodeId, &Node> = graph.nodes.iter().map(|n| (n.id, n)).collect();
+        let mut exec: BTreeMap<(NodeId, usize), Vec<NodeId>> = BTreeMap::new();
+        for e in &graph.edges {
+            let (Some(from), Some(to)) = (nodes.get(&e.from_node), nodes.get(&e.to_node)) else {
+                continue;
+            };
+            if port_is(from, e.from_port, PortDir::Out, PortKind::Exec)
+                && port_is(to, e.to_port, PortDir::In, PortKind::Exec)
+            {
+                let targets = exec.entry((e.from_node, e.from_port)).or_default();
+                if !targets.contains(&e.to_node) {
+                    targets.push(e.to_node);
+                }
+            }
+        }
+        let mut gen = Gen {
+            graph,
+            nodes,
+            exec,
+            shared: BTreeSet::new(),
+            called: BTreeSet::new(),
+            to_write: Vec::new(),
+            setup: String::new(),
+            values: BTreeMap::new(),
+            indent: String::new(),
+            on_path: BTreeSet::new(),
+            nesting: 0,
+            has_other: false,
+            helpers: BTreeSet::new(),
+            warnings: Vec::new(),
         };
-        out.push(if ok { c } else { '_' });
+        gen.cut_loops_and_find_shared();
+        gen
     }
-    if out.is_empty() || out.starts_with(|c: char| c.is_ascii_digit()) {
-        out.insert(0, '_');
+
+    /// Follows every exec wire from the events. A wire back to an action that
+    /// led here is a loop, which would never end: it is removed, with a
+    /// warning. `NodeGraph::add_edge` already refuses to draw one, so only a
+    /// hand-edited level has them. Then marks the actions that more than one
+    /// remaining wire leads to.
+    ///
+    /// The walk keeps its own stack instead of calling itself, because a
+    /// chain can be as long as the level file likes.
+    fn cut_loops_and_find_shared(&mut self) {
+        let mut outs: BTreeMap<NodeId, Vec<(usize, NodeId)>> = BTreeMap::new();
+        for (&(from, port), targets) in &self.exec {
+            outs.entry(from).or_default().extend(targets.iter().map(|&to| (port, to)));
+        }
+        let mut arrivals: BTreeMap<NodeId, usize> = BTreeMap::new();
+        let mut seen: BTreeSet<NodeId> = BTreeSet::new();
+        let mut active: BTreeSet<NodeId> = BTreeSet::new();
+        for event in self.graph.nodes.iter().filter(|n| n.kind.is_event()) {
+            if !seen.insert(event.id) {
+                continue;
+            }
+            active.insert(event.id);
+            let mut stack = vec![(event.id, 0usize)];
+            while let Some((node, next)) = stack.last_mut() {
+                let node = *node;
+                let Some(&(port, to)) = outs.get(&node).and_then(|o| o.get(*next)) else {
+                    active.remove(&node);
+                    stack.pop();
+                    continue;
+                };
+                *next += 1;
+                if active.contains(&to) {
+                    if let Some(targets) = self.exec.get_mut(&(node, port)) {
+                        targets.retain(|&t| t != to);
+                    }
+                    self.warn(format!(
+                        "the graph's actions run in a loop at node {to}; the wire back to it is ignored"
+                    ));
+                    continue;
+                }
+                *arrivals.entry(to).or_default() += 1;
+                if seen.insert(to) {
+                    active.insert(to);
+                    stack.push((to, 0));
+                }
+            }
+        }
+        self.shared = arrivals.into_iter().filter(|&(_, n)| n > 1).map(|(id, _)| id).collect();
     }
-    if out != name {
-        warnings.push(format!(
-            "variable name {:?} isn't a valid identifier — using {:?} instead",
-            name, out
-        ));
+
+    /// The code for everything wired to one exec output, following the wires
+    /// to their end. Long chains are a loop here; only a fork (Branch,
+    /// Sequence, or two wires on one output) goes a level deeper.
+    fn chain(&mut self, from: NodeId, port: usize, depth: usize) -> String {
+        if self.nesting >= MAX_NESTING {
+            self.warn(format!(
+                "the graph is nested too deeply at node {from}; the rest is ignored"
+            ));
+            return String::new();
+        }
+        self.nesting += 1;
+        let mut out = String::new();
+        let mut at = Some((from, port));
+        while let Some(here) = at.take() {
+            let targets = self.exec.get(&here).cloned().unwrap_or_default();
+            for (i, &to) in targets.iter().enumerate() {
+                if self.shared.contains(&to) {
+                    if self.called.insert(to) {
+                        self.to_write.push(to);
+                    }
+                    let other = self.other();
+                    out += &format!(
+                        "{}mem = __graph_node_{to}(id, {other}, ctx, mem);\n",
+                        "    ".repeat(depth)
+                    );
+                    continue;
+                }
+                let (code, next) = self.action(to, depth);
+                out += &code;
+                if let Some(next) = next {
+                    if i + 1 == targets.len() {
+                        at = Some((to, next));
+                    } else {
+                        out += &self.chain(to, next, depth);
+                    }
+                }
+            }
+        }
+        self.nesting -= 1;
+        out
     }
-    out
+
+    /// Notes a problem once, however many wires run into it.
+    fn warn(&mut self, warning: String) {
+        if !self.warnings.contains(&warning) {
+            self.warnings.push(warning);
+        }
+    }
+
+    /// What was bumped into. Outside a collision there is nothing: -1.
+    fn other(&self) -> &'static str {
+        if self.has_other {
+            "other"
+        } else {
+            "-1"
+        }
+    }
+
+    /// The code for one action, and the exec output that carries on from it.
+    fn action(&mut self, id: NodeId, depth: usize) -> (String, Option<usize>) {
+        let Some(&node) = self.nodes.get(&id) else { return (String::new(), None) };
+        let ind = "    ".repeat(depth);
+        self.setup.clear();
+        self.values.clear();
+        self.indent = ind.clone();
+        let a = self.inputs(node);
+        let mut out = std::mem::take(&mut self.setup);
+        let exec_outs: Vec<usize> = ports_for(&node.kind)
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.dir == PortDir::Out && p.kind == PortKind::Exec)
+            .map(|(i, _)| i)
+            .collect();
+
+        let line = match &node.kind {
+            NodeKind::Branch => {
+                let yes = self.chain(id, exec_outs[0], depth + 1);
+                let no = self.chain(id, exec_outs[1], depth + 1);
+                out += &format!("{ind}if {} {{\n{yes}{ind}}} else {{\n{no}{ind}}}\n", a[0]);
+                return (out, None);
+            }
+            NodeKind::Sequence { .. } => {
+                for port in exec_outs {
+                    out += &self.chain(id, port, depth);
+                }
+                return (out, None);
+            }
+            NodeKind::SetVelocity => format!("ctx.set_velocity(id, {}, {});", a[0], a[1]),
+            NodeKind::SetPosition => format!("ctx.set_position(id, {}, {});", a[0], a[1]),
+            NodeKind::Despawn => "ctx.despawn(id);".into(),
+            NodeKind::Spawn => format!(
+                "mem[\"n:{id}\"] = ctx.spawn_entity({}, {}, {}, {});",
+                a[0], a[2], a[3], a[1]
+            ),
+            NodeKind::LoadLevel { path } => {
+                format!("ctx.load_level({});", escape_rhai_string(path))
+            }
+            NodeKind::PlaySound { path } => {
+                format!("ctx.play_sound({});", escape_rhai_string(path))
+            }
+            NodeKind::Log => format!("ctx.log({});", a[0]),
+            NodeKind::SetGlyph => format!("ctx.set_glyph(id, {});", a[0]),
+            NodeKind::DrawHUD => {
+                format!("ctx.draw_hud({}, {}, {}, \"White\", \"Reset\");", a[0], a[1], a[2])
+            }
+            NodeKind::SetVar { name } => {
+                let (key, name) = (mem_key("v", name), escape_rhai_string(name));
+                format!("mem[{key}] = {0}; ctx.set_var(id, {name}, {0});", a[0])
+            }
+            NodeKind::SetGlobal { name } => {
+                let (key, name) = (mem_key("g", name), escape_rhai_string(name));
+                format!("mem[{key}] = {0}; ctx.set_global({name}, {0});", a[0])
+            }
+            NodeKind::SetPersistent { name } => {
+                let (key, name) = (mem_key("p", name), escape_rhai_string(name));
+                format!("mem[{key}] = {0}; ctx.set_persistent({name}, {0});", a[0])
+            }
+            NodeKind::SetCamera => format!("ctx.set_camera({}, {});", a[0], a[1]),
+            NodeKind::ShakeCamera => format!("ctx.shake_camera({}, {});", a[0], a[1]),
+            NodeKind::StartTimer { name } => {
+                format!("ctx.start_timer({}, {});", escape_rhai_string(name), a[0])
+            }
+            NodeKind::CancelTimer { name } => {
+                format!("ctx.cancel_timer({});", escape_rhai_string(name))
+            }
+            NodeKind::SetVisible => format!("ctx.set_visible(id, {});", a[0]),
+            NodeKind::SetZOrder => format!("ctx.set_layer_order(id, {});", a[0]),
+            NodeKind::PlayMusic { path } => {
+                format!("ctx.play_music({});", escape_rhai_string(path))
+            }
+            NodeKind::StopMusic => "ctx.stop_music();".into(),
+            NodeKind::SetColor => format!("ctx.set_tint(id, {}, {});", a[0], a[1]),
+            NodeKind::DrawBox => format!("ctx.draw_box({});", a.join(", ")),
+            NodeKind::FillRect => format!("ctx.fill_rect({});", a.join(", ")),
+            NodeKind::ClearHUD => "ctx.clear_hud();".into(),
+            NodeKind::SetColliderLayer => format!("ctx.set_collider_layer({}, {});", a[0], a[1]),
+            // Events and value nodes have no exec input, so none gets here.
+            _ => return (String::new(), None),
+        };
+        out += &format!("{ind}{line}\n");
+        (out, exec_outs.first().copied())
+    }
+
+    /// An expression for each of `node`'s data inputs, in port order.
+    fn inputs(&mut self, node: &Node) -> Vec<String> {
+        ports_for(&node.kind)
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.dir == PortDir::In && p.kind == PortKind::Data)
+            .map(|(port, p)| self.input(node.id, port, p.data_type))
+            .collect()
+    }
+
+    /// One data input: what is wired to it, converted to the port's type, or
+    /// that type's default when nothing usable is.
+    fn input(&mut self, node: NodeId, port: usize, want: DataType) -> String {
+        let default = want.default_literal().to_string();
+        let Some(edge) = self.graph.data_in_edge(node, port) else { return default };
+        let (from, from_port) = (edge.from_node, edge.from_port);
+        let Some(&source) = self.nodes.get(&from) else { return default };
+        if !port_is(source, from_port, PortDir::Out, PortKind::Data) {
+            return default;
+        }
+        if self.on_path.len() >= MAX_NESTING || !self.on_path.insert(from) {
+            self.warn(format!(
+                "the graph's values run in a loop, or a very long chain, at node {from}; a default value is used there"
+            ));
+            return default;
+        }
+        let value = self.value(source, from_port);
+        self.on_path.remove(&from);
+        self.convert(want, value)
+    }
+
+    fn convert(&mut self, want: DataType, value: String) -> String {
+        let helper = match want {
+            // Text and numbers typed into a node already are what they are.
+            DataType::String if value.starts_with('"') => return value,
+            DataType::Float if value.parse::<f64>().is_ok() => return value,
+            DataType::String => self.helper("__graph_text"),
+            DataType::Float => self.helper("__graph_num"),
+            DataType::Int | DataType::Entity => self.helper("__graph_int"),
+            DataType::Bool => self.helper("__graph_bool"),
+            DataType::Array | DataType::Any => return value,
+        };
+        format!("{helper}({value})")
+    }
+
+    fn helper(&mut self, name: &'static str) -> &'static str {
+        self.helpers.insert(name);
+        name
+    }
+
+    /// A short expression for one output of a value node: a literal, or the
+    /// name of a `let` this adds to `setup`.
+    fn value(&mut self, node: &Node, port: usize) -> String {
+        match &node.kind {
+            // "inf" and "nan" are numbers to Rust, and not to Rhai.
+            NodeKind::FloatLit { value } if !value.is_finite() => return "0.0".into(),
+            NodeKind::FloatLit { value } => return format!("{value:.6}"),
+            NodeKind::StringLit { value } => return escape_rhai_string(value),
+            _ => {}
+        }
+        if let Some(name) = self.values.get(&(node.id, port)) {
+            return name.clone();
+        }
+        let a = self.inputs(node);
+        let expr = self.expression(node, port, &a);
+        let name = format!("v{}_{port}", node.id);
+        let ind = &self.indent;
+        let is_random = matches!(
+            node.kind,
+            NodeKind::RandomInt
+                | NodeKind::RandomFloat
+                | NodeKind::RandomBool
+                | NodeKind::RandomChoice
+        );
+        if is_random {
+            // One roll per event, kept in `mem`: a dice node wired to both the
+            // score and the screen must show the number that was scored.
+            let key = format!("mem[\"n:{}\"]", node.id);
+            self.setup += &format!("{ind}if {key} == () {{ {key} = {expr}; }}\n");
+            self.setup += &format!("{ind}let {name} = {key};\n");
+        } else {
+            self.setup += &format!("{ind}let {name} = {expr};\n");
+        }
+        self.values.insert((node.id, port), name.clone());
+        name
+    }
+
+    fn expression(&mut self, node: &Node, port: usize, a: &[String]) -> String {
+        match &node.kind {
+            NodeKind::GetPosition if port == 0 => "ctx.get_x(id)".into(),
+            NodeKind::GetPosition => "ctx.get_y(id)".into(),
+            NodeKind::GetVelocity if port == 0 => "ctx.get_vel_x(id)".into(),
+            NodeKind::GetVelocity => "ctx.get_vel_y(id)".into(),
+            NodeKind::GetTag => "ctx.get_tag(id)".into(),
+            NodeKind::GetDelta | NodeKind::OnUpdate => "ctx.get_delta()".into(),
+            NodeKind::OnCollide { .. } => self.other().into(),
+            // Set when the Spawn action ran; -1, "no entity", if it has not.
+            NodeKind::Spawn => format!("mem[\"n:{}\"] ?? -1", node.id),
+            NodeKind::CompareFloat { op } => format!("{} {} {}", a[0], op.as_str(), a[1]),
+            NodeKind::MathOp { op: MathOp::Add } => {
+                self.helper("__graph_text");
+                format!("{}({}, {})", self.helper("__graph_add"), a[0], a[1])
+            }
+            // Through decimals, so 1 / 2 is 0.5 even for two whole numbers.
+            NodeKind::MathOp { op } => {
+                let left = self.convert(DataType::Float, a[0].clone());
+                let right = self.convert(DataType::Float, a[1].clone());
+                format!("{left} {} {right}", op.as_str())
+            }
+            // A value nobody has set yet counts as 0 (R143, R144).
+            NodeKind::GetVar { name } => {
+                format!(
+                    "mem[{}] ?? ctx.get_var(id, {}) ?? 0.0",
+                    mem_key("v", name),
+                    escape_rhai_string(name)
+                )
+            }
+            NodeKind::GetGlobal { name } => {
+                format!(
+                    "mem[{}] ?? ctx.get_global({}) ?? 0.0",
+                    mem_key("g", name),
+                    escape_rhai_string(name)
+                )
+            }
+            NodeKind::GetPersistent { name } => {
+                format!(
+                    "mem[{}] ?? ctx.get_persistent({}) ?? 0.0",
+                    mem_key("p", name),
+                    escape_rhai_string(name)
+                )
+            }
+            NodeKind::GetMousePos if port == 0 => "ctx.get_mouse_world_x()".into(),
+            NodeKind::GetMousePos => "ctx.get_mouse_world_y()".into(),
+            NodeKind::IsSolidAt => format!("ctx.is_solid_at({}, {})", a[0], a[1]),
+            NodeKind::GetEntityAt => format!("ctx.get_entity_at({}, {})", a[0], a[1]),
+            NodeKind::GetDistance => format!("ctx.get_distance({}, {})", a[0], a[1]),
+            NodeKind::GetAngleTo => format!("ctx.get_angle_to({}, {})", a[0], a[1]),
+            NodeKind::TimerDone { name } => format!("ctx.timer_done({})", escape_rhai_string(name)),
+            NodeKind::RandomInt => format!("ctx.random_int({}, {})", a[0], a[1]),
+            NodeKind::RandomFloat => "ctx.random_float()".into(),
+            NodeKind::RandomBool => format!("ctx.random_bool({})", a[0]),
+            NodeKind::RandomChoice => format!("ctx.random_choice({})", a[0]),
+            NodeKind::GetElapsed => "ctx.get_elapsed()".into(),
+            NodeKind::EntityExists => format!("ctx.entity_exists({})", a[0]),
+            NodeKind::HasTag => format!("ctx.has_tag({}, {})", a[0], a[1]),
+            NodeKind::GetColliderLayer => format!("ctx.get_collider_layer({})", a[0]),
+            NodeKind::FindEntitiesInRect => {
+                format!("ctx.find_entities_in_rect({})", a.join(", "))
+            }
+            NodeKind::CountByTag => format!("ctx.count_by_tag({})", a[0]),
+            NodeKind::FindByTag => format!("ctx.find_by_tag({})", a[0]),
+            NodeKind::FindAllByTag => format!("ctx.find_all_by_tag({})", a[0]),
+            NodeKind::MouseLeftPressed => "ctx.mouse_left_pressed()".into(),
+            NodeKind::MouseLeftHeld => "ctx.mouse_left_held()".into(),
+            // Actions other than Spawn have no data output.
+            _ => "0.0".into(),
+        }
+    }
 }
 
-fn indent(n: usize) -> String {
-    "    ".repeat(n)
-}
-
-fn gen_exec_chain(
-    graph: &NodeGraph,
-    from_node: NodeId,
-    from_port: usize,
-    depth: usize,
-    ctx: &mut GenCtx,
-) -> String {
-    let edge = match graph.exec_out_edge(from_node, from_port) {
-        Some(e) => e.clone(),
-        None => return String::new(),
-    };
-    if !ctx.exec_visited.insert(edge.to_node) {
-        ctx.warnings.push(format!(
-            "execution cycle detected at node {} — stopping this branch here instead of hanging",
-            edge.to_node
-        ));
-        return String::new();
-    }
-    let node = match graph.get(edge.to_node) {
-        Some(n) => n.clone(),
-        None => return String::new(),
-    };
-    gen_node_stmt(graph, &node, depth, ctx)
-}
-
-fn gen_node_stmt(graph: &NodeGraph, node: &Node, depth: usize, ctx: &mut GenCtx) -> String {
-    let ind = indent(depth);
-    let ports = ports_for(&node.kind);
-    let (ins, outs) = split_ports(&ports);
-    let data_ins: Vec<_> = ins.iter().filter(|(_, p)| p.kind == PortKind::Data).collect();
-
-    macro_rules! resolve {
-        ($idx:expr) => {{
-            let abs_port = data_ins.get($idx).map(|(i, _)| *i).unwrap_or(0);
-            resolve_data(graph, node.id, abs_port, ctx)
-        }};
-    }
-
-    let exec_outs: Vec<usize> =
-        outs.iter().filter(|(_, p)| p.kind == PortKind::Exec).map(|(i, _)| *i).collect();
-
-    let mut out = String::new();
-
-    match &node.kind {
-        NodeKind::SetVelocity => {
-            out += &format!("{}ctx.set_velocity(id, {}, {});\n", ind, resolve!(0), resolve!(1));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetPosition => {
-            out += &format!("{}ctx.set_position(id, {}, {});\n", ind, resolve!(0), resolve!(1));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::Despawn => {
-            out += &format!("{}ctx.despawn(id);\n", ind);
-        }
-        NodeKind::Spawn => {
-            let var = format!("__tmp{}", ctx.tmp);
-            *ctx.tmp += 1;
-            ctx.spawn_vars.insert(node.id, var.clone());
-            out += &format!(
-                "{}let {} = ctx.spawn_entity({}, {}, {}, {});\n",
-                ind,
-                var,
-                resolve!(0),
-                resolve!(2),
-                resolve!(3),
-                resolve!(1)
-            );
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::LoadLevel { path } => {
-            out += &format!("{}ctx.load_level({});\n", ind, escape_rhai_string(path));
-        }
-        NodeKind::PlaySound { path } => {
-            out += &format!("{}ctx.play_sound({});\n", ind, escape_rhai_string(path));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::Log => {
-            out += &format!("{}ctx.log({});\n", ind, resolve!(0));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetGlyph => {
-            out += &format!("{}ctx.set_glyph(id, {});\n", ind, resolve!(0));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::DrawHUD => {
-            out += &format!(
-                "{}ctx.draw_hud({}, {}, {}, \"White\", \"Reset\");\n",
-                ind,
-                resolve!(0),
-                resolve!(1),
-                resolve!(2)
-            );
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::Branch => {
-            let cond = resolve!(0);
-            let true_body = exec_outs
-                .first()
-                .map(|&p| gen_exec_chain(graph, node.id, p, depth + 1, ctx))
-                .unwrap_or_default();
-            let false_body = exec_outs
-                .get(1)
-                .map(|&p| gen_exec_chain(graph, node.id, p, depth + 1, ctx))
-                .unwrap_or_default();
-            out += &format!(
-                "{}if {} {{\n{}{}}} else {{\n{}{}}}\n",
-                ind, cond, true_body, ind, false_body, ind
-            );
-        }
-        NodeKind::Sequence { .. } => {
-            for &p in &exec_outs {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetVar { name } => {
-            let ident = sanitize_ident(name, ctx.warnings);
-            ctx.declared_vars.insert(ident.clone());
-            out += &format!("{}__var_{} = {};\n", ind, ident, resolve!(0));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetGlobal { name } => {
-            out +=
-                &format!("{}ctx.set_global({}, {});\n", ind, escape_rhai_string(name), resolve!(0));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetPersistent { name } => {
-            out += &format!(
-                "{}ctx.set_persistent({}, {});\n",
-                ind,
-                escape_rhai_string(name),
-                resolve!(0)
-            );
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetCamera => {
-            out += &format!("{}ctx.set_camera({}, {});\n", ind, resolve!(0), resolve!(1));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::ShakeCamera => {
-            out += &format!("{}ctx.shake_camera({}, {});\n", ind, resolve!(0), resolve!(1));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::StartTimer { name } => {
-            out += &format!(
-                "{}ctx.start_timer({}, {});\n",
-                ind,
-                escape_rhai_string(name),
-                resolve!(0)
-            );
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetVisible => {
-            out += &format!("{}ctx.set_visible(id, {});\n", ind, resolve!(0));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetZOrder => {
-            out += &format!("{}ctx.set_layer_order(id, {});\n", ind, resolve!(0));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::CancelTimer { name } => {
-            out += &format!("{}ctx.cancel_timer({});\n", ind, escape_rhai_string(name));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::PlayMusic { path } => {
-            out += &format!("{}ctx.play_music({});\n", ind, escape_rhai_string(path));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::StopMusic => {
-            out += &format!("{}ctx.stop_music();\n", ind);
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetColor => {
-            out += &format!("{}ctx.set_tint(id, {}, {});\n", ind, resolve!(0), resolve!(1));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::DrawBox => {
-            out += &format!(
-                "{}ctx.draw_box({}, {}, {}, {}, {}, {});\n",
-                ind,
-                resolve!(0),
-                resolve!(1),
-                resolve!(2),
-                resolve!(3),
-                resolve!(4),
-                resolve!(5)
-            );
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::FillRect => {
-            out += &format!(
-                "{}ctx.fill_rect({}, {}, {}, {}, {}, {}, {});\n",
-                ind,
-                resolve!(0),
-                resolve!(1),
-                resolve!(2),
-                resolve!(3),
-                resolve!(4),
-                resolve!(5),
-                resolve!(6)
-            );
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::ClearHUD => {
-            out += &format!("{}ctx.clear_hud();\n", ind);
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        NodeKind::SetColliderLayer => {
-            out += &format!("{}ctx.set_collider_layer({}, {});\n", ind, resolve!(0), resolve!(1));
-            if let Some(&p) = exec_outs.first() {
-                out += &gen_exec_chain(graph, node.id, p, depth, ctx);
-            }
-        }
-        _ => {}
-    }
-    out
-}
-
-/// Looks up a `data_in` port's own `DataType` (via `ports_for` on whatever
-/// node owns it) and returns that type's default literal — used both when a
-/// data-in port has no incoming edge at all and when it has one but the
-/// producer node no longer exists (a dangling edge, e.g. after a save-file
-/// hand-edit). Falls back to `Float` if `node_id`/`port` can't be resolved
-/// at all, matching the unconditional `0.0` this replaces for every port
-/// that genuinely is float-typed.
-fn default_for_port(graph: &NodeGraph, node_id: NodeId, port: usize) -> String {
-    graph
-        .get(node_id)
-        .map(|n| ports_for(&n.kind))
-        .and_then(|ports| ports.get(port).map(|p| p.data_type.default_literal().to_string()))
-        .unwrap_or_else(|| DataType::Float.default_literal().to_string())
-}
-
-fn resolve_data(graph: &NodeGraph, to_node: NodeId, to_port: usize, ctx: &mut GenCtx) -> String {
-    let Some(edge) = graph.data_in_edge(to_node, to_port).cloned() else {
-        return default_for_port(graph, to_node, to_port);
-    };
-    if !ctx.data_visited.insert(edge.from_node) {
-        ctx.warnings.push(format!(
-            "data cycle detected through node {} — using a default value there instead of hanging",
-            edge.from_node
-        ));
-        return default_for_port(graph, to_node, to_port);
-    }
-    let result = match graph.get(edge.from_node) {
-        Some(src) => codegen_expr(graph, src, edge.from_port, ctx),
-        None => default_for_port(graph, to_node, to_port),
-    };
-    ctx.data_visited.remove(&edge.from_node);
-    result
-}
-
-fn codegen_expr(graph: &NodeGraph, node: &Node, out_port: usize, ctx: &mut GenCtx) -> String {
-    let ports = ports_for(&node.kind);
-    let (ins, outs) = split_ports(&ports);
-    let data_ins: Vec<_> = ins.iter().filter(|(_, p)| p.kind == PortKind::Data).collect();
-
-    let out_idx = outs
-        .iter()
-        .filter(|(_, p)| p.kind == PortKind::Data)
-        .position(|(i, _)| *i == out_port)
-        .unwrap_or(0);
-
-    macro_rules! resolve_in {
-        ($idx:expr) => {{
-            let abs = data_ins.get($idx).map(|(i, _)| *i).unwrap_or(0);
-            resolve_data(graph, node.id, abs, ctx)
-        }};
-    }
-
-    match &node.kind {
-        NodeKind::FloatLit { value } => format!("{:.6}", value),
-        NodeKind::StringLit { value } => escape_rhai_string(value),
-        NodeKind::GetPosition => {
-            if out_idx == 0 {
-                "ctx.get_x(id)".into()
-            } else {
-                "ctx.get_y(id)".into()
-            }
-        }
-        NodeKind::GetVelocity => {
-            if out_idx == 0 {
-                "ctx.get_vel_x(id)".into()
-            } else {
-                "ctx.get_vel_y(id)".into()
-            }
-        }
-        NodeKind::GetTag => "ctx.get_tag(id)".into(),
-        NodeKind::GetDelta => "ctx.get_delta()".into(),
-        NodeKind::CompareFloat { op } => {
-            format!("({} {} {})", resolve_in!(0), op.as_str(), resolve_in!(1))
-        }
-        NodeKind::MathOp { op } => {
-            format!("({} {} {})", resolve_in!(0), op.as_str(), resolve_in!(1))
-        }
-        NodeKind::GetVar { name } => {
-            let ident = sanitize_ident(name, ctx.warnings);
-            ctx.declared_vars.insert(ident.clone());
-            format!("__var_{}", ident)
-        }
-        NodeKind::OnCollide { .. } => "other".into(),
-        NodeKind::OnUpdate => "ctx.get_delta()".into(),
-        NodeKind::Spawn => ctx
-            .spawn_vars
-            .get(&node.id)
-            .cloned()
-            .unwrap_or_else(|| DataType::Entity.default_literal().to_string()),
-
-        NodeKind::GetGlobal { name } => format!("ctx.get_global({})", escape_rhai_string(name)),
-        NodeKind::GetPersistent { name } => {
-            format!("ctx.get_persistent({})", escape_rhai_string(name))
-        }
-        NodeKind::GetMousePos => {
-            if out_idx == 0 {
-                "ctx.get_mouse_world_x()".into()
-            } else {
-                "ctx.get_mouse_world_y()".into()
-            }
-        }
-        NodeKind::IsSolidAt => format!("ctx.is_solid_at({}, {})", resolve_in!(0), resolve_in!(1)),
-        NodeKind::GetEntityAt => {
-            format!("ctx.get_entity_at({}, {})", resolve_in!(0), resolve_in!(1))
-        }
-        NodeKind::GetDistance => {
-            format!("ctx.get_distance({}, {})", resolve_in!(0), resolve_in!(1))
-        }
-        NodeKind::GetAngleTo => format!("ctx.get_angle_to({}, {})", resolve_in!(0), resolve_in!(1)),
-        NodeKind::TimerDone { name } => format!("ctx.timer_done({})", escape_rhai_string(name)),
-        NodeKind::RandomInt => format!("ctx.random_int({}, {})", resolve_in!(0), resolve_in!(1)),
-        NodeKind::RandomFloat => "ctx.random_float()".into(),
-        NodeKind::RandomBool => format!("ctx.random_bool({})", resolve_in!(0)),
-        NodeKind::RandomChoice => format!("ctx.random_choice({})", resolve_in!(0)),
-        NodeKind::GetElapsed => "ctx.get_elapsed()".into(),
-        NodeKind::EntityExists => format!("ctx.entity_exists({})", resolve_in!(0)),
-        NodeKind::HasTag => format!("ctx.has_tag({}, {})", resolve_in!(0), resolve_in!(1)),
-        NodeKind::GetColliderLayer => format!("ctx.get_collider_layer({})", resolve_in!(0)),
-        NodeKind::FindEntitiesInRect => format!(
-            "ctx.find_entities_in_rect({}, {}, {}, {})",
-            resolve_in!(0),
-            resolve_in!(1),
-            resolve_in!(2),
-            resolve_in!(3)
-        ),
-        NodeKind::CountByTag => format!("ctx.count_by_tag({})", resolve_in!(0)),
-        NodeKind::FindByTag => format!("ctx.find_by_tag({})", resolve_in!(0)),
-        NodeKind::FindAllByTag => format!("ctx.find_all_by_tag({})", resolve_in!(0)),
-        NodeKind::MouseLeftPressed => "ctx.mouse_left_pressed()".into(),
-        NodeKind::MouseLeftHeld => "ctx.mouse_left_held()".into(),
-        _ => "0.0".into(),
-    }
+/// The key a named value has in `mem`. The prefix keeps a variable, a global
+/// and a persistent value of the same name apart.
+fn mem_key(prefix: &str, name: &str) -> String {
+    escape_rhai_string(&format!("{prefix}:{name}"))
 }
 
 #[cfg(test)]
 #[path = "codegen_tests.rs"]
 mod codegen_tests;
+
+#[cfg(test)]
+#[path = "graph_run_tests.rs"]
+mod graph_run_tests;

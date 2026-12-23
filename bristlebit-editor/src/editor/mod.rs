@@ -14,7 +14,7 @@ pub mod start_screen;
 pub mod ui;
 
 pub mod clip_editor;
-mod graph_ui;
+pub mod graph_ui;
 pub mod helpers;
 mod impl_render;
 mod impl_state;
@@ -351,6 +351,9 @@ pub struct EditorState {
     pub(super) graph_palette_scroll: usize,
     pub(super) graph_palette_cursor: usize,
     pub(super) graph_editing_param: Option<(bristlebit_sim::graph::NodeId, String)>,
+    /// Why the last wire could not be drawn, for the graph's status bar.
+    /// Cleared by the next click.
+    pub(super) graph_notice: Option<&'static str>,
     pub(super) graph_clipboard: Option<bristlebit_sim::graph::Node>,
     /// Meaningful only while `mode == EditorMode::ColorPicker { .. }`.
     pub(super) color_picker_hsv: (f32, f32, f32),
@@ -503,6 +506,7 @@ impl EditorState {
             graph_palette_scroll: 0,
             graph_palette_cursor: 0,
             graph_editing_param: None,
+            graph_notice: None,
             graph_clipboard: None,
             color_picker_hsv: (0.0, 1.0, 1.0),
             mode: EditorMode::default(),

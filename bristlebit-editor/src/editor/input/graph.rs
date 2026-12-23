@@ -6,7 +6,7 @@ use super::super::helpers::{apply_param_edit, param_default_for};
 use super::super::ui::{ToolKind, WidgetId};
 use super::super::{EditorMode, EditorState};
 use bristlebit::input::Key;
-use bristlebit_sim::graph::{NodeGraph, PortDir};
+use bristlebit_sim::graph::{Edge, NodeGraph, PortDir};
 
 impl EditorState {
     /// Apply one mutation to the node graph at `(gx, gy, layer)` as one
@@ -34,6 +34,25 @@ impl EditorState {
         self.undo.push(Command::PlaceTile { before: Some(before), after });
         self.unsaved = true;
         Some(result)
+    }
+
+    /// Draws a wire, or removes it when it is already there: an exec input
+    /// keeps every wire it is given (R145), so there has to be a way to take
+    /// one back. A wire that cannot work changes nothing and says why.
+    fn toggle_wire(&mut self, gx: i32, gy: i32, wire: Edge) {
+        let layer = self.active_layer;
+        let Some(graph) = self.grid.get(gx, gy, layer).and_then(|t| t.graph.as_ref()) else {
+            return;
+        };
+        let mut changed = graph.clone();
+        if changed.remove_edge(&wire)
+            || changed.add_edge(wire.from_node, wire.from_port, wire.to_node, wire.to_port)
+        {
+            self.apply_graph_edit(gx, gy, layer, |graph| *graph = changed);
+        } else {
+            self.graph_notice =
+                Some("Can't connect those: join > to > or o to *, and don't make a loop");
+        }
     }
 
     /// 7C-4 (master plan §5.3): `gx`/`gy` come in from `mode` (moved out by
@@ -295,6 +314,7 @@ impl EditorState {
 
         // ── Left click ────────────────────────────────────────────────────────
         if click && mouse.cell_y > 1 {
+            self.graph_notice = None;
             let graph_snap =
                 self.grid.get(gx, gy, self.active_layer).and_then(|t| t.graph.as_ref()).is_some();
             if !graph_snap {
@@ -308,17 +328,13 @@ impl EditorState {
                     |g| port_at(font, g, col, row, self.graph_view_ox, self.graph_view_oy),
                 );
 
-            if let Some((nid, dir_idx, dir, kind)) = hit_port {
+            if let Some((nid, port, dir)) = hit_port {
                 if dir == PortDir::Out {
-                    self.graph_connecting = Some((nid, dir_idx));
-                } else if dir == PortDir::In {
-                    if let Some((from_id, from_di)) = self.graph_connecting.take() {
-                        self.apply_graph_edit(gx, gy, self.active_layer, |graph| {
-                            graph.add_edge(from_id, from_di, nid, dir_idx);
-                        });
-                    }
+                    self.graph_connecting = Some((nid, port));
+                } else if let Some((from_node, from_port)) = self.graph_connecting.take() {
+                    let wire = Edge { from_node, from_port, to_node: nid, to_port: port };
+                    self.toggle_wire(gx, gy, wire);
                 }
-                let _ = kind;
                 self.graph_selected_node = Some(nid);
                 return;
             }

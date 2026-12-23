@@ -124,23 +124,14 @@ pub struct TileRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_level: Option<String>,
 
-    /// Blueprint-style node graph — editor-authoring state only, never a
-    /// runtime concern. Since Step 3d (`LEVEL_FORMAT_VERSION` 1),
-    /// `EditorState::save`'s sidecar migration generates this graph's Rhai
-    /// once, combines it with whatever `script` already pointed to, writes
-    /// the result to a `.rhai` file beside the level, repoints `script` at
-    /// it, and drops this field before the `TileRecord` is serialized — a
-    /// saved `.level` file never carries a `graph`. It survives here only
-    /// for the live in-memory grid the node-graph editor keeps working on,
-    /// and for a still-unsaved level played via F5 preview (see
-    /// `play/spawn.rs::do_on_start`'s own runtime combine, kept for that
-    /// case).
+    /// Blueprint-style node graph, saved with the level so it can be edited
+    /// again later. `simulation/spawn.rs` turns it into Rhai when the level
+    /// starts, together with `script` if the object has both.
     ///
-    /// `NodeGraph` itself lives in the crate-root `graph` module, not under
-    /// `editor` (Step 5a, docs/bristlebit-phase5-plan.md) — despite being
-    /// editor-authoring data, both `level.rs` (here) and `play/spawn.rs`
-    /// need the type and `generate_graph` without depending on the editor to
-    /// get them.
+    /// Formats 1 to 7 left it out: saving wrote the generated Rhai to a file
+    /// beside the level and pointed `script` at that, so the graph was gone
+    /// once the level was closed (R174). Those levels still play from the
+    /// generated files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graph: Option<crate::graph::NodeGraph>,
 
@@ -398,7 +389,7 @@ impl TileRecord {
 /// Level file format version. Bumped whenever the on-disk shape or the
 /// meaning of an existing field changes in a way a loader needs to know
 /// about. Version 1 is Phase 3 Step 3d: the node-graph → sidecar-script
-/// migration (see `TileRecord::graph`'s doc comment) — nothing else about
+/// migration (undone by version 8) — nothing else about
 /// the format changed, so there is no migration logic yet, only the field
 /// itself for future steps to key off of.
 /// Version 2 is Phase 5 Step 5f: `TileRecord::actor` (docs/bristlebit-phase5-plan.md).
@@ -432,7 +423,9 @@ impl TileRecord {
 /// file is migrated by `load` (level/spawns.rs), and a pre-9-4 engine can't
 /// read a v7 file at all — it has no `spawn_point` — which the version
 /// check would have refused anyway.
-pub const LEVEL_FORMAT_VERSION: u32 = 7;
+/// Version 8 is step 1-4: `TileRecord::graph` is saved. An older engine would
+/// open the level, then drop every graph the first time it was saved.
+pub const LEVEL_FORMAT_VERSION: u32 = 8;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LevelData {

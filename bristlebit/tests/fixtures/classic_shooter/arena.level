@@ -1,5 +1,5 @@
 (
-    version: 7,
+    version: 8,
     name: "Arena",
     width: 80,
     height: 24,
