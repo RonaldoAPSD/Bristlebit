@@ -8,7 +8,7 @@
 // out which cells are on the screen before they start, so a box can hang off
 // any edge, and a nonsense size costs no more than a screenful.
 
-use crate::renderer::{color::Color, Renderer};
+use crate::renderer::{color::Color, Renderer, CELL_H, CELL_W};
 use std::ops::Range;
 
 /// A grid of character cells to draw on: the screen, or a test's own grid.
@@ -20,8 +20,10 @@ pub trait CellSurface {
 }
 
 impl CellSurface for Renderer {
+    /// With the last row even if only half of it is in view, as with 360
+    /// pixels, so that a panel can reach the bottom of the picture.
     fn cells(&self) -> (usize, usize) {
-        (self.width, self.height)
+        (self.pixel_width.div_ceil(CELL_W), self.pixel_height.div_ceil(CELL_H))
     }
     fn cell(&mut self, x: usize, y: usize, ch: char, fg: Color, bg: Color) {
         self.draw_char(x, y, ch, fg, bg);

@@ -58,7 +58,7 @@ cargo test --workspace
 `scripts/doc-check.ps1` fails if these fall behind the code.
 
 - Level format: `LEVEL_FORMAT_VERSION` (currently 8), in `bristlebit-sim/src/level.rs`
-- Scripting: 270 registered functions, `API_VERSION` 8
+- Scripting: 270 registered functions, `API_VERSION` 9
 
 ## Key Source Locations
 
@@ -82,7 +82,8 @@ cargo test --workspace
 | Inspector rows, Project Settings, New Scene | bristlebit-editor/src/editor/ui/panels/inspector.rs, input/inspector_edit.rs, project_settings.rs, ui/panels/project_settings_panel.rs |
 | Sprite scripting | bristlebit-sim/src/scripting/sprite.rs, bristlebit-sim/src/simulation/sprites.rs, bristlebit/src/play/render.rs (`flipped_src`, y-sort) |
 | Script menus + dialogue | bristlebit-sim/src/ui.rs, bristlebit-sim/src/scripting/widgets.rs, bristlebit/src/play/ui_draw.rs |
-| Script camera | bristlebit-sim/src/scripting/camera.rs, bristlebit/src/play/camera_ctl.rs |
+| Script camera | bristlebit-sim/src/scripting/camera.rs; the game's camera and the view: bristlebit-sim/src/simulation/camera.rs; the drawn one: bristlebit/src/play/camera_ctl.rs |
+| View size, fullscreen (F11) | bristlebit/src/project.rs (`view`), bristlebit/src/renderer/view.rs, renderer/geometry.rs (`compute_view_layout`), bristlebit/src/engine/fullscreen.rs |
 | Scene stack | bristlebit-sim/src/scripting/scene.rs (+ builtin_pause.rhai), bristlebit-sim/src/simulation/scenes.rs |
 | World / ECS | bristlebit-sim/src/world.rs |
 | Tilemap (static tiles, Step 8-1) | bristlebit-sim/src/components/tilemap.rs, bristlebit-sim/src/level/bake.rs |

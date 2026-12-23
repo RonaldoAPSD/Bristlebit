@@ -191,7 +191,7 @@ impl Small {
 
     fn begin(dir: PathBuf, mut sim: Simulation) -> Self {
         sim.set_level_source(Box::new(FsLevelSource));
-        let logs = sim.on_start(80, 24).into_iter().map(|l| l.text).collect();
+        let logs = sim.on_start().into_iter().map(|l| l.text).collect();
         Small { dir, sim, logs }
     }
 
@@ -215,9 +215,6 @@ impl Small {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 80,
-            viewport_h: 24,
         });
         self.logs.extend(out.logs.drain(..).map(|l| l.text));
         out

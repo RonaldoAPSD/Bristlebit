@@ -177,27 +177,15 @@ impl ScriptCtx {
         self.inner.borrow_mut().mouse_pos.1 as f64
     }
 
-    /// Step 9-2 (docs/bristlebit-master-plan.md §5.8): the screen cell is
-    /// divided by the camera's zoom first — at zoom 2 each world unit
-    /// spans two screen cells. Step 9-5: and by the world cell scale — in
-    /// a 16×16-cell project one world unit is two glyph cells wide.
+    /// The point in the world under the mouse, exactly, on the camera as this
+    /// player last saw it (`MouseSnapshot::world`). It used to be worked out
+    /// here from whole cells and a rounded camera, which could name the cell
+    /// beside the one pointed at.
     pub fn get_mouse_world_x(&mut self) -> f64 {
-        let s = self.inner.borrow_mut();
-        (s.mouse_pos.0 / (s.camera_view.zoom * s.cell_scale.0) + s.camera_pos.0) as f64
+        self.inner.borrow_mut().mouse_world.0 as f64
     }
-
     pub fn get_mouse_world_y(&mut self) -> f64 {
-        let s = self.inner.borrow_mut();
-        // Screen row -> world row: add the camera offset. Used to also
-        // subtract a HUD-reserved-row constant here — Phase 2
-        // (docs/bristlebit-refactor-plan.md) centralized that into
-        // `crate::play::HUD_TOP_ROWS`, and Step 5a
-        // (docs/bristlebit-phase5-plan.md) deleted the constant outright once
-        // its value had been 0 (no reserved rows) since Step 4g: both this
-        // and `Camera::viewport_origin` were already inert. If a future HUD
-        // design needs to reserve rows again, write a nonzero
-        // `Camera::viewport_origin` and subtract it here.
-        (s.mouse_pos.1 / (s.camera_view.zoom * s.cell_scale.1) + s.camera_pos.1) as f64
+        self.inner.borrow_mut().mouse_world.1 as f64
     }
 
     pub fn mouse_left_pressed(&mut self) -> bool {
@@ -214,6 +202,7 @@ impl ScriptCtx {
     }
 
     // 6. Camera Control
+    /// The left edge of the game's view, which is the same on every computer.
     pub fn get_camera_x(&mut self) -> f64 {
         self.inner.borrow_mut().camera_pos.0 as f64
     }

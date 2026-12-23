@@ -3,6 +3,7 @@
 use crate::renderer::color::DEFAULT_BG;
 use crate::renderer::font::glyphs;
 use crate::renderer::texture::Texture;
+use crate::renderer::{CELL_H, CELL_W};
 use bristlebit_sim::math::Rect;
 use std::collections::HashMap;
 
@@ -59,8 +60,12 @@ mod draw;
 // ────────────────────────── WgpuBackend ──────────────────────────────────────
 
 pub struct WgpuBackend {
+    /// The size of the picture in logical pixels. A game's view need not be a
+    /// whole number of text cells (step 1-8).
     width: usize,
     height: usize,
+    /// The colour around the picture, if it is not the background's.
+    border: Option<wgpu::Color>,
     /// 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): physical pixels per
     /// logical pixel, per axis (was one scalar) — set each frame from
     /// `Renderer::screen_mapping()` via `set_render_scale`.
@@ -326,6 +331,7 @@ impl WgpuBackend {
         WgpuBackend {
             width,
             height,
+            border: None,
             render_scale: (1.0, 1.0),
             render_origin: (0.0, 0.0),
             pipeline,
@@ -354,8 +360,8 @@ impl WgpuBackend {
         // which is what flips our screen-space Y-down into clip space).
         let projection = glam::camera::lh::proj::directx::orthographic(
             0.0,
-            self.width as f32,
-            self.height as f32,
+            self.width as f32 / CELL_W as f32,
+            self.height as f32 / CELL_H as f32,
             0.0,
             -1.0,
             1.0,

@@ -104,6 +104,8 @@ pub(super) struct EventPump<'a> {
     /// "no modifiers held" on every `poll_events` call. 7B-4, R24
     /// (docs/bristlebit-master-plan.md §5.2/§3).
     pub(super) modifiers: &'a mut ModifiersState,
+    /// F11 went down.
+    pub(super) toggle_fullscreen: bool,
 }
 
 impl<'a> ApplicationHandler for EventPump<'a> {
@@ -148,6 +150,7 @@ impl<'a> ApplicationHandler for EventPump<'a> {
                             self.input.handle_repeat(key);
                         } else {
                             self.input.handle_pressed(key);
+                            self.toggle_fullscreen |= key == Key::F11;
                         }
                     } else {
                         self.input.handle_released(key);
@@ -233,6 +236,7 @@ impl<'a> ApplicationHandler for EventPump<'a> {
                     *self.engine_width = self.renderer.width;
                     *self.engine_height = self.renderer.height;
                 }
+                self.mouse.remap(self.renderer.screen_mapping());
             }
             // 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): the window
             // moved to a monitor with a different DPI scale factor (or the
@@ -246,6 +250,7 @@ impl<'a> ApplicationHandler for EventPump<'a> {
                     *self.engine_width = self.renderer.width;
                     *self.engine_height = self.renderer.height;
                 }
+                self.mouse.remap(self.renderer.screen_mapping());
             }
             _ => {}
         }

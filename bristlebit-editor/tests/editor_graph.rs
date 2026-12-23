@@ -7,7 +7,6 @@
 mod common;
 
 use bristlebit::input::Key;
-use bristlebit::prelude::Vec2;
 use bristlebit_editor::editor::graph_ui::{palette_entries, NODE_MIN_W};
 use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
@@ -113,7 +112,7 @@ impl GraphEditor {
         let _ = std::fs::remove_file(&self.level_path);
 
         let mut sim = Simulation::new(level);
-        let mut logs = sim.on_start(80, 24);
+        let mut logs = sim.on_start();
         let keys: std::collections::BTreeSet<String> = ["space".to_string()].into();
         for _ in 0..steps {
             let step = TickInput {
@@ -121,9 +120,6 @@ impl GraphEditor {
                 mouse: MouseSnapshot::default(),
                 gamepad: &GamepadSnapshot::default(),
                 external_commands: &[],
-                camera_origin: Vec2::ZERO,
-                viewport_w: 80,
-                viewport_h: 24,
             };
             logs.extend(sim.tick(step).logs);
         }

@@ -29,15 +29,17 @@ fn on_start(id, ctx) {
     if data.boss { ctx.set_var(id, "boss_id", data.boss_id); }
     ctx.set_var(id, "who", 0);
 
-    // The screen is 80x24 glyph cells; a 16x16 world cell is two glyph
-    // cells wide, so the visible world is half as many columns.
+    // The view is 80 text columns wide. A 16x16 world cell is two of them, so
+    // the visible world is half as many columns.
     let cx = ctx.get_camera_x();
     let cy = ctx.get_camera_y();
     let vw = ctx.get_viewport_width() / 2.0;
     let vh = ctx.get_viewport_height();
-    let bg = ctx.spawn_entity(" ", cx, cy, "battle");
+    // The backdrop is a cell bigger on every side: the view is half a row
+    // taller than its whole rows, and the camera may still be catching up.
+    let bg = ctx.spawn_entity(" ", cx - 1, cy - 1, "battle");
     ctx.set_sprite(bg, "extras", "battle_bg");
-    ctx.set_size(bg, vw, vh);
+    ctx.set_size(bg, vw + 2, vh + 3);
     ctx.set_layer_order(bg, 200);
     let foe = ctx.spawn_entity("?", cx + vw * 0.60, cy + vh * 0.42 - e.size, "battle");
     ctx.set_sprite(foe, "dungeon", e.region);
@@ -121,8 +123,9 @@ fn draw_status(id, ctx) {
     // (its status line would show stale potions, its hint "Space: talk"):
     // blank those two rows. A scene's HUD draws above the map's.
     ctx.fill_rect(0, 0, 80, 1, " ", "White", "#101828");
-    ctx.fill_rect(0, 23, 80, 1, " ", "White", "#101828");
-    ctx.draw_hud(1, 23, " Up/Down: choose   Enter: confirm ", "Grey", "#202028");
+    let last = ctx.get_viewport_height() - 1;
+    ctx.fill_rect(0, last, 80, 2, " ", "White", "#101828");
+    ctx.draw_hud(1, last, " Up/Down: choose   Enter: confirm ", "Grey", "#202028");
     let e = ctx.get_var(id, "enemy");
     ctx.draw_hud(44, 1, " " + e.name + "  HP " + e.hp + " ", "White", "#401818");
     let party = ctx.get_persistent("party");

@@ -76,8 +76,11 @@ impl InputSnapshot {
 /// (mouse.rs) is where the conversion happens.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct MouseSnapshot {
-    /// (column, row) under the cursor, in character cells.
+    /// (column, row) under the cursor, in character cells of the view.
     pub cell: (f32, f32),
+    /// The same point in the world. Only the window knows it, since it depends
+    /// on where the camera has been drawn, so `PlayState` fills it in.
+    pub world: (f32, f32),
     /// (left, right) — held.
     pub held: (bool, bool),
     /// (left, right) — just pressed this step.

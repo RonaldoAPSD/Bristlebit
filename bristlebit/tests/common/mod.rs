@@ -19,8 +19,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub struct TurnHarness {
     pub sim: Simulation,
-    pub viewport_width: usize,
-    pub viewport_height: usize,
     /// The most recent `load_level` request or exit a tick
     /// produced, if any — see `take_pending_level`.
     pending_level: Option<LevelData>,
@@ -94,9 +92,7 @@ impl TurnHarness {
     #[allow(dead_code)]
     pub fn save_and_reload(&self) -> Self {
         let text = self.sim.save().to_ron().expect("the game must save");
-        let mut h = Self::from_save(SaveState::from_ron(&text).expect("the save must load"));
-        (h.viewport_width, h.viewport_height) = (self.viewport_width, self.viewport_height);
-        h
+        Self::from_save(SaveState::from_ron(&text).expect("the save must load"))
     }
 
     fn begin(mut sim: Simulation) -> Self {
@@ -108,9 +104,8 @@ impl TurnHarness {
         // against the level's own directory instead of used as-is).
         sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
         sim.set_gameplay_loop(GameplayLoop::TurnBased);
-        let (viewport_width, viewport_height) = (80, 24);
-        let logs = sim.on_start(viewport_width, viewport_height);
-        TurnHarness { sim, viewport_width, viewport_height, pending_level: None, logs }
+        let logs = sim.on_start();
+        TurnHarness { sim, pending_level: None, logs }
     }
 
     /// One tick of a turn-based game. Returns whether a turn was taken in it.
@@ -132,9 +127,6 @@ impl TurnHarness {
             mouse,
             gamepad: &gamepad,
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: self.viewport_width,
-            viewport_h: self.viewport_height,
         });
 
         if outcome.pending_level.is_some() {

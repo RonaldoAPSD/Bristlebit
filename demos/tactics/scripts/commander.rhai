@@ -139,6 +139,22 @@ fn reset_ui(ctx) {
     ctx.set_local("msel", 0);
 }
 
+/// Where on the screen the mouse is, to tell whether it has been moved.
+fn mouse_place(ctx) { ctx.get_mouse_x() + "," + ctx.get_mouse_y() }
+
+/// A map bigger than the screen: this player's own view follows their cursor.
+/// Camera calls in `on_input` move only this screen, and only for as long as
+/// they go on, so the other player is not dragged along, and the camera goes
+/// back to the action when an order is carried out (`place_camera` in
+/// game.rhai, which also says what the shift is for).
+fn look_at_cursor(ctx) {
+    let cols = ctx.get_viewport_width() / 2;
+    let h = ctx.get_level_height();
+    if ctx.get_level_width() <= 25 && h + 1 <= ctx.get_viewport_height() { return; }
+    let shift = (cols - 25) / 2;
+    ctx.set_camera_target(ctx.get_local("cx") + 0.5 + shift, ctx.get_local("cy") + 0.5);
+}
+
 fn on_input(id, ctx) {
     let side = my_side(ctx, id);
     // Nothing to command until the director has read the board (frame 1).
@@ -150,6 +166,7 @@ fn on_input(id, ctx) {
         return;
     }
     if ctx.get_local("curtain") == side {
+        ctx.set_local("mlast", mouse_place(ctx));
         if confirm { ctx.clear_local("curtain"); }
         return;
     }
@@ -162,6 +179,7 @@ fn on_input(id, ctx) {
         ctx.set_local("cx", home[0]);
         ctx.set_local("cy", home[1]);
     }
+    look_at_cursor(ctx);
 
     let w = ctx.get_level_width();
     let h = ctx.get_level_height();
@@ -196,9 +214,12 @@ fn on_input(id, ctx) {
     if ctx.just_pressed("down") || ctx.just_pressed("s") { cy += 1; }
     let mx = ctx.get_mouse_world_x().floor().to_int();
     let my = ctx.get_mouse_world_y().floor().to_int();
-    let mouse = mx + "," + my;
-    if mouse != ui(ctx, "mlast", "") {
-        ctx.set_local("mlast", mouse);
+    // Moved on the screen, that is: when the map scrolls under a mouse that
+    // lies still, the cursor must not run after it.
+    let mouse = mouse_place(ctx);
+    let was = ui(ctx, "mlast", mouse);
+    ctx.set_local("mlast", mouse);
+    if mouse != was {
         if mx >= 0 && my >= 0 && mx < w && my < h { cx = mx; cy = my; }
     }
     cx = if cx < 0 { 0 } else if cx >= w { w - 1 } else { cx };
@@ -620,5 +641,5 @@ fn draw_panel(ctx, side, mode, cx, cy) {
     }
     let vh = ctx.get_viewport_height();
     ctx.draw_hud(x, vh - 2, "Arrows/mouse: cursor", "#707080", "Reset");
-    ctx.draw_hud(x, vh - 1, "Enter: choose  Backspace: back", "#707080", "Reset");
+    ctx.draw_hud(x, vh - 1, "Enter: choose   Bksp: back", "#707080", "Reset");
 }

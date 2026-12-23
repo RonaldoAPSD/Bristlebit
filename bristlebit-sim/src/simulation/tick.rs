@@ -17,7 +17,8 @@
 //   4. The next turn, or several with `ai_turns_per_step`.
 //   5. Physics and collisions.
 //   6. Pushing out of walls, exits, then `on_collide`.
-//   7. Saving and loading, last, once everything above is part of the game.
+//   7. The camera, now that whatever it follows has moved.
+//   8. Saving and loading, last, once everything above is part of the game.
 //
 // A scene that pauses the world leaves out the level's half: timers and clips
 // in 2, and everything from the level's scripts to 6. Turn-based games never
@@ -47,7 +48,8 @@ pub(super) struct PassInfo<'a> {
     pub input: &'a InputSnapshot,
     pub mouse: MouseSnapshot,
     pub gamepad: &'a GamepadSnapshot,
-    pub camera_origin: Vec2,
+    /// The top-left corner of the game's view, and its size in whole cells.
+    pub camera_pos: Vec2,
     pub viewport: (usize, usize),
     /// `get_elapsed()`: the same for the whole tick.
     pub elapsed: f32,
@@ -55,14 +57,14 @@ pub(super) struct PassInfo<'a> {
 
 impl<'a> PassInfo<'a> {
     /// `keys` is what menus left of `input`'s keys.
-    pub(super) fn new(input: &TickInput<'a>, keys: &'a InputSnapshot, elapsed: f32) -> Self {
+    pub(super) fn new(sim: &Simulation, input: &TickInput<'a>, keys: &'a InputSnapshot) -> Self {
         PassInfo {
             input: keys,
             mouse: input.mouse,
             gamepad: input.gamepad,
-            camera_origin: input.camera_origin,
-            viewport: (input.viewport_w, input.viewport_h),
-            elapsed,
+            camera_pos: sim.camera_top_left(),
+            viewport: sim.view_cells(),
+            elapsed: sim.elapsed(),
         }
     }
 }
@@ -96,7 +98,7 @@ impl PassInfo<'_> {
             mouse: MouseSnapshot::default(),
             gamepad: GamepadSnapshot::default(),
             spawns,
-            camera_pos: self.camera_origin,
+            camera_pos: self.camera_pos,
             commands,
             viewport_size: self.viewport,
         }
@@ -126,9 +128,6 @@ impl Simulation {
         orders: &Orders,
         world_read: Option<Rc<WorldSnapshot>>,
     ) -> TickOutput {
-        let elapsed = self.elapsed();
-        self.state.step_count += 1; // R16
-
         // Starts from what `on_start` (R136) and `on_input` asked for, which
         // had no tick of their own to be answered in.
         let mut out = std::mem::take(&mut self.early_output);
@@ -149,7 +148,8 @@ impl Simulation {
         // the orders, which may close the menu that takes the key.
         let widget = self.state.ui.read_keys(&self.local_players, input.input);
         let left = widget.map(|_| without_menu_keys(input.input));
-        let info = PassInfo::new(&input, left.as_ref().unwrap_or(input.input), elapsed);
+        let info = PassInfo::new(self, &input, left.as_ref().unwrap_or(input.input));
+        self.state.step_count += 1; // R16. After `info`, which has the time.
         self.begin_orders(orders);
 
         self.pass_time(paused);
@@ -167,6 +167,7 @@ impl Simulation {
             }
         }
         drain_diagnostics_into(&self.state.world, &mut logs);
+        self.move_camera();
         self.save_and_load(&mut logs, &mut out);
         out.logs = logs;
         out
@@ -288,7 +289,7 @@ impl Simulation {
         self.apply_script_result(res, logs, out);
     }
 
-    /// Step 7 of a tick: writes the saves scripts asked for, then reads the
+    /// Step 8 of a tick: writes the saves scripts asked for, then reads the
     /// one they asked to load.
     ///
     /// Last of all, because a save is the game between two ticks. Written in

@@ -23,7 +23,8 @@ impl H {
         let mut data = LevelData::empty(20, 10);
         data.player.script = Some(path.to_string_lossy().into_owned());
         let mut sim = Simulation::new(data);
-        let logs = sim.on_start(40, 20);
+        sim.set_view_size((40.0, 20.0));
+        let logs = sim.on_start();
         H { sim, logs }
     }
 
@@ -35,9 +36,6 @@ impl H {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 40,
-            viewport_h: 20,
         });
         self.logs.append(&mut out.logs);
     }

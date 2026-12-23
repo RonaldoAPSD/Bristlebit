@@ -367,26 +367,17 @@ fn place_camera(ctx) {
     let w = ctx.get_level_width();
     let h = ctx.get_level_height();
     ctx.set_camera_bounds(0, -1, w, h + 1);
-    // A map bigger than the screen scrolls: to the unit carrying out an
-    // order, else to this screen's cursor. The board's visible part is left
-    // of the panel (from text column 51), so the point followed sits that
-    // much left of the screen's centre.
+    // A map bigger than the screen scrolls to the unit carrying out an order.
+    // This is everybody's camera: while a player is choosing, their own screen
+    // follows their cursor instead (`look_at_cursor` in commander.rhai). The
+    // board's visible part is left of the panel (from text column 51), so the
+    // point followed sits that much left of the screen's centre.
     let cols = ctx.get_viewport_width() / 2;
     if w <= 25 && h + 1 <= ctx.get_viewport_height() { return; }
-    let fx = 0;
-    let fy = 0;
-    if ctx.get_global("busy") == true && ctx.get_global("order").kind == "move" {
-        let u = ctx.get_global("order").unit;
-        fx = cell_x(ctx, u);
-        fy = cell_y(ctx, u);
-    } else if ctx.has_local("cx") {
-        fx = ctx.get_local("cx");
-        fy = ctx.get_local("cy");
-    } else {
-        return;
-    }
+    if ctx.get_global("busy") != true || ctx.get_global("order").kind != "move" { return; }
+    let u = ctx.get_global("order").unit;
     let shift = (cols - 25) / 2;
-    ctx.set_camera_target(fx.to_float() + 0.5 + shift.to_float(), fy.to_float() + 0.5);
+    ctx.set_camera_target(cell_x(ctx, u) + 0.5 + shift, cell_y(ctx, u) + 0.5);
 }
 
 /// The start of `side`'s turn: income, healing on its own buildings, its
@@ -563,7 +554,7 @@ fn draw_hud(ctx, side, day) {
     let vw = ctx.get_viewport_width();
     let vh = ctx.get_viewport_height();
     // The panel's ground (a big map would show through it otherwise).
-    ctx.fill_rect(51, 1, vw - 51, vh - 1, " ", "White", "#0c0e14");
+    ctx.fill_rect(51, 1, vw - 51, vh, " ", "White", "#0c0e14");
     // Only as wide as the stats: the right of row 0 is where F3's debug
     // bar (the frame rate) shows.
     ctx.fill_rect(0, 0, 42, 1, " ", "White", "#101820");
@@ -594,7 +585,7 @@ fn draw_hud(ctx, side, day) {
     }
     // The hand-over curtain (hot seat with fog): nothing of the board shows.
     if ctx.get_local("curtain") == side {
-        ctx.fill_rect(0, 1, vw, vh - 1, " ", "White", "#0a0a10");
+        ctx.fill_rect(0, 1, vw, vh, " ", "White", "#0a0a10");
         let x = vw / 2 - 15;
         ctx.draw_box(x, vh / 2 - 3, 30, 6, side_colour(side), "#0a0a10");
         ctx.draw_hud(x + 6, vh / 2 - 1, side_name(side) + " ARMY'S TURN", side_colour(side), "#0a0a10");

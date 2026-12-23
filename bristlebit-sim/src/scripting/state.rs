@@ -363,6 +363,7 @@ pub(super) struct ScriptState {
     // snapshot field is. `self.spawns` (api.rs's `get_spawn_point`) still
     // resolves — `ScriptState` derefs to `WorldSnapshot`.
     pub(super) mouse_pos: (f32, f32),
+    pub(super) mouse_world: (f32, f32),
     pub(super) mouse_held: (bool, bool),
     pub(super) mouse_pressed: (bool, bool),
 
@@ -452,9 +453,6 @@ pub(super) struct ScriptState {
     /// Step 9-2: the camera as scripts had set it when this pass began —
     /// what `get_camera_zoom` reads.
     pub(super) camera_view: super::camera::CameraSettings,
-    /// Step 9-5: glyph cells per world unit at zoom 1 (`(1, 1)` unless the
-    /// project's world cell isn't 8×16) — `get_mouse_world_x/y` divide by it.
-    pub(super) cell_scale: (f32, f32),
     /// Step 9.6-4: the level's size in cells.
     pub(super) level_size: (i64, i64),
     /// Step 9-3 (docs/bristlebit-master-plan.md §5.8): menus and dialogue as
@@ -607,6 +605,7 @@ impl ScriptState {
             ..
         } = args;
         let mouse_pos = mouse.cell;
+        let mouse_world = mouse.world;
         let mouse_held = mouse.held;
         let mouse_pressed = mouse.pressed;
         let GamepadSnapshot { held: gamepad_held, pressed: gamepad_pressed, axes: gamepad_axes } =
@@ -619,6 +618,7 @@ impl ScriptState {
             next_spawn_id: state.world.next_id,
             input,
             mouse_pos,
+            mouse_world,
             mouse_held,
             mouse_pressed,
             gamepad_held,
@@ -663,7 +663,6 @@ impl ScriptState {
             pending_persistent: BTreeMap::new(),
             pending_camera: Default::default(),
             camera_view: state.camera,
-            cell_scale: (1.0, 1.0),
             level_size: (0, 0),
             ui: Default::default(),
             sprite_ops: Vec::new(),

@@ -22,6 +22,34 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-8 Fixed view size, 2026-12-23, done
+
+- **Changed:** a project says how much of the game a player sees (`view` in `project.ron`, "View size" in
+  Project Settings). It is drawn the largest whole number of times that fits, with a black border. The game's
+  camera moves once a tick inside `SimState`, so scripts read the same camera and view in every window.
+- **Decided (Pichu):** 640×360 for new projects and the four demos; a project without the setting has 640×384,
+  as its window had. Camera calls in `on_input` move only that player's screen, while they go on, and
+  `get_camera_x/y` are exact: `API_VERSION` 9. Saves hold the camera's place and stay format 2. F11 fills the
+  screen in games; the option in a menu is still 2-7.
+- **Found on the way, fixed:** a big sprite vanished when its top-left corner left the view, and the mouse could
+  name the cell beside the one it was on. In Ember Front, a map that scrolled pulled the cursor along with it.
+- **Checked:** 852 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. Breaking any
+  one of six parts makes a test fail. 640×360 fills 720p, 1080p, 1440p and 4K exactly by calculation; the screen
+  here is 1440 by 900. Ember Front on two computers now compares the camera too, also on the map that scrolls.
+  On Windows, by screenshot: all four demos, three window sizes, F11, an F5 preview left from full screen,
+  Continue on copies of Pichu's two old saves, and a project without the setting. Speed was not measured, and
+  **Linux was not tested.**
+- **Try by hand** (also in the checklist, sections 2, 6 and 13, "Step 1-8"):
+  1. Resize the window during a game, press F11 twice, and go back to the editor from a full-screen preview.
+  2. Ember Front on the Great War map, with keys and with the mouse; end a turn and watch the other side.
+  3. Aim a fireball with the mouse in the roguelike, near the bottom of the map.
+  4. If you have a 1080p, 1440p or 4K screen: F11 there should leave no border.
+- **Not done:** nothing. Found and left: R184 (the engine's log lines cover the bottom of a game), for 7-2.
+  Tutorial pictures of play still show the old, slightly taller view; only the settings picture was retaken.
+- **Next chat should know:** 1-9 is next. `TickInput` has no window or camera any more; tests call
+  `set_view_size`, and give the mouse's place in the world as `MouseSnapshot::world`. 360 pixels are 22 and a
+  half text rows: scripts count 22, and a panel at the bottom needs one row extra.
+
 ### 1-7 Player slots, 2026-12-23, done
 
 - **Changed:** a player is a number, the same on every computer (R142). Menus and dialogue belong to a

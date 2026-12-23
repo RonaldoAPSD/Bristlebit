@@ -8,7 +8,6 @@ use crate::color::Color;
 use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use crate::level::{LevelData, TileRecord};
 use crate::level_source::LevelSource;
-use crate::math::Vec2;
 use crate::simulation::{Simulation, TickInput};
 use rhai::Dynamic;
 
@@ -84,16 +83,13 @@ fn play_with(graph: NodeGraph, steps: usize, script: Option<&'static str>) -> Pl
     level.tiles.push(tile);
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(OneScript(script.unwrap_or_default())));
-    let mut logs = sim.on_start(80, 24);
+    let mut logs = sim.on_start();
     for _ in 0..steps {
         let step = TickInput {
             input: &InputSnapshot::default(),
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 80,
-            viewport_h: 24,
         };
         logs.extend(sim.tick(step).logs);
     }

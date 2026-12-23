@@ -37,7 +37,10 @@ use std::collections::BTreeMap;
 /// player's menus) and change this screen. Calls that change the game do
 /// nothing there and log a warning; send a command and make the change in
 /// `on_turn` or `on_update` (input_pass.rs).
-pub const API_VERSION: i64 = 8;
+/// 8 -> 9 at step 1-8: camera calls made in a player's `on_input` move only
+/// that player's screen, and only while the script goes on making them.
+/// `get_camera_x/y` are exact, where they used to be rounded to whole cells.
+pub const API_VERSION: i64 = 9;
 
 // ── Console log types (used by editor console panel) ─────────────────────────
 

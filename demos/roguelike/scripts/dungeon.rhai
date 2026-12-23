@@ -256,7 +256,8 @@ fn on_update(id, ctx) {
     let vw = ctx.get_viewport_width();
     let vh = ctx.get_viewport_height();
     let top = vh - 7;
-    ctx.fill_rect(0, top, vw, 7, " ", "White", "#0c0c14");
+    // One row more than it uses: the view ends in half a row (360 pixels).
+    ctx.fill_rect(0, top, vw, 8, " ", "White", "#0c0c14");
     draw_stats(ctx, top + 1);
     draw_log(ctx, top + 1, vw);
     draw_look(ctx, top);

@@ -23,7 +23,7 @@ fn sim_with(tag: &str, src: &str) -> Simulation {
     data.player.script = Some("p.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
-    let logs = sim.on_start(40, 20);
+    let logs = sim.on_start();
     assert!(logs.iter().all(|l| l.level == LogLevel::Info), "{logs:#?}");
     sim
 }
@@ -36,9 +36,6 @@ fn step(sim: &mut Simulation, key: Option<&str>) {
         mouse: MouseSnapshot::default(),
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        camera_origin: Vec2::ZERO,
-        viewport_w: 40,
-        viewport_h: 20,
     });
     assert!(out.logs.iter().all(|l| l.level == LogLevel::Info), "{:#?}", out.logs);
 }

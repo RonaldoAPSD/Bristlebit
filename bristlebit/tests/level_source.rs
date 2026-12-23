@@ -43,15 +43,12 @@ fn exit_tile_level() -> LevelData {
 }
 
 fn step_onto_the_exit(sim: &mut Simulation) -> TickOutput {
-    sim.on_start(10, 10);
+    sim.on_start();
     sim.tick(TickInput {
         input: &InputSnapshot::default(),
         mouse: MouseSnapshot::default(),
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        camera_origin: Vec2::ZERO,
-        viewport_w: 10,
-        viewport_h: 10,
     })
 }
 

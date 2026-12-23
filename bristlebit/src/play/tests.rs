@@ -110,38 +110,6 @@ fn same_texture_entries_land_adjacent_even_when_spawned_interleaved() {
     assert_eq!(ids, vec![g1, g2, t1, t2, t3]);
 }
 
-#[test]
-fn in_viewport_accepts_cells_within_bounds() {
-    assert!(in_viewport(0, 0, 80, 24));
-    assert!(in_viewport(79, 22, 80, 24));
-}
-
-#[test]
-fn in_viewport_rejects_negative_coordinates() {
-    assert!(!in_viewport(-1, 5, 80, 24));
-    assert!(!in_viewport(5, -1, 80, 24));
-}
-
-#[test]
-fn in_viewport_rejects_past_the_right_and_bottom_edge() {
-    assert!(!in_viewport(80, 5, 80, 24));
-    assert!(!in_viewport(5, 24, 80, 24));
-}
-
-// R28 (7B-4, docs/bristlebit-master-plan.md §5.2/§3): `in_viewport` used to
-// also reject `row == height - 1` (a leftover bottom-HUD-bar reservation
-// from before Phase 4 removed the HUD bars), silently culling the bottom
-// row of every level's playable viewport.
-#[test]
-fn in_viewport_accepts_the_bottom_row_now_that_the_hud_bar_reservation_is_gone() {
-    assert!(in_viewport(5, 23, 80, 24));
-}
-
-#[test]
-fn in_viewport_never_panics_on_a_degenerate_viewport() {
-    assert!(!in_viewport(0, 0, 0, 0));
-}
-
 // ── Tests: D12 locked exits use a real flag, not a magic layer string ──────────
 // (docs/bristlebit-refactor-plan.md §3 — the collision step used to compare a
 // collider's `layer` string against "locked", corrupting the layer field's
@@ -462,42 +430,41 @@ fn playstate_rng_differs_across_level_seeds() {
     );
 }
 
-// ── Test: script-facing camera math (docs/bristlebit-refactor-plan.md Phase 2,
-// updated for Step 4g) ──────────────────────────────────────────────────────
-// get_mouse_world_x/y and get_camera_x/y read whatever PlayState passes as
-// the script camera origin; this pins that formula so a script like
-// player.rhai's click-to-teleport lands where it should. Step 4g changed
-// the formula itself: `game_h` used to reserve two rows for the hardcoded
-// HUD bars (`viewport_height - 2`); now that those bars are gone, it's the
-// full `viewport_height`.
+// ── Tests: the drawn camera and the mouse (step 1-8) ─────────────────────────
 
+/// In a real-time game the camera that is drawn is the game's own, to the last
+/// digit, all the way through a glide.
 #[test]
-fn script_camera_origin_uses_the_full_viewport_now_that_the_hud_bars_are_gone() {
-    let data = LevelData::empty(40, 20); // player.camera_follow defaults true
-    let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut events = EventBus::new();
-    play.on_start(&mut events, 40, 20);
+fn the_drawn_camera_and_the_games_are_one_in_a_real_time_game() {
+    let mut play = PlayState::from_level(LevelData::empty(200, 100), BTreeMap::new());
+    play.on_start(&mut EventBus::new(), 0, 0);
+    tick(&mut play, (80, 24));
+    let player = play.state().world.find_by_tag("player").unwrap();
+    play.state_mut().world.transforms.get_mut(&player).unwrap().position = Vec2::new(150.0, 70.0);
+    let start = play.camera.position;
+    for _ in 0..30 {
+        tick(&mut play, (80, 24));
+        assert_eq!(Some(play.camera.position), play.state().camera_position);
+    }
+    assert!(play.camera.position.x > start.x && play.camera.position.x < 150.0, "half-way there");
+}
 
-    // Move the player off-center (but still inside the clamp range) so the
-    // camera has a non-trivial offset to compute.
-    let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
-    play.state_mut().world.transforms.get_mut(&player_id).unwrap().position = Vec2::new(20.0, 10.0);
-
-    tick(&mut play, (40, 20));
-
-    // The formula, by hand: game_h = viewport_height = 20 (Step 4g — no
-    // more HUD bars reserving rows), so half_h = 10; the camera snaps
-    // straight to the (clamped) target on its first-ever update (no prior
-    // position to lerp from — see the `== Vec2::ZERO` check).
-    let half_w = 20.0f32;
-    let half_h = 10.0f32;
-    let target = Vec2::new(
-        20.0f32.clamp(half_w, (40.0f32 - half_w).max(half_w)),
-        10.0f32.clamp(half_h, (20.0f32 - half_h).max(half_h)),
-    );
-    let expected = Vec2::new((target.x - half_w).round(), (target.y - half_h).round());
-
-    assert_eq!(play.script_camera_origin(), expected);
+/// The bottom of a 640x360 view is half a text row, so a clamped camera sits
+/// between two cells. The mouse used to be rounded to whole cells, and named
+/// the cell beside the one it was on.
+#[test]
+fn the_mouse_points_at_the_cell_under_it_when_the_view_ends_in_half_a_row() {
+    let mut play = PlayState::from_level(LevelData::empty(80, 43), BTreeMap::new());
+    play.set_view((640, 360));
+    play.camera.position = Vec2::new(40.0, 43.0 - 11.25); // the very bottom of the level
+    let mut mouse = MouseState::new();
+    for (pixel, cell) in
+        [((0.0, 359.0), (0.0, 42.0)), ((9.0, 344.0), (1.0, 42.0)), ((8.0, 343.0), (1.0, 41.0))]
+    {
+        (mouse.pixel_x, mouse.pixel_y) = pixel;
+        let (x, y) = play.mouse_in_world(&mouse);
+        assert_eq!((x.floor(), y.floor()), cell, "{pixel:?}");
+    }
 }
 
 // ── Tests: Step 3b sprite/asset model (bristlebit-refactor-plan.md Phase 3) ───────
@@ -609,18 +576,6 @@ fn get_elapsed_derives_from_step_count_not_the_wall_clock() {
     );
 
     let _ = std::fs::remove_file(&script_path);
-}
-
-// Step 9-5 (docs/bristlebit-master-plan.md §5.8): culling slack for world
-// cells wider than a glyph cell — zero on the classic grid, so ASCII
-// culling is unchanged.
-#[test]
-fn cull_slack_is_zero_on_the_classic_grid_and_grows_with_the_cell() {
-    use super::render::cull_slack;
-    assert_eq!(cull_slack(Vec2::new(1.0, 1.0)), (0, 0));
-    assert_eq!(cull_slack(Vec2::new(2.0, 1.0)), (1, 0));
-    assert_eq!(cull_slack(Vec2::new(4.0, 2.0)), (3, 1));
-    assert_eq!(cull_slack(Vec2::new(0.5, 0.5)), (0, 0));
 }
 
 /// `animate_move` takes the numbers `set_position` does. For something held by

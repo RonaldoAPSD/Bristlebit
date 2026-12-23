@@ -54,7 +54,7 @@ impl RealtimeHarness {
         // exists from CWD," which needs a real, working `LevelSource`, not
         // `Simulation`'s own no-op default).
         sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
-        sim.on_start(80, 24);
+        sim.on_start();
         RealtimeHarness { sim, logs: Vec::new() }
     }
 
@@ -62,10 +62,9 @@ impl RealtimeHarness {
     /// down this step; they're reported as both held and pressed, which is
     /// what a synthetic one-step tap looks like to `is_held`/`just_pressed`.
     ///
-    /// `camera_origin` is always `Vec2::ZERO` here (this harness never moves
-    /// a camera), so `get_mouse_world_x/y` — mouse cell plus camera origin —
-    /// equal `mouse.cell` exactly. A test that wants the player to aim at a
-    /// specific world point can hand that point straight to `mouse.cell`.
+    /// A test that wants the player to aim at a point in the world hands that
+    /// point straight to `mouse.world`; there is no window here to turn a
+    /// place on the screen into one.
     fn step(&mut self, held: &[&str]) {
         self.step_with_mouse(held, MouseSnapshot::default());
     }
@@ -79,9 +78,6 @@ impl RealtimeHarness {
             mouse,
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 80,
-            viewport_h: 24,
         });
         self.logs.extend(outcome.logs);
     }
@@ -96,7 +92,8 @@ impl RealtimeHarness {
     /// step — `player.rhai`'s cooldown (not the caller) is what actually
     /// paces the resulting shots.
     fn run_firing_at(&mut self, steps: usize, held: &[&str], aim: (f32, f32)) {
-        let mouse = MouseSnapshot { cell: aim, held: (true, false), pressed: (true, false) };
+        let mouse =
+            MouseSnapshot { cell: aim, world: aim, held: (true, false), pressed: (true, false) };
         for _ in 0..steps {
             self.step_with_mouse(held, mouse);
         }

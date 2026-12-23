@@ -17,7 +17,7 @@ use bristlebit_sim::simulation::{Simulation, TickInput, TickOutput};
 
 fn spawn(data: LevelData) -> Simulation {
     let mut sim = Simulation::new(data);
-    sim.on_start(10, 10);
+    sim.on_start();
     sim
 }
 
@@ -43,9 +43,6 @@ fn resolve(sim: &mut Simulation) -> TickOutput {
         mouse: MouseSnapshot::default(),
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        camera_origin: Vec2::ZERO,
-        viewport_w: 10,
-        viewport_h: 10,
     })
 }
 

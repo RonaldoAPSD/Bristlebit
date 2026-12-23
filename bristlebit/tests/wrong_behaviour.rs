@@ -6,7 +6,6 @@
 use bristlebit::level_source::FsLevelSource;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::math::Vec2;
 use bristlebit_sim::scripting::{HudDraw, LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, TickInput, TickOutput};
 use std::collections::BTreeSet;
@@ -36,7 +35,7 @@ impl Game {
         data.player.script = Some(file.to_string_lossy().into_owned());
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(FsLevelSource));
-        let logs = sim.on_start(80, 24);
+        let logs = sim.on_start();
         Game { dir, sim, logs }
     }
 
@@ -48,9 +47,6 @@ impl Game {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 80,
-            viewport_h: 24,
         });
         self.logs.append(&mut out.logs);
         out

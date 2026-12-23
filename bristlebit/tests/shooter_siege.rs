@@ -24,7 +24,7 @@ impl H {
         let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {path}: {e}"));
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(FsLevelSource));
-        let logs = sim.on_start(80, 24);
+        let logs = sim.on_start();
         H { sim, logs }
     }
 
@@ -36,9 +36,6 @@ impl H {
             mouse,
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 80,
-            viewport_h: 24,
         });
         self.logs.extend(out.logs);
     }
@@ -53,7 +50,8 @@ impl H {
     /// harness camera sits at the origin, so the mouse cell is the world
     /// point).
     fn fire_at(&mut self, steps: usize, aim: (f32, f32)) {
-        let mouse = MouseSnapshot { cell: aim, held: (true, false), pressed: (true, false) };
+        let mouse =
+            MouseSnapshot { cell: aim, world: aim, held: (true, false), pressed: (true, false) };
         for _ in 0..steps {
             self.step_with(&[], mouse);
         }

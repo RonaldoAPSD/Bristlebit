@@ -231,7 +231,9 @@ impl WgpuBackend {
                         // default here let that redundant fill be deleted
                         // outright, rather than papering over the color
                         // mismatch it was hiding.
-                        load: wgpu::LoadOp::Clear(default_bg_clear_color()),
+                        load: wgpu::LoadOp::Clear(
+                            self.border.unwrap_or_else(default_bg_clear_color),
+                        ),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -317,6 +319,12 @@ impl WgpuBackend {
         queue.submit(std::iter::once(encoder.finish()));
     }
 
+    /// What to paint outside the picture: `None` for the background's colour.
+    pub fn set_border(&mut self, border: Option<wgpu::Color>) {
+        self.border = border;
+    }
+
+    /// In logical pixels.
     pub fn resize(&mut self, width: usize, height: usize) {
         self.width = width;
         self.height = height;

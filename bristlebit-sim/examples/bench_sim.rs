@@ -50,7 +50,6 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::layers::LayerRegistry;
 use bristlebit_sim::level::{ActorRecord, LevelData, TileRecord};
-use bristlebit_sim::math::Vec2;
 use bristlebit_sim::scheduler::GameplayLoop;
 use bristlebit_sim::scripting::WorldSnapshot;
 use bristlebit_sim::simulation::{Simulation, TickInput};
@@ -181,7 +180,7 @@ struct StepCost {
     bytes: usize,
 }
 
-fn run_steps(sim: &mut Simulation, n_steps: usize, viewport: (usize, usize)) -> Vec<StepCost> {
+fn run_steps(sim: &mut Simulation, n_steps: usize) -> Vec<StepCost> {
     // Cycle through a few keys so *some* turn resolves most steps —
     // realistic content has the player acting most frames, not sitting idle.
     let keys = ["w", "d", "s", "a", "space"];
@@ -197,15 +196,7 @@ fn run_steps(sim: &mut Simulation, n_steps: usize, viewport: (usize, usize)) -> 
         let (alloc_before, bytes_before) = alloc_snapshot();
         let start = Instant::now();
 
-        sim.tick(TickInput {
-            input: &input,
-            mouse,
-            gamepad: &gamepad,
-            external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: viewport.0,
-            viewport_h: viewport.1,
-        });
+        sim.tick(TickInput { input: &input, mouse, gamepad: &gamepad, external_commands: &[] });
 
         let duration = start.elapsed();
         let (alloc_after, bytes_after) = alloc_snapshot();
@@ -234,9 +225,6 @@ fn run_realtime(sim: &mut Simulation, warmup: usize, n_steps: usize) -> Vec<Step
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 80,
-            viewport_h: 24,
         });
         let duration = start.elapsed();
         let (alloc_after, bytes_after) = alloc_snapshot();
@@ -258,7 +246,7 @@ fn bench_realtime_level(path: &str, n_steps: usize) {
     };
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsSource));
-    let logs = sim.on_start(80, 24);
+    let logs = sim.on_start();
     if load_problems(path, &logs) {
         return;
     }
@@ -290,7 +278,7 @@ fn bench_tactics_watch(path: &str, n_steps: usize) {
     sim.state.persistent.insert("mode".to_string(), rhai::Dynamic::from("watch".to_string()));
     sim.state.persistent.insert("fog".to_string(), rhai::Dynamic::from(false));
     sim.set_level_source(Box::new(FsSource));
-    let logs = sim.on_start(80, 24);
+    let logs = sim.on_start();
     if load_problems(path, &logs) {
         return;
     }
@@ -394,15 +382,14 @@ fn bench_synthetic(n_tiles: usize, n_actors: usize, n_steps: usize) {
     let data = synth_level(n_tiles, n_actors, 12345);
     let mut sim = Simulation::new(data);
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
-    let viewport = (80, 24);
-    let logs = sim.on_start(viewport.0, viewport.1);
+    let logs = sim.on_start();
     let label = format!("synthetic n={n_tiles}");
     if load_problems(&label, &logs) {
         return;
     }
 
     let entity_count = sim.state.world.transforms.len();
-    let costs = run_steps(&mut sim, n_steps, viewport);
+    let costs = run_steps(&mut sim, n_steps);
     report(&format!("synthetic n={} ({} entities)", n_tiles, entity_count), costs);
     bench_phases(&sim.state.world, sim.layers(), 20);
 }
@@ -444,14 +431,13 @@ fn bench_real_level(path: &str, n_steps: usize) {
     let mut sim = Simulation::new(data);
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_level_source(Box::new(FsSource));
-    let viewport = (80, 24);
-    let logs = sim.on_start(viewport.0, viewport.1);
+    let logs = sim.on_start();
     if load_problems(path, &logs) {
         return;
     }
 
     let entity_count = sim.state.world.transforms.len();
-    let costs = run_steps(&mut sim, n_steps, viewport);
+    let costs = run_steps(&mut sim, n_steps);
     report(&format!("{} ({} entities)", path, entity_count), costs);
     bench_phases(&sim.state.world, sim.layers(), 20);
 }

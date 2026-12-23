@@ -66,9 +66,6 @@ fn step(sim: &mut Simulation, player: EntityId, extra: &[Command]) {
         mouse: MouseSnapshot::default(),
         gamepad: &gamepad,
         external_commands: &external,
-        camera_origin: Vec2::ZERO,
-        viewport_w: 20,
-        viewport_h: 20,
     });
 }
 
@@ -80,7 +77,7 @@ fn energy_model_makes_a_faster_actor_act_about_twice_as_often() {
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_turn_model(TurnModel::Energy);
 
-    sim.on_start(20, 20);
+    sim.on_start();
 
     let player = sim.state.world.find_by_tag("player").expect("player should have spawned");
     let fast = sim.state.world.find_by_tag("a").expect("a should have spawned");
@@ -119,7 +116,7 @@ fn action_cost_model_honors_an_externally_supplied_commands_cost() {
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_turn_model(TurnModel::ActionCost);
 
-    sim.on_start(20, 20);
+    sim.on_start();
 
     let player = sim.state.world.find_by_tag("player").expect("player should have spawned");
     let cheap = sim.state.world.find_by_tag("a").expect("a should have spawned");
@@ -172,7 +169,7 @@ fn alternating_is_still_the_default_turn_model_for_a_fresh_simulation() {
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     // Deliberately no sim.set_turn_model(...) call.
 
-    sim.on_start(20, 20);
+    sim.on_start();
 
     let player = sim.state.world.find_by_tag("player").expect("player should have spawned");
     let fast = sim.state.world.find_by_tag("a").expect("a should have spawned");

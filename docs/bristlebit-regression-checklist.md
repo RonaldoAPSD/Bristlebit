@@ -51,7 +51,15 @@ place to notice if it doesn't.
 
 ## 2. Window and surface
 
-- [✓] Window resize reflows the cell grid and reconfigures the surface
+- [ ] Step 1-8: resize the window while a game runs. It always shows the same part
+      of the world, a whole number of times bigger, in the middle of a black
+      border. In a window smaller than the view, all of it is still there
+- [ ] Step 1-8: F11 in a game fills the screen, and again brings the window back.
+      Through a level change it stays filled. From an F5 preview, going back to the
+      editor also brings the window back. In the editor itself F11 does nothing
+- [ ] Step 1-8: a game started by itself (`cargo run -- <level>`) opens in a window
+      with no border
+- [✓] Window resize reflows the cell grid (the editor and start screen) and reconfigures the surface
       (7B gate, 2026-09-07 — screenshot before/after a `SetWindowPos` resize)
 - [✓] Minimise and restore does not crash or panic on zero-size surface
       (7B gate, 2026-09-07)
@@ -131,6 +139,8 @@ completely separate system — checked in §8 instead.)*
 - [✓] Step 9-6: File > Project Settings — every row cycles or prompts and
       is saved; the world cell changes the canvas at once and play at the
       next F5 (9-6, 2026-10-01)
+- [ ] Step 1-8: Project Settings > View size takes `640,360`, refuses `5,5` with
+      a reason in the Console, and shows at the next F5
 - [✓] Step 9-6: File > New Scene writes `scenes/<name>.rhai` and opens it;
       New Script `scripts/x` creates the folder (9-6, 2026-10-01)
 - [✓] Step 9-6: a copy of a demo, run from another working directory,
@@ -514,6 +524,13 @@ this step, not on a script explicitly flagging one.
 - [ ] Step 1-7: a save made before 1-7 still opens (Continue on a title screen)
 - [ ] Step 1-7: `set_var` in a level script's `on_input` does nothing, and the
       Console says so once, with the script's name
+- [ ] Step 1-8: point with the mouse at small things near the bottom of the view: a
+      monster in the roguelike (its name shows), a unit in Ember Front, an enemy in
+      the shooter. The cell under the mouse is the one that answers
+- [ ] Step 1-8: Ember Front on the Great War map: the view follows the cursor by keys
+      and by mouse without running away, goes to a unit while it moves, and stays
+      where it is behind the pause menu
+- [ ] Step 1-8: an RPG battle's backdrop covers the whole view from the first moment
 - [ ] `save_game` writes a `.ron`; `load_game` restores world + persistent state
 - [ ] Loading a save resumes at the right level with entities intact, including per-entity global state (`hp_<id>`, `aware_<id>`, etc.) — **D17 fixed in Phase 5 Step 5c** (docs/bristlebit-phase5-plan.md): `SaveState` now carries `globals`/`clips` too, restored directly by `PlayState::from_save` without re-running any script's `on_start`. Automated: `tests/save_load_globals.rs`.
 - [ ] `on_start`, `on_input`, `on_update`, `on_turn`, `on_collide` all fire; missing ones don't error

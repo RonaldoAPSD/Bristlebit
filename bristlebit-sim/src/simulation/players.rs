@@ -37,9 +37,8 @@ impl Simulation {
     /// What the players at this computer do in the coming tick: menu keys, and
     /// `on_input` for the one whose turn it is, if they are here.
     ///
-    /// The game itself is left as it was. The exception is the camera, which
-    /// follows this screen's player, and will not be read by rules after step
-    /// 1-8. Give the result to `tick_with`, together with everyone else's.
+    /// The game itself is left as it was. Give the result to `tick_with`,
+    /// together with everyone else's.
     pub fn read_players(&mut self, input: &TickInput<'_>) -> Orders {
         self.read_players_and_world(input).0
     }
@@ -67,9 +66,13 @@ impl Simulation {
         self.script_engine.clear_level_hud();
         self.level_hud_cleared = true;
 
+        // The camera goes where `on_input` says for as long as it keeps saying
+        // so. Behind a pause menu (above), and while the player's own move is
+        // still being shown (below), it was not asked, so nothing changes.
+        let asked = std::mem::take(&mut self.screen_camera);
         let Some(actor) = self.state.scheduler.peek() else { return (orders, None) };
         let left = widget.map(|_| without_menu_keys(input.input));
-        let info = PassInfo::new(input, left.as_ref().unwrap_or(input.input), self.elapsed());
+        let info = PassInfo::new(self, input, left.as_ref().unwrap_or(input.input));
         let player = self.player_of(actor);
         if player.is_some_and(|p| !self.local_players.contains(&p)) {
             // Someone at another computer is playing. Whatever is pressed here
@@ -80,6 +83,7 @@ impl Simulation {
         if self.will_wait_for_animation(actor) {
             // D19: a key tapped meanwhile is for the turn that is coming.
             self.waiting_presses.add(info.input, info.mouse, info.gamepad);
+            self.screen_camera = asked;
             return (orders, None);
         }
         let Some(player) = player else { return (orders, None) };
@@ -103,7 +107,7 @@ impl Simulation {
         out.particles.extend(pass.particles);
         out.shake_state = pass.shake_state.or(out.shake_state.take());
         out.flow = pass.flow.or(out.flow.take());
-        pass.camera.apply_to(&mut self.state.camera);
+        self.screen_camera = pass.camera;
 
         if !pass.commands.is_empty() || !pass.ui_ops.is_empty() || pass.failed {
             let mine = orders.entry(player).or_default();

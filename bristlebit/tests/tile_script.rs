@@ -62,7 +62,7 @@ fn project(tag: &str, script: &str, painted: &[(i32, i32)]) -> H {
     data.set_player_spawn((10.0, 5.0));
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
-    let logs = sim.on_start(40, 20);
+    let logs = sim.on_start();
     H { sim, logs }
 }
 
@@ -73,9 +73,6 @@ impl H {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 40,
-            viewport_h: 20,
         });
         self.logs.extend(out.logs);
     }

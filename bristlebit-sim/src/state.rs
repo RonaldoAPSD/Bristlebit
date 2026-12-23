@@ -17,7 +17,8 @@
 //   - Compiled scripts and copies made for scripts to read. `ScriptEngine`
 //     builds them again from this.
 //   - What only this screen sees: `set_local` values, HUD drawings, sounds,
-//     how far an animation has been drawn, the camera's smoothed position.
+//     how far an animation has been drawn, where a player's own `on_input`
+//     has moved the camera.
 
 use std::collections::BTreeMap;
 
@@ -27,6 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::command::Command;
 use crate::components::AnimationClip;
+use crate::math::Vec2;
 use crate::random::RandomStream;
 use crate::scheduler::TurnScheduler;
 use crate::scripting::{AnimationEvent, CameraSettings, TimerState};
@@ -87,6 +89,11 @@ pub struct SimState {
     pub camera: CameraSettings,
     /// What the camera follows when no script says otherwise.
     pub camera_entity: Option<EntityId>,
+    /// The middle of the camera's view, on its way to what it follows
+    /// (`simulation/camera.rs`). `None` until the first tick puts it there, and
+    /// in saves from before step 1-8.
+    #[serde(default)]
+    pub camera_position: Option<Vec2>,
 }
 
 /// A script made from a node graph. The save has to hold it, because no file
@@ -123,6 +130,7 @@ impl SimState {
             ui: UiModel::default(),
             camera: CameraSettings::default(),
             camera_entity: None,
+            camera_position: None,
         }
     }
 

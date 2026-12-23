@@ -5,11 +5,12 @@
 //
 // `Match` is that match without a network. It runs the two computers side by
 // side and hands their orders across as text, the way a network would. Each
-// has its own keys, mouse and screen, so anything of those that leaks into the
-// rules shows up as a difference.
+// has its own keys and mouse, so anything of those that leaks into the rules
+// shows up as a difference. The size of the window cannot: since step 1-8 the
+// simulation is never told it (`tests/camera_script.rs`).
 //
-// The camera is left out of the comparison. It follows each player's own
-// cursor, and step 1-8 stops scripts from reading it.
+// The camera is compared like everything else, although each player's screen
+// follows their own cursor: that is `Simulation::screen_camera`, beside the game.
 
 mod common;
 mod tactics;
@@ -30,21 +31,27 @@ struct Computer {
     logs: Vec<LogEntry>,
     keys: InputSnapshot,
     mouse: MouseSnapshot,
-    camera: Vec2,
-    screen: (usize, usize),
+    /// The top-left corner of what is drawn here, to point the mouse with.
+    drawn: Vec2,
+    /// How many ticks this screen looked somewhere else than the game's camera.
+    looked_away: usize,
 }
 
 impl Computer {
-    fn new(mut sim: Simulation, player: u8, screen: (usize, usize)) -> Self {
+    fn new(mut sim: Simulation, player: u8) -> Self {
         sim.set_local_players([player]);
         let away = f32::from(player) * 7.0;
         Computer {
             sim,
             logs: Vec::new(),
             keys: InputSnapshot::default(),
-            mouse: MouseSnapshot { cell: (3.0 + away, 2.0 + away), ..Default::default() },
-            camera: Vec2::new(away, -away),
-            screen,
+            mouse: MouseSnapshot {
+                cell: (3.0 + away, 2.0 + away),
+                world: (3.0 + 2.0 * away, 2.0),
+                ..Default::default()
+            },
+            drawn: Vec2::new(away, -away),
+            looked_away: 0,
         }
     }
 
@@ -60,18 +67,13 @@ impl Computer {
             mouse: self.mouse,
             gamepad: &gamepad,
             external_commands: &[],
-            camera_origin: self.camera,
-            viewport_w: self.screen.0,
-            viewport_h: self.screen.1,
         };
         f(&mut self.sim, input)
     }
 
-    /// The game as a save would hold it, but for the camera.
+    /// The game as a save would hold it.
     fn game(&self) -> String {
-        let mut save = self.sim.save();
-        save.state.camera = Default::default();
-        save.to_ron().unwrap()
+        self.sim.save().to_ron().unwrap()
     }
 }
 
@@ -84,9 +86,8 @@ struct Match {
 
 impl Match {
     /// `start` makes the same game twice.
-    fn new(screens: [(usize, usize); 2], mut start: impl FnMut() -> Simulation) -> Self {
-        let computers =
-            [Computer::new(start(), 0, screens[0]), Computer::new(start(), 1, screens[1])];
+    fn new(mut start: impl FnMut() -> Simulation) -> Self {
+        let computers = [Computer::new(start(), 0), Computer::new(start(), 1)];
         Match { computers, ticks: 0, ordered: [0, 0] }
     }
 
@@ -106,6 +107,8 @@ impl Match {
         for computer in &mut self.computers {
             let out = computer.with_input(|sim, input| sim.tick_with(input, &everyone));
             computer.logs.extend(out.logs);
+            let sim = &computer.sim;
+            computer.looked_away += usize::from(sim.screen_camera() != sim.state.camera);
         }
         self.ticks += 1;
         self.compare();
@@ -160,7 +163,7 @@ fn start(data: LevelData, gameplay_loop: GameplayLoop) -> Simulation {
     sim.set_level_source(Box::new(FsLevelSource));
     sim.set_gameplay_loop(gameplay_loop);
     sim.set_ai_turns_per_step(256);
-    let logs = sim.on_start(80, 24);
+    let logs = sim.on_start();
     assert!(logs.iter().all(|l| l.level == LogLevel::Info), "{logs:#?}");
     sim
 }
@@ -223,7 +226,7 @@ fn on_update(id, ctx) { if ctx.has_local("cursor") { ctx.draw_hud(0, 0, "x", "Wh
 #[test]
 fn r142_two_computers_with_a_player_each_play_the_same_game() {
     let data = level("duel", DUEL);
-    let mut game = Match::new([(80, 24); 2], || start(data.clone(), GameplayLoop::TurnBased));
+    let mut game = Match::new(|| start(data.clone(), GameplayLoop::TurnBased));
     let nothing: &[&str] = &[];
     game.tick([nothing, nothing]);
     for key in ["right", "right", "b", "down", "down", "enter", "right", "t", "enter", "e"] {
@@ -255,20 +258,40 @@ fn next(random: &mut u32, n: usize) -> usize {
     (*random >> 16) as usize % n
 }
 
-/// Ember Front as it ships, on two computers with screens of different sizes.
+/// Ember Front as it ships, on two computers.
 /// The player whose turn it is points the mouse at a unit, sends it somewhere
 /// and picks from its menu, while the other presses keys at random. Nothing in
 /// the demo was written with two computers in mind, except that its cursor is
 /// a `set_local`.
 #[test]
 fn r142_ember_front_is_the_same_match_on_both_computers() {
+    let game = play_ember_front("skirmish", 8);
+    let history = game.computers[0].sim.globals()["history"].clone().into_array().unwrap();
+    let kinds: Vec<String> =
+        history.iter().map(|o| o.clone().into_array().unwrap()[0].to_string()).collect();
+    let count = |kind: &str| kinds.iter().filter(|k| *k == kind).count();
+    assert_eq!(count("end"), 8, "{kinds:?}");
+    assert!(count("move") >= 12, "{kinds:?}");
+    assert!(game.ordered.iter().all(|&n| n >= 8), "{:?}", game.ordered);
+}
+
+/// A map that scrolls. Each player's screen follows their own cursor, and the
+/// camera the game has is still the same one on both computers (step 1-8).
+#[test]
+fn on_a_map_that_scrolls_the_screens_differ_and_the_match_does_not() {
+    let game = play_ember_front("great_war", 2);
+    let [a, b] = &game.computers;
+    assert!(a.looked_away > 20 && b.looked_away > 20, "{} {}", a.looked_away, b.looked_away);
+    assert_eq!(a.sim.state.camera_position, b.sim.state.camera_position);
+}
+
+fn play_ember_front(map: &str, turns: usize) -> Match {
     use tactics::{project, DEMO, H};
-    let dir = project("two_computers", true);
-    let mut data = LevelData::load(&format!("{DEMO}/skirmish.level")).unwrap();
-    data.path = dir.join("skirmish.level").to_string_lossy().into_owned();
+    let dir = project(&format!("two_computers_{map}"), true);
+    let mut data = LevelData::load(&format!("{DEMO}/{map}.level")).unwrap();
+    data.path = dir.join(format!("{map}.level")).to_string_lossy().into_owned();
     let size = (data.width as i32, data.height as i32);
-    let mut game =
-        Match::new([(89, 26), (120, 40)], || H::load_days(data.clone(), "hotseat", None).sim);
+    let mut game = Match::new(|| H::load_days(data.clone(), "hotseat", None).sim);
     let mut random = 11_u32;
 
     // Where `me`'s units stand, and where anyone's do.
@@ -288,8 +311,9 @@ fn r142_ember_front_is_the_same_match_on_both_computers() {
     let confirm = |game: &mut Match, me: usize, at: Option<(i32, i32)>, other: usize| {
         if let Some((x, y)) = at {
             let computer = &mut game.computers[me];
-            let on_screen = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) - computer.camera;
+            let on_screen = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) - computer.drawn;
             computer.mouse.cell = (on_screen.x, on_screen.y);
+            computer.mouse.world = (x as f32 + 0.5, y as f32 + 0.5);
         }
         let idle: &[&str] = [&["enter"], &["up"], &["x"], &["right"]][other % 4];
         let keys =
@@ -298,7 +322,7 @@ fn r142_ember_front_is_the_same_match_on_both_computers() {
         game.tick(keys(&["enter"]));
     };
 
-    for turn in 0..8 {
+    for turn in 0..turns {
         let side = game.global("side");
         let me = usize::from(side == "red");
         assert_eq!(me, turn % 2, "the players take turns");
@@ -330,14 +354,8 @@ fn r142_ember_front_is_the_same_match_on_both_computers() {
             game.tick([&[], &[]]);
         }
     }
-    let history = game.computers[0].sim.globals()["history"].clone().into_array().unwrap();
-    let kinds: Vec<String> =
-        history.iter().map(|o| o.clone().into_array().unwrap()[0].to_string()).collect();
-    let count = |kind: &str| kinds.iter().filter(|k| *k == kind).count();
-    assert_eq!(count("end"), 8, "{kinds:?}");
-    assert!(count("move") >= 12, "{kinds:?}");
-    assert!(game.ordered.iter().all(|&n| n >= 8), "{:?}", game.ordered);
     game.clean();
+    game
 }
 
 // ── Menus ───────────────────────────────────────────────────────────────
@@ -368,7 +386,7 @@ fn r147_each_player_has_their_own_menus_and_dialogue() {
     // In real time too: menus do not wait for turns.
     for gameplay_loop in [GameplayLoop::TurnBased, GameplayLoop::RealTime] {
         let data = level("menus", KEEPER);
-        let mut game = Match::new([(80, 24); 2], || start(data.clone(), gameplay_loop));
+        let mut game = Match::new(|| start(data.clone(), gameplay_loop));
         let nothing: &[&str] = &[];
         game.tick([nothing, nothing]);
         // Both press Down in the same tick, then only player 1 again.
@@ -400,7 +418,7 @@ fn r147_each_player_has_their_own_menus_and_dialogue() {
 // ── What `on_input` may do ──────────────────────────────────────────────
 
 fn one_player(tag: &str, script: &str, gameplay_loop: GameplayLoop) -> Computer {
-    Computer::new(start(level(tag, script), gameplay_loop), 0, (80, 24))
+    Computer::new(start(level(tag, script), gameplay_loop), 0)
 }
 
 fn step(computer: &mut Computer, keys: &[&str]) {
@@ -503,7 +521,7 @@ fn an_error_in_on_input_stops_the_script_on_every_computer() {
     fn on_update(id, ctx) { let _n = ctx.add_global("updates", 1); }
     "#;
     let data = level("failed", script);
-    let mut game = Match::new([(80, 24); 2], || start(data.clone(), GameplayLoop::TurnBased));
+    let mut game = Match::new(|| start(data.clone(), GameplayLoop::TurnBased));
     game.tick([&[], &[]]);
     game.tick([&["x"], &[]]);
     game.tick([&[], &[]]);
@@ -535,8 +553,8 @@ fn keys_pressed_during_another_players_animation_are_not_kept() {
         if rival {
             sim.state.persistent.insert("rival".into(), true.into());
         }
-        sim.on_start(80, 24);
-        let mut c = Computer::new(sim, 0, (80, 24));
+        sim.on_start();
+        let mut c = Computer::new(sim, 0);
         let other = c.sim.state.world.find_by_tag("other").unwrap();
         c.sim.state.animations.insert(other, 8);
         step(&mut c, &["e"]); // ends player 0's turn; the other one is sliding
@@ -593,12 +611,12 @@ fn a_save_in_format_1_opens_and_its_menus_are_player_0s() {
     let mut sim = Simulation::from_save(level, save);
     sim.set_level_source(Box::new(FsLevelSource));
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
-    let logs = sim.on_start(80, 24);
+    let logs = sim.on_start();
     assert!(logs.iter().all(|l| l.level != LogLevel::Error), "{logs:#?}");
     let controllers: Vec<_> = sim.state.world.actors.values().map(|a| a.controller).collect();
     assert_eq!(controllers, [Controller::Player(0), Controller::Player(1)]);
 
-    let mut c = Computer::new(sim, 0, (80, 24));
+    let mut c = Computer::new(sim, 0);
     step(&mut c, &["enter"]); // the dialogue box was on top
     step(&mut c, &["down"]);
     step(&mut c, &["enter"]);

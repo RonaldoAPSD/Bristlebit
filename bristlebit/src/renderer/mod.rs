@@ -16,8 +16,8 @@ pub mod texture;
 mod geometry;
 pub use geometry::ScreenMapping;
 use geometry::{
-    compute_layout, nine_slice_quads, pixel_size_to_cells, screen_cell_to_pixel,
-    snap_rect_to_scale, uv_rect_for,
+    compute_layout, compute_view_layout, nine_slice_quads, pixel_size_to_cells,
+    screen_cell_to_pixel, snap_rect_to_scale, uv_rect_for,
 };
 
 // ui_space.rs/ui_painter.rs (7D-3, docs/bristlebit-master-plan.md §5.4): the
@@ -35,9 +35,10 @@ pub mod ui_space;
 // headless test needs it to verify physical-pixel snapping without a GPU.
 pub mod draw_log;
 
-mod overlay;
+mod overlay; // Step 9.6-3: fill_world_cell
 #[path = "text.rs"]
-mod text; // Step 9.6-3: fill_world_cell
+mod text;
+mod view;
 
 use std::io;
 use std::sync::Arc;
@@ -131,6 +132,12 @@ pub struct Renderer {
     /// own doc comment. Kept in sync with `width`/`height`/`scale` by
     /// `recompute_layout`; never computed anywhere else.
     mapping: ScreenMapping,
+    /// The size in pixels of the game being played, which then fills the
+    /// window however big that is (`compute_view_layout`, step 1-8). `None`
+    /// for the editor and the start screen, which show more in a bigger one.
+    /// While it is set, `width` and `height` are the whole text cells in it,
+    /// and `pixel_width` and `pixel_height` are exactly this.
+    view: Option<(u32, u32)>,
 
     // WGPU core objects
     surface: wgpu::Surface<'static>,
@@ -284,7 +291,7 @@ impl Renderer {
         let pixel_width = width * CELL_W;
         let pixel_height = height * CELL_H;
 
-        let backend = WgpuBackend::new(width, height, &device, &queue, surface_format);
+        let backend = WgpuBackend::new(pixel_width, pixel_height, &device, &queue, surface_format);
         let (ui_font, ui_font_px, ui_font_kind) = ui_font_from_env();
 
         Ok(Renderer {
@@ -296,6 +303,7 @@ impl Renderer {
             scale,
             os_scale_factor,
             mapping,
+            view: None,
             surface,
             device,
             queue,
@@ -324,13 +332,12 @@ impl Renderer {
     /// `DrawSurface::display_scale` — see that trait method's own doc
     /// comment (7D-3, docs/bristlebit-master-plan.md §5.4).
     pub fn display_scale(&self) -> DisplayScale {
-        // `self.scale` is already a whole number (`.round().max(MIN_UI_SCALE)`
-        // at construction/`recompute_layout`) — no further rounding needed.
-        DisplayScale { render_scale: self.scale as u32, os_scale_factor: self.os_scale_factor }
-    }
-
-    pub fn clear(&mut self) {
-        self.backend.clear();
+        // `self.scale` is already a whole number, except for a game in a window
+        // smaller than its view, which draws nothing that asks for this.
+        DisplayScale {
+            render_scale: (self.scale as u32).max(1),
+            os_scale_factor: self.os_scale_factor,
+        }
     }
 
     pub fn draw_char(&mut self, x: usize, y: usize, ch: char, fg: Color, bg: Color) {
@@ -622,16 +629,13 @@ impl Renderer {
         let surface_size = output.texture.size();
         let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        // 7B-2: the drawable viewport — `cells * CELL * scale` physical
+        // 7B-2: the drawable viewport — its logical pixels times the scale, in physical
         // pixels, offset by the letterbox origin — is what actually
         // constrains drawing now, not "whatever the full surface happens
         // to be" (R21's stretching bug). `backend.render` clamps this to
         // the real surface size defensively, same reasoning as its
         // existing scissor clamp.
-        let viewport_size = (
-            self.width as f32 * self.mapping.cell_px.0,
-            self.height as f32 * self.mapping.cell_px.1,
-        );
+        let viewport_size = (self.pixel_width as f32 * scale_x, self.pixel_height as f32 * scale_y);
 
         self.backend.render(
             &self.device,
@@ -662,19 +666,20 @@ impl Renderer {
     fn recompute_layout(&mut self) -> bool {
         let size = self.window.inner_size();
         self.os_scale_factor = self.window.scale_factor() as f32;
-        self.scale = self.os_scale_factor.round().max(MIN_UI_SCALE);
-        let (new_w, new_h, mapping) = compute_layout(size.width, size.height, self.scale);
-        self.mapping = mapping;
-        self.pixel_width = new_w * CELL_W;
-        self.pixel_height = new_h * CELL_H;
-
-        if new_w == self.width && new_h == self.height {
-            return false;
+        let (new_w, new_h);
+        if let Some(view) = self.view {
+            (self.scale, self.mapping) = compute_view_layout(size.width, size.height, view);
+            (self.pixel_width, self.pixel_height) = (view.0 as usize, view.1 as usize);
+            (new_w, new_h) = (self.pixel_width / CELL_W, self.pixel_height / CELL_H);
+        } else {
+            self.scale = self.os_scale_factor.round().max(MIN_UI_SCALE);
+            (new_w, new_h, self.mapping) = compute_layout(size.width, size.height, self.scale);
+            (self.pixel_width, self.pixel_height) = (new_w * CELL_W, new_h * CELL_H);
         }
-        self.width = new_w;
-        self.height = new_h;
-        self.backend.resize(new_w, new_h);
-        true
+        self.backend.resize(self.pixel_width, self.pixel_height);
+        let changed = (new_w, new_h) != (self.width, self.height);
+        (self.width, self.height) = (new_w, new_h);
+        changed
     }
 
     pub fn try_handle_resize(&mut self) -> bool {

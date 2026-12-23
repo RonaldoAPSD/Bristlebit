@@ -47,7 +47,7 @@ fn r121_a_script_level_and_project_saved_with_a_bom_all_load() {
 
     let mut sim = Simulation::new(loaded);
     sim.set_level_source(Box::new(FsLevelSource));
-    let logs = sim.on_start(40, 20);
+    let logs = sim.on_start();
     let errors: Vec<_> = logs.iter().filter(|l| l.level == LogLevel::Error).collect();
     assert!(errors.is_empty(), "the script with a BOM compiles: {errors:#?}");
     assert!(sim.globals().contains_key("ran"), "and runs");

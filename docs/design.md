@@ -1,7 +1,7 @@
 # Bristlebit design
 
 How the engine is built, what is changing, and the rules it must keep.
-**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6 and steps 1-5 to 1-7. When a step changes the
+**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6 and steps 1-5 to 1-8. When a step changes the
 design, update this file in the same commit.
 
 - "Today" sections describe the code as it is.
@@ -50,7 +50,7 @@ flowchart TD
   end
   subgraph tick["bristlebit-sim: Simulation::tick"]
     read["read_players: this computer's keys,<br/>then on_input. Changes nothing"]
-    order["1. Orders: every player's menus<br/>2. Animation waits, timers, clips<br/>3. Scenes, then on_update<br/>4. The next turn, or several<br/>5. Physics and collisions<br/>6. Walls, exits, on_collide<br/>7. Save, then load"]
+    order["1. Orders: every player's menus<br/>2. Animation waits, timers, clips<br/>3. Scenes, then on_update<br/>4. The next turn, or several<br/>5. Physics and collisions<br/>6. Walls, exits, on_collide<br/>7. The camera<br/>8. Save, then load"]
   end
   clock -->|TickInput| read
   read -->|PlayerOrders| order
@@ -69,8 +69,12 @@ flowchart TD
 - **Animations hold up one turn.** In a turn-based game an actor's next turn waits for its own
   `animate_…`, counted in ticks in `SimState`. Everything else goes on. Nothing waits in real time.
 - **Saves are written last,** so a save is always the game between two ticks.
-- **Looks have their own speed.** The camera, shake, particles and animations move with the screen in
+- **Looks have their own speed.** The drawn camera, shake, particles and animations move with the screen in
   turn-based games, and with the ticks in real time.
+- **The rules never see the screen** (step 1-8). A project has a view size, such as 640×360. The window
+  draws it a whole number of times bigger, and the simulation is not told how big the window is.
+- **The game has its own camera,** moved once a tick (`simulation/camera.rs`). Scripts read that one. What
+  `on_input` asks of the camera is kept beside it, and moves only that player's screen while it is asked.
 
 In turn mode, the scheduler picks the actor with the earliest due time. A player's `on_input` queues a command, `on_turn` carries it out, and the cost of the action sets when that actor is due again.
 
@@ -83,9 +87,9 @@ Since step 1-5 a running game is one struct, `SimState` (`bristlebit-sim/src/sta
 | World: entities, components, tilemaps, fog, exits, which player controls each actor | The level file, layers, project settings | Read again from their files on loading |
 | Globals, persistent values, clips | Compiled scripts, and the copies scripts read | Built again from `SimState` |
 | Scheduler, turn number, step count, waiting commands | `set_local` values, such as a cursor | They belong to one screen and never affect the rules |
-| Random stream, timers, scripts waiting for `on_start`, how long turns wait for animations | HUD drawings, sounds, particles, shake, the camera's smoothed position | Presentation |
+| Random stream, timers, scripts waiting for `on_start`, how long turns wait for animations | HUD drawings, sounds, particles, shake, where a player's own `on_input` has moved the camera | Presentation |
 | Scripts stopped by an error, scripts made from node graphs | How far an animation has been drawn (`PlayState`), key presses that are not orders yet, which players sit here | Presentation, input, and what differs between two computers |
-| Scenes, every player's menus and dialogue, camera settings | | |
+| Scenes, every player's menus and dialogue, the camera's settings and place | | |
 
 - **Passes borrow, then give back.** A script pass takes the maps out of `SimState`, and `apply_ctx` puts them back. `ScriptEngine` keeps nothing of the game between passes.
 - **Persistent values go from level to level** through `GameState::take_persistent`. Everything else in `SimState` starts fresh with each level.
@@ -100,11 +104,10 @@ A script call reads and writes in two halves:
 
 ## Where the design strains
 
-Four weak points explain most of the open defects. Four more are gone: state without a single owner in step 1-5, a step split across crates with two clocks in step 1-6, and rules that knew who was at the keyboard and menus shared by the whole game in step 1-7. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
+Three weak points explain most of the open defects. Five more are gone: state without a single owner in step 1-5, a step split across crates with two clocks in step 1-6, rules that knew who was at the keyboard and menus shared by the whole game in step 1-7, and rules that could see the screen in step 1-8. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
 
 | Weak point | What it causes |
 | --- | --- |
-| **The screen leaks into the rules (partly new).** Scripts can read the camera and window size, and a dialogue box is cut into pages by the window's width. | Different monitors can give different results |
 | **Two copies of the play loop.** The editor and the standalone game each load levels and saves separately. | Every fix is needed twice, as R123 and R124 were in 1-2 |
 | **An entity can be described three ways:** `TileRecord`, `PlayerRecord`, and script spawn calls. | No clean home for a large cast of units |
 | **The editor has no idea of a "document".** `EditorState` has 95 fields, and the unsaved flag is set by hand in 65 places. Since 1-2, `questions.rs` lists what is unsaved and asks | A resize forgot part of what it had to undo (R132, fixed in 1-3) |
@@ -136,7 +139,7 @@ flowchart TD
 
 **3. Player slots.** Replace `Local` and `Remote` with `Player(slot)`. The host knows which slot is yours. `on_input` may only submit commands or open that player's own menus, so those orders are the only thing sent over a network. *Done in step 1-7; closed R142 and R147.* `bristlebit/tests/player_slots.rs` plays a match on two computers without a network: it passes only the orders across, and compares the whole game after every tick. A `team` on each actor waits for step 4-1, which is the first to use it.
 
-**4. Rules never see the screen.** Give each project a fixed view size, such as 640×360. Animation waits are already counted in ticks inside the simulation (1-6). Scripts then read the same numbers on every machine.
+**4. Rules never see the screen.** Give each project a fixed view size, such as 640×360. Animation waits are already counted in ticks inside the simulation (1-6). Scripts then read the same numbers on every machine. *Done in step 1-8.*
 
 ### Around the core: each one stands alone
 
@@ -364,7 +367,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 | No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; script loading and saves still break this until 1-9, and scripts can still call `timestamp()` and `sleep()` until 1-10 (R180) |
 | No `sin`, `cos`, `atan2`, `exp` or `powf`; use `math::atan2_approx` | Review |
 | Sort floats with `total_cmp` | Review |
-| Drawing never affects the rules | True for particles, shake and animations; camera and view size from 1-8 |
+| Drawing never affects the rules | `TickInput` has no window or camera in it; `bristlebit/tests/camera_script.rs` |
 | A player changes the game only through orders | `scripting/input_pass.rs`, `bristlebit/tests/player_slots.rs`; keys read outside `on_input` still break it (R182) |
 | The game runs at the same speed on every screen | `bristlebit/tests/one_clock.rs` |
 | Every value that affects the game is in `SimState` | `bristlebit/tests/save_and_continue.rs`, review |

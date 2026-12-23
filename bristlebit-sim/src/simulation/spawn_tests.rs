@@ -62,7 +62,7 @@ fn a_graph_and_script_defining_the_same_lifecycle_fn_fails_to_compile_with_a_log
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(source));
 
-    let logs = sim.on_start(10, 10);
+    let logs = sim.on_start();
 
     assert!(
         logs.iter().any(|l| l.text.contains("both define") && l.text.contains("on_start")),
@@ -87,7 +87,7 @@ fn a_graph_and_script_defining_different_lifecycle_fns_combine_normally() {
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(source));
 
-    let logs = sim.on_start(10, 10);
+    let logs = sim.on_start();
 
     assert!(
         !logs.iter().any(|l| l.text.contains("both define")),

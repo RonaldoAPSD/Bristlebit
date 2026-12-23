@@ -16,6 +16,9 @@ use bristlebit_sim::tileset::SpriteRef;
 
 pub const DEMO: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/tactics");
 
+/// The demo's 640x360 view, in text cells.
+pub const VIEW: (f32, f32) = (80.0, 22.5);
+
 pub struct H {
     pub sim: Simulation,
     pub logs: Vec<LogEntry>,
@@ -138,7 +141,8 @@ impl H {
         if let Some(d) = days {
             sim.state.persistent.insert("days".to_string(), rhai::Dynamic::from(d));
         }
-        let logs = sim.on_start(89, 26);
+        sim.set_view_size(VIEW);
+        let logs = sim.on_start();
         let mut h = H { sim, logs };
         h.run(3);
         h
@@ -152,7 +156,8 @@ impl H {
         let mut sim = Simulation::from_save(self.sim.level().clone(), save);
         sim.set_level_source(Box::new(FsLevelSource));
         sim.set_gameplay_loop(GameplayLoop::TurnBased);
-        let logs = sim.on_start(89, 26);
+        sim.set_view_size(VIEW);
+        let logs = sim.on_start();
         H { sim, logs }
     }
 
@@ -163,9 +168,6 @@ impl H {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: cmds,
-            camera_origin: Vec2::ZERO,
-            viewport_w: 89,
-            viewport_h: 26,
         });
         self.logs.extend(out.logs);
     }

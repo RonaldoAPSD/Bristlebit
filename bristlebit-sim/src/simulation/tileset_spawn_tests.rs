@@ -80,7 +80,7 @@ fn sprite_tile(x: i32, region: &str, trigger: bool) -> TileRecord {
 fn start(level: LevelData, files: Files) -> (World, Vec<String>) {
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(files));
-    let logs = sim.on_start(10, 10);
+    let logs = sim.on_start();
     (sim.state.world, logs.into_iter().map(|l| l.text).collect())
 }
 
@@ -174,7 +174,7 @@ fn an_animated_tile_plays_its_project_clip_as_a_rects_animation() {
     let level = level_with(vec![clip_tile(2, "torch")]);
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(files_with_torch_clip()));
-    let logs = sim.on_start(10, 10);
+    let logs = sim.on_start();
     assert!(logs.iter().all(|l| !l.text.contains("Tile animation")), "{logs:?}");
 
     let world = &sim.state.world;
@@ -205,7 +205,7 @@ fn an_animated_tiles_frame_advances_with_simulation_steps() {
     let level = level_with(vec![clip_tile(2, "torch")]);
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(files_with_torch_clip()));
-    sim.on_start(10, 10);
+    sim.on_start();
     let id = *sim.state.world.animators.keys().next().unwrap();
     let input = InputSnapshot::default();
     let gamepad = GamepadSnapshot::default();
@@ -216,9 +216,6 @@ fn an_animated_tiles_frame_advances_with_simulation_steps() {
             mouse: MouseSnapshot::default(),
             gamepad: &gamepad,
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 10,
-            viewport_h: 10,
         });
     }
     assert_eq!(sim.state.world.animators[&id].frame, 1, "0.3 s at 4 fps is frame 1");

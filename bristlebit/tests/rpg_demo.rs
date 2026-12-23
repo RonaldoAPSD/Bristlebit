@@ -32,7 +32,7 @@ impl Game {
         sim.set_level_source(Box::new(FsLevelSource));
         sim.set_world_cell_scale((2.0, 1.0));
         sim.state.persistent = persistent;
-        let logs = sim.on_start(80, 24);
+        let logs = sim.on_start();
         Game { sim, logs, pending: None }
     }
 
@@ -46,9 +46,6 @@ impl Game {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 80,
-            viewport_h: 24,
         });
         self.logs.append(&mut out.logs);
         if out.pending_level.is_some() {
@@ -263,7 +260,7 @@ fn a_save_from_the_pause_menu_loads_back_mid_town() {
 
     let mut back = Simulation::from_save(level("town.level"), save);
     back.set_level_source(Box::new(FsLevelSource));
-    back.on_start(80, 24);
+    back.on_start();
     let p = back.state.world.find_by_tag("player").unwrap();
     let pos = back.state.world.get_global_position(p);
     assert_eq!((pos.x, pos.y), at, "the player is where the save was made");

@@ -41,6 +41,9 @@ pub struct MouseState {
     /// Internal pixel Y position.
     pub pixel_y: f32,
 
+    /// Where the system last said the cursor was, in the window's own pixels.
+    physical: (f32, f32),
+
     /// True if the cursor is inside the window.
     pub in_bounds: bool,
 
@@ -62,6 +65,7 @@ impl MouseState {
             cell_y: 0,
             pixel_x: 0.0,
             pixel_y: 0.0,
+            physical: (0.0, 0.0),
             in_bounds: false,
             wheel_x: 0.0,
             wheel_y: 0.0,
@@ -97,12 +101,20 @@ impl MouseState {
     /// old single-axis `scale_factor()` before this ever saw it, which is
     /// exactly what missed the letterbox origin and the vertical axis).
     pub fn handle_move(&mut self, physical_x: f32, physical_y: f32, mapping: ScreenMapping) {
-        let (px, py) = mapping.physical_to_logical((physical_x, physical_y));
+        self.physical = (physical_x, physical_y);
+        self.remap(mapping);
+        self.in_bounds = true;
+    }
+
+    /// The picture in the window has moved or changed size under a cursor that
+    /// has not: a game started, or the window was resized. Without this, a
+    /// click before the next movement would land somewhere else.
+    pub fn remap(&mut self, mapping: ScreenMapping) {
+        let (px, py) = mapping.physical_to_logical(self.physical);
         self.pixel_x = px;
         self.pixel_y = py;
         self.cell_x = (px / CELL_W as f32) as usize;
         self.cell_y = (py / CELL_H as f32) as usize;
-        self.in_bounds = true;
     }
 
     pub fn handle_pressed(&mut self, button: MouseButton) {
@@ -169,6 +181,7 @@ impl MouseState {
     pub fn snapshot(&self) -> bristlebit_sim::command::MouseSnapshot {
         bristlebit_sim::command::MouseSnapshot {
             cell: (self.cell_x as f32, self.cell_y as f32),
+            world: (0.0, 0.0), // `PlayState` knows, not the mouse.
             held: (self.left_held(), self.right_held()),
             pressed: (self.left_just_pressed(), self.right_just_pressed()),
         }

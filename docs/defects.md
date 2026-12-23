@@ -2,9 +2,9 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R184**. Rows R123 to R142 come from the December 2026 review
+number is **R185**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
-R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 and R180 were found in step 1-5, R181 in step 1-6, and R182 and R183 in step 1-7. R121 and
+R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 and R180 were found in step 1-5, R181 in step 1-6, R182 and R183 in step 1-7, and R184 in step 1-8. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -44,6 +44,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 | --- | --- | --- | --- | --- |
 | R46 | S4 | Smooth scrolling assumes 8 by 16 cells | `engine/window.rs` | 2-2 |
 | R49 | S4 | Two parts of the renderer disagree on whether a glyph is 8×8 or 8×16 | `font/bitmap.rs`, `backend.rs` | 2-1 |
+| R184 | S4 | The engine's own last log lines, such as "3 script(s) compiled, 0 failed", are drawn over the bottom rows of every game and never go away, in exported games too | `play/render.rs`, `draw_recent_log` | 7-2 |
 | R82 | S4 | No padding between glyphs in the font texture; matters once glyphs rotate | `font/atlas.rs` | 2-3 |
 
 ## Editor

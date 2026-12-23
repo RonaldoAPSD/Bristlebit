@@ -46,7 +46,7 @@ fn project(tag: &str, ai_turns: u32) -> H {
     sim.set_level_source(Box::new(FsLevelSource));
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_ai_turns_per_step(ai_turns);
-    let logs = sim.on_start(40, 20);
+    let logs = sim.on_start();
     let log_problems = logs.iter().filter(|l| l.level != LogLevel::Info).count();
     H { sim, log_problems }
 }
@@ -62,9 +62,6 @@ impl H {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 40,
-            viewport_h: 20,
         });
         self.log_problems += out.logs.iter().filter(|l| l.level != LogLevel::Info).count();
         out.turn_triggered

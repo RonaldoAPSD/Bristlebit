@@ -11,7 +11,7 @@
 // re-reads the file at every F5 (`bristlebit-app`'s `run_editor_app`), so a
 // change shows the next time the game runs.
 
-use bristlebit::project::{GameplayLoop, ProjectData};
+use bristlebit::project::{is_view_size, GameplayLoop, ProjectData};
 use bristlebit_sim::scheduler::TurnModel;
 use bristlebit_sim::scripting::LogEntry;
 
@@ -26,17 +26,20 @@ pub enum ProjectField {
     /// Step 9.5-3: `ai_turns_per_step`.
     AiTurns,
     StartLevel,
+    /// Step 1-8: `view`, how much of the game a player sees.
+    View,
     WorldCell,
     PixelsPerUnit,
 }
 
 impl ProjectField {
-    pub const ALL: [ProjectField; 7] = [
+    pub const ALL: [ProjectField; 8] = [
         ProjectField::Name,
         ProjectField::GameplayLoop,
         ProjectField::TurnModel,
         ProjectField::AiTurns,
         ProjectField::StartLevel,
+        ProjectField::View,
         ProjectField::WorldCell,
         ProjectField::PixelsPerUnit,
     ];
@@ -49,6 +52,7 @@ impl ProjectField {
             ProjectField::TurnModel => "Turn order",
             ProjectField::AiTurns => "AI turns/step",
             ProjectField::StartLevel => "Start level",
+            ProjectField::View => "View size (px)",
             ProjectField::WorldCell => "World cell (px)",
             ProjectField::PixelsPerUnit => "Pixels per unit",
         }
@@ -67,6 +71,7 @@ impl ProjectField {
     pub fn prompt(self) -> &'static str {
         match self {
             ProjectField::Name => "Project name",
+            ProjectField::View => "View size as width,height in pixels (640,360 fits every screen)",
             ProjectField::WorldCell => "World cell as width,height in pixels (8,16 or 16,16)",
             ProjectField::PixelsPerUnit => "Source pixels per world unit (e.g. 16)",
             ProjectField::AiTurns => {
@@ -88,6 +93,7 @@ pub fn project_field_value(p: &ProjectData, field: ProjectField) -> String {
         ProjectField::TurnModel => format!("{:?}", p.turn_model),
         ProjectField::AiTurns => p.ai_turns_per_step.to_string(),
         ProjectField::StartLevel => p.start_level.clone().unwrap_or_else(|| "(none)".into()),
+        ProjectField::View => format!("{} x {}", p.view.0, p.view.1),
         ProjectField::WorldCell => format!("{} x {}", p.world_cell.0, p.world_cell.1),
         ProjectField::PixelsPerUnit => format!("{}", p.pixels_per_unit),
     }
@@ -119,6 +125,16 @@ pub fn cycle_project_field(p: &mut ProjectData, field: ProjectField, levels: &[S
     }
 }
 
+/// `640,360`, `640 x 360` or `640 360` as two numbers.
+fn typed_size(text: &str) -> Option<(u32, u32)> {
+    let parts: Vec<&str> =
+        text.split([',', 'x', 'X', ' ']).map(str::trim).filter(|s| !s.is_empty()).collect();
+    match parts.as_slice() {
+        [w, h] => Some((w.parse().ok()?, h.parse().ok()?)),
+        _ => None,
+    }
+}
+
 /// Applies a typed value; `Err` says what was wrong.
 pub fn set_project_field(
     p: &mut ProjectData,
@@ -129,19 +145,17 @@ pub fn set_project_field(
     match field {
         ProjectField::Name if !t.is_empty() => p.name = t.to_string(),
         ProjectField::Name => return Err("a project needs a name".into()),
-        ProjectField::WorldCell => {
-            let parts: Vec<u32> = t
-                .split([',', 'x', 'X', ' '])
-                .filter(|s| !s.trim().is_empty())
-                .filter_map(|s| s.trim().parse().ok())
-                .collect();
-            match parts.as_slice() {
-                [w, h] if (1..=1024).contains(w) && (1..=1024).contains(h) => {
-                    p.world_cell = (*w, *h)
-                }
-                _ => return Err(format!("'{t}' isn't a size like 16,16")),
+        ProjectField::View => match typed_size(t) {
+            Some(size) if is_view_size(size) => p.view = size,
+            Some(_) => return Err("a view is from 160,96 to 4096,4096 pixels".into()),
+            None => return Err(format!("'{t}' isn't a size like 640,360")),
+        },
+        ProjectField::WorldCell => match typed_size(t) {
+            Some((w, h)) if (1..=1024).contains(&w) && (1..=1024).contains(&h) => {
+                p.world_cell = (w, h)
             }
-        }
+            _ => return Err(format!("'{t}' isn't a size like 16,16")),
+        },
         ProjectField::AiTurns => match t.parse::<u32>() {
             Ok(n) if (1..=1024).contains(&n) => p.ai_turns_per_step = n,
             _ => return Err(format!("'{t}' isn't a whole number from 1 to 1024")),

@@ -88,7 +88,7 @@ fn load(data: LevelData, ai_turns: u32) -> H {
     sim.set_level_source(Box::new(FsLevelSource));
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_ai_turns_per_step(ai_turns);
-    let logs = sim.on_start(40, 20);
+    let logs = sim.on_start();
     let mut h = H { sim, logs };
     h.step(None); // set_script lands a step late
     h
@@ -103,9 +103,6 @@ impl H {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 40,
-            viewport_h: 20,
         });
         self.logs.extend(out.logs);
     }

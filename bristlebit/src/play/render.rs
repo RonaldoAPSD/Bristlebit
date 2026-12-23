@@ -249,17 +249,6 @@ pub(super) fn sprite_size(
     })
 }
 
-/// True if a screen cell at (col, row) falls inside the playable viewport.
-///
-/// Shared by both the glyph and texture draw paths in `render` (defect D13:
-/// the texture path used to skip this check entirely, since it `continue`d
-/// before the bounds test ran).
-///
-/// R28 (7B-4, docs/bristlebit-master-plan.md §5.2/§3): this used to also
-/// reject `row == height - 1` via a trailing `.saturating_sub(1)` on
-/// `height`, reserving a bottom HUD bar row that Phase 4 removed — nothing
-/// draws a HUD there anymore, so the reservation just silently culled the
-/// bottom row of every level's playable viewport instead.
 /// Step 9-7: the source rect to sample for a (possibly) flipped image —
 /// mirrored by starting at the far edge with a negative extent, which the
 /// shader's `uv_offset + uv * uv_size` turns into a reversed read. An
@@ -281,20 +270,6 @@ pub(super) fn flipped_src(
         r = Rect::new(r.x, r.y + r.h, r.w, -r.h);
     }
     Some(r)
-}
-
-pub(super) fn in_viewport(col: i32, row: i32, width: usize, height: usize) -> bool {
-    col >= 0 && row >= 0 && (col as usize) < width && (row as usize) < height
-}
-
-/// Step 9-5 (docs/bristlebit-master-plan.md §5.8): how many extra glyph cells
-/// a world cell can hang off the left/top edge while still showing part of
-/// itself — `cells_per_unit` rounded up, less the one cell `in_viewport`
-/// already allows. (0, 0) on the classic grid at zoom 1, so ASCII culling
-/// is exactly what it was.
-pub(super) fn cull_slack(cells_per_unit: Vec2) -> (i32, i32) {
-    let s = |v: f32| (v.ceil() as i32 - 1).max(0);
-    (s(cells_per_unit.x), s(cells_per_unit.y))
 }
 
 /// This frame's camera-shake offset, or zero if inactive — pulled out of

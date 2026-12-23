@@ -18,7 +18,6 @@ struct Harness {
     dir: PathBuf,
     sim: Simulation,
     logs: Vec<LogEntry>,
-    viewport: (usize, usize),
 }
 
 fn dir_for(tag: &str) -> PathBuf {
@@ -32,15 +31,10 @@ impl Harness {
     /// A 20x10 level whose player runs `level` (may be empty), with each
     /// `(name, source)` written to `scenes/<name>.rhai`.
     fn new(tag: &str, level: &str, scenes: &[(&str, &str)]) -> Self {
-        Self::with_viewport(tag, level, scenes, (80, 24))
+        Self::with_viewport(tag, level, scenes, (80.0, 24.0))
     }
 
-    fn with_viewport(
-        tag: &str,
-        level: &str,
-        scenes: &[(&str, &str)],
-        viewport: (usize, usize),
-    ) -> Self {
+    fn with_viewport(tag: &str, level: &str, scenes: &[(&str, &str)], view: (f32, f32)) -> Self {
         let dir = dir_for(tag);
         for (name, src) in scenes {
             std::fs::write(dir.join("scenes").join(format!("{name}.rhai")), src).unwrap();
@@ -50,13 +44,14 @@ impl Harness {
         let mut data = LevelData::empty(20, 10);
         data.path = dir.join("level.level").to_string_lossy().into_owned();
         data.player.script = Some(script.to_string_lossy().into_owned());
-        Self::start(dir, Simulation::new(data), viewport)
+        Self::start(dir, Simulation::new(data), view)
     }
 
-    fn start(dir: PathBuf, mut sim: Simulation, viewport: (usize, usize)) -> Self {
+    fn start(dir: PathBuf, mut sim: Simulation, view: (f32, f32)) -> Self {
+        sim.set_view_size(view);
         sim.set_level_source(Box::new(FsLevelSource));
-        let logs = sim.on_start(viewport.0, viewport.1);
-        Harness { dir, sim, logs, viewport }
+        let logs = sim.on_start();
+        Harness { dir, sim, logs }
     }
 
     fn step(&mut self, pressed: &[&str]) -> TickOutput {
@@ -67,9 +62,6 @@ impl Harness {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: self.viewport.0,
-            viewport_h: self.viewport.1,
         });
         self.logs.append(&mut out.logs);
         out
@@ -300,7 +292,7 @@ fn on_update(id, ctx) {
         d
     });
     let sim = Simulation::from_save(level_data, save);
-    let loaded = Harness::start(h.dir.clone(), sim, (80, 24));
+    let loaded = Harness::start(h.dir.clone(), sim, (80.0, 24.0));
     assert_eq!(loaded.sim.scene_names(), vec!["menu"]);
     assert!(loaded.sim.world_paused());
     loaded.assert_no_errors();

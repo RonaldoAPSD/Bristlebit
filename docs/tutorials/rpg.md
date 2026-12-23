@@ -378,7 +378,7 @@ did:
 ```
 
 Draw a status line in the player's `on_update`. HUD text sits on the
-screen's text grid (80x24 glyph cells), not on the world:
+screen's text grid (80 columns and 22 and a half rows), not on the world:
 
 ```rust
     ctx.draw_hud(1, 0, " Gold " + ctx.get_persistent("gold") + "   Potions "
@@ -397,9 +397,9 @@ such as `fn step_time() { 0.14 }`.
 
 The inn is its own level. **File > New Level** saves the current level,
 then asks for a name: type `inn`, and it creates `inn.level` beside
-`town.level`. Resize it with **Level > Resize Level** (`40x24`). A level smaller than the window stays
-pinned to the top-left, so the demo makes the inn 40x24 and paints the
-room in the middle. Paint:
+`town.level`. Resize it with **Level > Resize Level** (`40x24`). A level smaller than the view stays
+pinned to the top-left, so the demo makes the inn 40x24, a little more than
+the 40 by 22 and a half cells in view, and paints the room in the middle. Paint:
 
 - a `floor_stone` floor;
 - `brick` walls with a gap at the bottom;
@@ -473,7 +473,7 @@ built from four pieces. Copy it, then read it with these in mind:
   `ctx.scene_data()`. Then it spawns, relative to the camera
   (`get_camera_x/y`, `get_viewport_width/height`):
   - a backdrop: `spawn_entity`, then `set_sprite(bg, "extras", "battle_bg")`
-    and `set_size` to cover the view;
+    and `set_size` to cover the view, with a cell to spare on every side;
   - the enemy: `set_sprite(foe, "dungeon", e.region)`, sized up;
   - the two heroes: `play_project_clip(ash, "hero_walk")`, `set_size(ash, 2, 2)`,
     and `set_flip` to face the enemy;
@@ -497,7 +497,7 @@ built from four pieces. Copy it, then read it with these in mind:
   already in persistent state. Losing heals the party, halves the gold
   and calls `ctx.load_level("inn.level", "door")`, waking up at the inn.
 
-The battle also blanks rows 0 and 23 of the HUD with `fill_rect`. The
+The battle also blanks the first and last rows of the HUD with `fill_rect`. The
 map's own status line stays on screen underneath, frozen with the map; a
 scene's HUD is drawn over it.
 

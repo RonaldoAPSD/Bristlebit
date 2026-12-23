@@ -91,6 +91,33 @@ pub(super) fn compute_layout(
     )
 }
 
+/// Where a picture of `view` pixels goes in a window of `physical_w` by
+/// `physical_h`, and how much bigger it is drawn (step 1-8). This is what a
+/// game uses, where `compute_layout` is for the editor: a bigger window makes
+/// the picture bigger and never shows more of the world.
+///
+/// The size is a whole number of times, so that every pixel of the art is as
+/// big as every other, and what is left over is a border on both sides. Only a
+/// window smaller than the view shrinks it, because a blurry picture is better
+/// than one with its edges missing.
+pub(super) fn compute_view_layout(
+    physical_w: u32,
+    physical_h: u32,
+    view: (u32, u32),
+) -> (f32, ScreenMapping) {
+    let (w, h) = (physical_w.max(1) as f32, physical_h.max(1) as f32);
+    let (view_w, view_h) = (view.0.max(1) as f32, view.1.max(1) as f32);
+    let fits = (w / view_w).min(h / view_h);
+    let scale = if fits >= 1.0 { fits.floor() } else { fits };
+    // Whole pixels, for the same reason as in `compute_layout`.
+    let origin = |window: f32, view: f32| ((window - view * scale) / 2.0).max(0.0).floor();
+    let mapping = ScreenMapping {
+        origin_px: (origin(w, view_w), origin(h, view_h)),
+        cell_px: (super::CELL_W as f32 * scale, super::CELL_H as f32 * scale),
+    };
+    (scale, mapping)
+}
+
 /// Convert a screen-space cell position (as `Camera::world_to_screen`
 /// returns it) into the pixel-snapped convention `draw_char_scaled_pixels`
 /// and the backend's `draw_texture` expect — multiply by the cell size in
@@ -419,5 +446,42 @@ mod tests {
     fn snap_rect_to_scale_leaves_an_already_aligned_rect_unchanged() {
         let r = Rect::new(2.0, 4.0, 10.0, 6.0);
         assert_eq!(snap_rect_to_scale(r, 3.0), r);
+    }
+
+    /// Step 1-8's promise: a 640x360 game shows the same area on every screen,
+    /// and fills these four exactly.
+    #[test]
+    fn a_640x360_view_fills_720p_1080p_1440p_and_4k() {
+        for (screen, times) in
+            [((1280, 720), 2.0), ((1920, 1080), 3.0), ((2560, 1440), 4.0), ((3840, 2160), 6.0)]
+        {
+            let (scale, m) = compute_view_layout(screen.0, screen.1, (640, 360));
+            assert_eq!(scale, times, "{screen:?}");
+            assert_eq!(m.origin_px, (0.0, 0.0), "{screen:?} has no border");
+            // The corners of the screen are the corners of the view.
+            assert_eq!(m.physical_to_logical((0.0, 0.0)), (0.0, 0.0));
+            let corner = (screen.0 as f32, screen.1 as f32);
+            assert_eq!(m.physical_to_logical(corner), (640.0, 360.0), "{screen:?}");
+        }
+    }
+
+    #[test]
+    fn a_view_that_does_not_fit_exactly_gets_a_border_and_not_more_world() {
+        // A maximised window on a 1080p screen, less its title and taskbar.
+        let (scale, m) = compute_view_layout(1920, 1009, (640, 360));
+        assert_eq!((scale, m.origin_px), (2.0, (320.0, 144.0)));
+        assert_eq!(m.physical_to_logical((320.0, 144.0)), (0.0, 0.0));
+        assert_eq!(m.physical_to_logical((1600.0, 864.0)), (640.0, 360.0));
+        // An odd pixel left over: the border is still whole pixels.
+        assert_eq!(compute_view_layout(1283, 721, (640, 360)).1.origin_px, (1.0, 0.0));
+    }
+
+    #[test]
+    fn a_window_smaller_than_the_view_shows_all_of_it_smaller() {
+        let (scale, m) = compute_view_layout(320, 300, (640, 360));
+        assert_eq!((scale, m.origin_px), (0.5, (0.0, 60.0)));
+        assert_eq!(m.physical_to_logical((320.0, 240.0)), (640.0, 360.0));
+        // Minimised to nothing: no division by zero.
+        assert!(compute_view_layout(0, 0, (640, 360)).0 > 0.0);
     }
 }

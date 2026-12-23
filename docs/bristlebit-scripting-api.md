@@ -554,7 +554,7 @@ fn on_update(id, ctx) {
 ```
 An actor has one command per step, so put everything a step needs in it. Where
 the mouse points belongs in the command too, because no other computer knows
-this one's mouse or camera. A menu opened in `on_input` returns an id that
+this one's mouse. A menu opened in `on_input` returns an id that
 `on_input` cannot keep with `set_var`; if you need the id later, submit a
 command and open the menu in `on_turn`, as `demos/roguelike/scripts/player.rhai`
 does. A scene's `on_input` has none of these limits.
@@ -729,16 +729,11 @@ Gamepad: `gp_is_held(pad,btn)` · `gp_just_pressed(pad,btn)` · `gp_axis(pad,axi
 
 Mouse: `get_mouse_x()` · `get_mouse_y()` (cells) · `get_mouse_world_x()` · `get_mouse_world_y()` · `mouse_left_pressed()` · `mouse_right_pressed()` · `mouse_left_held()` · `mouse_right_held()`
 
-> `get_mouse_world_y` no longer subtracts a HUD row (Phase 4, Step 4g) — the
-> world now gets the full viewport. An earlier version of this doc claimed
-> Phase 2 already removed the leak; it hadn't — Phase 2 only centralized the
-> old bare `+1`/`-1` literal into one constant, `HUD_TOP_ROWS`, without
-> zeroing it. That constant was itself deleted in Phase 5 Step 5a
-> (docs/bristlebit-phase5-plan.md) once both its call sites (`Camera::viewport_origin`
-> and this function) had been inert since Step 4g — a purely internal
-> cleanup, not a further behavior change here. **Not replay-safe** — see
-> "Camera" below; `get_mouse_world_x/y` add the mouse's screen position to
-> the camera's, so they inherit the same nondeterminism.
+`get_mouse_x/y` are the text cell of the view under the mouse, for menus and
+other HUD drawings. `get_mouse_world_x/y` are the exact point in the world under
+it, wherever the camera is (since step 1-8; use `.floor()` for the cell). Only
+the computer the mouse is plugged into knows either of them, so put them in the
+command you `submit` and never read them anywhere else.
 
 ### Camera
 `get_camera_x()` · `get_camera_y()` · `set_camera(x,y)` · `shake_camera(intensity,duration)` · `set_camera_target(id)` · `set_camera_target(x,y)` · `clear_camera_target()` · `set_camera_zoom(z)` · `get_camera_zoom()` → float · `set_camera_bounds(x,y,w,h)` · `clear_camera_bounds()` · `set_camera_speed(s)`
@@ -751,6 +746,16 @@ which is what cutscenes need:
   `clear_camera_target()` returns to following the level's camera-follow
   actor. `set_camera(x, y)` is the same as `set_camera_target(x, y)` — it
   used to pin the camera with no way back.
+- **Two cameras** (step 1-8). The game has one, which every computer in a match
+  agrees on. A level script's `on_input` is different: its camera calls move only
+  that player's own screen, and only for as long as it goes on making them, every
+  step. Then the screen goes back to the game's camera. Use it for a view that
+  follows a player's cursor, or for looking around while a key is held. While
+  the game is paused, or the player's own move is being shown, the view stays as
+  it was.
+- `get_camera_x/y` are the top-left corner of the game's camera, exactly, on
+  its way to the target. It moves once a step, so it is the same on every
+  computer, and it is part of a save. It may lie between two cells.
 - `set_camera_zoom(z)`: screen cells per world unit, clamped to 0.25–8
   (glyphs and sprites scale with it). `get_camera_zoom()` reads the last
   zoom a script set, as of the start of the pass.
@@ -760,9 +765,15 @@ which is what cutscenes need:
   on the bounds' top-left corner (as a small level always has).
 - `set_camera_speed(s)` sets how quickly the camera catches up with its
   target, per second (default 5); `0` jumps straight there.
-- `get_mouse_world_x/y` divide the screen cell by the zoom (and, since
-  Step 9-5, by the project's world cell — see below); `get_mouse_x/y` stay
-  screen cells.
+- **View size** (step 1-8): a project's `project.ron` says how much of the game
+  a player sees, as `view: (w, h)` in pixels. It is drawn as many whole times
+  bigger as the window has room for, with a black border around it. A bigger
+  window shows a bigger picture and never more of the world.
+  `get_viewport_width/height` give the view in whole text cells of 8 by 16
+  pixels, and never depend on the window: 80 and 22 for the 640 by 360 of new
+  projects. That leaves half a row at the bottom, so give a panel that should
+  reach the bottom edge one row extra. A project without the setting has 640 by
+  384 pixels, which is 80 by 24.
 - **World cell size** (Step 9-5): a project's `project.ron` can set
   `world_cell: (w, h)` in pixels — `(16, 16)` for square pixel art. One
   world unit (one level cell) is then that big on screen at zoom 1, so
@@ -772,22 +783,9 @@ which is what cutscenes need:
   16×16 project's HUD still has 80 columns while the camera shows 40
   world columns.
 - The target, zoom, bounds and speed are saved with the game (since step
-  1-5). A script that still sets them again in `on_load` does no harm. NaN
-  and other nonsense values are ignored (a negative bounds size, a negative
-  entity id).
-
-> **Not replay-safe** (Step 5d, docs/bristlebit-phase5-plan.md). Camera
-> position is presentation, not simulation: `PlayState`'s follow-lerp runs
-> at the screen's own speed in turn-based games (`GameState::advance_frame`) so it stays visually smooth regardless
-> of the sim's own clock, and that lerp uses `exp()` — a named
-> cross-platform determinism hazard (§5.2 H2, docs/bristlebit-refactor-plan.md)
-> since transcendental math isn't guaranteed bit-identical across platform
-> libm implementations. `get_camera_x/y` therefore return a value that can
-> differ between two runs (or two machines) fed identical input — as can
-> `get_mouse_world_x/y` below, which are derived from it. **Don't branch
-> game logic on either.** Nothing in the roguelike does today. Revisit once
-> Phase 6 decides §5.2 H2 (restrict sim math to the reproducible set, ship
-> lookup-table trig, or move to fixed-point).
+  1-5), and so is the place the camera had got to (since step 1-8). A script
+  that still sets them again in `on_load` does no harm. NaN and other nonsense
+  values are ignored (a negative bounds size, a negative entity id).
 
 ### State
 Globals (per level): `set_global` · `get_global` · `has_global` · `remove_global` · `add_global(key, delta)` → new value
@@ -1031,7 +1029,7 @@ whose `on_start` always loads itself restarts for ever.
 on: entities with their components and `set_var` values, tiles, fog of war,
 globals, persistent values, clips, timers, the random stream, the clock, the
 turn order, commands waiting to be carried out, scenes, menus, dialogue, the
-camera settings and node graphs. A loaded game goes on exactly as if it had
+camera and node graphs. A loaded game goes on exactly as if it had
 never been saved. Not saved, on purpose:
 
 - Keys tapped while a turn waits for an animation.
@@ -1187,6 +1185,7 @@ Rhai (`go` is one) and can't name a function.
 | 1-5 | Saves also hold timers, the random stream, the clock, the camera settings, waiting commands and node graphs. `get_elapsed()` and `get_turn_number()` give the real values in `on_load`, and `get_turn_number()` in `on_collide`; all of them gave 0. A script stopped by an error stays stopped after a load unless its text has changed | **No bump** — no call changed, and an older save still opens. A script that starts its timers or sets its camera again in `on_load` still works. |
 | 1-6 | Turn-based games run 60 steps a second at every frame rate. `save_game` writes at the end of the step, wherever it is called. An animation holds up only its own actor's turn, and nothing at all in a real-time game. `animate_move` of an attached entity is measured from its parent, like `set_position`. Timers move on at the start of the step, so `on_input` sees one that has just fired. `is_animating` also works in `on_start`, `on_load` and `on_collide`, and `get_elapsed()` in `on_collide` is no longer one step ahead of the other functions | **No bump** — names and inputs are the same, and each old result was a bug. A turn-based game made on a screen faster than 60 Hz now runs slower than it did there. |
 | 1-7 | A level script's `on_input` can only submit commands, open its own player's menus and dialogue, and change this screen. Calls that change the game do nothing there and log a warning once. Menus and dialogue belong to a player: `menu_open`'s `player` option, `draw_dialogue(text, speaker, player)`, `dialogue_open(player)`. `get_controller` never gives `"remote"`. A `submit` from another function waits for the next step instead of being lost | **Yes** (API 8) — move the change into `on_turn` or `on_update` and send what it needs with `submit`; see "What `on_input` may do". `is_held` and `just_pressed` still work in `on_update` for a game at one computer. |
+| 1-8 | Camera calls in a level script's `on_input` move only that player's screen, and only while they go on. `get_camera_x/y` are exact and are the game's own camera, where they used to be the drawn one, rounded to whole cells. `get_mouse_world_x/y` are exact. `get_viewport_width/height` are the project's view and no longer the window's. Saves hold the camera's place | **Yes** — `API_VERSION` 9. A camera call made once in `on_input`, such as a zoom on a key press, now lasts one step: submit a command and make the call in `on_turn` or `on_update`, or repeat it every step. Put `.floor()` around `get_camera_x()` where a whole cell is needed. |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |
@@ -1208,7 +1207,7 @@ Step 5f. Phase 7.5-1 is the next break after it; 7.5-2 and 7.5-3 (the two
 rows directly above) are both additive and do not bump it further.
 
 `api_version()` was added in Step 3e (deferred from the original Phase 1 plan) —
-it currently returns `8`: `1` was the pre-refactor baseline, `2` covers Phase 2's
+it currently returns `9`: `1` was the pre-refactor baseline, `2` covers Phase 2's
 row above (informational only — nothing script-visible actually changed), `3`
 covers Phase 3's breaking renames (`set_color`/`set_z_order`/`set_animation`),
 `4` covers Step 4g's `get_mouse_world_y` change, `5` covers Step 5e's command
@@ -1220,7 +1219,8 @@ unit storage, `load_level` last-wins) — Step 7.5-2's `add_global`/
 `add_persistent` row, Step 7.5-3's `set_var`/`get_var`/`has_var`/
 `remove_var`/`add_var` row, and Step 7.5-4's `get_stat`/`get_tint_aware`/
 `get_tint_asleep` row all shipped after `7` without needing an `8`/`9`/`10`,
-being additive. `8` covers step 1-7's `on_input` rule. Bump it at every future "yes" above.
+being additive. `8` covers step 1-7's `on_input` rule, and `9` covers step 1-8's
+camera. Bump it at every future "yes" above.
 
 ---
 

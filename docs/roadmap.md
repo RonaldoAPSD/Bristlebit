@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-8. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-9. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -78,7 +78,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-5** | One `SimState` holding the whole game: R126, R127, R139. Saves have a version number (save format 1) | Save, reload, run 500 ticks: identical to never having saved, in the roguelike and in Ember Front |
 | `[x]` **1-6** | One `tick` at 60 a second in both time modes: R125, R128, R148, R169 | A 5-second timer takes 5 seconds at 30, 60 and 144 Hz |
 | `[x]` **1-7** | Player slots that mean the same on every computer, with menus per player: R142, R147. `on_input` can only give orders (`API_VERSION` 8, save format 2) | Two simulations with the slots swapped stay identical |
-| `[ ]` **1-8** | Fixed view size with whole-number scaling | A 640×360 project shows the same area at 720p, 1080p, 1440p and 4K |
+| `[x]` **1-8** | Fixed view size with whole-number scaling, and a camera that is part of the game (`API_VERSION` 9). F11 fills the screen in games | A 640×360 project shows the same area at 720p, 1080p, 1440p and 4K |
 | `[ ]` **1-9** | One `PlaySession`; files handled outside the simulation: R141 | The editor preview and the exported game share the same code |
 | `[ ]` **1-10** | Script API settled: writes in order, errors stop one entity, shared script files: R137, R149 | The four demos run on the new API version |
 | `[ ]` **1-11** | A small UI kit for the editor and for games, with the Inspector rebuilt on it | The Inspector works by mouse and keyboard, and an idle editor draws nothing |
@@ -102,7 +102,7 @@ A look decides how things are drawn, never how they behave. The same platformer 
 | `[ ]` **2-4** | A movement body: gravity, floor, wall and ceiling contact, one-way platforms, slopes | A script can ask "am I on the floor?" |
 | `[ ]` **2-5** | Ready-made behaviours: grid walk, free walk, platformer, follow, patrol, projectile | A character walks and jumps with no script |
 | `[ ]` **2-6** | A HUD in pixels, with images, bars and the game's own fonts; a text-cell HUD stays available | A health bar with an icon, and an ASCII one |
-| `[ ]` **2-7** | Settings for players: volume, music fades, fullscreen, text entry, bigger text, and less shaking and flashing | A ready-made options menu any game can use |
+| `[ ]` **2-7** | Settings for players: volume, music fades, fullscreen as an option (F11 already works), text entry, bigger text, and less shaking and flashing | A ready-made options menu any game can use |
 | `[ ]` **2-8** | Better particles, parallax backgrounds and screen fades | Each works in both looks |
 | `[ ]` **2-9** | The platformer demo and its tutorial | It is fun to play in both looks |
 

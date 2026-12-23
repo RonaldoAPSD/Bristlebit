@@ -1,19 +1,23 @@
 // bristlebit/tests/camera_script.rs — Step 9-2 (docs/bristlebit-master-plan.md
-// §5.8): the script-drivable camera, driven through a real `PlayState`
-// (the camera itself is presentation) plus one `Simulation`-level check of
-// `get_mouse_world_x/y` under zoom.
+// §5.8): the script-drivable camera, driven through a real `PlayState`, and
+// step 1-8's promise that what scripts read of it does not depend on the
+// window or the screen.
 
 mod common;
 
+use bristlebit::audio::AudioEngine;
 use bristlebit::engine::GameState;
 use bristlebit::input::InputManager;
 use bristlebit::play::PlayState;
 use bristlebit::prelude::*;
-use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::simulation::{Simulation, TickInput};
+use bristlebit::project::PlaySettings;
+use bristlebit::sim::{Devices, StepClock};
+use bristlebit_sim::save::SaveState;
 use std::collections::BTreeMap;
 
 const VIEW: (usize, usize) = (20, 10);
+/// The same in pixels: what the project would say.
+const VIEW_PX: (u32, u32) = (160, 160);
 
 /// A 60x40 level whose player runs `script`, started and ready to update.
 fn play_with(tag: &str, script: &str) -> PlayState {
@@ -23,8 +27,8 @@ fn play_with(tag: &str, script: &str) -> PlayState {
     data.set_player_spawn((5.0, 5.0));
     data.player.script = Some(path.to_string_lossy().into_owned());
     let mut play = PlayState::from_level(data, BTreeMap::new());
-    let mut events = EventBus::new();
-    play.on_start(&mut events, VIEW.0, VIEW.1);
+    play.set_view(VIEW_PX);
+    play.on_start(&mut EventBus::new(), 0, 0);
     play
 }
 
@@ -132,74 +136,149 @@ fn on_update(id, ctx) {
     assert!(play.camera.position.x.is_finite());
 }
 
-#[test]
-fn mouse_world_coordinates_account_for_the_zoom() {
-    let path = common::test_temp_dir().join("camera_mouse.rhai");
-    std::fs::write(
-        &path,
+/// The world point under text cell (10, 4) of the view: `on_update` writes it
+/// down, after a tick that has drawn the camera once.
+fn mouse_at_10_4(tag: &str, cell: (u32, u32), zoom: i32) -> (f64, f64) {
+    let script = format!(
         r#"
-fn on_update(id, ctx) {
-    ctx.set_camera_zoom(2);
-    ctx.set_global("mx", ctx.get_mouse_world_x());
-    ctx.set_global("sx", ctx.get_mouse_x());
-}
-"#,
-    )
-    .unwrap();
-    let mut data = LevelData::empty(60, 40);
-    data.player.script = Some(path.to_string_lossy().into_owned());
-    let mut sim = Simulation::new(data);
-    sim.on_start(VIEW.0, VIEW.1);
-    for _ in 0..2 {
-        sim.tick(TickInput {
-            input: &InputSnapshot::default(),
-            mouse: MouseSnapshot { cell: (10.0, 4.0), ..Default::default() },
-            gamepad: &GamepadSnapshot::default(),
-            external_commands: &[],
-            camera_origin: Vec2::new(3.0, 1.0),
-            viewport_w: VIEW.0,
-            viewport_h: VIEW.1,
-        });
-    }
-    let f = |k: &str| sim.globals().get(k).and_then(|v| v.as_float().ok()).unwrap();
-    assert_eq!(f("sx"), 10.0, "get_mouse_x stays the screen cell");
-    assert_eq!(f("mx"), 3.0 + 10.0 / 2.0, "world = camera origin + cell / zoom");
-}
-
-// ── Step 9-5 (docs/bristlebit-master-plan.md §5.8): a non-8x16 world cell ───
-
-/// A 16×16 world cell is two glyph cells wide and one tall, so a mouse on
-/// screen cell (10, 4) is 5 world units right of the camera origin, 4 down.
-#[test]
-fn a_square_world_cell_scales_the_mouse_world_coordinates() {
-    let path = common::test_temp_dir().join("camera_mouse_cell.rhai");
-    std::fs::write(
-        &path,
-        r#"
-fn on_update(id, ctx) {
+fn on_update(id, ctx) {{
+    ctx.set_camera_zoom({zoom});
+    ctx.set_camera_speed(0);
+    ctx.set_camera_target(30, 20);
     ctx.set_global("mx", ctx.get_mouse_world_x());
     ctx.set_global("my", ctx.get_mouse_world_y());
+    ctx.set_global("sx", ctx.get_mouse_x());
+}}
+"#
+    );
+    let mut play = play_with(tag, &script);
+    let settings = PlaySettings { world_cell: cell, ..Default::default() };
+    play.set_world_cell(&settings);
+    let mut mouse = MouseState::new();
+    (mouse.pixel_x, mouse.pixel_y) = (80.0, 64.0);
+    (mouse.cell_x, mouse.cell_y) = (10, 4);
+    for _ in 0..3 {
+        let mut devices = Devices {
+            input: &mut InputManager::new(),
+            mouse: &mut mouse,
+            gamepad: &mut GamepadState::new(),
+            audio: &mut AudioEngine::new(),
+        };
+        bristlebit::sim::step(&mut play, &mut devices, (0, 0));
+    }
+    let f = |k: &str| play.globals().get(k).and_then(|v| v.as_float().ok()).unwrap();
+    assert_eq!(f("sx"), 10.0, "get_mouse_x stays the cell on the screen");
+    (f("mx"), f("my"))
 }
-"#,
-    )
-    .unwrap();
-    let mut data = LevelData::empty(60, 40);
-    data.player.script = Some(path.to_string_lossy().into_owned());
-    let mut sim = Simulation::new(data);
-    sim.set_world_cell_scale((2.0, 1.0));
-    sim.set_world_cell_scale((0.0, f32::NAN)); // ignored
-    sim.on_start(VIEW.0, VIEW.1);
-    sim.tick(TickInput {
-        input: &InputSnapshot::default(),
-        mouse: MouseSnapshot { cell: (10.0, 4.0), ..Default::default() },
-        gamepad: &GamepadSnapshot::default(),
-        external_commands: &[],
-        camera_origin: Vec2::new(3.0, 1.0),
-        viewport_w: VIEW.0,
-        viewport_h: VIEW.1,
+
+/// The view is 20 by 10 cells around (30, 20), and cell (10, 4) is its middle
+/// column, one row above the middle.
+#[test]
+fn mouse_world_coordinates_account_for_the_zoom_and_the_world_cell() {
+    assert_eq!(mouse_at_10_4("mouse", (8, 16), 1), (30.0, 19.0));
+    assert_eq!(mouse_at_10_4("mouse_zoom", (8, 16), 2), (30.0, 19.5));
+    // 16x16 world cells are two text cells wide and one tall.
+    assert_eq!(mouse_at_10_4("mouse_cell", (16, 16), 1), (30.0, 19.0));
+}
+
+// ── Step 1-8: the view is the project's, and the camera is part of the game ──
+
+/// What scripts read about the camera and the view, tick by tick, and the
+/// whole game at the end, played in a window of `window` cells.
+fn as_played_in(window: (usize, usize), frame: f32) -> (String, String) {
+    let script = r#"
+fn on_start(id, ctx) { ctx.set_global("start", ctx.get_camera_x()); ctx.set_global("read", ""); }
+fn on_update(id, ctx) {
+    let t = ctx.add_global("t", 1);
+    if t == 5.0 { ctx.set_camera_target(50, 30); }
+    ctx.set_global("read", ctx.get_global("read") + ctx.get_viewport_width() + "x"
+        + ctx.get_viewport_height() + " " + ctx.get_camera_x() + "," + ctx.get_camera_y() + "\n");
+}
+"#;
+    let mut play = play_with(&format!("window_{}", window.0), script);
+    play.apply_play_settings(&PlaySettings {
+        gameplay_loop: GameplayLoop::TurnBased,
+        view: (640, 360),
+        ..Default::default()
     });
-    let f = |k: &str| sim.globals().get(k).and_then(|v| v.as_float().ok()).unwrap();
-    assert_eq!((f("mx"), f("my")), (3.0 + 5.0, 1.0 + 4.0));
+    let mut clock = StepClock::new();
+    while play.state().step_count < 40 {
+        let mut devices = Devices {
+            input: &mut InputManager::new(),
+            mouse: &mut MouseState::new(),
+            gamepad: &mut GamepadState::new(),
+            audio: &mut AudioEngine::new(),
+        };
+        bristlebit::sim::run_frame(&mut play, &mut devices, &mut clock, frame, window);
+    }
+    let read = play.globals()["read"].to_string();
+    (read.lines().take(40).collect::<Vec<_>>().join("\n"), format!("{:?}", play.camera.zoom))
+}
+
+#[test]
+fn scripts_read_the_same_view_and_camera_in_every_window_and_at_every_frame_rate() {
+    let small = as_played_in((40, 12), 1.0 / 60.0);
+    assert!(small.0.starts_with("80x22 "), "{}", small.0);
+    let places: std::collections::BTreeSet<&str> = small.0.lines().collect();
+    assert!(places.len() > 20, "the camera was on its way all this time: {places:?}");
+    assert_eq!(small, as_played_in((240, 67), 1.0 / 144.0));
+    assert_eq!(small, as_played_in((480, 135), 1.0 / 60.0));
+}
+
+/// A camera call in `on_input` is for the player who made it. The game's own
+/// camera, which scripts read and saves keep, stays where it was, and the view
+/// goes back there when the script stops asking.
+#[test]
+fn a_camera_call_in_on_input_moves_only_this_screen_and_only_while_it_is_made() {
+    let script = r#"
+fn on_input(id, ctx) {
+    if ctx.is_held("tab") {
+        ctx.set_camera_speed(0);
+        ctx.set_camera_zoom(2);
+        ctx.set_camera_target(50, 30);
+    }
+}
+fn on_update(id, ctx) {
+    ctx.set_camera_speed(0);
+    ctx.set_global("x", ctx.get_camera_x());
+    ctx.set_global("z", ctx.get_camera_zoom());
+}
+"#;
+    let mut play = play_with("peek", script);
+    run(&mut play, 2);
+    let home = play.camera.position;
+    let mut input = InputManager::new();
+    input.handle_pressed(Key::Tab);
+    for _ in 0..3 {
+        common::play_tick(&mut play, &mut input, VIEW);
+    }
+    assert_eq!((play.camera.position, play.camera.zoom), (Vec2::new(50.0, 30.0), 2.0));
+    assert_eq!(play.state().camera_position, Some(home), "the game's camera has not moved");
+    let read = |play: &PlayState, k: &str| play.globals()[k].as_float().unwrap();
+    assert_eq!((read(&play, "x"), read(&play, "z")), (0.0, 1.0));
+    input.handle_released(Key::Tab);
+    for _ in 0..2 {
+        input.clear();
+        common::play_tick(&mut play, &mut input, VIEW);
+    }
+    assert_eq!((play.camera.position, play.camera.zoom), (home, 1.0), "and back");
+}
+
+/// A saved camera goes on from where it was, half-way through a glide.
+#[test]
+fn a_loaded_game_shows_the_camera_where_it_was_saved() {
+    let script = "fn on_update(id, ctx) { ctx.set_camera_target(50, 30); }";
+    let mut play = play_with("saved", script);
+    play.state_mut().camera_position = Some(Vec2::new(20.0, 10.0));
+    let save = SaveState::new("", play.state().clone());
+    let save = SaveState::from_ron(&save.to_ron().unwrap()).unwrap();
+    let mut loaded = PlayState::from_save(LevelData::empty(60, 40), save);
+    loaded.set_view(VIEW_PX);
+    loaded.on_start(&mut EventBus::new(), 0, 0);
+    update(&mut loaded);
+    let at = loaded.camera.position;
+    assert_eq!(Some(at), loaded.state().camera_position);
+    assert!(at.x >= 20.0 && at.x < 25.0, "one tick on from (20, 10): {at:?}");
 }
 
 /// Play mode with a 16×16 world cell: the camera stretches the world (2, 1),
@@ -208,7 +287,7 @@ fn on_update(id, ctx) {
 #[test]
 fn a_square_world_cell_halves_the_visible_world_width() {
     let mut play = play_with("cell", "fn on_update(id, ctx) {}");
-    let settings = bristlebit::project::PlaySettings { world_cell: (16, 16), ..Default::default() };
+    let settings = PlaySettings { world_cell: (16, 16), view: VIEW_PX, ..Default::default() };
     play.apply_play_settings(&settings);
     run(&mut play, 3);
     assert_eq!(play.camera.cell_scale, Vec2::new(2.0, 1.0));

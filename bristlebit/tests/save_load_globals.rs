@@ -126,7 +126,7 @@ fn on_load_runs_on_a_loaded_save_but_on_start_does_not_re_run() {
 
     // Fresh spawn: on_start runs once, on_load never runs.
     let mut sim = Simulation::new(data.clone());
-    sim.on_start(10, 10);
+    sim.on_start();
 
     assert_eq!(
         sim.globals().get("start_count").and_then(|d| d.as_float().ok()),
@@ -142,7 +142,7 @@ fn on_load_runs_on_a_loaded_save_but_on_start_does_not_re_run() {
     let restored = SaveState::from_ron(&ron).expect("SaveState must deserialize");
 
     let mut loaded_sim = Simulation::from_save(data, restored);
-    loaded_sim.on_start(10, 10);
+    loaded_sim.on_start();
 
     assert_eq!(
         loaded_sim.globals().get("start_count").and_then(|d| d.as_float().ok()),
@@ -186,9 +186,6 @@ fn a_saved_and_loaded_session_still_transitions_when_the_player_steps_onto_the_s
         mouse: MouseSnapshot::default(),
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        camera_origin: Vec2::ZERO,
-        viewport_w: h.viewport_width,
-        viewport_h: h.viewport_height,
     });
 
     assert!(outcome.pending_level.is_some(), "stepping onto the stairs after a save/load must still trigger a level transition — exit_targets must survive the load");

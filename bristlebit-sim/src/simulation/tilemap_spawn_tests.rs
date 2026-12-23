@@ -58,7 +58,7 @@ fn walls_then_stairs() -> LevelData {
 fn start(level: LevelData) -> Simulation {
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(NoFiles));
-    sim.on_start(10, 10);
+    sim.on_start();
     sim
 }
 
@@ -69,9 +69,6 @@ fn tick_logs(sim: &mut Simulation) -> String {
         mouse: MouseSnapshot::default(),
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        camera_origin: Vec2::ZERO,
-        viewport_w: 10,
-        viewport_h: 10,
     });
     out.logs.iter().map(|l| l.text.clone()).collect::<Vec<_>>().join("\n")
 }
@@ -130,7 +127,7 @@ fn r93_a_pre_8_1_save_without_exits_gets_them_rebuilt_from_tile_order() {
     save.state.world = world;
     let mut sim = Simulation::from_save(level, save);
     sim.set_level_source(Box::new(NoFiles));
-    sim.on_start(10, 10);
+    sim.on_start();
     assert_eq!(
         sim.state.world.exits, expected,
         "the legacy rebuild must recover the exact same exit ids"
@@ -149,7 +146,7 @@ fn a_saved_tilemap_is_solid_again_after_a_ron_round_trip_and_load() {
 
     let mut sim = Simulation::from_save(level, save);
     sim.set_level_source(Box::new(NoFiles));
-    sim.on_start(10, 10);
+    sim.on_start();
     let world = &sim.state.world;
     let map = world.tilemaps.values().next().unwrap();
     assert!(

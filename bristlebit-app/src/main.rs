@@ -116,6 +116,7 @@ fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
         }
     };
     let (settings, _) = load_project(&ProjectData::folder_of(path));
+    engine.fit_window_to(settings.view_size());
     run_play_app(engine, data, settings)
 }
 

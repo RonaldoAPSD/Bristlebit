@@ -17,6 +17,7 @@
 // and `simulation/` coexist, so `mod spawn;` here resolves to
 // `simulation/spawn.rs`), not a `scripting`-style module-tree sibling. See
 // that file's own header comment for why this one is a child instead.
+pub mod camera;
 mod spawn;
 // Which players sit here, and what they do in a tick (step 1-7).
 mod players;
@@ -170,7 +171,9 @@ pub const SIM_DT: f32 = 1.0 / 60.0;
 /// Everything one tick needs from outside the simulation.
 ///
 /// There is no time in it: a tick is always `SIM_DT` long, and how many have
-/// run is counted in `SimState`. A caller cannot get either of them wrong.
+/// run is counted in `SimState`. There is no window or camera in it either
+/// (step 1-8): the view has the size the project says (`set_view_size`), and
+/// the camera is in `SimState`. A caller cannot get any of them wrong.
 #[derive(Clone, Copy)]
 pub struct TickInput<'a> {
     pub input: &'a InputSnapshot,
@@ -180,11 +183,6 @@ pub struct TickInput<'a> {
     /// (`tests/external_commands.rs`). They count the same as an actor's own
     /// `ctx.submit()`. One per actor: a second replaces the first.
     pub external_commands: &'a [Command],
-    /// Caller-supplied — `Simulation` does not own the presentation
-    /// `Camera` (that stays in `bristlebit::play::PlayState`).
-    pub camera_origin: Vec2,
-    pub viewport_w: usize,
-    pub viewport_h: usize,
 }
 
 /// What a caller needs back after a tick.
@@ -303,6 +301,12 @@ pub struct Simulation {
     /// one world unit spans at zoom 1, per axis — (1, 1) unless the project
     /// sets a non-8×16 world cell. See `set_world_cell_scale`.
     world_cell_scale: (f32, f32),
+    /// How much a player sees, in text cells: a project setting
+    /// (`set_view_size`, simulation/camera.rs).
+    view: (f32, f32),
+    /// What `on_input` is asking of the camera, for this screen only. It
+    /// differs between the computers in a match, so it is not in `SimState`.
+    screen_camera: crate::scripting::CameraWrites,
     /// Step 9-7: `set_sprite` results by (tileset, region) — found, or why
     /// not — and project clips that couldn't be loaded (simulation/
     /// sprites.rs). For the life of the level, so each file is read and
@@ -337,6 +341,8 @@ impl Simulation {
             prev_positions: Default::default(),
             gameplay_loop: GameplayLoop::default(),
             world_cell_scale: (1.0, 1.0),
+            view: camera::DEFAULT_VIEW,
+            screen_camera: Default::default(),
             sprite_regions: BTreeMap::new(),
             missing_clips: Default::default(),
         }
@@ -344,14 +350,12 @@ impl Simulation {
 
     /// Step 9-5: the project's world cell as a per-axis multiple of the
     /// glyph cell (`bristlebit::project::PlaySettings::cell_scale`) — what
-    /// turns a script's mouse position (glyph cells) into world units, and
-    /// sizes the first frame's camera origin. Set once by play mode, like
+    /// says how much of the world fits in the view. Set once by play mode, like
     /// `set_turn_model`; a non-positive or non-finite axis is ignored.
     pub fn set_world_cell_scale(&mut self, scale: (f32, f32)) {
         let ok = |v: f32| v.is_finite() && v > 0.0;
         if ok(scale.0) && ok(scale.1) {
             self.world_cell_scale = scale;
-            self.script_engine.set_world_cell_scale(scale);
         }
     }
 

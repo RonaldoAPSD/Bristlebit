@@ -68,7 +68,7 @@ fn start(data: LevelData, probe: Option<&str>) -> Simulation {
     }
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
-    let logs = sim.on_start(80, 24);
+    let logs = sim.on_start();
     for l in &logs {
         assert!(
             !matches!(l.level, bristlebit_sim::scripting::LogLevel::Error),
@@ -207,9 +207,6 @@ fn a_mover_is_pushed_out_of_tilemap_walls_exactly_as_out_of_wall_entities() {
                 mouse: MouseSnapshot::default(),
                 gamepad: &GamepadSnapshot::default(),
                 external_commands: &[],
-                camera_origin: Vec2::ZERO,
-                viewport_w: 80,
-                viewport_h: 24,
             });
             let p = sim.state.world.transforms[&player].position;
             trace.push((p.x, p.y));
@@ -250,9 +247,6 @@ fn floor2_plays_out_identically_with_and_without_the_tilemap() {
                 mouse: MouseSnapshot::default(),
                 gamepad: &gamepad,
                 external_commands: &[],
-                camera_origin: Vec2::ZERO,
-                viewport_w: 80,
-                viewport_h: 24,
             });
             let p =
                 sim.state.world.transforms.get(&player).map(|t| t.position).unwrap_or(Vec2::ZERO);

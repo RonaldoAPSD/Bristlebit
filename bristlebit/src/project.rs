@@ -89,6 +89,15 @@ pub struct ProjectData {
     #[serde(default = "default_world_cell")]
     pub world_cell: (u32, u32),
 
+    /// Step 1-8: how many pixels of the game a player sees, (width, height).
+    /// It is drawn as many whole times bigger as the window has room for, so
+    /// a bigger screen shows a bigger picture and never more of the world.
+    /// New projects have 640×360, which fills 720p, 1080p, 1440p and 4K
+    /// screens exactly. A project without the setting has 640×384, what its
+    /// window opened with before.
+    #[serde(default = "default_view")]
+    pub view: (u32, u32),
+
     /// Step 9.5-3: how many turns one simulation step may resolve while
     /// the next actor due is an AI one (`Simulation::
     /// set_ai_turns_per_step`). 1 — every project before this step — is one
@@ -112,6 +121,7 @@ pub struct PlaySettings {
     pub pixels_per_unit: f32,
     pub turn_model: bristlebit_sim::scheduler::TurnModel,
     pub world_cell: (u32, u32),
+    pub view: (u32, u32),       // Step 1-8
     pub ai_turns_per_step: u32, // Step 9.5-3
 }
 
@@ -122,6 +132,7 @@ impl Default for PlaySettings {
             pixels_per_unit: default_pixels_per_unit(),
             turn_model: Default::default(),
             world_cell: default_world_cell(),
+            view: default_view(),
             ai_turns_per_step: default_ai_turns_per_step(),
         }
     }
@@ -143,6 +154,16 @@ impl PlaySettings {
             axis(self.world_cell.0, crate::renderer::CELL_W),
             axis(self.world_cell.1, crate::renderer::CELL_H),
         )
+    }
+
+    /// The view size to play with. One that nobody can have meant, typed into
+    /// `project.ron` by hand, is replaced by the default.
+    pub fn view_size(&self) -> (u32, u32) {
+        if is_view_size(self.view) {
+            self.view
+        } else {
+            default_view()
+        }
     }
 
     /// The world cell in logical pixels after `cell_scale`'s validation —
@@ -168,6 +189,24 @@ pub fn default_pixels_per_unit() -> f32 {
 /// The glyph cell, 8×16 — see `ProjectData::world_cell`.
 pub fn default_world_cell() -> (u32, u32) {
     (crate::renderer::CELL_W as u32, crate::renderer::CELL_H as u32)
+}
+
+/// 80 by 24 text cells — see `ProjectData::view`.
+pub fn default_view() -> (u32, u32) {
+    (640, 384)
+}
+/// What new projects start with.
+pub const NEW_PROJECT_VIEW: (u32, u32) = (640, 360);
+
+/// Whether a game can have a view this big. The smallest is 20 by 6 text
+/// cells, the smallest window the engine draws in.
+pub fn is_view_size((w, h): (u32, u32)) -> bool {
+    (160..=4096).contains(&w) && (96..=4096).contains(&h)
+}
+
+/// A size in pixels, in text cells.
+pub fn view_in_cells((w, h): (u32, u32)) -> (f32, f32) {
+    (w as f32 / crate::renderer::CELL_W as f32, h as f32 / crate::renderer::CELL_H as f32)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -198,6 +237,7 @@ impl ProjectData {
             pixels_per_unit: default_pixels_per_unit(),
             turn_model: bristlebit_sim::scheduler::TurnModel::default(),
             world_cell: default_world_cell(),
+            view: NEW_PROJECT_VIEW,
             // A new turn-based game answers the player's move with every
             // monster at once (Step 9.5-3); a `project.ron` without the key
             // keeps 1, one actor per step, as it always ran.
@@ -215,6 +255,7 @@ impl ProjectData {
             pixels_per_unit: self.pixels_per_unit,
             turn_model: self.turn_model,
             world_cell: self.world_cell,
+            view: self.view,
             ai_turns_per_step: self.ai_turns_per_step,
         }
     }
@@ -440,6 +481,22 @@ mod tests {
         assert_eq!(s.cell_scale(), (2.0, 1.0));
         let s = PlaySettings { world_cell: (32, 32), ..Default::default() };
         assert_eq!(s.cell_scale(), (4.0, 2.0));
+    }
+
+    /// Step 1-8: a project from before the setting goes on showing what its
+    /// window opened with. A new one gets a size that fills common screens.
+    #[test]
+    fn an_old_project_keeps_its_view_and_a_new_one_fits_common_screens() {
+        let old: ProjectData = ron::de::from_str("(name: \"Old\")").unwrap();
+        assert_eq!(old.play_settings().view_size(), (640, 384));
+        assert_eq!(view_in_cells((640, 384)), (80.0, 24.0));
+        let new = ProjectData::new("New", GameplayLoop::RealTime);
+        assert_eq!(new.play_settings().view_size(), (640, 360));
+        assert_eq!(view_in_cells((640, 360)), (80.0, 22.5));
+        for view in [(0, 360), (640, 5), (100_000, 360)] {
+            let s = PlaySettings { view, ..Default::default() };
+            assert_eq!(s.view_size(), (640, 384), "{view:?}");
+        }
     }
 
     #[test]

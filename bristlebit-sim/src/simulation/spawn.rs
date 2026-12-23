@@ -36,12 +36,12 @@ impl Simulation {
     /// Begins the game: a new one by spawning the level, a saved one by
     /// getting everything ready that a save does not hold. Returns whatever
     /// got logged.
-    pub fn on_start(&mut self, viewport_w: usize, viewport_h: usize) -> Vec<LogEntry> {
+    pub fn on_start(&mut self) -> Vec<LogEntry> {
         let mut logs = Vec::new();
         if self.is_loading_save {
-            self.resume_save(viewport_w, viewport_h, &mut logs);
+            self.resume_save(&mut logs);
         } else {
-            self.do_on_start(viewport_w, viewport_h, &mut logs);
+            self.do_on_start(&mut logs);
             self.rebuild_scheduler();
         }
         drain_diagnostics_into(&self.state.world, &mut logs);
@@ -56,7 +56,7 @@ impl Simulation {
     /// Goes on with the game in `self.state`, which came from a save. All that
     /// is missing is what can be made again: compiled scripts, the copies
     /// scripts read, and a few numbers worked out from the level.
-    fn resume_save(&mut self, viewport_w: usize, viewport_h: usize, logs: &mut Vec<LogEntry>) {
+    fn resume_save(&mut self, logs: &mut Vec<LogEntry>) {
         self.compile_saved_scripts(logs);
         // Step 9-1: scenes the save had open come back already started.
         self.restore_scenes(logs);
@@ -69,8 +69,8 @@ impl Simulation {
 
         // Step 7.5-5: `on_load`, once, for every scripted entity. Never
         // `on_start`: that is where a script sets its starting values.
-        let camera = self.start_camera_origin(viewport_w, viewport_h);
-        let args = start_args(&self.level, self.elapsed(), camera, (viewport_w, viewport_h));
+        let view = self.view_cells();
+        let args = start_args(&self.level, self.elapsed(), self.camera_top_left(), view);
         let res = self.script_engine.run_on_load_all(&mut self.state, logs, args);
         self.keep_start_output(res, logs);
     }
@@ -83,26 +83,10 @@ impl Simulation {
         self.early_output = out;
     }
 
-    /// The camera's top-left corner before the first frame, for scripts that
-    /// ask in `on_start` or `on_load`.
-    fn start_camera_origin(&self, viewport_w: usize, viewport_h: usize) -> Vec2 {
-        let centre = self
-            .state
-            .camera_entity
-            .map(|id| self.state.world.get_global_position(id))
-            .unwrap_or(Vec2::ZERO);
-        // Step 9-5: the viewport is in glyph cells; a world unit spans
-        // `world_cell_scale` of them.
-        let (kx, ky) = self.world_cell_scale;
-        let x = centre.x - viewport_w as f32 / 2.0 / kx;
-        let y = centre.y - viewport_h.max(1) as f32 / 2.0 / ky;
-        Vec2::new(x.max(0.0).round(), y.max(0.0).round())
-    }
-
     /// Spawns every tile plus the player, compiles every script, and runs
     /// `on_start` for all of them. Moved near-verbatim from
     /// `bristlebit::play::spawn::do_on_start`.
-    fn do_on_start(&mut self, viewport_w: usize, viewport_h: usize, logs: &mut Vec<LogEntry>) {
+    fn do_on_start(&mut self, logs: &mut Vec<LogEntry>) {
         let mut scripts_ok = 0u32;
         let mut scripts_fail = 0u32;
 
@@ -341,8 +325,8 @@ impl Simulation {
             }
         }
 
-        let camera = self.start_camera_origin(viewport_w, viewport_h);
-        let args = start_args(&self.level, 0.0, camera, (viewport_w, viewport_h));
+        let view = self.view_cells();
+        let args = start_args(&self.level, 0.0, self.camera_top_left(), view);
         let res = self.script_engine.run_on_start_all(&mut self.state, logs, args);
         self.keep_start_output(res, logs);
     }

@@ -61,6 +61,10 @@ script can have an `on_turn` that runs when its turn comes round.
 - **Turn order:** pick **Energy**, so fast monsters (speed 150) act more
   often than slow ones (speed 80).
 
+Leave **View size** at `640 x 360`. That is how much of the dungeon a player
+sees, in any window: a bigger one shows it bigger. In play, **F11** fills the
+screen.
+
 ## 2. The dungeon level
 
 Press **S** to save `main.level`. In the finished game it's called
@@ -276,6 +280,11 @@ persistent state:
 - an HP bar (two `fill_rect`s);
 - level, XP, depth, power, defense and gear;
 - the newest messages, word-wrapped with `wrap_text`, each in its colour.
+
+`get_viewport_width()` and `get_viewport_height()` say how many text cells the
+view has: 80 by 22, and then half a row, because 360 pixels are 22 and a half
+rows of 16. The panel starts seven rows from the bottom and is filled eight rows
+high, so that it covers the half row too.
 
 **Mouse-look** reads `get_mouse_world_x/y`. If that cell is in view, it
 lists the names of what's there.

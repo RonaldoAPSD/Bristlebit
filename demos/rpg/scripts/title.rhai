@@ -33,7 +33,7 @@ fn on_update(id, ctx) {
     ctx.draw_hud(24, 5, "       E M B E R F A L L        ", "Yellow", "#301810");
     ctx.draw_hud(24, 6, " a tiny RPG built in Bristlebit ", "White", "#301810");
     ctx.draw_hud(24, 7, "                                ", "White", "#301810");
-    ctx.draw_hud(16, 22, " Up/Down to choose, Enter to start ", "Grey", "#202028");
+    ctx.draw_hud(16, 21, " Up/Down to choose, Enter to start ", "Grey", "#202028");
     if ctx.has_global("tried_continue") {
         ctx.draw_hud(24, 20, " No save yet - start a New Game. ", "Black", "Yellow");
     }

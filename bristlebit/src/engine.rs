@@ -25,6 +25,7 @@ use bristlebit_sim::scripting::LogEntry;
 // shims (`WindowInit`/`EventPump`) split out to their own file — see
 // engine/window.rs's own header comment for why they're two structs, not
 // one, and why this is a pure file split with no behavior change.
+mod fullscreen;
 mod icon;
 mod window;
 use window::{EventPump, WindowInit};
@@ -123,6 +124,12 @@ pub trait GameState {
         false
     }
     fn render(&mut self, ctx: RenderContext);
+    /// The size in pixels of what this state shows, if that is always the same.
+    /// It is then drawn as big as it fits in the window. `None` is a screen
+    /// that uses whatever room there is, such as the editor.
+    fn view(&self) -> Option<(u32, u32)> {
+        None
+    }
     /// Whether the states BENEATH this one should still be drawn each frame
     /// (R51, docs/bristlebit-master-plan.md §3.2). Default `false`: an ordinary
     /// state fully covers whatever is under it, so the engine draws nothing
@@ -257,12 +264,15 @@ impl Engine {
         icon::apply(&self.window, pngs)
     }
 
-    pub fn push_state(&mut self, mut state: Box<dyn GameState>) {
+    pub fn push_state(&mut self, state: Box<dyn GameState>) {
         if let Some(top) = self.state_stack.last_mut() {
             top.on_pause();
         }
-        state.on_start(&mut self.events, self.width, self.height);
         self.state_stack.push(state);
+        self.lay_out();
+        if let Some(state) = self.state_stack.last_mut() {
+            state.on_start(&mut self.events, self.width, self.height);
+        }
         self.clock.restart();
         // R19 (7A-2, docs/bristlebit-master-plan.md): the deepest legitimate
         // stack is EditorState -> PlayState -> one overlay (3; the Rust
@@ -278,10 +288,19 @@ impl Engine {
         if let Some(ref mut s) = old {
             s.on_stop(&mut self.events);
         }
+        self.lay_out();
         if let Some(top) = self.state_stack.last_mut() {
             top.on_resume(&mut self.events, self.width, self.height);
         }
         old
+    }
+
+    /// Draws at the size the state on show wants (`GameState::view`).
+    fn lay_out(&mut self) {
+        let shown = crate::state_stack::render_start_index(&self.state_stack);
+        self.renderer.set_view(self.state_stack.get(shown).and_then(|s| s.view()));
+        (self.width, self.height) = (self.renderer.width, self.renderer.height);
+        self.mouse.remap(self.renderer.screen_mapping());
     }
 
     pub fn state_stack_len(&self) -> usize {
@@ -316,8 +335,11 @@ impl Engine {
             engine_width: &mut self.width,
             engine_height: &mut self.height,
             modifiers: &mut self.modifiers,
+            toggle_fullscreen: false,
         };
         let _ = self.event_loop.pump_app_events(Some(Duration::ZERO), &mut pump);
+        let toggle = pump.toggle_fullscreen;
+        self.update_fullscreen(toggle);
 
         // R55 (7C-5 follow-up, docs/bristlebit-master-plan.md §5.1): used to
         // also call `self.input.finish_frame_text_capture()` here — see

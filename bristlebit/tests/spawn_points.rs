@@ -57,16 +57,13 @@ fn step(sim: &mut Simulation) -> TickOutput {
         mouse: MouseSnapshot::default(),
         gamepad: &GamepadSnapshot::default(),
         external_commands: &[],
-        camera_origin: Vec2::ZERO,
-        viewport_w: 20,
-        viewport_h: 10,
     })
 }
 
 /// Starts `level` and returns where its player is, plus its start logs.
 fn enter(level: LevelData) -> (Vec2, Vec<LogEntry>) {
     let mut sim = Simulation::new(level);
-    let logs = sim.on_start(20, 10);
+    let logs = sim.on_start();
     let player = sim.state.world.find_by_tag("player").expect("player spawned");
     (sim.state.world.get_global_position(player), logs)
 }
@@ -75,7 +72,7 @@ fn enter(level: LevelData) -> (Vec2, Vec<LogEntry>) {
 fn transition_from(level: LevelData) -> LevelData {
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(Town(town())));
-    sim.on_start(20, 10);
+    sim.on_start();
     let out = step(&mut sim);
     out.pending_level.expect("the transition loaded the town")
 }
@@ -120,7 +117,7 @@ fn an_exit_tile_can_name_the_spawn_it_leads_to() {
 
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(Town(town())));
-    sim.on_start(10, 10);
+    sim.on_start();
     let out = step(&mut sim);
     let next = out.pending_level.expect("the exit resolved \"town.level\" without its #suffix");
     assert_eq!(enter(next).0, Vec2::new(15.0, 7.0));
@@ -136,7 +133,7 @@ fn get_spawn_point_sees_every_spawn_including_the_players() {
     level.set_player_spawn((3.0, 4.0));
     level.add_spawn("inn_door", (15.0, 7.0));
     let mut sim = Simulation::new(level);
-    sim.on_start(20, 10);
+    sim.on_start();
     step(&mut sim);
     let g = |k: &str| sim.globals().get(k).and_then(|d| d.as_float().ok());
     assert_eq!((g("dx"), g("px")), (Some(15.0), Some(3.0)));
@@ -166,7 +163,7 @@ fn a_nested_party_roster_in_persistent_survives_a_save_file() {
         ctx.set_persistent("bag", #{ potion: 3, rope: 1 });
     "#;
     let mut sim = Simulation::new(scripted_level("roster", script));
-    sim.on_start(20, 10);
+    sim.on_start();
     step(&mut sim);
     assert!(sim.state.persistent.contains_key("party"), "the script stored its roster");
 

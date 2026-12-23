@@ -50,9 +50,6 @@ fn an_externally_supplied_command_resolves_a_turn_with_no_key_ever_pressed() {
         mouse,
         gamepad: &gamepad,
         external_commands: &external,
-        camera_origin: Vec2::ZERO,
-        viewport_w: h.viewport_width,
-        viewport_h: h.viewport_height,
     });
 
     assert!(
@@ -91,9 +88,6 @@ fn an_external_command_for_an_actor_not_awaiting_input_is_silently_ignored_this_
         mouse,
         gamepad: &gamepad,
         external_commands: &external,
-        camera_origin: Vec2::ZERO,
-        viewport_w: h.viewport_width,
-        viewport_h: h.viewport_height,
     });
 
     assert!(

@@ -95,11 +95,50 @@ impl Camera {
         let s = self.cells_per_unit();
         Vec2::new(d.x / s.x, d.y / s.y) + self.top_left()
     }
+
+    /// Whether any part of a thing of `size` world units, with its top-left
+    /// corner at `pos`, is in view. Everything drawn in the world asks this.
+    /// It used to look at the corner only, so a big sprite vanished as soon as
+    /// that left the screen, with most of the sprite still on it.
+    pub fn sees(&self, pos: Vec2, size: Vec2) -> bool {
+        let from = self.world_to_screen(pos) - self.viewport_origin;
+        let to = self.world_to_screen(pos + size) - self.viewport_origin;
+        to.x > 0.0 && to.y > 0.0 && from.x < self.viewport_width && from.y < self.viewport_height
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A camera showing world cells 0 to 80 across and 0 to 22.5 down.
+    fn over_the_origin() -> Camera {
+        let mut cam = Camera::new(80.0, 22.5);
+        cam.position = Vec2::new(40.0, 11.25);
+        cam
+    }
+
+    #[test]
+    fn a_big_sprite_is_seen_for_as_long_as_any_of_it_is_in_view() {
+        let cam = over_the_origin();
+        let size = Vec2::new(10.0, 6.0);
+        assert!(cam.sees(Vec2::new(-9.0, -5.0), size), "its last corner is in view");
+        assert!(cam.sees(Vec2::new(-2.0, -2.0), Vec2::new(90.0, 30.0)), "bigger than the view");
+        assert!(!cam.sees(Vec2::new(-10.0, 5.0), size));
+        assert!(!cam.sees(Vec2::new(5.0, -6.0), size));
+        assert!(!cam.sees(Vec2::new(80.0, 5.0), size));
+    }
+
+    /// R28 and step 1-8: the bottom row is drawn, also when it is half a row.
+    #[test]
+    fn a_cell_is_seen_up_to_the_very_edge_of_the_view() {
+        let cam = over_the_origin();
+        let cell = Vec2::new(1.0, 1.0);
+        assert!(cam.sees(Vec2::new(0.0, 0.0), cell) && cam.sees(Vec2::new(79.0, 22.0), cell));
+        assert!(!cam.sees(Vec2::new(0.0, 23.0), cell) && !cam.sees(Vec2::new(80.0, 0.0), cell));
+        assert!(!cam.sees(Vec2::new(-1.0, 5.0), cell) && !cam.sees(Vec2::new(5.0, -1.0), cell));
+        assert!(!cam.sees(Vec2::new(f32::NAN, 5.0), cell));
+    }
 
     fn approx_eq(a: Vec2, b: Vec2) {
         assert!((a.x - b.x).abs() < 1e-4 && (a.y - b.y).abs() < 1e-4, "{:?} != {:?}", a, b);

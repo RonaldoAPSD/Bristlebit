@@ -88,7 +88,7 @@ fn draw_status(ctx) {
     let gold = ctx.get_persistent("gold");
     let potions = ctx.get_persistent("potions");
     ctx.draw_hud(1, 0, " Gold " + gold + "   Potions " + potions + " ", "Yellow", "#202028");
-    ctx.draw_hud(1, 23, " Arrows: walk   Space: talk   Esc: menu ", "Grey", "#202028");
+    ctx.draw_hud(1, ctx.get_viewport_height() - 1, " Arrows: walk   Space: talk   Esc: menu ", "Grey", "#202028");
     if ctx.has_global("toast") {
         ctx.draw_hud(30, 2, " " + ctx.get_global("toast") + " ", "Black", "Yellow");
         let t = ctx.add_global("toast_t", ctx.get_delta());

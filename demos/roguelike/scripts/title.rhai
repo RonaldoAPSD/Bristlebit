@@ -79,5 +79,5 @@ fn draw_title(ctx) {
     if ctx.has_global("tried_continue") {
         ctx.draw_hud(x + 12, 21, " No saved game yet - start a new one. ", "Black", "#e0c060");
     }
-    ctx.draw_hud(x + 10, 23, "Up/Down to choose, Enter to select", "#606070", "Reset");
+    ctx.draw_hud(x + 10, 14, "Up/Down to choose, Enter to select", "#606070", "Reset");
 }

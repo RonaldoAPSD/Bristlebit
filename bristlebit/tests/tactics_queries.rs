@@ -72,7 +72,7 @@ fn project_with(tag: &str, src: &str, files: &[(&str, &str)]) -> H {
     data.player.script = Some("player.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
-    let logs = sim.on_start(40, 20);
+    let logs = sim.on_start();
     let mut h = H { sim, logs };
     for _ in 0..3 {
         h.step();
@@ -88,9 +88,6 @@ impl H {
             mouse: MouseSnapshot::default(),
             gamepad: &GamepadSnapshot::default(),
             external_commands: &[],
-            camera_origin: Vec2::ZERO,
-            viewport_w: 40,
-            viewport_h: 20,
         });
         self.logs.extend(out.logs);
     }

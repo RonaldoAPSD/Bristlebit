@@ -382,8 +382,11 @@ and red's computer plays its turn in about a second.
 The demo's **Great War** (`great_war.level`) is 60x40 with 60 units an
 army, and **Watch the computer** on it is a stress test: 120 scripted
 units, fog, routes and overlays. A map bigger than the screen scrolls.
-`place_camera` in `game.rhai` follows the unit carrying out an order, else
-the cursor, inside `set_camera_bounds`. Nothing else changes: the same
+`place_camera` in `game.rhai` follows the unit carrying out an order, inside
+`set_camera_bounds`. That camera belongs to the game, and both players see it.
+While a player is choosing, `look_at_cursor` in `commander.rhai` follows their
+cursor. It is called from `on_input`, so it moves only their own screen, and only
+for as long as they are choosing. Nothing else changes: the same
 scripts run every map.
 
 ---

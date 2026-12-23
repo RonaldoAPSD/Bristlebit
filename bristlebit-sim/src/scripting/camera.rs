@@ -8,12 +8,12 @@
 // it, zoom it, follow a different entity, or keep it inside part of a map —
 // so a cutscene (pan to the door, hold, pan back) wasn't writable at all.
 //
-// `CameraSettings` is the camera as scripts have set it. It's simulation
-// state (deterministic, what `get_camera_zoom` reads back, part of
-// `SimState` and so of a save), but nothing in the simulation acts on it:
-// play mode reads it every frame and does the following and smoothing
-// itself, on real frame time — the lerp's `exp()` never feeds back into the sim. `set_camera`
-// (the pre-9-2 function) is now just `set_camera_target(x, y)`.
+// `CameraSettings` is the camera as scripts have set it, and
+// `simulation/camera.rs` moves the camera by it, once a tick. Both are part of
+// `SimState`, so every computer in a match agrees on them. Calls made in a
+// player's `on_input` are kept apart: they move only that player's screen
+// (`Simulation::screen_camera`, step 1-8). `set_camera` (the pre-9-2 function)
+// is now just `set_camera_target(x, y)`.
 
 use serde::{Deserialize, Serialize};
 
@@ -121,19 +121,12 @@ impl ScriptEngine {
     pub fn set_level_size(&mut self, w: i64, h: i64) {
         self.level_size = (w, h);
     }
-    /// Step 9-5: see `Simulation::set_world_cell_scale`.
-    pub fn set_world_cell_scale(&mut self, scale: (f32, f32)) {
-        self.world_cell_scale = scale;
-    }
-
     /// What every pass copies from the engine into its `ScriptState`
-    /// before running scripts: the scene stack (9-1), the camera (9-2),
-    /// the world cell scale (9-5) and the widget model (9-3). One helper
-    /// since 9-5 — the same three lines used to be repeated in all six
-    /// passes, and a fourth would have made it twenty-four.
+    /// before running scripts: the scene stack (9-1), the widget model (9-3)
+    /// and so on. One helper since 9-5, instead of the same lines in all six
+    /// passes.
     pub(super) fn fill_pass_context(&self, state: &mut super::state::ScriptState) {
         state.scene = self.scene_ctx();
-        state.cell_scale = self.world_cell_scale;
         state.ui = self.ui_ctx();
         // Step 9.5-5: `load_data` reads through the same source as paths.
         state.data_source = self.path_base.as_ref().map(|(_, s)| std::rc::Rc::clone(s));

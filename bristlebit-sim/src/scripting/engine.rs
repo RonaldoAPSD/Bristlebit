@@ -88,9 +88,6 @@ pub struct ScriptEngine {
     pub(super) editor_preview: bool,
     /// Step 9-3: menus and dialogue as scripts read them — `set_ui_view`.
     pub(super) ui_view: Rc<crate::ui::UiModel>,
-    /// Step 9-5: glyph cells per world unit at zoom 1 — see
-    /// `Simulation::set_world_cell_scale`.
-    pub(super) world_cell_scale: (f32, f32),
     /// Step 9.6-4: the level's size in cells, for `get_level_width`/
     /// `get_level_height` (set by `Simulation::new`).
     pub(super) level_size: (i64, i64),
@@ -176,7 +173,6 @@ impl ScriptEngine {
             scene_view: Rc::new(Vec::new()),
             editor_preview: false,
             ui_view: Rc::new(Default::default()),
-            world_cell_scale: (1.0, 1.0),
             level_size: (0, 0),
             path_base: None,
             pending_sounds: Vec::new(),
