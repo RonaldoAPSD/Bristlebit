@@ -53,27 +53,8 @@ check_pattern() {
 # eprintln!-ing directly. No allowlist needed anymore - scan every file.
 check_pattern 'eprintln!\(' "new eprintln! in bristlebit-sim (forbidden - CLAUDE.md Determinism)"
 
-# 2b. Filesystem access - R17 fixed at 7.5-9: simulation.rs/spawn.rs now
-# route every file access through Simulation's own LevelSource trait
-# instead of calling std::fs/Path::exists directly - no allowlist needed
-# for them anymore. level.rs/save.rs's own load/save entry points stay
-# excluded from this scan permanently (not an R17 remnant): they ARE the
-# file format's real load/save, never reachable mid-step from a running
-# simulation, which is the actual hazard this check exists to catch.
-sim_files_no_io_entry=()
-for f in "${sim_files[@]}"; do
-    b="$(basename "$f")"
-    [ "$b" = "level.rs" ] && continue
-    [ "$b" = "save.rs" ] && continue
-    sim_files_no_io_entry+=("$f")
-done
-sim_files_saved=("${sim_files[@]}")
-sim_files=("${sim_files_no_io_entry[@]}")
-check_pattern 'std::fs::|\.exists\(\)' "new filesystem access in bristlebit-sim (forbidden - CLAUDE.md Determinism)"
-sim_files=("${sim_files_saved[@]}")
-
-# 2c. Instant::now() / SystemTime::now() - wall-clock time.
-check_pattern 'Instant::now\(\)|SystemTime::now\(\)' "wall-clock time in bristlebit-sim (forbidden - CLAUDE.md Determinism)"
+# 2b. Files, folders and clocks - see check.ps1 section 2b. No file is exempt.
+check_pattern '\bfs::|\bFile::|OpenOptions|\.exists\(\)|\.is_file\(\)|\.is_dir\(\)|canonicalize|\benv::|SystemTime|Instant\b' "file or clock access in bristlebit-sim (forbidden - go through LevelSource, or count ticks)"
 
 # 2d. partial_cmp(..).unwrap_or(..) sort anti-pattern.
 check_pattern 'partial_cmp\([^)]*\)[[:space:]]*\.unwrap_or' "partial_cmp(..).unwrap_or(..) sort in bristlebit-sim - use f32::total_cmp instead"

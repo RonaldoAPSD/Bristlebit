@@ -7,6 +7,7 @@
 
 mod common;
 
+use bristlebit::level_source::FsLevelSource;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::level_source::LevelSource;
@@ -14,15 +15,16 @@ use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, TickInput, TickOutput};
 
-/// An in-memory `LevelSource` that knows one level, "town.level".
+/// A `LevelSource` that knows one level, "town.level".
 struct Town(LevelData);
 
 impl LevelSource for Town {
     fn exists(&self, path: &str) -> bool {
         path == "town.level"
     }
-    fn read_to_string(&self, _path: &str) -> Result<String, String> {
-        Err("no file contents".to_string())
+    /// The levels' scripts are real files.
+    fn read_to_string(&self, path: &str) -> Result<String, String> {
+        FsLevelSource.read_to_string(path)
     }
     fn load_level(&self, path: &str) -> Result<LevelData, String> {
         if path == "town.level" {
@@ -63,6 +65,7 @@ fn step(sim: &mut Simulation) -> TickOutput {
 /// Starts `level` and returns where its player is, plus its start logs.
 fn enter(level: LevelData) -> (Vec2, Vec<LogEntry>) {
     let mut sim = Simulation::new(level);
+    sim.set_level_source(Box::new(FsLevelSource));
     let logs = sim.on_start();
     let player = sim.state.world.find_by_tag("player").expect("player spawned");
     (sim.state.world.get_global_position(player), logs)
@@ -133,6 +136,7 @@ fn get_spawn_point_sees_every_spawn_including_the_players() {
     level.set_player_spawn((3.0, 4.0));
     level.add_spawn("inn_door", (15.0, 7.0));
     let mut sim = Simulation::new(level);
+    sim.set_level_source(Box::new(FsLevelSource));
     sim.on_start();
     step(&mut sim);
     let g = |k: &str| sim.globals().get(k).and_then(|d| d.as_float().ok());
@@ -163,6 +167,7 @@ fn a_nested_party_roster_in_persistent_survives_a_save_file() {
         ctx.set_persistent("bag", #{ potion: 3, rope: 1 });
     "#;
     let mut sim = Simulation::new(scripted_level("roster", script));
+    sim.set_level_source(Box::new(FsLevelSource));
     sim.on_start();
     step(&mut sim);
     assert!(sim.state.persistent.contains_key("party"), "the script stored its roster");
@@ -170,8 +175,8 @@ fn a_nested_party_roster_in_persistent_survives_a_save_file() {
     let save = sim.save();
     let file =
         common::test_temp_dir().join("spawn_points_roster.sav").to_string_lossy().into_owned();
-    save.save_to_file(&file).unwrap();
-    let back = SaveState::load_from_file(&file).unwrap().state.persistent;
+    save.save(&file).unwrap();
+    let back = SaveState::load(&file).unwrap().state.persistent;
 
     let party = back["party"].clone().into_array().expect("still an array");
     assert_eq!(party.len(), 2);

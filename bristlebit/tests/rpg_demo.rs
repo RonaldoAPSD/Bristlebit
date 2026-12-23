@@ -254,7 +254,7 @@ fn a_save_from_the_pause_menu_loads_back_mid_town() {
     g.tap("down"); // Party, Items, [Save]
     g.tap("enter");
     assert!(g.sim.scene_names().is_empty(), "Save closes the menu");
-    let save = SaveState::load_from_file("emberfall.sav").expect("the save was written");
+    let save = SaveState::load("emberfall.sav").expect("the save was written");
     assert!(save.state.scenes.is_empty(), "the pause menu isn't in the save");
     assert_eq!(save.state.persistent.get("gold").and_then(|v| v.as_int().ok()), Some(20));
 

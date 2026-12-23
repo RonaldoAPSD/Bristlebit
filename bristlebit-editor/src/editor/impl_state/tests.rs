@@ -5,6 +5,7 @@
 // `Command`, etc.) exactly as it did as a nested `mod tests`.
 
 use super::*;
+use bristlebit::files::OnDisk;
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::graph as node_graph;
 use bristlebit_sim::level::{LevelData, TileRecord};

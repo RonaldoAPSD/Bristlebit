@@ -47,7 +47,7 @@ impl StepClock {
         StepClock { waiting: SIM_DT as f64 }
     }
 
-    /// For a state that has just been put on top. One tick is ready at once,
+    /// For a state, or a level, that has just begun. One tick is ready at once,
     /// because until the first one has run there is no HUD to draw.
     pub fn restart(&mut self) {
         *self = Self::new();
@@ -83,6 +83,14 @@ pub fn run_frame(
     frame_dt: f32,
     viewport: (usize, usize),
 ) -> bool {
+    // Loading a level can take longer than a frame. That time is dropped, as it
+    // is for a state that was just put on top: otherwise the new level would
+    // begin with a rush of ticks, and forget keys pressed meanwhile.
+    let restarted = state.take_restart();
+    let frame_dt = if restarted { 0.0 } else { frame_dt };
+    if restarted {
+        clock.restart();
+    }
     state.advance_frame(frame_dt, viewport.0, viewport.1);
     clock.add(frame_dt);
     let mut steps = 0;

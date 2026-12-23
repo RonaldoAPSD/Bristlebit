@@ -6,6 +6,7 @@
 
 mod common;
 
+use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit::project::{GameplayLoop, ProjectData};
 use bristlebit_editor::editor::project_settings::ProjectField;

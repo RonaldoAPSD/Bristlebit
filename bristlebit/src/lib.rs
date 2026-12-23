@@ -18,6 +18,7 @@
 pub mod audio;
 pub mod camera;
 pub mod engine;
+pub mod files;
 pub mod gamepad;
 pub mod input;
 pub mod level_source;
@@ -26,6 +27,7 @@ pub mod play;
 pub mod press_buffer;
 pub mod project;
 pub mod renderer;
+pub mod session;
 pub mod sim;
 pub mod state_stack;
 pub mod theme;
@@ -94,6 +96,8 @@ pub mod prelude {
     // Serializable level format for saving/loading levels. (bristlebit-sim)
     pub use bristlebit_sim::level::{ActorRecord, LevelData, TileRecord};
     pub use bristlebit_sim::save::SaveState;
+    // `LevelData::load(path)`, `level.save(path)`, and the same for a save.
+    pub use crate::files::OnDisk;
 
     // ── Project ───────────────────────────────────────────────────────────
     pub use crate::project::{GameplayLoop, ProjectData};
@@ -108,6 +112,8 @@ pub mod prelude {
     // ── Play mode ─────────────────────────────────────────────────────────
     // Runs a level loaded from a LevelData.
     pub use crate::play::PlayState;
+    // Runs a whole game: level after level, and saved games.
+    pub use crate::session::{Launch, PlaySession};
 
     // ── Engine transition ─────────────────────────────────────────────────
     pub use crate::engine::Transition;

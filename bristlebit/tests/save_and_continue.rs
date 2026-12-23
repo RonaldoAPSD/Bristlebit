@@ -198,8 +198,8 @@ impl Small {
     /// Saves to a file and loads it, with the level read again from its own.
     fn save_and_reload(&self) -> Self {
         let file = self.dir.join("game.sav").to_string_lossy().into_owned();
-        self.sim.save().save_to_file(&file).unwrap();
-        let save = SaveState::load_from_file(&file).unwrap();
+        self.sim.save().save(&file).unwrap();
+        let save = SaveState::load(&file).unwrap();
         let level = LevelData::load(&save.level_path).unwrap();
         Self::begin(self.dir.clone(), Simulation::from_save(level, save))
     }

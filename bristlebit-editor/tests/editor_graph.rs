@@ -6,6 +6,7 @@
 
 mod common;
 
+use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit_editor::editor::graph_ui::{palette_entries, NODE_MIN_W};
 use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolbarAction, WidgetId};

@@ -41,7 +41,7 @@ cargo test --workspace
 | Crate | Contains | Depends on |
 |---|---|---|
 | `bristlebit-sim/` | World, components, levels, saves, scripting, scheduler, node graphs. No window, GPU or input device. | serde, ron, rhai, rand only |
-| `bristlebit/` | Main loop, renderer, input, audio, camera, `PlayState`, projects | `bristlebit-sim` |
+| `bristlebit/` | Main loop, renderer, input, audio, camera, `PlaySession` and `PlayState`, files, projects | `bristlebit-sim` |
 | `bristlebit-editor/` | The editor | `bristlebit-sim`, `bristlebit` |
 | `bristlebit-app/` | `main.rs`, and switching between editor and play | `bristlebit`, `bristlebit-editor` |
 
@@ -105,7 +105,9 @@ cargo test --workspace
 | Editor pixel-space UI (`UiRect`, `UiFrame`) | bristlebit-editor/src/editor/ui/rect.rs, ui/frame.rs |
 | Editor panels & UI | bristlebit-editor/src/editor/ui/ |
 | "Save before closing?" and "That name is taken" | bristlebit-editor/src/editor/questions.rs, impl_state/level_files.rs, ui/panels/question.rs |
-| Writing files safely | bristlebit-sim/src/save.rs (`write_file`) |
+| Files on disk: `write_file`, `LevelData::load`/`save` (`OnDisk`) | bristlebit/src/files.rs |
+| The files of a running game (`LevelSource`, `ProjectFiles`), where saves go | bristlebit-sim/src/level_source.rs, bristlebit/src/level_source.rs |
+| One run of a game, level after level (`PlaySession`, `Launch`) | bristlebit/src/session.rs, bristlebit/tests/play_session.rs; changed scripts: bristlebit/src/play/script_watch.rs |
 | Editor input | bristlebit-editor/src/editor/input/ |
 | Node graph (data + codegen) | bristlebit-sim/src/graph/; running one, new or from a save: bristlebit-sim/src/simulation/graph_scripts.rs |
 | Node graph editor UI | bristlebit-editor/src/editor/graph_ui.rs |
@@ -166,6 +168,6 @@ Saves, replays and online play all need identical results on every machine.
   `PlayerOrders`.
 - No looping over a `HashMap` or `HashSet`. Use a `BTreeMap`, or sort by `EntityId`.
 - No clocks, files or printing, and no random numbers except the seeded generator.
-  Script loading and saves still use files; step 1-9 fixes that. Do not add more.
+  Files go through the `LevelSource`; `scripts/check.ps1` fails on any other way.
 - No `sin`, `cos`, `atan2`, `exp` or `powf`. `math::atan2_approx` is allowed.
 - Sort floats with `f32::total_cmp`.

@@ -74,6 +74,7 @@ fn energy_model_makes_a_faster_actor_act_about_twice_as_often() {
     let script = write_player_out_script("energy");
     let data = two_ai_actors_level(200, 100, &script.to_string_lossy());
     let mut sim = Simulation::new(data);
+    sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_turn_model(TurnModel::Energy);
 
@@ -113,6 +114,7 @@ fn action_cost_model_honors_an_externally_supplied_commands_cost() {
     let script = write_player_out_script("action_cost");
     let data = two_ai_actors_level(100, 100, &script.to_string_lossy());
     let mut sim = Simulation::new(data);
+    sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     sim.set_turn_model(TurnModel::ActionCost);
 
@@ -166,6 +168,7 @@ fn alternating_is_still_the_default_turn_model_for_a_fresh_simulation() {
     let script = write_player_out_script("alternating");
     let data = two_ai_actors_level(200, 100, &script.to_string_lossy());
     let mut sim = Simulation::new(data);
+    sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
     sim.set_gameplay_loop(GameplayLoop::TurnBased);
     // Deliberately no sim.set_turn_model(...) call.
 

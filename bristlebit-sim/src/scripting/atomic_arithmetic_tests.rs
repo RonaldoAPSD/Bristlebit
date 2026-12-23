@@ -20,13 +20,6 @@ fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
 }
 
-/// Mirrors `uniform_typing_tests.rs`'s own `test_temp_dir()`.
-fn test_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 /// Mirrors `uniform_typing_tests.rs`'s own `run_source_with_result` — the
 /// only shape these tests need (they all inspect `globals`/`persistent`
 /// after one pass, never a `World` side effect).
@@ -68,14 +61,11 @@ fn run_source_with_result_full(
     globals: BTreeMap<String, Dynamic>,
     persistent: BTreeMap<String, Dynamic>,
 ) -> (SimState, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_atomic_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_atomic_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     state.globals = globals;
@@ -100,7 +90,6 @@ fn run_source_with_result_full(
             viewport_size: (80, 24),
         },
     );
-    let _ = std::fs::remove_file(&script);
     (state, log)
 }
 

@@ -299,13 +299,15 @@ impl Simulation {
     /// tick gets the new save.
     pub(super) fn save_and_load(&mut self, logs: &mut Vec<LogEntry>, out: &mut TickOutput) {
         for path in std::mem::take(&mut self.saves_asked_for) {
-            match self.save().save_to_file(&path) {
+            let written =
+                self.save().to_ron().and_then(|text| self.level_source.write_save(&path, &text));
+            match written {
                 Ok(()) => logs.push(LogEntry::info(format!("Game saved to {}", path))),
                 Err(e) => logs.push(LogEntry::error(format!("save_game failed: {}", e))),
             }
         }
         let Some(path) = self.load_asked_for.take() else { return };
-        match SaveState::load_from_file(&path) {
+        match self.level_source.read_save(&path).and_then(|text| SaveState::from_ron(&text)) {
             // R123: the save only names its level. Without that file there is
             // nothing to load the save into, so refuse here, while this game
             // can still carry on.

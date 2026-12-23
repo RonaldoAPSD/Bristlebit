@@ -86,19 +86,19 @@ fn main() -> io::Result<()> {
                 run_start_screen(&mut engine)?;
             }
         } else if !path.is_empty() {
-            play_level(&mut engine, &path)?;
+            play_level(&mut engine, &path, Launch::LevelFile)?;
         } else {
             print_usage();
         }
     } else if let Some(level) = exported_level {
         // R120: an exported game (Export Game's `.standalone` marker beside
         // the executable) plays instead of opening the editor. Its folder
-        // becomes the working directory, so `save_game`/`save_data` files
-        // land beside the game wherever it was launched from.
+        // becomes the working directory, so that it runs the same wherever it
+        // was launched from.
         if let Some(dir) = level.parent() {
             let _ = env::set_current_dir(dir);
         }
-        play_level(&mut engine, &level.to_string_lossy())?;
+        play_level(&mut engine, &level.to_string_lossy(), Launch::ExportedGame)?;
     } else {
         run_start_screen(&mut engine)?;
     }
@@ -107,7 +107,7 @@ fn main() -> io::Result<()> {
 
 /// `bristlebit path/to.level`: play that level with its project's settings
 /// (`ProjectData::folder_of`). Also how an exported game starts (R120).
-fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
+fn play_level(engine: &mut Engine, path: &str, launch: Launch) -> io::Result<()> {
     let data = match LevelData::load(path) {
         Ok(d) => d,
         Err(e) => {
@@ -117,7 +117,7 @@ fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
     };
     let (settings, _) = load_project(&ProjectData::folder_of(path));
     engine.fit_window_to(settings.view_size());
-    run_play_app(engine, data, settings)
+    run_play_app(engine, data, settings, launch)
 }
 
 /// The start screen, then whatever it opens, round and round until the user

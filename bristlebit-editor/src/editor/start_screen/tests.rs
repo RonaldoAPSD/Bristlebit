@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::editor::EditorState;
+use bristlebit::files::OnDisk;
 use bristlebit::input::{InputManager, Key};
 use bristlebit::mouse::MouseState;
 use bristlebit::project::ProjectData;

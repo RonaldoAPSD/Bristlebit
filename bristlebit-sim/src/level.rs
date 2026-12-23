@@ -45,7 +45,6 @@ use crate::color::Color;
 use crate::components::Tilemap;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs;
 
 // Step 8-1: which tiles are static, and baking them into / unpacking them
 // out of `LevelData.tilemap` — see that file's own header comment.
@@ -579,54 +578,22 @@ impl LevelData {
 
     // ── Persistence ───────────────────────────────────────────────────────────
 
-    /// Serialize this LevelData to a pretty-printed RON string and write it to
-    /// `path` on disk.
-    ///
-    /// Returns an error if:
-    ///   - RON serialization fails (shouldn't happen with valid data)
-    ///   - The file cannot be created or written (permissions, bad path, etc.)
-    ///
-    /// `Box<dyn std::error::Error>` lets us return either a ron error or an
-    /// io::Error without choosing a single error type up front.
-    ///
-    /// Step 7.5-9 (docs/bristlebit-master-plan.md §5.6): exempted from
-    /// `clippy.toml`'s `disallowed-methods` — this and `load` below ARE the
-    /// level format's real, permanent load/save entry points, never
-    /// reachable mid-step from a running `Simulation` (which routes
-    /// everything else through `LevelSource`, level_source.rs), the actual
-    /// hazard that lint exists to catch.
-    #[allow(clippy::disallowed_methods)]
-    pub fn save(&self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
+    /// The level as the text of a `.level` file. `bristlebit::files` writes it
+    /// to disk; this crate opens no files.
+    pub fn to_ron(&self) -> Result<String, String> {
         // PrettyConfig controls the RON output formatting.
         // depth_limit controls indentation depth; new_line controls line endings.
         let config = ron::ser::PrettyConfig::new().depth_limit(4).new_line("\n".to_string());
-
-        // Serialize self to a RON string.
-        let ron_string = ron::ser::to_string_pretty(self, config)?;
-
-        // Write the string to the file, creating it if it doesn't exist. The
-        // old file stays whole until the new one is on disk (R140).
-        crate::save::write_file(path, ron_string)?;
-
-        Ok(())
+        ron::ser::to_string_pretty(self, config).map_err(|e| e.to_string())
     }
 
-    /// Read a `.level` file from disk and deserialize it back into a LevelData.
-    ///
-    /// Returns an error if:
-    ///   - The file doesn't exist or can't be read
-    ///   - The RON content is malformed or doesn't match LevelData's structure
-    ///
-    /// Step 7.5-9: exempted from `clippy.toml`'s `disallowed-methods` —
-    /// see `save`'s own doc comment immediately above for why.
-    #[allow(clippy::disallowed_methods)]
-    pub fn load(path: &str) -> Result<Self, Box<dyn std::error::Error>> {
-        // Read the entire file into a String.
-        let content = fs::read_to_string(path)?;
-
-        // Parse the RON string. The type annotation tells ron what Rust type
-        // to deserialize into — it uses LevelData's Deserialize impl.
-        let mut level: LevelData = ron::de::from_str(crate::level_source::strip_bom(&content))?;
+    /// The level that `text`, the contents of the file at `path`, describes.
+    /// Malformed text, or a file from a newer engine, is an error.
+    pub fn from_ron(path: &str, text: &str) -> Result<Self, String> {
+        // The type annotation tells ron what Rust type to deserialize into —
+        // it uses LevelData's Deserialize impl.
+        let mut level: LevelData =
+            ron::de::from_str(crate::level_source::strip_bom(text)).map_err(|e| e.to_string())?;
         level.path = path.to_string();
 
         // R8 (7A-4, docs/bristlebit-master-plan.md): a level from an OLDER
@@ -645,7 +612,7 @@ impl LevelData {
             return Err(format!(
                 "level '{}' was saved by a newer engine (format version {}, this engine supports up to {})",
                 path, level.version, LEVEL_FORMAT_VERSION
-            ).into());
+            ));
         }
 
         // Step 9-4: a pre-v7 file's `spawn_point`/`extra_spawns` become
@@ -660,49 +627,29 @@ impl LevelData {
 mod tests {
     use super::*;
 
-    /// Both tests below write to their own file under a shared temp dir —
-    /// `LevelData::load` needs a real path on disk, not just a RON string
-    /// (unlike most of this crate's (de)serialization tests), since the
-    /// version check runs as part of `load` itself, not `ron::de::from_str`.
-    /// The dir is scoped by process id (7A-8) rather than a fixed name, so
-    /// two `cargo test` processes can never collide on the same path.
-    fn write_temp_level(name: &str, ron: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir()
-            .join(format!("bristlebit-{}", std::process::id()))
-            .join("level_version");
-        std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
-        let path = dir.join(name);
-        std::fs::write(&path, ron).expect("write temp level");
-        path
-    }
-
     // ── Tests: R8 (7A-4, docs/bristlebit-master-plan.md) ───────────────────────
 
     #[test]
     fn a_level_saved_by_a_newer_engine_fails_to_load_with_a_clear_message() {
-        let path = write_temp_level(
+        let err = LevelData::from_ron(
             "newer.level",
             "(version: 99, name: \"x\", width: 4, height: 4, spawn_point: (1.0, 1.0), tiles: [])",
-        );
-        let err = LevelData::load(path.to_str().unwrap()).expect_err(
+        )
+        .expect_err(
             "a level from a newer format version must fail to load, not silently misbehave",
         );
-        let msg = err.to_string();
-        assert!(msg.contains("newer engine"), "error message must explain why, got: {}", msg);
-        let _ = std::fs::remove_file(&path);
+        assert!(err.contains("newer engine"), "error message must explain why, got: {err}");
     }
 
     #[test]
     fn a_version_2_level_loads_with_collision_layers_defaulted() {
-        let path = write_temp_level(
+        let level = LevelData::from_ron(
             "v2.level",
             "(version: 2, name: \"x\", width: 4, height: 4, spawn_point: (1.0, 1.0), tiles: [])",
-        );
-        let level =
-            LevelData::load(path.to_str().unwrap()).expect("an older-format level must still load");
+        )
+        .expect("an older-format level must still load");
         assert_eq!(level.collision_layers, vec!["solid".to_string()], "a version-2 level predates collision_layers entirely — it must default to the one layer name pre-Step-7 levels actually used");
         assert_eq!(level.player_spawn(), (1.0, 1.0), "its spawn_point migrated (Step 9-4)");
-        let _ = std::fs::remove_file(&path);
     }
 
     // ── Tests: Step 7.5-4 (docs/bristlebit-master-plan.md §5.6) ────────────────

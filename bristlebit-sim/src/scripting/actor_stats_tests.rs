@@ -13,26 +13,17 @@ fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
 }
 
-fn test_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 /// Compiles `source` onto a fresh driver entity with the given `Actor` and
 /// runs one `on_update` pass, handing back the `SimState` so a
 /// test can inspect a `set_global` write from that same pass — mirrors
 /// `vars_tests.rs`'s own `run_source_with_result`, plus the driver's
 /// `Actor` component this file's tests all need that one doesn't.
 fn run_source_with_actor(name: &str, actor: Actor, source: &str) -> (SimState, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_actor_stats_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_actor_stats_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -57,7 +48,6 @@ fn run_source_with_actor(name: &str, actor: Actor, source: &str) -> (SimState, V
             viewport_size: (80, 24),
         },
     );
-    let _ = std::fs::remove_file(&script);
     (state, log)
 }
 
@@ -101,18 +91,12 @@ fn get_stat_on_a_missing_key_returns_zero() {
 
 #[test]
 fn get_stat_on_a_non_actor_entity_returns_zero() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_actor_stats_no_actor.rhai");
-    std::fs::write(
-        &script,
-        r#"fn on_update(id, ctx) { ctx.set_global("hp", ctx.get_stat(id, "hp")); }"#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = "bristlebit_test_actor_stats_no_actor.rhai".to_string();
+    let source = r#"fn on_update(id, ctx) { ctx.set_global("hp", ctx.get_stat(id, "hp")); }"#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -137,7 +121,6 @@ fn get_stat_on_a_non_actor_entity_returns_zero() {
             viewport_size: (80, 24),
         },
     );
-    let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert_eq!(
         state.globals.get("hp").and_then(|d| d.as_float().ok()),
@@ -174,18 +157,12 @@ fn get_tint_aware_and_asleep_read_the_authored_colors() {
 
 #[test]
 fn get_tint_on_a_non_actor_entity_returns_reset() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_actor_stats_tint_no_actor.rhai");
-    std::fs::write(
-        &script,
-        r#"fn on_update(id, ctx) { ctx.set_global("aware", ctx.get_tint_aware(id)); }"#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = "bristlebit_test_actor_stats_tint_no_actor.rhai".to_string();
+    let source = r#"fn on_update(id, ctx) { ctx.set_global("aware", ctx.get_tint_aware(id)); }"#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -209,7 +186,6 @@ fn get_tint_on_a_non_actor_entity_returns_reset() {
             viewport_size: (80, 24),
         },
     );
-    let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert_eq!(
         state.globals.get("aware").and_then(|d| d.clone().into_string().ok()),

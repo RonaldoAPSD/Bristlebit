@@ -81,7 +81,7 @@ impl EditorState {
             let path = dir.join(format!("{}.ron", clip.name));
             let text = ron::ser::to_string_pretty(&clip, ron::ser::PrettyConfig::new())
                 .map_err(|e| e.to_string())?;
-            bristlebit_sim::save::write_file(&path, text)
+            bristlebit::files::write_file(&path, text)
                 .map_err(|e| format!("{}: {e}", path.display()))?;
             Ok(clip.name)
         })();

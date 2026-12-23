@@ -531,6 +531,15 @@ this step, not on a script explicitly flagging one.
       and by mouse without running away, goes to a unit while it moves, and stays
       where it is behind the pause menu
 - [ ] Step 1-8: an RPG battle's backdrop covers the whole view from the first moment
+- [ ] Step 1-9: change a level without saving, press F5, and restart or go to another
+      level and back: the change is still there. The file is unchanged
+- [ ] Step 1-9: log something in two levels of a preview, then go back to the editor:
+      the Console has both
+- [ ] Step 1-9: Continue finds a save made before 1-9; a new save lands beside the
+      demo's `project.ron`
+- [ ] Step 1-9: edit a script while the game runs from F5: it changes within half a
+      second. A mistake in it is reported once. An exported game does not change
+- [ ] Step 1-9: export a demo, play it, save, close it and Continue
 - [ ] `save_game` writes a `.ron`; `load_game` restores world + persistent state
 - [ ] Loading a save resumes at the right level with entities intact, including per-entity global state (`hp_<id>`, `aware_<id>`, etc.) — **D17 fixed in Phase 5 Step 5c** (docs/bristlebit-phase5-plan.md): `SaveState` now carries `globals`/`clips` too, restored directly by `PlayState::from_save` without re-running any script's `on_start`. Automated: `tests/save_load_globals.rs`.
 - [ ] `on_start`, `on_input`, `on_update`, `on_turn`, `on_collide` all fire; missing ones don't error

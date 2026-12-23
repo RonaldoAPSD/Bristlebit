@@ -311,7 +311,7 @@ ctx.save_data("ember_assault_best.sav", score);              // when a run ends 
 let best = ctx.load_data("ember_assault_best.sav");          // () if there's none yet
 ```
 
-Paths work as `save_game`'s do: relative to the working directory.
+Paths work as `save_game`'s do: the file goes in your project's folder.
 
 ![Pause and options](img/shooter/13_pause.png)
 

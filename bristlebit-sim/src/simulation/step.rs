@@ -263,7 +263,9 @@ impl Simulation {
 
         // Step 9.5-5: `save_data` values, each to its own small file.
         for (path, value) in std::mem::take(&mut res.data_saves) {
-            if let Err(e) = crate::save::write_data_file(&path, &value) {
+            let kept = crate::scripting::data_to_ron(&value)
+                .and_then(|text| self.level_source.write_save(&path, &text));
+            if let Err(e) = kept {
                 logs.push(LogEntry::error(format!("save_data(\"{path}\") failed: {e}")));
             }
         }

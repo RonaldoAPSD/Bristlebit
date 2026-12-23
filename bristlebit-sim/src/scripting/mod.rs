@@ -30,6 +30,7 @@ mod widgets;
 
 pub use api::*;
 pub use camera::{CameraSettings, CameraTarget, CameraWrites, MAX_ZOOM, MIN_ZOOM};
+pub(crate) use data::data_to_ron;
 pub use engine::*;
 pub use fov_api::FovOp;
 pub use locals::MAX_LOCALS;

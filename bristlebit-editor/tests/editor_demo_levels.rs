@@ -7,6 +7,7 @@
 // the editor alone — no field the editor can't hold, no generator-only
 // layout.
 
+use bristlebit::files::OnDisk;
 use bristlebit_editor::editor::grid::LevelGrid;
 use bristlebit_sim::level::LevelData;
 

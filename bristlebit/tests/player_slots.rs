@@ -605,7 +605,7 @@ fn an_order_given_during_an_animation_is_carried_out_after_it() {
 #[test]
 fn a_save_in_format_1_opens_and_its_menus_are_player_0s() {
     const DIR: &str = "tests/fixtures/save_format_1";
-    let save = SaveState::load_from_file(&format!("{DIR}/save.ron")).unwrap();
+    let save = SaveState::load(&format!("{DIR}/save.ron")).unwrap();
     assert_eq!(save.version, 1, "this test is about an older save");
     let level = LevelData::load(&format!("{DIR}/small.level")).unwrap();
     let mut sim = Simulation::from_save(level, save);

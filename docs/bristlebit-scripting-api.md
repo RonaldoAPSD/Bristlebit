@@ -836,10 +836,10 @@ Keeps one script value (a number, a string, a map) in its own small RON
 file, for what has to outlive a run: a best score, an option.
 `save_game` stores a whole game, which is the wrong tool for that.
 
-- **Paths** work as `save_game`'s do: as given, relative to the working
-  directory. The demos use `.sav` names, which the repository ignores.
+- **Paths** work as `save_game`'s do (see "Where saves go", under Flow). The
+  demos use `.sav` names, which the repository and exports leave out.
 - **`save_data`** writes after the pass, alongside `save_game`.
-- **`load_data`** reads at once, through the simulation's level source. A
+- **`load_data`** reads at once, from the project's files. A
   missing or unreadable file reads as `()`: test it with
   `type_of(v) == "()"`.
 - **Not replay-safe:** a loaded value is whatever is on this machine's
@@ -1047,6 +1047,12 @@ and `on_collide` has run, so the save also holds what other scripts did later in
 the same step. `load_game` comes after it: saving and loading one file in the
 same step loads the new save.
 
+**Where saves go** (step 1-9, R187). A name such as `"game.sav"` is a file in
+the project's folder: the one with `project.ron`, also for a level kept in
+`levels/`. A full path is used as it is. The same holds for `save_data`. Saves
+used to go in the folder the program was started from. `load_game` and
+`load_data` still look there when the project's folder has no such file.
+
 Saves have a version number. Older saves open, with what they did not hold
 starting afresh. `load_game` of a save made by a newer version of the engine
 logs an error, and the game that is running carries on.
@@ -1131,7 +1137,7 @@ fn on_update(id, ctx) {
 
 **Naming.** `get_*` reads, `set_*` writes (deferred), `is_*`/`has_*` return bool, `find_*` returns an id or -1, array returns are `[]` on failure.
 
-**Failure is quiet.** Setters on missing entities do nothing; getters return zero values. A script error disables that script rather than killing the game — **defect D9, fixed in Phase 1** (docs/bristlebit-refactor-plan.md §3): a runtime error used to only suppress its own repeated log message while the script kept being called (and kept failing) every frame; now the script stops being invoked at all until it hot-reloads successfully.
+**Failure is quiet.** Setters on missing entities do nothing; getters return zero values. A script error disables that script rather than killing the game — **defect D9, fixed in Phase 1** (docs/bristlebit-refactor-plan.md §3): a runtime error used to only suppress its own repeated log message while the script kept being called (and kept failing) every frame; now the script stops being invoked at all until it hot-reloads successfully. Changed script files are picked up while a game runs from the editor or from a level file, not in an exported game (step 1-9).
 
 **Sentinels.** `-1` means "no entity". Never `0` — that's the reserved null id.
 
@@ -1186,6 +1192,7 @@ Rhai (`go` is one) and can't name a function.
 | 1-6 | Turn-based games run 60 steps a second at every frame rate. `save_game` writes at the end of the step, wherever it is called. An animation holds up only its own actor's turn, and nothing at all in a real-time game. `animate_move` of an attached entity is measured from its parent, like `set_position`. Timers move on at the start of the step, so `on_input` sees one that has just fired. `is_animating` also works in `on_start`, `on_load` and `on_collide`, and `get_elapsed()` in `on_collide` is no longer one step ahead of the other functions | **No bump** — names and inputs are the same, and each old result was a bug. A turn-based game made on a screen faster than 60 Hz now runs slower than it did there. |
 | 1-7 | A level script's `on_input` can only submit commands, open its own player's menus and dialogue, and change this screen. Calls that change the game do nothing there and log a warning once. Menus and dialogue belong to a player: `menu_open`'s `player` option, `draw_dialogue(text, speaker, player)`, `dialogue_open(player)`. `get_controller` never gives `"remote"`. A `submit` from another function waits for the next step instead of being lost | **Yes** (API 8) — move the change into `on_turn` or `on_update` and send what it needs with `submit`; see "What `on_input` may do". `is_held` and `just_pressed` still work in `on_update` for a game at one computer. |
 | 1-8 | Camera calls in a level script's `on_input` move only that player's screen, and only while they go on. `get_camera_x/y` are exact and are the game's own camera, where they used to be the drawn one, rounded to whole cells. `get_mouse_world_x/y` are exact. `get_viewport_width/height` are the project's view and no longer the window's. Saves hold the camera's place | **Yes** — `API_VERSION` 9. A camera call made once in `on_input`, such as a zoom on a key press, now lasts one step: submit a command and make the call in `on_turn` or `on_update`, or repeat it every step. Put `.floor()` around `get_camera_x()` where a whole cell is needed. |
+| 1-9 | `save_game` and `save_data` write in the project's folder, not in the one the program was started from; `load_game` and `load_data` look in both, the project's first. Exported games no longer pick up changes to script files while they run. In an editor preview, `load_level` and `load_game` of the level being edited use what is in the editor, saved or not | **No bump** — names and inputs are the same, exported games already saved in their own folder, and older saves are still found. |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |

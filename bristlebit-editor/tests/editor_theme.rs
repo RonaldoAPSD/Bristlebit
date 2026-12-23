@@ -6,6 +6,7 @@
 
 mod common;
 
+use bristlebit::files::OnDisk;
 use bristlebit::renderer::DisplayScale;
 use bristlebit::theme::SliceRole;
 use bristlebit_editor::editor::panel::PanelId;

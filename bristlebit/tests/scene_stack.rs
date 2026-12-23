@@ -283,7 +283,7 @@ fn on_update(id, ctx) {
     h.step(&[]);
     h.assert_no_errors();
 
-    let save = SaveState::load_from_file(&save_path).expect("saved");
+    let save = SaveState::load(&save_path).expect("saved");
     assert_eq!(save.state.scenes.len(), 1);
     assert_eq!(save.state.scenes[0].name, "menu");
     let level_data = LevelData::load(&h.sim.level().path).unwrap_or_else(|_| {

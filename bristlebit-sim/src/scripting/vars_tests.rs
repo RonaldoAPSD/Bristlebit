@@ -15,12 +15,6 @@ fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
 }
 
-fn test_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
     let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
@@ -46,14 +40,11 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
 /// `World::vars` directly, the way `run_source` in the sibling test files
 /// returns it to inspect `World`'s other components) and the log.
 fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_vars_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_vars_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -61,7 +52,6 @@ fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
     state.world.add_script(driver, Script::new(&path));
 
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&script);
     (state.world, log)
 }
 
@@ -69,14 +59,11 @@ fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
 /// to check a pass's own `globals` write, not a later pass's `World`
 /// state) — mirrors `uniform_typing_tests.rs`'s own `run_source_with_result`.
 fn run_source_with_result(name: &str, source: &str) -> (SimState, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_vars_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_vars_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -100,7 +87,6 @@ fn run_source_with_result(name: &str, source: &str) -> (SimState, Vec<LogEntry>)
             viewport_size: (80, 24),
         },
     );
-    let _ = std::fs::remove_file(&script);
     (state, log)
 }
 
@@ -110,11 +96,8 @@ fn run_source_with_result(name: &str, source: &str) -> (SimState, Vec<LogEntry>)
 /// pass, once `apply_ctx` has folded it into `World::vars`.
 #[test]
 fn set_var_is_invisible_this_pass_but_visible_the_next() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_vars_round_trip.rhai");
-    std::fs::write(
-        &script,
-        r#"
+    let path = "bristlebit_test_vars_round_trip.rhai".to_string();
+    let source = r#"
         fn on_update(id, ctx) {
             let before = ctx.get_var(id, "hp");
             ctx.set_var(id, "hp", 6);
@@ -122,14 +105,11 @@ fn set_var_is_invisible_this_pass_but_visible_the_next() {
             ctx.set_global("before", before);
             ctx.set_global("after", after);
         }
-    "#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    "#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -151,7 +131,6 @@ fn set_var_is_invisible_this_pass_but_visible_the_next() {
 
     // Second pass: get_var now sees last pass's write.
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log on pass 2: {:?}", log);
 }
 
@@ -179,11 +158,8 @@ fn has_var_is_false_until_set_var_lands() {
 /// (director.rhai) needs: a dead enemy's var must actually go away.
 #[test]
 fn remove_var_actually_removes_the_key() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_vars_remove.rhai");
-    std::fs::write(
-        &script,
-        r#"
+    let path = "bristlebit_test_vars_remove.rhai".to_string();
+    let source = r#"
         fn on_update(id, ctx) {
             if !ctx.has_var(id, "seeded") {
                 ctx.set_var(id, "seeded", true);
@@ -192,14 +168,11 @@ fn remove_var_actually_removes_the_key() {
                 ctx.remove_var(id, "ehp");
             }
         }
-    "#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    "#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -213,7 +186,6 @@ fn remove_var_actually_removes_the_key() {
     );
 
     run_scripts_once(&mut engine, &mut state, &mut log); // removes it
-    let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert!(
         !state.world.vars.get(&driver).unwrap().values.contains_key("ehp"),
@@ -268,11 +240,8 @@ fn two_add_var_calls_to_the_same_key_in_one_pass_both_land() {
 /// `atomic_arithmetic_tests.rs`, same reasoning.
 #[test]
 fn add_var_after_remove_var_in_the_same_pass_starts_over_from_zero() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_vars_remove_then_add.rhai");
-    std::fs::write(
-        &script,
-        r#"
+    let path = "bristlebit_test_vars_remove_then_add.rhai".to_string();
+    let source = r#"
         fn on_update(id, ctx) {
             if !ctx.has_var(id, "seeded") {
                 ctx.set_var(id, "seeded", true);
@@ -282,14 +251,11 @@ fn add_var_after_remove_var_in_the_same_pass_starts_over_from_zero() {
                 let _n = ctx.add_var(id, "hp", -1);
             }
         }
-    "#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    "#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -298,7 +264,6 @@ fn add_var_after_remove_var_in_the_same_pass_starts_over_from_zero() {
 
     run_scripts_once(&mut engine, &mut state, &mut log); // seeds "hp" = 5
     run_scripts_once(&mut engine, &mut state, &mut log); // remove_var then add_var(-1)
-    let _ = std::fs::remove_file(&script);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     let hp = state.world.vars.get(&driver).unwrap().values.get("hp").unwrap().as_float().unwrap();
     assert_eq!(hp, -1.0, "add_var after remove_var must start over from 0, not resurrect 5");

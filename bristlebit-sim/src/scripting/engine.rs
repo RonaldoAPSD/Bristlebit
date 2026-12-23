@@ -2,9 +2,7 @@
 
 use rhai::{Engine, Scope, AST};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
 use std::rc::Rc;
-use std::time::SystemTime;
 
 use crate::state::SimState;
 use crate::world::EntityId;
@@ -17,20 +15,6 @@ use super::types::*;
 // scripting/mod.rs (not here) since api.rs needs it too — see that file's
 // header comment for why it was split out of engine.rs.
 use super::state::{PassArgs, ScriptState, WorldSnapshot};
-
-/// How often `run_scripts` actually invokes `check_hot_reload`, in calls
-/// (one call per simulation step — see `run_scripts`'s own call site).
-/// Phase 6 Step 6 (docs/bristlebit-phase6-plan.md): `check_hot_reload` issues
-/// one `fs::metadata` syscall per cached script *every single step* it
-/// runs, real measured cost proportional to script count, not entity
-/// count. A step counter throttles this deterministically — `Instant::now()`
-/// in `bristlebit-sim` would be a determinism violation (this crate's own
-/// rule; see CLAUDE.md's Determinism section) since two machines' wall
-/// clocks don't advance in lockstep the way step counts do under replay.
-/// The tradeoff: a live script edit can take up to this many steps (0.5s at
-/// 60 steps/s) to be noticed instead of showing up on the very next one —
-/// an imperceptible delay for the dev-time-only workflow this exists for.
-const HOT_RELOAD_CHECK_INTERVAL: u32 = 30;
 
 pub struct ScriptEngine {
     /// `pub(super)` (not private) since `lifecycle.rs`'s `run_on_start_all`/
@@ -49,17 +33,11 @@ pub struct ScriptEngine {
     /// bullets paid it a hundred times a frame. A `BTreeMap` like
     /// everything new in this crate, though it's only looked up by key.
     lifecycle_fns: BTreeMap<String, Vec<String>>,
-    mod_times: HashMap<String, SystemTime>,
     /// A number made from each cached script's text, by path — kept in step
     /// with `ast_cache` by `cache_ast`. `SimState::stopped_scripts` stores it
     /// for a script that failed, so that a loaded game can tell a script that
     /// would only fail again from one that has been corrected.
     fingerprints: BTreeMap<String, u64>,
-    /// Phase 6 Step 6 (docs/bristlebit-phase6-plan.md): counts calls to
-    /// `run_scripts` so hot-reload checking can run every
-    /// `HOT_RELOAD_CHECK_INTERVAL` of them instead of every one — see that
-    /// constant's own doc comment for why a counter, not `Instant::now()`.
-    hot_reload_counter: u32,
     /// Phase 6 Step 7 (docs/bristlebit-phase6-plan.md): this engine's own copy
     /// of the level's layer name<->bit table — needed by `apply_ctx`'s
     /// `set_collider_layer`/`set_collider_mask` handling and by every
@@ -162,9 +140,7 @@ impl ScriptEngine {
             engine,
             ast_cache: HashMap::new(),
             lifecycle_fns: BTreeMap::new(),
-            mod_times: HashMap::new(),
             fingerprints: BTreeMap::new(),
-            hot_reload_counter: 0,
             layers,
             locals: Default::default(),
             pending_hud_draws: Vec::new(),
@@ -199,54 +175,83 @@ impl ScriptEngine {
         }
     }
 
-    // Step 7.5-9 (docs/bristlebit-master-plan.md §5.6): `fs::metadata` below
-    // is a pre-existing, dev-time-only use (recording a script's own
-    // mtime for `check_hot_reload`'s later comparison) — out of THIS
-    // step's scope, which is level/exit-path resolution (`LevelSource`,
-    // level_source.rs), not script compilation. `compile_file` two lines
-    // up ALSO reads the script file, via `rhai`'s own internal
-    // `std::fs::read_to_string` — invisible to clippy's `disallowed-
-    // methods` (it fires on code in THIS crate, not inside a dependency)
-    // and not something this crate could intercept without replacing
-    // `rhai::Engine::compile_file` entirely. Not fixed here; flagged as a
-    // real gap, not silently ignored.
-    #[allow(clippy::disallowed_methods)]
+    /// Compiles the script file at `path`, unless that is done already. The
+    /// text comes from the `LevelSource` (R141). Without a source there are no
+    /// files, and this fails like any other missing script.
     pub fn compile(&mut self, path: &str, log: &mut Vec<LogEntry>) -> bool {
         if self.ast_cache.contains_key(path) {
             return true;
         }
-        match self.compile_script_file(path) {
-            Ok((ast, print)) => {
-                if let Ok(meta) = fs::metadata(path) {
-                    if let Ok(t) = meta.modified() {
-                        self.mod_times.insert(path.to_string(), t);
-                    }
-                }
-                self.cache_ast(path.to_string(), ast, print);
-                true
-            }
+        let text = match &self.path_base {
+            Some((_, files)) => files.read_to_string(path),
+            None => Err("no LevelSource was given".to_string()),
+        };
+        let compiled = text
+            .map_err(|e| format!("Cannot open script file '{path}': {e}"))
+            .and_then(|text| self.compile_file_text(path, &text));
+        match compiled {
+            Ok(()) => true,
             Err(e) => {
-                log.push(LogEntry::error(format!("Compile '{}': {}", path, e)));
+                log.push(LogEntry::error(format!("Compile '{path}': {e}")));
                 false
             }
         }
     }
 
-    /// R121: what `compile_file` did, minus a leading byte-order mark —
-    /// reads the file, strips the BOM (`level_source::strip_bom`), compiles
-    /// it and names the AST after the path, as `compile_file` would. The
-    /// error text keeps `compile_file`'s shape for an unreadable file. Also
-    /// returns the text's fingerprint.
-    #[allow(clippy::disallowed_methods)]
-    fn compile_script_file(&self, path: &str) -> Result<(AST, u64), String> {
-        let text = fs::read_to_string(path)
-            .map_err(|e| format!("Cannot open script file '{path}': {e}"))?;
-        let mut ast = self
-            .engine
-            .compile(crate::level_source::strip_bom(&text))
-            .map_err(|e| e.to_string())?;
+    /// Compiles `text`, which is what the file at `path` holds, and keeps the
+    /// result. On an error, whatever was compiled before stays. R121: some
+    /// editors begin a file with a byte-order mark, which Rhai does not accept.
+    fn compile_file_text(&mut self, path: &str, text: &str) -> Result<(), String> {
+        let mut ast =
+            self.engine.compile(crate::level_source::strip_bom(text)).map_err(|e| e.to_string())?;
         ast.set_source(path);
-        Ok((ast, fingerprint(&text)))
+        self.cache_ast(path.to_string(), ast, fingerprint(text));
+        Ok(())
+    }
+
+    /// The script files in use, sorted. A node graph's script is not one: it
+    /// is compiled under a made-up name (simulation/graph_scripts.rs). Nor is the
+    /// built-in pause menu.
+    pub fn script_files(&self) -> Vec<String> {
+        // `fingerprints` has the same keys as `ast_cache`, in order.
+        self.fingerprints
+            .keys()
+            .filter(|k| !k.starts_with("__script_") && *k != super::scene::BUILTIN_PAUSE_KEY)
+            .cloned()
+            .collect()
+    }
+
+    /// Whether the script file at `path` was compiled from exactly this text.
+    pub fn is_compiled_from(&self, path: &str, text: &str) -> bool {
+        self.fingerprints.get(path) == Some(&fingerprint(text))
+    }
+
+    /// Puts a corrected script file into the running game: `text` is what the
+    /// file at `path` holds now. Text that does not compile is reported, and
+    /// the script goes on as it was.
+    pub fn reload(
+        &mut self,
+        path: &str,
+        text: &str,
+        state: &mut SimState,
+        log: &mut Vec<LogEntry>,
+    ) {
+        if let Err(e) = self.compile_file_text(path, text) {
+            log.push(LogEntry::error(format!("Reload '{path}': {e}")));
+            return;
+        }
+        // Defect D9: a script stopped by an error gets another chance. Changed
+        // text gives it one by itself (`is_script_stopped`); this is for a file
+        // saved again as it was, because the mistake was somewhere else.
+        state.stopped_scripts.remove(path);
+        // Defect D8: only entities running this script lose their timers.
+        // The new text may not know the names the old one used.
+        for (id, script) in &state.world.scripts {
+            if script.path == path {
+                state.timers.remove(id);
+            }
+        }
+        log.push(LogEntry::info(format!("Hot-reloaded: {path}")));
     }
 
     /// True only if `err` is Rhai's report that the optional lifecycle
@@ -439,18 +444,6 @@ impl ScriptEngine {
         log: &mut Vec<LogEntry>,
         args: PassArgs,
     ) -> ScriptUpdateResult {
-        // Phase 6 Step 6: throttled here, at the one call site (`run_scripts`
-        // runs exactly once per simulation step), rather than inside
-        // `check_hot_reload` itself — that function's own unit test
-        // (`hot_reload_clears_only_the_reloaded_scripts_entities`,
-        // engine_tests.rs) calls it directly and expects it to always check
-        // immediately, so its unconditional behavior stays intact; only
-        // this caller decides how often to actually ask.
-        self.hot_reload_counter += 1;
-        if self.hot_reload_counter >= HOT_RELOAD_CHECK_INTERVAL {
-            self.hot_reload_counter = 0;
-            self.check_hot_reload(state, log);
-        }
         self.pending_overlays.clear();
         let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
@@ -500,58 +493,6 @@ impl ScriptEngine {
     // second-`impl ScriptEngine`-in-a-sibling-file pattern `apply.rs`/
     // `lifecycle.rs` already established. Pure relocation, no behavior
     // change.
-
-    // Step 7.5-9: same pre-existing, dev-time-only `fs::metadata` exemption
-    // `compile`'s own doc comment above explains.
-    #[allow(clippy::disallowed_methods)]
-    fn check_hot_reload(&mut self, state: &mut SimState, log: &mut Vec<LogEntry>) {
-        // Phase 6 Step 6: `__script_<id>` keys are synthetic — a node
-        // graph's generated Rhai source, cached via `compile_str` under
-        // this key (`Simulation::do_on_start`), never backed by a real file
-        // on disk. `fs::metadata` on one is a guaranteed-failing syscall,
-        // every time, for every graph-scripted tile. Skipping them here
-        // means this loop only ever stats a path that's actually a file.
-        let paths: Vec<String> =
-            self.ast_cache.keys().filter(|k| !k.starts_with("__script_")).cloned().collect();
-        for path in paths {
-            let Ok(meta) = fs::metadata(&path) else { continue };
-            let Ok(t) = meta.modified() else { continue };
-            if self.mod_times.get(&path).map(|old| t > *old).unwrap_or(false) {
-                match self.compile_script_file(&path) {
-                    Ok((ast, print)) => {
-                        self.cache_ast(path.clone(), ast, print);
-                        self.mod_times.insert(path.clone(), t);
-                        // Defect D9: a script disabled by a prior runtime
-                        // error gets one more chance once its source changes —
-                        // it re-enables here rather than staying dead forever.
-                        state.stopped_scripts.remove(&path);
-                        // Defect D8: only entities running the script that
-                        // changed lose their timers; this once cleared
-                        // everyone's whenever ANY script reloaded.
-                        let affected: Vec<EntityId> = state
-                            .world
-                            .scripts
-                            .iter()
-                            .filter(|(_, s)| s.path == path)
-                            .map(|(&id, _)| id)
-                            .collect();
-                        // Phase 6 Step 9 (docs/bristlebit-phase6-plan.md): a
-                        // reloaded script's entity must not inherit a stale
-                        // timer from before the reload (the same leak-on-
-                        // despawn hazard `apply_ctx`'s despawn loop already
-                        // guards against, here on the hot-reload path instead).
-                        for id in affected {
-                            state.timers.remove(&id);
-                        }
-                        log.push(LogEntry::info(format!("Hot-reloaded: {}", path)));
-                    }
-                    Err(e) => {
-                        log.push(LogEntry::error(format!("Reload '{}': {}", path, e)));
-                    }
-                }
-            }
-        }
-    }
 
     // apply_ctx moved to apply.rs (Phase 6 Step 2, docs/bristlebit-phase6-plan.md)
     // — a second `impl ScriptEngine` block in a sibling file, same pattern

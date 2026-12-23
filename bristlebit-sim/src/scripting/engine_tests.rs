@@ -18,17 +18,6 @@ fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
 }
 
-/// A per-process scratch dir under the OS temp dir (7A-8) — every test
-/// script this file writes lives under here instead of directly in the
-/// shared OS temp root, so two `cargo test` processes (e.g. the two CI
-/// matrix legs, or a stray leftover from a killed run) can never collide
-/// on the same filename.
-fn test_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 /// Unwraps a Glyph-sourced sprite's (char, bg) — panics for any other
 /// source, which is correct for these tests since they all spawn glyphs.
 fn glyph_and_bg(sp: &Sprite) -> (char, Color) {
@@ -41,7 +30,7 @@ fn glyph_and_bg(sp: &Sprite) -> (char, Color) {
 // ── Tests: D3, D8 scoped hot-reload, D9 disable-on-error, D10 spawn_entity ──────
 // (docs/bristlebit-refactor-plan.md §3 — D3: the script RNG used to be
 // `SmallRng::from_entropy()`, making random_* nondeterministic across runs.
-// D8: `check_hot_reload` used to call `self.scopes.clear()` unconditionally,
+// D8: reloading a script used to call `self.scopes.clear()` unconditionally,
 // wiping every entity's persistent `let` state and __timer_* vars whenever
 // ANY one script file changed. D9: a script that errored kept being called
 // and failing every frame — only its own log message got suppressed after
@@ -72,52 +61,6 @@ fn a_levels_seed_decides_its_random_numbers() {
 // exact same scenario byte-for-byte, just against `timers` instead of the
 // `Scope` this crate no longer has.
 
-// ── Test: Phase 6 Step 6 — check_hot_reload throttled to once every
-// HOT_RELOAD_CHECK_INTERVAL calls to run_scripts (docs/bristlebit-phase6-plan.md) ──
-
-#[test]
-fn check_hot_reload_only_runs_once_every_throttle_interval() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_hot_reload_throttle.rhai");
-    std::fs::write(&script, "fn on_update(id, ctx) {}\n").unwrap();
-    let path = script.to_string_lossy().to_string();
-
-    let mut engine = ScriptEngine::new(test_layers());
-    let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
-
-    let mut state = SimState::new(42);
-    let entity = state.world.spawn();
-    state.world.add_script(entity, Script::new(&path));
-
-    // Force the cached script to look stale, same trick every other
-    // hot-reload test here uses — an artificially ancient recorded mtime is
-    // guaranteed older than the file's real one.
-    engine.mod_times.insert(path.clone(), std::time::SystemTime::UNIX_EPOCH);
-
-    // Fewer than a full interval's worth of run_scripts calls must NOT
-    // trigger an actual check — the recorded mtime should still read the
-    // artificial UNIX_EPOCH, not the file's real one.
-    for _ in 0..HOT_RELOAD_CHECK_INTERVAL - 1 {
-        run_scripts_once(&mut engine, &mut state, &mut log);
-    }
-    assert_eq!(
-        engine.mod_times.get(&path).copied(),
-        Some(std::time::SystemTime::UNIX_EPOCH),
-        "check_hot_reload must not run before the throttle interval elapses"
-    );
-
-    // The call that crosses the interval boundary must actually check.
-    run_scripts_once(&mut engine, &mut state, &mut log);
-    assert_ne!(
-        engine.mod_times.get(&path).copied(),
-        Some(std::time::SystemTime::UNIX_EPOCH),
-        "check_hot_reload must run once the throttle interval elapses, refreshing the recorded mtime"
-    );
-
-    let _ = std::fs::remove_file(&script);
-}
-
 fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
     let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
@@ -140,14 +83,12 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
 
 #[test]
 fn a_script_that_errors_is_disabled_and_stops_being_called() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_disable_on_error.rhai");
-    std::fs::write(&script, "fn on_update(id, ctx) { throw \"boom\"; }\n").unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = "bristlebit_test_disable_on_error.rhai".to_string();
+    let source = "fn on_update(id, ctx) { throw \"boom\"; }\n";
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -171,17 +112,12 @@ fn a_script_that_errors_is_disabled_and_stops_being_called() {
         "a disabled script must not be invoked again, so it can't log another error"
     );
 
-    // Fix the script on disk and force it to look stale (see the hot-reload
-    // test above for why UNIX_EPOCH rather than racing real fs mtimes).
-    std::fs::write(&script, "fn on_update(id, ctx) {}\n").unwrap();
-    engine.mod_times.insert(path.clone(), std::time::SystemTime::UNIX_EPOCH);
+    // Saved again as it was, it gets another chance (and fails once more, but
+    // that is not run here).
+    engine.reload(&path, source, &mut state, &mut log);
+    assert!(!engine.is_script_stopped(&state, &path), "saving the file again is a new try");
 
-    // Phase 6 Step 6 (docs/bristlebit-phase6-plan.md): `run_scripts` only
-    // actually calls `check_hot_reload` every `HOT_RELOAD_CHECK_INTERVAL`th
-    // call now, not every one — force the counter to the boundary so this
-    // specific call is the one that checks, rather than looping
-    // `HOT_RELOAD_CHECK_INTERVAL` times to get there.
-    engine.hot_reload_counter = HOT_RELOAD_CHECK_INTERVAL - 1;
+    engine.reload(&path, "fn on_update(id, ctx) {}\n", &mut state, &mut log);
     run_scripts_once(&mut engine, &mut state, &mut log);
     assert!(
         !engine.is_script_stopped(&state, &path),
@@ -192,8 +128,6 @@ fn a_script_that_errors_is_disabled_and_stops_being_called() {
         errors_after_fix, errors_after_first_call,
         "the fixed script must run cleanly with no new errors"
     );
-
-    let _ = std::fs::remove_file(&script);
 }
 
 // ── Tests: D15 — a real error inside on_update must not be mistaken for a
@@ -231,7 +165,7 @@ fn a_script_with_no_on_update_function_is_silently_fine() {
     );
 }
 
-/// Compile `source` to a temp file, attach it to a fresh scripted entity
+/// Compile `source`, attach it to a fresh scripted entity
 /// in a fresh world, and run one update pass. Returns the world (for the
 /// caller to inspect whatever the script spawned) and the log.
 ///
@@ -239,21 +173,17 @@ fn a_script_with_no_on_update_function_is_silently_fine() {
 /// within one process, so anything derived from the process id alone
 /// would collide across the tests that share this helper.
 fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_spawn_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_spawn_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
     state.world.add_script(driver, Script::new(&path));
 
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&script);
     (state.world, log)
 }
 
@@ -396,20 +326,14 @@ fn pending_hud_draws_are_cleared_at_the_start_of_a_step_not_by_the_renderer() {
     // HUD text vanished the instant the game paused. The fix: clear once at
     // the start of each unpaused step instead (`clear_level_hud`), so the
     // queue only resets when real script passes are about to refill it.
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_hud_persist.rhai");
-    std::fs::write(
-        &script,
-        r#"
+    let path = "bristlebit_test_hud_persist.rhai".to_string();
+    let source = r#"
         fn on_update(id, ctx) { ctx.draw_hud(1, 1, "hp: 10", "White", "Reset"); }
-    "#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    "#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -441,13 +365,11 @@ fn pending_hud_draws_are_cleared_at_the_start_of_a_step_not_by_the_renderer() {
         1,
         "a fresh step must clear stale draws before adding this frame's"
     );
-
-    let _ = std::fs::remove_file(&script);
 }
 
 // ── Tests: Step 3c named animation clips (bristlebit-refactor-plan.md Phase 3) ────
 
-/// Compile `source` to a temp file, attach it to a fresh scripted entity in
+/// Compile `source`, attach it to a fresh scripted entity in
 /// a fresh world, and run one update pass — like `run_source`, but also
 /// hands back the driver entity's own id, which a script with no tag/sprite
 /// of its own (as the clip tests below need) has no other way to recover.
@@ -460,14 +382,11 @@ fn pending_hud_draws_are_cleared_at_the_start_of_a_step_not_by_the_renderer() {
 /// would (correctly, for a script targeting a truly nonexistent id) have
 /// its own `play_clip(id, ...)` call silently no-op.
 fn run_source_with_driver(name: &str, source: &str) -> (World, EntityId, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_clip_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_clip_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -475,7 +394,6 @@ fn run_source_with_driver(name: &str, source: &str) -> (World, EntityId, Vec<Log
     state.world.add_script(driver, Script::new(&path));
 
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&script);
     (state.world, driver, log)
 }
 
@@ -522,20 +440,14 @@ fn clip_finished_reports_true_for_entities_whose_animator_just_finished_this_tic
     // Animator::advance in there, not in the script engine), so this pins
     // just the read side: clip_finished(id) must reflect whatever
     // Animator::just_finished the World already carries into this frame.
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_clip_finished.rhai");
-    std::fs::write(
-        &script,
-        r#"
+    let path = "bristlebit_test_clip_finished.rhai".to_string();
+    let source = r#"
         fn on_update(id, ctx) { ctx.set_global("finished", ctx.clip_finished(id)); }
-    "#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    "#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -563,7 +475,6 @@ fn clip_finished_reports_true_for_entities_whose_animator_just_finished_this_tic
     );
 
     assert_eq!(state.globals.get("finished").and_then(|d| d.as_bool().ok()), Some(true));
-    let _ = std::fs::remove_file(&script);
 }
 
 // ── Tests: 7.5-7 (docs/bristlebit-master-plan.md §5.6) — is_animating tells
@@ -577,22 +488,16 @@ fn run_source_reporting_is_animating(
     name: &str,
     animating_is_self: bool,
 ) -> (Option<bool>, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_is_animating_{}.rhai", name));
-    std::fs::write(
-        &script,
-        r#"
+    let path = format!("bristlebit_test_is_animating_{}.rhai", name);
+    let source = r#"
         fn on_update(id, ctx) {
             ctx.set_global("animating", ctx.is_animating(id));
         }
-    "#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    "#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -617,7 +522,6 @@ fn run_source_reporting_is_animating(
             viewport_size: (80, 24),
         },
     );
-    let _ = std::fs::remove_file(&script);
     (state.globals.get("animating").and_then(|d| d.as_bool().ok()), log)
 }
 
@@ -652,24 +556,18 @@ fn is_animating_is_false_for_an_entity_with_none_playing() {
 
 #[test]
 fn get_spawn_point_resolves_through_the_snapshots_extra_spawns() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_get_spawn_point.rhai");
-    std::fs::write(
-        &script,
-        r#"
+    let path = "bristlebit_test_get_spawn_point.rhai".to_string();
+    let source = r#"
         fn on_update(id, ctx) {
             let p = ctx.get_spawn_point("start");
             ctx.set_global("x", p[0]);
             ctx.set_global("y", p[1]);
         }
-    "#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    "#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -696,5 +594,4 @@ fn get_spawn_point_resolves_through_the_snapshots_extra_spawns() {
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert_eq!(state.globals.get("x").and_then(|d| d.as_float().ok()), Some(3.0));
     assert_eq!(state.globals.get("y").and_then(|d| d.as_float().ok()), Some(4.0));
-    let _ = std::fs::remove_file(&script);
 }

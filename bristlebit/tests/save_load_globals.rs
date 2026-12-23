@@ -126,6 +126,7 @@ fn on_load_runs_on_a_loaded_save_but_on_start_does_not_re_run() {
 
     // Fresh spawn: on_start runs once, on_load never runs.
     let mut sim = Simulation::new(data.clone());
+    sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
     sim.on_start();
 
     assert_eq!(
@@ -142,6 +143,7 @@ fn on_load_runs_on_a_loaded_save_but_on_start_does_not_re_run() {
     let restored = SaveState::from_ron(&ron).expect("SaveState must deserialize");
 
     let mut loaded_sim = Simulation::from_save(data, restored);
+    loaded_sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
     loaded_sim.on_start();
 
     assert_eq!(

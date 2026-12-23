@@ -21,13 +21,6 @@ fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
 }
 
-/// Mirrors `engine_tests.rs`'s own `test_temp_dir()`.
-fn test_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
     let snapshot = Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     engine.run_scripts(
@@ -48,25 +41,21 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
     );
 }
 
-/// Compile `source` to a temp file, attach it to a fresh scripted entity in
+/// Compile `source`, attach it to a fresh scripted entity in
 /// a fresh world, and run one update pass. Returns the world and the log —
 /// mirrors `engine_tests.rs`'s own `run_source`.
 fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_typing_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_typing_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
     state.world.add_script(driver, Script::new(&path));
 
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&script);
     (state.world, log)
 }
 
@@ -77,14 +66,11 @@ fn run_source_with_result(
     name: &str,
     source: &str,
 ) -> (SimState, ScriptUpdateResult, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_typing_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_typing_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -107,7 +93,6 @@ fn run_source_with_result(
             viewport_size: (80, 24),
         },
     );
-    let _ = std::fs::remove_file(&script);
     (state, result, log)
 }
 

@@ -50,6 +50,7 @@ use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::layers::LayerRegistry;
 use bristlebit_sim::level::{ActorRecord, LevelData, TileRecord};
+use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::scheduler::GameplayLoop;
 use bristlebit_sim::scripting::WorldSnapshot;
 use bristlebit_sim::simulation::{Simulation, TickInput};
@@ -240,7 +241,7 @@ fn run_realtime(sim: &mut Simulation, warmup: usize, n_steps: usize) -> Vec<Step
 }
 
 fn bench_realtime_level(path: &str, n_steps: usize) {
-    let Ok(data) = LevelData::load(path) else {
+    let Ok(data) = FsSource.load_level(path) else {
         eprintln!("skipping {path} (not found — run from the repo root)");
         return;
     };
@@ -269,7 +270,7 @@ fn bench_realtime_level(path: &str, n_steps: usize) {
 /// the ones its orders play out in. Also reports how many orders were
 /// carried out in the measured steps.
 fn bench_tactics_watch(path: &str, n_steps: usize) {
-    let Ok(data) = LevelData::load(path) else {
+    let Ok(data) = FsSource.load_level(path) else {
         eprintln!("skipping {path} (not found — run from the repo root)");
         return;
     };
@@ -404,15 +405,12 @@ struct FsSource;
 // An example binary — a tool, not the simulation library — may touch the
 // filesystem; the crate's `disallowed_methods` lint is for the library.
 #[allow(clippy::disallowed_methods)]
-impl bristlebit_sim::level_source::LevelSource for FsSource {
+impl LevelSource for FsSource {
     fn exists(&self, path: &str) -> bool {
         Path::new(path).exists()
     }
     fn read_to_string(&self, path: &str) -> Result<String, String> {
         std::fs::read_to_string(path).map_err(|e| e.to_string())
-    }
-    fn load_level(&self, path: &str) -> Result<LevelData, String> {
-        LevelData::load(path).map_err(|e| e.to_string())
     }
 }
 
@@ -421,7 +419,7 @@ fn bench_real_level(path: &str, n_steps: usize) {
         eprintln!("skipping {} (not found — run from the repo root)", path);
         return;
     }
-    let data = match LevelData::load(path) {
+    let data = match FsSource.load_level(path) {
         Ok(d) => d,
         Err(e) => {
             eprintln!("skipping {}: {}", path, e);

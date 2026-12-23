@@ -14,6 +14,7 @@ mod ui_draw;
 mod outcome;
 mod overlay_draw;
 mod render; // Step 9.6-3
+mod script_watch;
 
 use std::collections::BTreeMap;
 
@@ -39,6 +40,7 @@ use render::{
     flipped_src, sprite_size, ClipFrame,
 };
 pub use render::{DrawCommand, DrawList, Space};
+pub(crate) use script_watch::ScriptWatch;
 // `resolve_exit_path` moved into `bristlebit-sim`'s `simulation` module (Phase
 // 5.5, docs/bristlebit-phase5.5-plan.md Part 2) — every real caller
 // (`Simulation::do_on_start`, its exit-tile resolution) is sim-side now.
@@ -148,12 +150,8 @@ const RENDER_RNG_SEED_OFFSET: u64 = 0x2545F4914F6CDD1D;
 
 impl PlayState {
     fn new_with_sim(mut sim: Simulation, seed: u64) -> Self {
-        // Step 7.5-9 (docs/bristlebit-master-plan.md §5.6, R17 fix): every
-        // real `PlayState` gets a working, disk-backed `LevelSource`
-        // unconditionally — `Simulation`'s own default (`NullLevelSource`)
-        // does no I/O at all, which is correct for `bristlebit-sim` in
-        // isolation but wrong for an actual running game, which needs
-        // level transitions and node-graph tiles to really resolve.
+        // The disk, with paths as they are, so that a test can play a level
+        // without a project. A session gives its project's files (`set_files`).
         sim.set_level_source(Box::new(crate::level_source::FsLevelSource));
         let view = crate::project::default_view();
         let (view_w, view_h) = crate::project::view_in_cells(view);
@@ -203,6 +201,16 @@ impl PlayState {
         &mut self.sim.state
     }
 
+    /// The project's files, for scripts, levels and saves. Before `on_start`.
+    pub(crate) fn set_files(&mut self, files: crate::level_source::ProjectFiles) {
+        self.sim.set_level_source(Box::new(files));
+    }
+
+    /// Adds a line to the script log, for what goes wrong around the game.
+    pub(crate) fn log(&mut self, entry: LogEntry) {
+        self.script_log.push(entry);
+    }
+
     /// Step 9-1: this run is an editor preview (F5), so the pause menu's
     /// Back to Editor row (`return_to_editor`) is offered and works.
     pub fn set_editor_preview(&mut self, on: bool) {
@@ -238,7 +246,7 @@ impl PlayState {
 
     /// Step 9-5: every project play setting at once — pixels per unit, the
     /// turn model, the view size and the world cell (`set_world_cell`, play/camera_ctl.rs).
-    /// What `bristlebit-app` calls; the single setters stay for tests.
+    /// What `PlaySession` calls; the single setters stay for tests.
     pub fn apply_play_settings(&mut self, settings: &crate::project::PlaySettings) {
         self.set_pixels_per_unit(settings.pixels_per_unit);
         self.sim.set_gameplay_loop(settings.gameplay_loop);

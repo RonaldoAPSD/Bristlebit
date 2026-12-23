@@ -274,14 +274,8 @@ pub struct Simulation {
     /// Step 9.5-3: how many turns one step may resolve while the next
     /// actor due is AI (project setting; 1 = one actor per step, as ever).
     ai_turns_per_step: u32,
-    /// Step 7.5-9 (docs/bristlebit-master-plan.md §5.6, R17 fix): the one
-    /// seam through which this `Simulation` can ever touch a file — see
-    /// `LevelSource`'s own doc comment (level_source.rs) for why the
-    /// default is a working-nothing `NullLevelSource`, not real disk
-    /// access, and `set_level_source`'s own doc comment for who's expected
-    /// to override it.
-    /// Step 9-6: an `Rc` (was a `Box`) so the script engine can share it
-    /// to resolve the paths scripts pass to `set_script`/`set_texture`.
+    /// The only way this game reaches a file (level_source.rs). An `Rc`,
+    /// because the script engine reads scripts through the same one.
     level_source: Rc<dyn LevelSource>,
     /// Step 9-1: this run was started from the editor (F5).
     editor_preview: bool,
@@ -359,26 +353,34 @@ impl Simulation {
         }
     }
 
-    /// Sets what `LevelSource` a level transition or a node-graph tile's
-    /// script-source combine reads through — a setter, not a constructor
-    /// parameter, same reasoning `set_turn_model`/`set_pixels_per_unit`
-    /// give: `Simulation::new`/`from_save` take only a `LevelData`/
-    /// `SaveState`. Unlike those two, though, this ISN'T an optional
-    /// per-project override — a real game always needs a working one
-    /// (`bristlebit::play::PlayState` wires up its own `FsLevelSource`
-    /// unconditionally, in `new_with_sim`), and a test that exercises
-    /// level transitions needs to supply its own (`bristlebit/tests/
-    /// common/mod.rs`'s `TurnHarness` does the same). Every OTHER test —
-    /// the majority, which never touches a level transition or a
-    /// node-graph tile — needs nothing here at all; `NullLevelSource`'s
-    /// own "reports not found" behavior is exactly what those tests
-    /// already expect from a level exit that was never meant to resolve
-    /// (e.g. `actor_physics.rs`'s deliberately-bogus `"unused.level"`).
+    /// Gives this game its files. Every real game needs this before
+    /// `on_start`: `bristlebit::play::PlayState` does it for play mode. Without
+    /// it no script, level or tileset is found, which suits only tests that use
+    /// none of them.
     pub fn set_level_source(&mut self, source: Box<dyn LevelSource>) {
         self.level_source = Rc::from(source);
         // Step 9-6: scripts' own paths resolve the same way the level's do.
         self.script_engine
             .set_path_resolver(self.level.path.clone(), Rc::clone(&self.level_source));
+    }
+
+    /// The script files this game is running, for whoever watches them for
+    /// changes. This crate has no clock and opens no files, so it cannot.
+    pub fn script_files(&self) -> Vec<String> {
+        self.script_engine.script_files()
+    }
+
+    /// Whether the script file at `path` is running from exactly this text.
+    pub fn is_script_running(&self, path: &str, text: &str) -> bool {
+        self.script_engine.is_compiled_from(path, text)
+    }
+
+    /// Puts a changed script file into the running game, between two ticks.
+    /// `text` is what the file holds now. Returns what there is to report.
+    pub fn reload_script(&mut self, path: &str, text: &str) -> Vec<LogEntry> {
+        let mut logs = Vec::new();
+        self.script_engine.reload(path, text, &mut self.state, &mut logs);
+        logs
     }
 
     /// A small forwarding helper so `resolve_exit_path`'s injected `exists`

@@ -189,7 +189,7 @@ impl PrefsStore {
                 }
                 match ron::ser::to_string_pretty(prefs, ron::ser::PrettyConfig::default()) {
                     Ok(text) => {
-                        if let Err(e) = bristlebit_sim::save::write_file(path.as_path(), text) {
+                        if let Err(e) = bristlebit::files::write_file(path.as_path(), text) {
                             eprintln!(
                                 "[prefs] couldn't write '{}' ({e}) — not saved",
                                 path.display()

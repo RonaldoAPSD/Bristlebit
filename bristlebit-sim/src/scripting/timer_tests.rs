@@ -36,28 +36,14 @@ fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
 }
 
-/// Mirrors `engine_tests.rs`'s own `test_temp_dir()` (7A-8) — duplicated for
-/// the same reason `test_layers()` is.
-fn test_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 #[test]
 fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_timer_decay.rhai");
-    std::fs::write(
-        &script,
-        r#"fn on_update(id, ctx) { ctx.set_global("done", ctx.timer_done("t")); }"#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = "bristlebit_test_timer_decay.rhai".to_string();
+    let source = r#"fn on_update(id, ctx) { ctx.set_global("done", ctx.timer_done("t")); }"#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -123,20 +109,16 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
         Some(true),
         "must report done once decay carries it to zero or below"
     );
-
-    let _ = std::fs::remove_file(&script);
 }
 
 #[test]
 fn despawn_removes_the_entitys_timers() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_despawn_timer_cleanup.rhai");
-    std::fs::write(&script, "fn on_update(id, ctx) { ctx.despawn(id); }\n").unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = "bristlebit_test_despawn_timer_cleanup.rhai".to_string();
+    let source = "fn on_update(id, ctx) { ctx.despawn(id); }\n";
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -165,26 +147,16 @@ fn despawn_removes_the_entitys_timers() {
         !state.timers.contains_key(&entity),
         "a despawned entity's timers must not leak forever"
     );
-    let _ = std::fs::remove_file(&script);
 }
 
 #[test]
 fn hot_reload_clears_only_the_reloaded_scripts_entities_timers() {
-    let mut script_a = test_temp_dir();
-    script_a.push("bristlebit_test_hot_reload_timer_a.rhai");
-    std::fs::write(&script_a, "fn on_update(id, ctx) {}\n").unwrap();
-
-    let mut script_b = test_temp_dir();
-    script_b.push("bristlebit_test_hot_reload_timer_b.rhai");
-    std::fs::write(&script_b, "fn on_update(id, ctx) {}\n").unwrap();
-
-    let path_a = script_a.to_string_lossy().to_string();
-    let path_b = script_b.to_string_lossy().to_string();
+    let (path_a, path_b) = ("a.rhai".to_string(), "b.rhai".to_string());
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path_a, &mut log));
-    assert!(engine.compile(&path_b, &mut log));
+    assert!(engine.compile_str(&path_a, "fn on_update(id, ctx) {}", &mut log));
+    assert!(engine.compile_str(&path_b, "fn on_update(id, ctx) {}", &mut log));
 
     let mut state = SimState::new(42);
     let entity_a = state.world.spawn();
@@ -195,8 +167,7 @@ fn hot_reload_clears_only_the_reloaded_scripts_entities_timers() {
     state.timers.entry(entity_a).or_default().insert("t".to_string(), TimerState::Running(5.0));
     state.timers.entry(entity_b).or_default().insert("t".to_string(), TimerState::Running(5.0));
 
-    engine.mod_times.insert(path_a.clone(), std::time::SystemTime::UNIX_EPOCH);
-    engine.check_hot_reload(&mut state, &mut log);
+    engine.reload(&path_a, "fn on_update(id, ctx) { }", &mut state, &mut log);
 
     assert!(
         !state.timers.contains_key(&entity_a),
@@ -206,9 +177,6 @@ fn hot_reload_clears_only_the_reloaded_scripts_entities_timers() {
         state.timers.contains_key(&entity_b),
         "an unrelated entity's timers must survive another script's hot-reload"
     );
-
-    let _ = std::fs::remove_file(&script_a);
-    let _ = std::fs::remove_file(&script_b);
 }
 
 /// The core D22 regression: before this step, `timer_done`'s first `true`
@@ -220,18 +188,12 @@ fn hot_reload_clears_only_the_reloaded_scripts_entities_timers() {
 /// isolates the fire -> consume -> stays-consumed transition itself.
 #[test]
 fn timer_done_returns_true_exactly_once_not_forever() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_timer_exactly_once.rhai");
-    std::fs::write(
-        &script,
-        r#"fn on_update(id, ctx) { ctx.set_global("done", ctx.timer_done("t")); }"#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = "bristlebit_test_timer_exactly_once.rhai".to_string();
+    let source = r#"fn on_update(id, ctx) { ctx.set_global("done", ctx.timer_done("t")); }"#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -271,7 +233,6 @@ fn timer_done_returns_true_exactly_once_not_forever() {
         "D22: must NOT report done again on a second check — the pre-7.5-8 sentinel bug made \
          this read true forever"
     );
-    let _ = std::fs::remove_file(&script);
 }
 
 /// The other half of D22: `cancel_timer` must actually stop `timer_done`
@@ -279,18 +240,12 @@ fn timer_done_returns_true_exactly_once_not_forever() {
 /// were the same stored value, so cancelling did nothing observable.
 #[test]
 fn cancel_timer_prevents_timer_done_from_ever_firing() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_timer_cancel.rhai");
-    std::fs::write(
-        &script,
-        r#"fn on_update(id, ctx) { ctx.set_global("done", ctx.timer_done("t")); }"#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = "bristlebit_test_timer_cancel.rhai".to_string();
+    let source = r#"fn on_update(id, ctx) { ctx.set_global("done", ctx.timer_done("t")); }"#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -323,5 +278,4 @@ fn cancel_timer_prevents_timer_done_from_ever_firing() {
         Some(false),
         "D22: a cancelled timer must never report done"
     );
-    let _ = std::fs::remove_file(&script);
 }

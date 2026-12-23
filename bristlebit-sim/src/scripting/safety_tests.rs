@@ -25,14 +25,6 @@ fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
 }
 
-/// Mirrors `engine_tests.rs`'s own `test_temp_dir()` (7A-8) — duplicated for
-/// the same reason `test_layers()` is.
-fn test_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
 /// Mirrors `engine_tests.rs`'s own `run_scripts_once` — duplicated for the
 /// same reason `test_layers()` is; this file has no access to that one
 /// (private to `engine_tests.rs`'s own module).
@@ -58,21 +50,17 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
 
 /// Mirrors `engine_tests.rs`'s own `run_source`.
 fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_safety_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_safety_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
     state.world.add_script(driver, Script::new(&path));
 
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&script);
     (state.world, log)
 }
 
@@ -83,14 +71,11 @@ fn run_source(name: &str, source: &str) -> (World, Vec<LogEntry>) {
 /// own doc comment (engine_tests.rs) gives — R10's ghost-entity guard in
 /// `apply_ctx` treats "has a Transform" as "exists."
 fn run_source_with_engine(name: &str, source: &str) -> (SimState, EntityId, Vec<LogEntry>) {
-    let mut script = test_temp_dir();
-    script.push(format!("bristlebit_test_safety_{}.rhai", name));
-    std::fs::write(&script, source).unwrap();
-    let path = script.to_string_lossy().to_string();
+    let path = format!("bristlebit_test_safety_{}.rhai", name);
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
@@ -98,7 +83,6 @@ fn run_source_with_engine(name: &str, source: &str) -> (SimState, EntityId, Vec<
     state.world.add_script(driver, Script::new(&path));
 
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&script);
     (state, driver, log)
 }
 
@@ -257,11 +241,8 @@ fn detect_collisions_does_not_panic_when_a_collider_has_a_nan_position() {
 
 #[test]
 fn clear_all_persistent_empties_a_populated_store() {
-    let mut script = test_temp_dir();
-    script.push("bristlebit_test_safety_clear_all_persistent.rhai");
-    std::fs::write(
-        &script,
-        r#"
+    let path = "bristlebit_test_safety_clear_all_persistent.rhai".to_string();
+    let source = r#"
         fn on_update(id, ctx) {
             if ctx.has_global("phase2") {
                 ctx.clear_all_persistent();
@@ -271,14 +252,11 @@ fn clear_all_persistent_empties_a_populated_store() {
                 ctx.set_global("phase2", true);
             }
         }
-    "#,
-    )
-    .unwrap();
-    let path = script.to_string_lossy().to_string();
+    "#;
 
     let mut engine = ScriptEngine::new(test_layers());
     let mut log = Vec::new();
-    assert!(engine.compile(&path, &mut log));
+    assert!(engine.compile_str(&path, source, &mut log));
 
     let mut state = SimState::new(42);
     let entity = state.world.spawn();
@@ -324,8 +302,6 @@ fn clear_all_persistent_empties_a_populated_store() {
         },
     );
     assert!(state.persistent.is_empty(), "clear_all_persistent must empty the real store");
-
-    let _ = std::fs::remove_file(&script);
 }
 
 // ── R10: set_tag/play_clip on a missing entity must not create one ─────────

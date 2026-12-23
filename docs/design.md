@@ -1,7 +1,7 @@
 # Bristlebit design
 
 How the engine is built, what is changing, and the rules it must keep.
-**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6 and steps 1-5 to 1-8. When a step changes the
+**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6 and steps 1-5 to 1-9. When a step changes the
 design, update this file in the same commit.
 
 - "Today" sections describe the code as it is.
@@ -21,7 +21,7 @@ Four crates, about 68,000 lines with tests. An arrow means "depends on", and not
 flowchart TD
   app["bristlebit-app<br/>starts the program, switches editor and play"]
   editor["bristlebit-editor<br/>level grid, scripts, tilesets, clips, export"]
-  engine["bristlebit<br/>main loop, renderer, input, audio, PlayState"]
+  engine["bristlebit<br/>main loop, renderer, input, audio, PlaySession"]
   sim["bristlebit-sim<br/>World, Simulation, ScriptEngine, content formats"]
   app --> editor
   app --> engine
@@ -60,6 +60,9 @@ flowchart TD
 - **One clock.** `StepClock` turns frames of any length into ticks. A frame runs none, one or several,
   and at most 8, so a long hitch is dropped and not made up for. A level that is being left gets no
   more ticks.
+- **One session runs every game** (step 1-9). `PlaySession` (`bristlebit/src/session.rs`) goes from level to
+  level and into saved games, for the editor's preview, a level file and an exported game alike. The three
+  differ in two answers, in `Launch`: is there an editor to go back to, and are changed scripts picked up.
 - **Players change the game only through orders** (step 1-7). `read_players` turns the keyboard and
   mouse of this computer into `PlayerOrders`: menu keys, menus opened, and commands. It runs `on_input`,
   which can only submit, handle its own menus and change the screen. `tick_with` carries out everyone's
@@ -94,6 +97,10 @@ Since step 1-5 a running game is one struct, `SimState` (`bristlebit-sim/src/sta
 - **Passes borrow, then give back.** A script pass takes the maps out of `SimState`, and `apply_ctx` puts them back. `ScriptEngine` keeps nothing of the game between passes.
 - **Persistent values go from level to level** through `GameState::take_persistent`. Everything else in `SimState` starts fresh with each level.
 - **The random stream is our own code** (`random.rs`). It gives the same numbers as the library generator used before, which could not be saved.
+- **Files belong to the host** (step 1-9). The simulation asks its `LevelSource` for every level, script,
+  tileset and save, and opens none itself. In a real game that is `ProjectFiles`
+  (`bristlebit/src/level_source.rs`): saves go in the project's folder, and in a preview the level being
+  edited stands in for its file, saved or not. `bristlebit/src/files.rs` does the reading and writing.
 - **Old saves:** a save with no version number is brought up to date in `save.rs`. Format 1 (steps 1-5 and 1-6) had one set of menus, which become player 0's. One from a newer version is refused, and the running game carries on.
 - **The check:** `bristlebit/tests/save_and_continue.rs` plays the roguelike and Ember Front on for 500 ticks from a save, next to a game that was never saved, and compares every value.
 
@@ -104,11 +111,10 @@ A script call reads and writes in two halves:
 
 ## Where the design strains
 
-Three weak points explain most of the open defects. Five more are gone: state without a single owner in step 1-5, a step split across crates with two clocks in step 1-6, rules that knew who was at the keyboard and menus shared by the whole game in step 1-7, and rules that could see the screen in step 1-8. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
+Two weak points explain most of the open defects. Six more are gone: state without a single owner in step 1-5, a step split across crates with two clocks in step 1-6, rules that knew who was at the keyboard and menus shared by the whole game in step 1-7, rules that could see the screen in step 1-8, and two copies of the play loop in step 1-9. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
 
 | Weak point | What it causes |
 | --- | --- |
-| **Two copies of the play loop.** The editor and the standalone game each load levels and saves separately. | Every fix is needed twice, as R123 and R124 were in 1-2 |
 | **An entity can be described three ways:** `TileRecord`, `PlayerRecord`, and script spawn calls. | No clean home for a large cast of units |
 | **The editor has no idea of a "document".** `EditorState` has 95 fields, and the unsaved flag is set by hand in 65 places. Since 1-2, `questions.rs` lists what is unsaved and asks | A resize forgot part of what it had to undo (R132, fixed in 1-3) |
 
@@ -143,7 +149,7 @@ flowchart TD
 
 ### Around the core: each one stands alone
 
-**5. One `PlaySession`, with files on the host side.** The editor preview and the standalone game share one object that starts, loads and switches levels. It loads the next level fully before letting go of the current one. All reading goes through `LevelSource`. Saving already goes through `save::write_file`, which uses a temporary file and a rename (1-2). *Closes R141.*
+**5. One `PlaySession`, with files on the host side.** The editor preview and the standalone game share one object that starts, loads and switches levels. It loads the next level fully before letting go of the current one. All reading and saving goes through `LevelSource`. *Done in step 1-9; closed R141.* `bristlebit/tests/play_session.rs` plays one game as a preview, as a level file and as an exported game, and compares everything a save holds.
 
 **6. Entity definitions.** One named record describes a thing: sprite, collider, script, stats, team. A placed tile, the player start and `ctx.spawn("goblin", x, y)` all point at it, with optional overrides. This is the unit catalogue and most of prefabs.
 
@@ -364,7 +370,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 | --- | --- |
 | No looping over a `HashMap` or `HashSet`; lookups are fine | `bristlebit-sim/clippy.toml`, review |
 | Random numbers come only from the seeded generator | `bristlebit-sim/Cargo.toml` leaves out system randomness |
-| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; script loading and saves still break this until 1-9, and scripts can still call `timestamp()` and `sleep()` until 1-10 (R180) |
+| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; no file in the crate is exempt since 1-9. Scripts can still call `timestamp()` and `sleep()` until 1-10 (R180) |
 | No `sin`, `cos`, `atan2`, `exp` or `powf`; use `math::atan2_approx` | Review |
 | Sort floats with `total_cmp` | Review |
 | Drawing never affects the rules | `TickInput` has no window or camera in it; `bristlebit/tests/camera_script.rs` |
@@ -392,7 +398,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 ### The editor never loses work
 
 - Anything that destroys work asks first: `ask_to_save` for unsaved changes, `request_level_name` for a name in use.
-- Levels, scripts, palettes, clips, tilesets, settings and saves are written with `save::write_file`, so a crash part-way keeps the old file. Copied images and exported games are not.
+- Levels, scripts, palettes, clips, tilesets, settings and saves are written with `files::write_file`, so a crash part-way keeps the old file. Copied images and exported games are not.
 - Clicks, focus and the wheel go to the panel `PanelManager::panel_at` names, which is always one the user can see.
 - Clicks on menus and panels never reach the canvas.
 - Panels never draw over open menus.

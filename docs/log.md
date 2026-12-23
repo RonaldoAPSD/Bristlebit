@@ -22,6 +22,33 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-9 One play session, 2026-12-23, done
+
+- **Changed:** F5, a level file and an exported game all run on one object, `PlaySession`. The simulation opens
+  no files at all: levels, scripts and saves go through its `LevelSource` (R141). `check.ps1`, `check.sh` and
+  `clippy.toml` now refuse any file access in that crate, with no exceptions.
+- **Decided (Pichu):** saves go in the project's folder, and older ones are still found where the program was
+  started (R187). Exported games do not watch their scripts. F5 plays unsaved edits also after a restart or on
+  the way back into the level (R186). `API_VERSION` stays 9; the level and save formats are unchanged.
+- **Found on the way, fixed:** the Console got the script log of only the last level of a preview (R188), and a
+  mistake in a changed script was reported twice a second (R189).
+- **Checked:** 864 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings, and 20 fewer
+  kinds of them. `play_session.rs` plays one game as a preview, a level file and an export, and compares
+  everything a save holds. Breaking any one of ten parts makes a test fail.
+  On Windows, by screenshot: Continue on copies of Pichu's two old saves, a new RPG save in its project's
+  folder, F5 with an unsaved tile through a restart and a load, back to the editor, the shooter laid out as an
+  export, and Ember Front's first screens. File > Export Game itself was not clicked. Speed was not measured,
+  and **Linux was not tested.**
+- **Try by hand** (also in the checklist, section 13, "Step 1-9"):
+  1. Change a level without saving, press F5, and restart it or walk out and back in.
+  2. Edit a script while the game runs from F5, once with a mistake in it.
+  3. Continue your old roguelike and RPG games, then save again.
+  4. Export a demo, play it, save, close it and Continue.
+- **Not done:** nothing. Found and left: R185 (moving a game's folder breaks its saves), for 7-2.
+- **Next chat should know:** 1-10 is next. `LevelData::load` and `save` need the prelude or
+  `bristlebit::files::OnDisk`. A test that runs scripts must call `set_level_source`. After Shift+F5 (play from
+  the cursor), a restart begins at the cursor again. 1-12 can use `PlaySession` and `standalone.rs` as they are.
+
 ### 1-8 Fixed view size, 2026-12-23, done
 
 - **Changed:** a project says how much of the game a player sees (`view` in `project.ron`, "View size" in

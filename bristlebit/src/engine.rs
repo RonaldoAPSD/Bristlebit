@@ -32,13 +32,14 @@ use window::{EventPump, WindowInit};
 
 // ── Mode transition ───────────────────────────────────────────────────────────
 
-/// The five app-level variants (`ToPlay`..`ToStart`) are NOT handled by
-/// `Engine::run` itself — it returns them to the caller (`bristlebit-app/src/
-/// app.rs`), which decides what the stack does next. In particular `ToPlay`
-/// does NOT replace the editor: `app.rs` pushes the new `PlayState` ON TOP of
-/// the still-live `EditorState` (so its grid/undo/panels survive the preview)
-/// and `ToEditor` pops back down to it — see R51 (docs/bristlebit-master-plan.md
-/// §3.2) for what that stacking meant for rendering.
+/// What a state wants next. `Engine::run` deals with `Push`, `Pop` and `Quit`,
+/// and returns the rest to its caller (`bristlebit-app`), which decides what
+/// goes on the stack.
+///
+/// `ToPlay` from the editor does not replace it: the game goes on top of it,
+/// so that its undo steps and panels are still there afterwards, and
+/// `ToEditor` goes back down to it (R51). `ToPlay` and `LoadGame` from a
+/// running level never get this far: its `PlaySession` carries them out.
 ///
 /// One is made per change of state, so the size of a save in it does not matter.
 #[allow(clippy::large_enum_variant)]
@@ -121,6 +122,12 @@ pub trait GameState {
     /// Whether this state has a transition waiting to be taken, and so must
     /// not run another tick (`sim::run_frame`).
     fn is_leaving(&self) -> bool {
+        false
+    }
+    /// Whether this state has just begun something new by itself, such as the
+    /// next level of a game. Asked once a frame (`sim::run_frame`). The time
+    /// that took is then not made up for, and a tick runs at once.
+    fn take_restart(&mut self) -> bool {
         false
     }
     fn render(&mut self, ctx: RenderContext);

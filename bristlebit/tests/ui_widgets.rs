@@ -23,6 +23,7 @@ impl H {
         let mut data = LevelData::empty(20, 10);
         data.player.script = Some(path.to_string_lossy().into_owned());
         let mut sim = Simulation::new(data);
+        sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
         sim.set_view_size((40.0, 20.0));
         let logs = sim.on_start();
         H { sim, logs }
@@ -206,7 +207,7 @@ fn on_update(id, ctx) {{
     h.step(&[]);
     h.step(&["down"]);
     h.step(&[]);
-    let save = SaveState::load_from_file(&save).expect("saved");
+    let save = SaveState::load(&save).expect("saved");
     let (_, menu) =
         save.state.ui.active_menu(h.sim.local_players()).expect("the menu is in the save");
     assert_eq!((menu.items.len(), menu.selected), (2, 1));

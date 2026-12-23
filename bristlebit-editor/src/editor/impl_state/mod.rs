@@ -15,6 +15,7 @@ use super::ui::{bresenham, transform_offset, ToolbarAction};
 use super::EditorMode;
 use super::EditorState;
 use bristlebit::engine::Transition;
+use bristlebit::files::OnDisk;
 use bristlebit_sim::scripting::LogEntry;
 use std::collections::VecDeque;
 
@@ -508,7 +509,7 @@ impl EditorState {
             if self.script_trailing_newline {
                 content.push_str(self.script_eol);
             }
-            if let Err(e) = bristlebit_sim::save::write_file(&path, content) {
+            if let Err(e) = bristlebit::files::write_file(&path, content) {
                 self.console_log.push(LogEntry::error(format!("Failed to save script: {}", e)));
                 self.save_message = Some(format!("Save FAILED: {}", e));
                 self.save_message_timer = 0;

@@ -3,6 +3,7 @@
 // put a level under a name that may already belong to another one, so they
 // share one check: a name in use is never taken without asking first.
 
+use bristlebit::files::OnDisk;
 use std::path::Path;
 
 use super::super::grid::LevelGrid;

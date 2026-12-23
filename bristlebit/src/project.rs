@@ -268,7 +268,7 @@ impl ProjectData {
         let path = format!("{}/project.ron", folder);
         let config = ron::ser::PrettyConfig::new().depth_limit(2).new_line("\n".to_string());
         let text = ron::ser::to_string_pretty(self, config)?;
-        bristlebit_sim::save::write_file(path, text)?;
+        crate::files::write_file(path, text)?;
         Ok(())
     }
 

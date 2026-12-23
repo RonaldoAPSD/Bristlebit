@@ -16,15 +16,10 @@
 
 use super::*;
 use crate::components::{Script, Transform};
+use crate::level_source::LevelSource;
 
 fn test_layers() -> crate::layers::LayerRegistry {
     crate::layers::LayerRegistry::new(&["solid".to_string()])
-}
-
-fn test_temp_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut Vec<LogEntry>) {
@@ -47,11 +42,25 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
     );
 }
 
-fn write_script(name: &str, source: &str) -> String {
-    let mut path = test_temp_dir();
-    path.push(format!("bristlebit_test_set_script_{}.rhai", name));
-    std::fs::write(&path, source).unwrap();
-    path.to_string_lossy().to_string()
+/// Scripts by path. `set_script` finds the file it names through the
+/// `LevelSource`, so these tests have to give the engine one.
+struct Scripts(BTreeMap<String, String>);
+
+impl LevelSource for Scripts {
+    fn exists(&self, path: &str) -> bool {
+        self.0.contains_key(path)
+    }
+    fn read_to_string(&self, path: &str) -> Result<String, String> {
+        self.0.get(path).cloned().ok_or_else(|| "no such file".to_string())
+    }
+}
+
+/// An engine that can find `scripts`, each a path and its text.
+fn engine_with(scripts: &[(&str, &str)]) -> ScriptEngine {
+    let files = scripts.iter().map(|(p, text)| (p.to_string(), text.to_string())).collect();
+    let mut engine = ScriptEngine::new(test_layers());
+    engine.set_path_resolver(String::new(), Rc::new(Scripts(files)));
+    engine
 }
 
 /// The core contract: `set_script` attaches immediately (via `apply_ctx`,
@@ -63,36 +72,26 @@ fn write_script(name: &str, source: &str) -> String {
 /// same next call `on_start` does, once `world.scripts` already lists it.
 #[test]
 fn set_script_attaches_this_pass_but_on_start_waits_for_the_next_one() {
-    let path_b = write_script(
-        "target",
-        r#"
+    let target = r#"
         fn on_start(id, ctx) { ctx.set_global("b_on_start_ran", true); }
         fn on_update(id, ctx) { ctx.set_global("b_on_update_ran", true); }
-    "#,
-    );
-    let path_driver = write_script(
-        "driver",
-        &format!(
-            r#"
-        fn on_update(id, ctx) {{
-            if ctx.find_by_tag("target") == -1 {{
+    "#;
+    let driver = r#"
+        fn on_update(id, ctx) {
+            if ctx.find_by_tag("target") == -1 {
                 let e = ctx.spawn_entity("B", 0.0, 0.0, "target");
-                ctx.set_script(e, "{path_b}");
-            }}
-        }}
-    "#,
-            path_b = path_b.replace('\\', "\\\\")
-        ),
-    );
-
-    let mut engine = ScriptEngine::new(test_layers());
+                ctx.set_script(e, "target.rhai");
+            }
+        }
+    "#;
+    let mut engine = engine_with(&[("target.rhai", target), ("driver.rhai", driver)]);
     let mut log = Vec::new();
-    assert!(engine.compile(&path_driver, &mut log));
+    assert!(engine.compile("driver.rhai", &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
     state.world.add_transform(driver, Transform::new(0.0, 0.0));
-    state.world.add_script(driver, Script::new(&path_driver));
+    state.world.add_script(driver, Script::new("driver.rhai"));
 
     // Pass 1: driver spawns B and calls set_script on it.
     run_scripts_once(&mut engine, &mut state, &mut log);
@@ -112,8 +111,6 @@ fn set_script_attaches_this_pass_but_on_start_waits_for_the_next_one() {
     // in this one call, since state.world.scripts already lists B by the time
     // this pass's own `scripted` snapshot is built.
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&path_b);
-    let _ = std::fs::remove_file(&path_driver);
     assert!(log.is_empty(), "unexpected script log after pass 2: {:?}", log);
     assert!(
         state.waiting_for_on_start.is_empty(),
@@ -126,27 +123,18 @@ fn set_script_attaches_this_pass_but_on_start_waits_for_the_next_one() {
 /// create a `Script` component out of nowhere.
 #[test]
 fn set_script_on_a_nonexistent_entity_is_a_no_op() {
-    let path = write_script("unused", "fn on_update(id, ctx) {}\n");
-    let driver_path = write_script(
-        "ghost_driver",
-        &format!(
-            r#"fn on_update(id, ctx) {{ ctx.set_script(9999, "{}"); }}"#,
-            path.replace('\\', "\\\\")
-        ),
-    );
-
-    let mut engine = ScriptEngine::new(test_layers());
+    let driver = r#"fn on_update(id, ctx) { ctx.set_script(9999, "unused.rhai"); }"#;
+    let unused = "fn on_update(id, ctx) {}";
+    let mut engine = engine_with(&[("unused.rhai", unused), ("driver.rhai", driver)]);
     let mut log = Vec::new();
-    assert!(engine.compile(&driver_path, &mut log));
+    assert!(engine.compile("driver.rhai", &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
     state.world.add_transform(driver, Transform::new(0.0, 0.0));
-    state.world.add_script(driver, Script::new(&driver_path));
+    state.world.add_script(driver, Script::new("driver.rhai"));
 
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&path);
-    let _ = std::fs::remove_file(&driver_path);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert!(
         !state.world.scripts.contains_key(&9999),
@@ -165,31 +153,22 @@ fn set_script_on_a_nonexistent_entity_is_a_no_op() {
 /// pointing at an AST that doesn't exist.
 #[test]
 fn set_script_with_a_path_that_fails_to_compile_never_attaches() {
-    let missing_path = test_temp_dir().join("bristlebit_test_set_script_does_not_exist.rhai");
-    let driver_path = write_script(
-        "compile_fail_driver",
-        &format!(
-            r#"
-        fn on_update(id, ctx) {{
+    let driver = r#"
+        fn on_update(id, ctx) {
             let e = ctx.spawn_entity("B", 0.0, 0.0, "target");
-            ctx.set_script(e, "{}");
-        }}
-    "#,
-            missing_path.to_string_lossy().replace('\\', "\\\\")
-        ),
-    );
-
-    let mut engine = ScriptEngine::new(test_layers());
+            ctx.set_script(e, "missing.rhai");
+        }
+    "#;
+    let mut engine = engine_with(&[("driver.rhai", driver)]);
     let mut log = Vec::new();
-    assert!(engine.compile(&driver_path, &mut log));
+    assert!(engine.compile("driver.rhai", &mut log));
 
     let mut state = SimState::new(42);
     let driver = state.world.spawn();
     state.world.add_transform(driver, Transform::new(0.0, 0.0));
-    state.world.add_script(driver, Script::new(&driver_path));
+    state.world.add_script(driver, Script::new("driver.rhai"));
 
     run_scripts_once(&mut engine, &mut state, &mut log);
-    let _ = std::fs::remove_file(&driver_path);
 
     assert!(!log.is_empty(), "a nonexistent script path must log a compile error");
     let target = state.world.find_by_tag("target").expect("B should still have spawned");

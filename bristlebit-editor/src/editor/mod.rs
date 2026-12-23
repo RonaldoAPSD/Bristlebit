@@ -1,5 +1,6 @@
 // editor/mod.rs — Level editor core.
 
+use bristlebit::files::OnDisk;
 use std::collections::BTreeMap;
 
 mod accessors;

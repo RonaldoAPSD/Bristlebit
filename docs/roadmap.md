@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-9. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-10. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -79,7 +79,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-6** | One `tick` at 60 a second in both time modes: R125, R128, R148, R169 | A 5-second timer takes 5 seconds at 30, 60 and 144 Hz |
 | `[x]` **1-7** | Player slots that mean the same on every computer, with menus per player: R142, R147. `on_input` can only give orders (`API_VERSION` 8, save format 2) | Two simulations with the slots swapped stay identical |
 | `[x]` **1-8** | Fixed view size with whole-number scaling, and a camera that is part of the game (`API_VERSION` 9). F11 fills the screen in games | A 640×360 project shows the same area at 720p, 1080p, 1440p and 4K |
-| `[ ]` **1-9** | One `PlaySession`; files handled outside the simulation: R141 | The editor preview and the exported game share the same code |
+| `[x]` **1-9** | One `PlaySession`; files handled outside the simulation: R141, and four more: R186 to R189. Saves go in the project's folder | The editor preview and the exported game share the same code |
 | `[ ]` **1-10** | Script API settled: writes in order, errors stop one entity, shared script files: R137, R149 | The four demos run on the new API version |
 | `[ ]` **1-11** | A small UI kit for the editor and for games, with the Inspector rebuilt on it | The Inspector works by mouse and keyboard, and an idle editor draws nothing |
 | `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
@@ -169,7 +169,7 @@ The developer chooses how players connect, for each game. If Phase 6 has to shri
 | Step | Change | Done when |
 | --- | --- | --- |
 | `[ ]` **7-1** | Freeze project, level, save and script formats, with upgrades for older files | A 0.8 project opens in 1.0 |
-| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder, licence notices included, and an optional "Made with Bristlebit" screen that is on by default | It runs on a computer without Bristlebit |
+| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder (R185), licence notices included, and an optional "Made with Bristlebit" screen that is on by default | It runs on a computer without Bristlebit |
 | `[ ]` **7-3** | Help inside the editor, plus the five sample games | Every action has a help entry |
 | `[ ]` **7-4** | README, website or store page, licences for bundled art and sound | A stranger can download and start |
 | `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |

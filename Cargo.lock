@@ -369,7 +369,6 @@ version = "0.5.12"
 dependencies = [
  "bristlebit",
  "bristlebit-editor",
- "rhai",
  "winresource",
 ]
 

@@ -312,7 +312,7 @@ impl TilePalette {
             .separate_tuple_members(true)
             .enumerate_arrays(true);
         let s = ron::ser::to_string_pretty(self, pretty).map_err(|e| e.to_string())?;
-        bristlebit_sim::save::write_file(path, s).map_err(|e| e.to_string())?;
+        bristlebit::files::write_file(path, s).map_err(|e| e.to_string())?;
         Ok(())
     }
 

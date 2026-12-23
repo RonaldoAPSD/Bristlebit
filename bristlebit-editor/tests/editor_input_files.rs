@@ -11,6 +11,7 @@
 
 mod common;
 
+use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit_editor::editor::ui::{MenuKind, ToolKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, TextInputPurpose};

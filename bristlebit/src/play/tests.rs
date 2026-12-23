@@ -7,6 +7,7 @@
 // via `use super::*`.
 
 use super::*;
+use crate::files::OnDisk;
 use bristlebit_sim::components::{Sprite, Transform};
 use bristlebit_sim::world::{EntityId, World};
 

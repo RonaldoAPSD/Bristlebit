@@ -73,32 +73,16 @@ foreach ($file in $simRsFiles) {
     }
 }
 
-# 2b. Filesystem access - std::fs:: calls or Path::...exists() checks. R17
-# fixed at 7.5-9: simulation.rs/spawn.rs now route every file access
-# through Simulation's own LevelSource trait instead of calling std::fs/
-# Path::exists directly - no allowlist needed for them anymore.
-# level.rs/save.rs's own LevelData::load/save and
-# SaveState::load_from_file/save_to_file stay excluded from this scan
-# permanently (not an R17 remnant): those ARE the file format's real
-# load/save entry points, never reachable mid-step from a running
-# simulation, which is the actual hazard this check exists to catch. A
-# blanket "no std::fs anywhere in bristlebit-sim" reading of CLAUDE.md's rule
-# would make loading a level at all forbidden, which was never the intent.
-$fsCheckFiles = $simRsFiles | Where-Object { $_.Name -ne "level.rs" -and $_.Name -ne "save.rs" }
-foreach ($file in $fsCheckFiles) {
-    $hits = Select-String -Path $file.FullName -Pattern "std::fs::|\.exists\(\)"
-    foreach ($hit in $hits) {
-        if (Test-IsCommentLine $hit.Line) { continue }
-        $failures += "$($file.Name):$($hit.LineNumber): new filesystem access in bristlebit-sim (forbidden - CLAUDE.md Determinism)"
-    }
-}
-
-# 2c. Instant::now() / SystemTime::now() - wall-clock time.
+# 2b. Files, folders and clocks. The simulation reaches files only through its
+# LevelSource, and time only by counting ticks. No file is exempt (R141, step
+# 1-9): level.rs and save.rs turn text into data and back, and the disk half is
+# bristlebit/src/files.rs. The pattern takes `fs::` with or without `std::`,
+# because `use std::fs;` is how script loading once went unnoticed here.
 foreach ($file in $simRsFiles) {
-    $hits = Select-String -Path $file.FullName -Pattern "Instant::now\(\)|SystemTime::now\(\)"
+    $hits = Select-String -CaseSensitive -Path $file.FullName -Pattern '\bfs::|\bFile::|OpenOptions|\.exists\(\)|\.is_file\(\)|\.is_dir\(\)|canonicalize|\benv::|SystemTime|Instant\b'
     foreach ($hit in $hits) {
         if (Test-IsCommentLine $hit.Line) { continue }
-        $failures += "$($file.Name):$($hit.LineNumber): wall-clock time in bristlebit-sim (forbidden - CLAUDE.md Determinism)"
+        $failures += "$($file.Name):$($hit.LineNumber): file or clock access in bristlebit-sim (forbidden - go through LevelSource, or count ticks)"
     }
 }
 
