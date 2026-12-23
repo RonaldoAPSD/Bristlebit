@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-2 Lost work and crashes, 2026-12-23, done
+### 1-2 Lost work and crashes, 2026-12-23, done except a Linux check
 
 - **Changed:** closing the window, Close Project, switching level and opening another script ask
   about unsaved work. A level name in use is never taken without asking. New Project refuses a
@@ -35,8 +35,15 @@ When this file passes 20 entries, move the oldest into
 - **Checked:** 767 tests passed and 1 ignored; replay three times; `check.ps1`. On Windows, by
   screenshot: the save box from the editor and from a preview, `quit_game()` in a preview, a taken
   level name, a taken project name, and boxes of absurd sizes. **Linux was not tested.**
-- **Try by hand:** the new lines in sections 3 and 9 of the checklist.
-- **Not done:** R163's fix has never run on Linux, so its row stays, now under 1-14.
+- **Try by hand** (also in the checklist, sections 3 and 9):
+  1. Paint a tile and edit a script, then close the window. Try Escape, a tick box and Save.
+  2. Do the same with Close Project, by opening another level, and by opening another script.
+  3. Close the window during an F5 preview, and use Quit Game in one.
+  4. Give New Level, Rename Level and Save As a name in use. Try all three buttons.
+  5. Make a New Project with a name in use. Open a project whose levels are in subfolders.
+  6. Put the Console in front of an open script, click it and type. The script must not change.
+- **Not done:** stopped at R163. The fix is in `Renderer::new`, but it has no test and has never
+  run on Linux without Vulkan, or on an old computer. Do that with 1-14, then close 1-2.
 - **Next chat should know:** 1-3 is next. Ask before losing work with `ask_to_save`
   (`questions.rs`), and write files with `save::write_file`. HUD positions are signed now.
 

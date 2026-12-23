@@ -129,7 +129,7 @@ flowchart TD
 
 ### Around the core: each one stands alone
 
-**5. One `PlaySession`, with files on the host side.** The editor preview and the standalone game share one object that starts, loads and switches levels. It loads the next level fully before letting go of the current one. All reading goes through `LevelSource`. All writing already goes through `save::write_file`, which uses a temporary file and a rename (1-2). *Closes R141.*
+**5. One `PlaySession`, with files on the host side.** The editor preview and the standalone game share one object that starts, loads and switches levels. It loads the next level fully before letting go of the current one. All reading goes through `LevelSource`. Saving already goes through `save::write_file`, which uses a temporary file and a rename (1-2). *Closes R141.*
 
 **6. Entity definitions.** One named record describes a thing: sprite, collider, script, stats, team. A placed tile, the player start and `ctx.spawn("goblin", x, y)` all point at it, with optional overrides. This is the unit catalogue and most of prefabs.
 
@@ -369,7 +369,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 ### The editor never loses work
 
 - Anything that destroys work asks first: `ask_to_save` for unsaved changes, `request_level_name` for a name in use.
-- Every file is saved with `save::write_file`, so a crash part-way keeps the old one.
+- Levels, scripts, palettes, clips, tilesets, settings and saves are written with `save::write_file`, so a crash part-way keeps the old file. Copied images and exported games are not.
 - Clicks, focus and the wheel go to the panel `PanelManager::panel_at` names, which is always one the user can see.
 - Clicks on menus and panels never reach the canvas.
 - Panels never draw over open menus.
