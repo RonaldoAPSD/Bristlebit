@@ -552,8 +552,9 @@ game now starts at the title.
 
 ## 12. Ship it
 
-**File > Export Game...** writes a folder holding the game, your levels,
-`scripts/`, `scenes/` and `assets/`, ready to zip and share.
+**File > Export Game...** writes a folder holding the game, your levels
+and every folder of the project (not hidden ones or save files), ready to
+zip and share.
 
 ---
 

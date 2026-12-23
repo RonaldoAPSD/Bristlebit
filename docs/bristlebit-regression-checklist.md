@@ -72,6 +72,8 @@ place to notice if it doesn't.
       start level instead, from any working directory (R120; 9.5 gate,
       2026-10-01)
 - [✓] `project.ron` written with all four fields (8 gate, 2026-10-01)
+- [ ] `bristlebit main.level`, typed inside a project's folder, plays with
+      that project's settings: a turn-based game stays turn-based (R138)
 - [ ] `BasicRoom` template generates walls, floor, centred spawn
 - [✓] Empty template gives a blank grid (8 gate, 2026-10-01)
 - [✓] Open project lists folders with `project.ron` or any `.level` (8 gate, 2026-10-01)
@@ -366,6 +368,17 @@ Visual scripting stays: roadmap step 1-4 fixes its bugs and 5-4 rebuilds it.
       `add_global`) keeps running (R119)
 - [✓] File > Export Game through the OS folder picker; the exported
       program plays the level
+
+### Step 1-3 — export, Escape, undo, characters
+
+- [ ] Export a project with levels in a subfolder and a `notes.txt`. The
+      Console says SUCCESS and names `notes.txt`; the game plays (R133)
+- [ ] In Emberfall's shop or inn, Escape closes the menu and nothing else;
+      a second Escape opens the pause menu (R131)
+- [ ] Resize a level smaller than its spawn points, then Ctrl+Z: the player
+      and every named spawn are back (R132)
+- [ ] `draw_hud` with "é ñ ─ █" shows those characters, in ASCII games and
+      on tiles; an emoji shows a hollow box (R130)
 
 ### Phase 9.6 — Ember Front, the tactics demo (`cargo run -- demos/tactics/skirmish.level`, Step 9.6-4)
 

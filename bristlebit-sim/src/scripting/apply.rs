@@ -264,6 +264,10 @@ impl ScriptEngine {
         for (name, clip) in clip_defs {
             state.clips.insert(name, clip);
         }
+        // R136: `clear_hud()` also removes what earlier passes drew.
+        if state.clear_hud {
+            self.pending_hud_draws.clear();
+        }
         self.pending_hud_draws.append(&mut state.pending_hud_draws);
         // Step 9.6-3: capped across the whole frame, like one pass's.
         let room = super::overlay::MAX_OVERLAYS.saturating_sub(self.pending_overlays.len());

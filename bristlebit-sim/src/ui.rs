@@ -199,6 +199,14 @@ impl UiModel {
         }
     }
 
+    /// Whether an Escape press right now closes a menu, and so must not also
+    /// open the pause menu (R131). Not for a dialogue box or a menu that
+    /// can't be cancelled: they ignore Escape, and the player must still be
+    /// able to pause or quit there.
+    pub fn escape_closes_menu(&self) -> bool {
+        self.open_dialogue().is_none() && self.active_menu().is_some_and(|(_, m)| m.cancelable)
+    }
+
     /// The keyboard's turn at the open widgets, at the start of a step: the
     /// dialogue box first (it's modal), else the newest open menu. Returns
     /// the step's input with the keys a widget used removed (pressed and

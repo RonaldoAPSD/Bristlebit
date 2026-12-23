@@ -189,6 +189,8 @@ impl EditorState {
                                 before_w: old_w,
                                 before_h: old_h,
                                 before_tiles: lost_tiles,
+                                before_spawn: self.grid.spawn_point,
+                                before_extra_spawns: self.grid.extra_spawns.clone(),
                                 after_w: w,
                                 after_h: h,
                             });

@@ -2,8 +2,8 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R169**. Rows R123 to R142 come from the December 2026 review
-of `842701f`. R166 and R167 were found and fixed in step 1-2. R121 and
+number is **R171**. Rows R123 to R142 come from the December 2026 review
+of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -19,15 +19,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
-| R129 | S2 | Spatial queries use a child's local position, not its world position | `state.rs:207`, `api_spatial.rs` | 1-3 |
-| R130 | S2 | Non-ASCII HUD text and glyphs draw the wrong character | `backend/draw.rs:42`, `:94` | 1-3 |
-| R131 | S2 | Escape closes a menu and opens the pause menu | `play.rs:358` | 1-3 |
-| R132 | S2 | Undoing a level resize loses named spawns and the moved player spawn | `impl_state/mod.rs:185` | 1-3 |
-| R133 | S2 | Export skips folders it does not know and still reports success | `impl_state/export.rs:88` | 1-3 |
-| R134 | S3 | `reachable_within` has no cell limit; a budget of 800 took 766 ms | `api_spatial.rs:471` | 1-3 |
-| R135 | S3 | `act(1.0/0.0)` and `get_path` with huge coordinates panic in debug | `scheduler.rs:149`, `api_spatial.rs:320` | 1-3 |
-| R136 | S3 | In level scripts, `clear_hud()`, `draw_hud` in `on_input`, and `load_level` in `on_start` do nothing | `types.rs:76`, `scripting/engine.rs:483`, `spawn.rs:340` | 1-3 |
-| R138 | S3 | Running `bristlebit main.level` inside a project folder ignores `project.ron` | `main.rs:102`, `project.rs:244` | 1-3 |
+| R169 | S3 | `animate_move` on an entity attached to another starts from its offset, not from where it is on the map, so it flies in from the corner | `scripting/api_animation.rs`, `animate_move` | 1-6 |
 | R143 | S2 | Node graph variables reset to 0 every step | `graph/codegen.rs`, `hoist` | 1-4 |
 | R144 | S2 | A graph that adds to an unset global stops with "Function not found" | `graph/codegen.rs`, Get Global and Get Persistent | 1-4 |
 | R145 | S2 | Wiring a second event to a node silently removes the first wire | `graph/mod.rs`, `add_edge` | 1-4 |
@@ -80,6 +72,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R160 | S3 | The Hierarchy lists only the player and spawns, and stops at the panel's height | `ui/panels/dock.rs`, `draw_hierarchy` | 5-2 |
 | R161 | S4 | The Console cannot scroll back and cuts long messages | `ui/panels/dock.rs`, `draw_console` | 5-2 |
 | R162 | S4 | Palette and Stats open in the same spot, and panel text is not clipped to its panel | `panel/mod.rs`, `PanelManager::new`; `ui/panels/dock.rs` | 1-13 |
+| R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
 | R81 | S4 | Menus can open partly off-screen | `ui/menu.rs`, `ui/panels/chrome.rs` | 5-6 |
 | R83 | S4 | The context menu stores its position in cells, not pixels | `ui/panels/chrome.rs` | 5-6 |
 | R168 | S3 | `bristlebit --editor` with no file opens an unnamed level that saves to `level.level` in the current folder, over any file already there. The help text says it opens the start screen | `bristlebit-app/src/main.rs`; `EditorState::new` | 5-8 |

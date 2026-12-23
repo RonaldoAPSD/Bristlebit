@@ -5,6 +5,8 @@
 // self-contained feature (one `EditorState` method plus its own private
 // recursive-copy helper) with no behavioral change from being its own file.
 
+use std::path::{Path, PathBuf};
+
 use super::super::panel::PanelId;
 use super::EditorState;
 use bristlebit_sim::scripting::LogEntry;
@@ -15,114 +17,161 @@ impl EditorState {
             self.console_log.push(LogEntry::error("Cannot export: No project folder open."));
             return;
         };
+        let picked = rfd::FileDialog::new()
+            .set_title("Export Standalone Game - Pick Destination Folder")
+            .pick_folder();
+        if let Some(out_dir) = picked {
+            self.export_to(Path::new(&project_path), &out_dir);
+        }
+    }
 
-        // Ensure current level is saved first
-        self.save();
+    /// Exports the project into `<out_dir>/<Project>_Export`: everything
+    /// `export_game` does after the folder picker, so it can be tested.
+    ///
+    /// R133: the Console says SUCCESS only if every part worked. Otherwise
+    /// it lists what went wrong, because the game may not run without it.
+    pub(super) fn export_to(&mut self, project: &Path, out_dir: &Path) {
+        self.panels.show(PanelId::Console);
+        let mut problems = Vec::new();
+
+        // The export copies the files on disk, so save the open level first.
+        if !self.save() {
+            problems.push("The open level could not be saved; its old version was used".into());
+        }
 
         #[cfg(debug_assertions)]
         self.console_log.push(LogEntry::warn(
             "Exporting a DEBUG build. For a release build run: cargo build --release, then export from target/release/bristlebit."
         ));
 
-        let picked = rfd::FileDialog::new()
-            .set_title("Export Standalone Game - Pick Destination Folder")
-            .pick_folder();
-
-        if let Some(out_dir) = picked {
-            let project_name = std::path::Path::new(&project_path)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "MyGame".to_string());
-
-            let export_root = out_dir.join(format!("{}_Export", project_name));
-            if let Err(e) = std::fs::create_dir_all(&export_root) {
-                self.console_log
-                    .push(LogEntry::error(format!("Export failed (create dir): {}", e)));
-                return;
-            }
-
-            // 1. Copy executable
-            if let Ok(exe_path) = std::env::current_exe() {
-                let mut target_exe = export_root.join(&project_name);
-                if cfg!(windows) {
-                    target_exe.set_extension("exe");
-                }
-                if let Err(e) = std::fs::copy(&exe_path, &target_exe) {
-                    self.console_log.push(LogEntry::warn(format!(
-                        "Executable copy failed: {}. You may need to copy it manually.",
-                        e
-                    )));
-                }
-            }
-
-            // 2–3. The project's own files — `copy_project_files` below
-            // (Step 9-6 split it out so it's testable without the OS
-            // folder picker above).
-            let warnings = copy_project_files(std::path::Path::new(&project_path), &export_root);
-            self.console_log.extend(warnings.into_iter().map(LogEntry::warn));
-
-            // 4. Create .standalone marker
-            if let Err(e) = std::fs::write(export_root.join(".standalone"), "") {
-                self.console_log.push(LogEntry::error(format!("Failed to create marker: {}", e)));
-            } else {
-                self.console_log
-                    .push(LogEntry::info(format!("SUCCESS: Game exported to {:?}", export_root)));
-                self.panels.show(PanelId::Console);
-            }
+        let project_name = project
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "MyGame".to_string());
+        let export_root = out_dir.join(format!("{project_name}_Export"));
+        if let Err(e) = std::fs::create_dir_all(&export_root) {
+            self.console_log.push(LogEntry::error(format!("Export failed (create dir): {e}")));
+            return;
         }
-    }
-}
 
-/// Copies everything an exported game needs from `project` into `out`,
-/// returning a warning per folder it couldn't copy:
-/// 2. the asset folders, recursively — `assets` since Step 8-2 (tilesets;
-///    without it sprite tiles all fall back to their glyphs), and since
-///    Step 9-6 `scenes` (9-1's scene scripts) and `art` (loose images 8-4
-///    imports), which an exported game used to lose;
-/// 3. `project.ron`, the palette, every level, and (Step 9-6) the
-///    `.rhai` files beside them — node-graph sidecars
-///    (`<level>_graph_x_y_l.rhai`) live there, so an exported game's graph
-///    tiles used to lose their scripts.
-pub(crate) fn copy_project_files(project: &std::path::Path, out: &std::path::Path) -> Vec<String> {
-    let mut warnings = Vec::new();
-    for folder in ["audio", "scripts", "assets", "scenes", "art"] {
-        let src = project.join(folder);
-        if src.exists() {
-            if let Err(e) = copy_dir_all(&src, &out.join(folder)) {
-                warnings.push(format!("Failed to copy {}: {}", folder, e));
-            }
+        // 1. The program.
+        let mut target_exe = export_root.join(&project_name);
+        if cfg!(windows) {
+            target_exe.set_extension("exe");
         }
-    }
-    if let Ok(entries) = std::fs::read_dir(project) {
-        for entry in entries.flatten() {
-            let p = entry.path();
-            let Some(name) = p.file_name().map(|n| n.to_string_lossy().into_owned()) else {
-                continue;
-            };
-            let wanted = name == "project.ron"
-                || name.ends_with(".level")
-                || name.ends_with(".palette.ron")
-                || name.ends_with(".rhai");
-            if p.is_file() && wanted {
-                if let Err(e) = std::fs::copy(&p, out.join(&name)) {
-                    warnings.push(format!("Failed to copy {}: {}", name, e));
-                }
-            }
+        if let Err(e) = std::env::current_exe().and_then(|exe| std::fs::copy(exe, &target_exe)) {
+            problems.push(format!("Failed to copy the program: {e}"));
         }
-    }
-    warnings
-}
 
-fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dst)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        if ty.is_dir() {
-            copy_dir_all(&entry.path(), &dst.join(entry.file_name()))?;
+        // 2. The project's own files.
+        let copied = copy_project_files(project, &export_root);
+        problems.extend(copied.problems);
+
+        // 3. The marker that makes the copy start as a game.
+        if let Err(e) = std::fs::write(export_root.join(".standalone"), "") {
+            problems.push(format!("Failed to create marker: {e}"));
+        }
+
+        if !copied.left_out.is_empty() {
+            self.console_log.push(LogEntry::info(format!(
+                "Left out: {} (not game files)",
+                copied.left_out.join(", ")
+            )));
+        }
+        if problems.is_empty() {
+            self.console_log
+                .push(LogEntry::info(format!("SUCCESS: Game exported to {export_root:?}")));
         } else {
-            std::fs::copy(entry.path(), dst.join(entry.file_name()))?;
+            let n = problems.len();
+            self.console_log.extend(problems.into_iter().map(LogEntry::error));
+            self.console_log.push(LogEntry::error(format!(
+                "Export NOT complete, {n} problem(s) above: {export_root:?}"
+            )));
         }
     }
-    Ok(())
 }
+
+/// What `copy_project_files` has to say about a copy.
+#[derive(Debug, Default)]
+pub(crate) struct Copied {
+    /// What should have been copied and was not.
+    pub problems: Vec<String>,
+    /// Files beside `project.ron` that do not look like the game's, by name.
+    pub left_out: Vec<String>,
+}
+
+/// Copies everything an exported game needs from `project` into `out`:
+///
+/// - Every folder, whatever its name. There used to be a list of known ones,
+///   so levels in `levels/` were skipped without a word (R133).
+/// - Beside `project.ron`: the palette, the levels and the scripts (a node
+///   graph's script sits next to its level). Any other file there is left
+///   out, and named in the result so the developer can see it.
+///
+/// Never copied, at any depth: hidden files and folders such as `.git`, the
+/// developer's own `.sav` files, and exported games, this one included.
+pub(crate) fn copy_project_files(project: &Path, out: &Path) -> Copied {
+    let mut copied = Copied::default();
+    let this_export = std::fs::canonicalize(out).ok();
+    for entry in entries(project, &mut copied.problems) {
+        let name = entry.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let game_file = name == "project.ron"
+            || name.ends_with(".level")
+            || name.ends_with(".palette.ron")
+            || name.ends_with(".rhai");
+        if name.starts_with('.') {
+            continue;
+        } else if entry.is_dir() || game_file {
+            copy_into(&entry, out, this_export.as_deref(), &mut copied.problems);
+        } else {
+            copied.left_out.push(name);
+        }
+    }
+    copied
+}
+
+/// Copies one file, or a folder and everything in it, into the folder `to`.
+/// Carries on after a problem, so the developer sees all of them at once.
+fn copy_into(from: &Path, to: &Path, this_export: Option<&Path>, problems: &mut Vec<String>) {
+    let name = from.file_name().unwrap_or_default();
+    let target = to.join(name);
+    let mut failed = |e: std::io::Error| problems.push(format!("Failed to copy {from:?}: {e}"));
+
+    if name.to_string_lossy().starts_with('.') || from.extension().is_some_and(|e| e == "sav") {
+        return;
+    }
+    if !from.is_dir() {
+        if let Err(e) = std::fs::copy(from, &target) {
+            failed(e);
+        }
+        return;
+    }
+    // An export inside the project would otherwise copy itself for ever.
+    let is_this_export =
+        this_export.is_some() && std::fs::canonicalize(from).ok().as_deref() == this_export;
+    if is_this_export || from.join(".standalone").exists() {
+        return;
+    }
+    if let Err(e) = std::fs::create_dir_all(&target) {
+        return failed(e);
+    }
+    for entry in entries(from, problems) {
+        copy_into(&entry, &target, this_export, problems);
+    }
+}
+
+/// What is in `folder`, sorted by name so messages come in a steady order.
+fn entries(folder: &Path, problems: &mut Vec<String>) -> Vec<PathBuf> {
+    let listed: std::io::Result<Vec<PathBuf>> =
+        std::fs::read_dir(folder).and_then(|dir| dir.map(|e| Ok(e?.path())).collect());
+    let mut paths = listed.unwrap_or_else(|e| {
+        problems.push(format!("Failed to read {folder:?}: {e}"));
+        Vec::new()
+    });
+    paths.sort();
+    paths
+}
+
+#[cfg(test)]
+#[path = "export_tests.rs"]
+mod export_tests;

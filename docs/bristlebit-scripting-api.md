@@ -258,6 +258,11 @@ filtering entirely; `false` by default.
 ### Spatial queries
 `get_entity_at(x,y)` · `is_solid_at(x,y)` · `find_entities_in_rect(x,y,w,h)` · `get_distance(a,b)` · `get_angle_to(from,to)` (radians)
 
+These, `raycast`, `get_path` and `reachable_within` all use positions on
+the map. An entity attached to another with `set_parent` is found where it
+really is (`get_world_x`/`get_world_y`), not at its offset from its parent,
+which is what `get_x`/`get_y` return for it (step 1-3, R129).
+
 > **Static tiles are cells of a tilemap, not entities (Step 8-1,
 > docs/bristlebit-master-plan.md §5.7).** Every tile with no script, node
 > graph, trigger, actor, `next_level`, collider mask, or camera follow — in
@@ -305,11 +310,11 @@ filtering entirely; `false` by default.
 
 `raycast(x1,y1,x2,y2,mask)` → `[id, hit_x, hit_y]` or `[]`. Finite segment, solids only, skips self. A hit on a static wall reports the tilemap's id (see the Step 8-1 note above); `hit_x`/`hit_y` are the exact point it entered that cell, computed the same way as for a wall entity.
 
-`get_path(x1,y1,x2,y2,mask)` → `[[x,y],…]`. A\* on the integer grid, 4-directional, 2000-node cap. Empty array means no path or already there.
+`get_path(x1,y1,x2,y2,mask)` → `[[x,y],…]`. A\* on the integer grid, 4-directional, 2000-node cap. Empty array means no path, already there, or a start or end that is not a cell (infinite, or past what a cell number can hold).
 
 `get_path(x1,y1,x2,y2,mask,diagonal)` (Step 7.5-6, docs/bristlebit-master-plan.md §5.6) — the same A\*, 8-directional when `diagonal` is `true`. A diagonal step costs more than a straight one (so the heuristic stays admissible) and is refused when it would cut between two solids that share only a corner. Registered under the same name as a 6-argument overload — the 5-argument form above is unchanged and still 4-directional.
 
-`reachable_within(id,budget)` → `[[x,y],…]` (Step 7.5-6) — every cell reachable from `id`'s own current position within `budget` orthogonal steps (a plain BFS; no `diagonal`/`mask` option — every solid blocks, matching `is_solid_at`). Never includes `id`'s own starting cell. An unknown `id` or `budget <= 0` returns `[]`. The tactical-RPG movement-range preview the old refactor plan's open question 4 asked for.
+`reachable_within(id,budget)` → `[[x,y],…]` (Step 7.5-6) — every cell reachable from `id`'s own current position within `budget` orthogonal steps (a plain BFS; no `diagonal`/`mask` option — every solid blocks, matching `is_solid_at`). Never includes `id`'s own starting cell. An unknown `id` or `budget <= 0` returns `[]`. At most 65,536 cells, the nearest first, the same limit as `move_range` (step 1-3, R134). The tactical-RPG movement-range preview the old refactor plan's open question 4 asked for.
 
 ### Weighted movement (Step 9.6-2)
 `move_range(x,y,budget,costs)` · `move_range(x,y,budget,costs,opts)` → `[[x,y,cost],…]` · `move_path(x,y,tx,ty,budget,costs)` · `move_path(x,y,tx,ty,budget,costs,opts)` → `[[x,y],…]`
@@ -549,7 +554,8 @@ scheduling functions:
   step instead of the turn advancing. An AI actor's turn always counts
   whether or not it calls this (a sleeping monster still "used" its turn
   doing nothing — unconditionally skipping the advance for AI would wedge
-  the scheduler on it forever).
+  the scheduler on it forever). A cost that is not a finite number, such as
+  `1.0/0.0`, counts as a normal turn and logs a warning (step 1-3, R135).
 - `get_turn_number()` → how many turns the local player has completed so
   far this level. Engine-tracked (not a script global), so unlike the old
   "turn" global this has no same-pass deferred-write lag to guard against.
@@ -879,7 +885,18 @@ so floor 10 of a run is the same floor 10 however the run got there.
 ### HUD
 `draw_hud(x,y,text,fg,bg)` · `draw_box(x,y,w,h,fg,bg)` · `fill_rect(x,y,w,h,ch,fg,bg)` · `draw_panel(x,y,w,h,title,fg,bg)` · `draw_menu(x,y,w,options,selected,fg,bg,sel_fg,sel_bg)` · `clear_hud()`
 
-Screen space, in cells. Cleared each frame. Positions and sizes may be
+Screen space, in cells. Cleared at the start of each step, before
+`on_input`, so anything drawn in `on_input`, `on_update`, `on_turn` or
+`on_collide` shows. `clear_hud()` removes everything drawn so far that step,
+by any of the level's scripts; what is drawn after it stays. In a scene's
+script it clears the scenes' HUD and leaves the level's alone.
+
+The font has ASCII, accented Latin letters, Greek, Hiragana, lines and
+corners (`─ │ ┌ ╬`) and blocks (`█ ▀ ░`). Any other character draws as a
+hollow box. Tiles and `draw_world` use the same font; menus and dialogue
+boxes use their own (step 1-3, R130).
+
+Positions and sizes may be
 anything, below zero included: whatever falls off the screen is cut, and a
 box with no width or height draws nothing.
 
@@ -895,7 +912,9 @@ Mono font on the pixel path, above every HUD — until it closes.
   default centred, always kept on screen), `width` (cells; default fits the
   longest line), `cancelable` (default `true`), `selected` (starting row).
   Up/Down or W/S move the highlight (wrapping), Enter or Space confirms,
-  Escape cancels when allowed. Only the newest open menu takes the keys.
+  Escape cancels when allowed, and then does not also open the pause menu.
+  With a dialogue box or a menu that can't be cancelled, Escape pauses as
+  usual. Only the newest open menu takes the keys.
 - `menu_selection(id)`: the highlighted row while open, the chosen row once
   confirmed, `-1` once cancelled (or for an unknown id). `menu_closed(id)`
   turns true when it's confirmed or cancelled. A closed menu stays
@@ -968,13 +987,18 @@ script and its own hidden entity (the `id` its functions receive, so
   `on_start` set (R110). A scene whose script fails is closed, with an
   error in the log, rather than left on top of a frozen game (R111); its
   HUD goes with it (R112).
-- **The Esc pause menu is a scene.** Esc with no scene open pushes
+- **The Esc pause menu is a scene.** Esc with no scene open, and no menu
+  for it to cancel, pushes
   `"pause"`: the project's own `scenes/pause.rhai` if it has one, otherwise
   the engine's built-in menu (Resume / Back to Editor / Quit Game). A save
   made with a scene open restores it on load.
 
 ### Flow
 `load_level(path)` · `load_level(path, spawn)` · `save_game(path)` · `load_game(path)` · `log(msg)` · `get_delta()` · `get_elapsed()` · `get_spawn_point(name)` → `[x,y]` or `[]` · `get_viewport_width()` · `get_viewport_height()` · `api_version()` → int, this API's breaking-change generation (see §6)
+
+`load_level`, `load_game` and `quit_game` also work in `on_start` and
+`on_load`: the level's first step carries them out (step 1-3, R136). A level
+whose `on_start` always loads itself restarts for ever.
 
 **Spawn points and level transitions** (Step 9-4). A level's spawn points
 are one set of names (format v7's `spawns`): `"player"` is where the
@@ -1103,6 +1127,7 @@ Rhai (`go` is one) and can't name a function.
 | 7.5 | Step 7.5-4 (docs/bristlebit-master-plan.md §5.6): `get_stat`/`get_tint_aware`/`get_tint_asleep` added — numeric stats and an aware/asleep tint pair authored per actor tile via `TileRecord.actor.stats`/`tint_aware`/`tint_asleep`, letting `demos/roguelike/scripts/enemy.rhai` replace the near-duplicate `enemy_rat.rhai`/`enemy_boss.rhai` | **No** — purely additive: three new functions backed by new `ActorRecord`/`Actor` fields; every existing function's shape and behavior is unchanged. |
 | 8 | Step 8-1 (docs/bristlebit-master-plan.md §5.7): static tiles become cells of one `Tilemap` entity; `is_tilemap(id)` and `get_tile_tag(x,y)` added | **No bump** — no signature or return shape changed and `is_solid_at`/`get_path`/`reachable_within` answer identically (pinned by `bristlebit/tests/tilemap_equivalence.rs` against the real floor2). But an *identity* changed: `get_entity_at`/`find_entities_in_rect`/`raycast`/`on_collide`'s `other` now return the tilemap's id where they used to return a wall's, so a script recognising walls by `has_tag(hit, "wall")` needs `is_tilemap(hit)`. Every shipped script that did (`bullet.rhai`, the only one) was updated in the same step. |
 | 1-2 | `quit_game()` in an editor preview goes back to the editor instead of closing the program; `load_game` of a save whose level is missing logs an error instead of closing the program; HUD boxes with a negative or huge size are cut at the screen's edge instead of crashing | **No bump** — an exported game behaves as before, and no working script could rely on the crashes. |
+| 1-3 | `get_entity_at`, `is_solid_at`, `find_entities_in_rect`, `get_distance`, `get_angle_to`, `raycast`, `get_path` and `reachable_within` use an attached entity's place on the map, not its offset from its parent; `reachable_within` stops at 65,536 cells; a turn cost that is not finite counts as a normal turn; `get_path` from or to a place that is not a cell is empty; `clear_hud()`, HUD drawn in `on_input`, and `load_level`, `load_game`, `quit_game`, shakes, particles and animations in `on_start` and `on_load` used to do nothing and now work; Escape that cancels a menu no longer opens the pause menu | **No bump** — names and inputs are the same, and each old result was a bug. Step 1-10 settles the API and its version. |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |

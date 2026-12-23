@@ -190,6 +190,51 @@ fn deleting_a_named_spawn_via_the_context_menu_is_undoable() {
 }
 
 #[test]
+fn r132_undoing_a_level_resize_restores_every_spawn() {
+    let mut h = EditorHarness::new();
+    let place = |h: &mut EditorHarness, name: &str, x: i32, y: i32| {
+        open_menu(h, MenuKind::Level);
+        click_menu_item(h, MenuKind::Level, |a| matches!(a, ToolbarAction::AddNamedSpawn));
+        h.type_text(name);
+        h.key(Key::Enter);
+        let (cx, cy) = canvas_pixel_for_grid(h, x, y);
+        h.click(cx, cy);
+    };
+    place(&mut h, "near", 2, 2);
+    place(&mut h, "far", 15, 8);
+    // "P", then a click, moves the player's own spawn.
+    h.key(Key::P);
+    assert!(matches!(h.state.mode(), EditorMode::PlaceSpawn(None)));
+    let (cx, cy) = canvas_pixel_for_grid(&h, 12, 7);
+    h.click(cx, cy);
+    let undo = |h: &mut EditorHarness, key: Key| {
+        h.press_key(Key::LeftCtrl);
+        h.press_key(key);
+        h.release_key(key);
+        h.release_key(Key::LeftCtrl);
+    };
+    let spawns =
+        |h: &EditorHarness| (h.state.grid().spawn_point, h.state.grid().extra_spawns.clone());
+    let before = spawns(&h);
+    assert_eq!(before.1.len(), 2);
+    assert!(before.0 .0 > 4.0, "the player must start outside the small size: {before:?}");
+
+    open_menu(&mut h, MenuKind::Level);
+    click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::ResizeLevel));
+    h.type_text("5x4");
+    h.key(Key::Enter);
+    let small = spawns(&h);
+    assert_eq!(h.state.grid().width, 5);
+    assert_eq!(small.1.len(), 1, "the far spawn is outside a 5x4 level");
+    assert_ne!(small.0, before.0, "the player's spawn moves inside");
+
+    undo(&mut h, Key::Z);
+    assert_eq!(spawns(&h), before, "undo must bring both back");
+    undo(&mut h, Key::Y);
+    assert_eq!(spawns(&h), small, "redo resizes again");
+}
+
+#[test]
 fn adding_a_palette_item_via_the_new_button_is_undoable() {
     // 7C-6 (master plan §5.3, D18): palette edits had no undo support at
     // all before this step.

@@ -62,7 +62,7 @@ use crate::level_source::{LevelSource, NullLevelSource};
 use crate::math::Vec2;
 use crate::save::SaveState;
 use crate::scheduler::{TurnModel, TurnScheduler};
-use crate::scripting::{HudDraw, LogEntry, PassArgs, ScriptEngine, ShakeState};
+use crate::scripting::{HudDraw, LogEntry, ScriptEngine, ShakeState};
 use crate::world::{EntityId, World};
 use std::rc::Rc;
 
@@ -294,6 +294,10 @@ pub struct Simulation {
     /// progression, which a wall-clock value can never guarantee.
     step_count: u64,
     camera_entity: Option<EntityId>,
+    /// R136: what the level's `on_start` or `on_load` asked for (a level
+    /// change, a load, quitting, a shake). `on_start` returns only log
+    /// lines, so the first `step` hands this over as its own outcome.
+    start_outcome: StepOutcome,
     // `exit_targets: HashMap<EntityId, String>` used to live here — Step
     // 8-1 moved exits onto `World.exits` (R93, see that field's own doc
     // comment for why the old tile-index reconstruction broke).
@@ -379,6 +383,7 @@ impl Simulation {
             turn_number: 0,
             step_count: 0,
             camera_entity: None,
+            start_outcome: StepOutcome::default(),
             is_loading_save: false,
             pending_scheduler: Vec::new(),
             layers,
@@ -629,113 +634,7 @@ impl Simulation {
         }
     }
 
-    // do_on_start moved to simulation/spawn.rs (Phase 6 Step 7,
-    // docs/bristlebit-phase6-plan.md) — this file was at the project's
-    // 600-line hard limit (CLAUDE.md); spawning is the single largest,
-    // most self-contained method here. Pure relocation — see that file's
-    // own header comment for the module-tree mechanics (a genuine child
-    // module, not a scripting-style sibling).
-
-    /// Spawns the level (or, on a loaded save, just compiles scripts and
-    /// re-derives `camera_entity` — `SaveState` doesn't carry it) and builds
-    /// the turn scheduler. Returns whatever got logged.
-    pub fn on_start(
-        &mut self,
-        world: &mut World,
-        viewport_w: usize,
-        viewport_h: usize,
-        persistent: &mut BTreeMap<String, rhai::Dynamic>,
-    ) -> Vec<LogEntry> {
-        let mut logs = Vec::new();
-        if !self.is_loading_save {
-            // `do_on_start` records each exit on `World.exits` as it
-            // spawns it; this is the normal fresh-spawn scheduler build.
-            self.do_on_start(world, viewport_w, viewport_h, persistent, &mut logs);
-            self.rebuild_scheduler(world);
-        } else {
-            for script in world.scripts.values() {
-                self.script_engine.compile(&script.path, &mut logs);
-            }
-            // Step 9-1: scenes the save had open come back already started.
-            self.restore_scenes(&mut logs);
-            if self.camera_entity.is_none() {
-                self.camera_entity = local_player_ids(world).next();
-            }
-            // Phase 6 Step 7 (docs/bristlebit-phase6-plan.md): a loaded save's
-            // `World` round-tripped through serialization, which skips
-            // `Collider::layer_bits`/`mask_bits` (`#[serde(skip)]`) — every
-            // collider's bits are zero at this point even though `layer`/
-            // `mask` themselves survived intact. Without this, every loaded
-            // save would silently stop filtering collisions at all (`mask_bits
-            // == 0` reads as "matches everything," indistinguishable from a
-            // mask that legitimately matched) until something else happened
-            // to rewrite the layer/mask through a script setter. See
-            // `Collider`'s own header comment (components/collider.rs) for
-            // why this is the one mistake here with no visible symptom.
-            world.refresh_collider_bits(&self.layers);
-            // R7 (7A-3, docs/bristlebit-master-plan.md): exits used to never
-            // get built on this branch at all — stairs were dead on every
-            // loaded save. Since Step 8-1 they travel inside the save's own
-            // `World.exits`; only a pre-8-1 save needs them rebuilt — see
-            // `restore_legacy_exits`' own doc comment.
-            self.restore_legacy_exits(world);
-            // R7: restore the exact scheduler state a mid-round save
-            // captured, rather than resetting every actor to the same due
-            // time — see `pending_scheduler`'s own doc comment. An empty
-            // list (a pre-7A-3 save, via `SaveState`'s `#[serde(default)]`)
-            // falls back to the old rebuild-from-scratch behavior.
-            let saved_schedule = std::mem::take(&mut self.pending_scheduler);
-            if saved_schedule.is_empty() {
-                self.rebuild_scheduler(world);
-            } else {
-                self.scheduler
-                    .restore(&saved_schedule, |id| world.actors.get(&id).map(|a| a.controller));
-            }
-            // Step 7.5-5 (docs/bristlebit-master-plan.md §5.6): `on_load`
-            // fires exactly once here, for every scripted entity a save
-            // deserialized — the loaded-save counterpart to `do_on_start`'s
-            // own `on_start` call above, which this branch never runs (see
-            // this branch's own opening comment). `cam_pos` is computed the
-            // same way `do_on_start` (simulation/spawn.rs) computes it for
-            // its own `run_on_start_all` call — `camera_entity` is already
-            // resolved by this point (just above).
-            let cam_pos =
-                self.camera_entity.map(|id| world.get_global_position(id)).unwrap_or(Vec2::ZERO);
-            let game_h = (viewport_h as i32).max(1);
-            let cam_x = (cam_pos.x - viewport_w as f32 / 2.0).max(0.0).round();
-            let cam_y = (cam_pos.y - game_h as f32 / 2.0).max(0.0).round();
-            let globals = std::mem::take(&mut self.globals);
-            let clips = std::mem::take(&mut self.clips);
-            let res = self.script_engine.run_on_load_all(
-                world,
-                &mut logs,
-                persistent,
-                PassArgs {
-                    delta_time: 0.0,
-                    elapsed: 0.0,
-                    input: InputSnapshot::default(),
-                    mouse: MouseSnapshot::default(),
-                    gamepad: GamepadSnapshot::default(),
-                    spawns: &self.level.spawns,
-                    globals,
-                    clips,
-                    camera_pos: Vec2::new(cam_x, cam_y),
-                    commands: BTreeMap::new(),
-                    turn_number: 0,
-                    viewport_size: (viewport_w, viewport_h),
-                },
-            );
-            // Same as `do_on_start`'s own call: `on_start`/`on_load`'s
-            // return type is a plain `Vec<LogEntry>`, not a `StepOutcome` —
-            // this `outcome` only exists to satisfy `apply_script_result`'s
-            // signature and is discarded (a level-load pass has nothing
-            // that reads a camera override or a particle request yet).
-            let mut outcome = StepOutcome::default();
-            self.apply_script_result(world, res, persistent, &mut logs, &mut outcome);
-        }
-        drain_diagnostics_into(world, &mut logs);
-        logs
-    }
+    // on_start lives beside do_on_start, in simulation/spawn.rs.
 
     // step/late_step (and their run_actor_turn/apply_script_result helpers)
     // moved to simulation/step.rs (R76, docs/bristlebit-master-plan.md §3.2) —

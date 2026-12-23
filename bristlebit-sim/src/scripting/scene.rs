@@ -143,6 +143,11 @@ impl ScriptEngine {
         let level_hud = std::mem::take(&mut self.pending_hud_draws);
         let res = self.apply_ctx(ctx, world, log);
         let scene_draws = std::mem::replace(&mut self.pending_hud_draws, level_hud);
+        // R136: a scene's `clear_hud()` clears the scenes' HUD, never the
+        // level's underneath.
+        if res.clear_hud {
+            self.pending_scene_hud_draws.clear();
+        }
         self.pending_scene_hud_draws.extend(scene_draws);
         res
     }

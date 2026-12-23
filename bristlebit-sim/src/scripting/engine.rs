@@ -118,7 +118,8 @@ pub struct ScriptEngine {
     pub(super) pending_on_start: Vec<EntityId>,
     pub pending_hud_draws: Vec<HudDraw>,
     /// Step 9.6-3: this frame's world-space overlays (overlay.rs) — kept
-    /// and cleared exactly like `pending_hud_draws`.
+    /// under a scene like `pending_hud_draws`, but cleared by `run_scripts`:
+    /// only `on_update` and later passes draw them (the API reference).
     pub pending_overlays: Vec<super::overlay::WorldOverlay>,
     /// Step 9-1 (docs/bristlebit-master-plan.md §5.8): the HUD scene scripts
     /// draw, kept apart from the level's own so a paused level's HUD stays
@@ -471,6 +472,18 @@ impl ScriptEngine {
         self.apply_ctx(ctx, world, log)
     }
 
+    /// Empties the level's HUD queue, once per step, before the step's first
+    /// level pass.
+    ///
+    /// Here and not in the renderer: `render` runs every frame, even while a
+    /// scene pauses the level, and nothing would refill the queue then, so
+    /// the HUD would vanish under a pause menu (Step 4g). Before `on_input`
+    /// and not in `run_scripts`, which used to throw away everything
+    /// `on_input` had just drawn (R136).
+    pub fn clear_level_hud(&mut self) {
+        self.pending_hud_draws.clear();
+    }
+
     // Phase 6 Step 3 (docs/bristlebit-phase6-plan.md): dropped the `_events:
     // &mut EventBus` parameter — it was never read (the leading underscore
     // already said so), so every caller had to allocate a throwaway
@@ -499,17 +512,6 @@ impl ScriptEngine {
             self.hot_reload_counter = 0;
             self.check_hot_reload(world, log);
         }
-        // Step 4g: cleared here (once per real frame — `run_scripts` is the
-        // one call site the engine's own `update()` invokes, and it only
-        // fires for the top-of-stack GameState) rather than after drawing
-        // in `PlayState::render`. `render` runs for every stacked state
-        // every frame regardless of pause, but `update` (and therefore
-        // `run_scripts`) does not — clearing in render meant a script's HUD
-        // text vanished the instant a `PauseMenuState` was pushed on top,
-        // since nothing ever refilled the queue while paused. Clearing here
-        // instead means a skipped pass just leaves last frame's draws
-        // rendering unchanged. Step 9.6-3: world overlays the same way.
-        self.pending_hud_draws.clear();
         self.pending_overlays.clear();
         let mut ctx_state =
             ScriptState::from_snapshot(snapshot, world.next_id, std::mem::take(persistent), args);

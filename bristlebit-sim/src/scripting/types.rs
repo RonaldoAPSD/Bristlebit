@@ -73,6 +73,8 @@ pub struct ScriptUpdateResult {
     /// Option<Vec2>`, `set_camera` alone).
     pub camera: super::camera::CameraWrites,
     pub shake_state: Option<ShakeState>,
+    /// `clear_hud()` was called: a scene pass also empties the scenes' queue
+    /// (`run_scene_pass`); the level's was already emptied in `apply_ctx`.
     pub clear_hud: bool,
     pub particles: Vec<ParticleRequest>,
     /// Commands `ctx.submit()` queued this pass, keyed by actor id (Step

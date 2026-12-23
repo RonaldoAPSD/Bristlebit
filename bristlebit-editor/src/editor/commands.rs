@@ -46,11 +46,15 @@ pub enum Command {
     /// Redo: for each cell, apply `after` (place or erase).
     Batch { cells: Vec<(i32, i32, u8, Option<TileRecord>, Option<TileRecord>)> },
 
-    /// Undo/redo level resizing.
+    /// Undo/redo level resizing. `before_tiles` holds only the tiles the
+    /// new size cut off. The spawns are kept whole (R132): resizing drops
+    /// the named ones left outside and moves the player's to the edge.
     ResizeLevel {
         before_w: usize,
         before_h: usize,
         before_tiles: Vec<TileRecord>,
+        before_spawn: (f32, f32),
+        before_extra_spawns: Vec<(String, f32, f32)>,
         after_w: usize,
         after_h: usize,
     },

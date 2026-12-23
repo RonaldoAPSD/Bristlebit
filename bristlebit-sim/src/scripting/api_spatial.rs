@@ -28,6 +28,10 @@ use super::api::ScriptCtx;
 // invisible to all of them, same as a floor tile entity was: it never had a
 // collider. Where several hits compete for "first", ties still resolve to
 // the lowest id, the tilemap's included.
+//
+// Every query works in map coordinates: an entity attached to another is
+// looked for where it really is (`WorldSnapshot::world_pos`, R129), not at
+// its offset from its parent.
 
 /// The grid cell a script-supplied coordinate falls in — `None` for a NaN,
 /// infinite, or out-of-`i32`-range value, which a collider's own
@@ -43,13 +47,19 @@ fn cell_of(v: f64) -> Option<i32> {
     }
 }
 
+/// The cell a path starts or ends on, which rounds where `cell_of` floors.
+/// `None` for anything that is not a cell at all (R135).
+fn path_cell(v: f64) -> Option<i32> {
+    cell_of(v.round())
+}
+
 impl ScriptCtx {
     // 3. Spatial Queries
     pub fn get_entity_at(&mut self, x: f64, y: f64) -> i64 {
         let s = self.inner.borrow_mut();
         let mut hit = -1i64;
         for (&id, &(w, h, _, _, _, _, _)) in &s.colliders {
-            if let Some(&(px, py)) = s.positions.get(&id) {
+            if let Some((px, py)) = s.world_pos(id) {
                 if x >= px as f64 && x < (px + w) as f64 && y >= py as f64 && y < (py + h) as f64 {
                     hit = id;
                     break;
@@ -84,7 +94,7 @@ impl ScriptCtx {
             if !solid {
                 continue;
             }
-            if let Some(&(px, py)) = s.positions.get(&id) {
+            if let Some((px, py)) = s.world_pos(id) {
                 if x >= px as f64 && x < (px + w) as f64 && y >= py as f64 && y < (py + h) as f64 {
                     return true;
                 }
@@ -101,7 +111,7 @@ impl ScriptCtx {
         let mut found: Vec<i64> = Vec::new();
         let r1 = crate::math::Rect::new(x as f32, y as f32, w as f32, h as f32);
         for (&id, &(cw, ch, _, _, _, _, _)) in &s.colliders {
-            if let Some(&(px, py)) = s.positions.get(&id) {
+            if let Some((px, py)) = s.world_pos(id) {
                 let r2 = crate::math::Rect::new(px, py, cw, ch);
                 if r1.intersects(r2) {
                     found.push(id);
@@ -134,8 +144,8 @@ impl ScriptCtx {
     // own doc comment for the full "why" and "how."
     pub fn get_distance(&mut self, id_a: i64, id_b: i64) -> f64 {
         let s = self.inner.borrow_mut();
-        match (s.positions.get(&id_a), s.positions.get(&id_b)) {
-            (Some(&(x1, y1)), Some(&(x2, y2))) => {
+        match (s.world_pos(id_a), s.world_pos(id_b)) {
+            (Some((x1, y1)), Some((x2, y2))) => {
                 let (dx, dy) = ((x2 - x1) as f64, (y2 - y1) as f64);
                 (dx * dx + dy * dy).sqrt()
             }
@@ -144,8 +154,8 @@ impl ScriptCtx {
     }
     pub fn get_angle_to(&mut self, from_id: i64, to_id: i64) -> f64 {
         let s = self.inner.borrow_mut();
-        match (s.positions.get(&from_id), s.positions.get(&to_id)) {
-            (Some(&(x1, y1)), Some(&(x2, y2))) => {
+        match (s.world_pos(from_id), s.world_pos(to_id)) {
+            (Some((x1, y1)), Some((x2, y2))) => {
                 crate::math::atan2_approx((y2 - y1) as f64, (x2 - x1) as f64)
             }
             _ => 0.0,
@@ -186,7 +196,7 @@ impl ScriptCtx {
                 continue;
             }
 
-            if let Some(&(px, py)) = s.positions.get(&id) {
+            if let Some((px, py)) = s.world_pos(id) {
                 let rect = crate::math::Rect::new(px, py, w, h);
                 if let Some(t) = rect.ray_intersects(ox, oy, dx, dy) {
                     if t >= 0.0 && t < closest_t {
@@ -250,7 +260,7 @@ impl ScriptCtx {
     /// forwards here with `diagonal: false`.
     ///
     /// Costs are scaled ×10 (10 for a straight step, 14 ≈ 10×√2 for a
-    /// diagonal one) so both the heuristic and `g`/`f` stay plain `i32` —
+    /// diagonal one) so both the heuristic and `g`/`f` stay whole numbers —
     /// no runtime `sqrt` in the loop (`atan2_approx` is this crate's one
     /// approved transcendental-math replacement; a fixed, hand-rounded
     /// integer constant sidesteps needing one here at all). When
@@ -275,10 +285,12 @@ impl ScriptCtx {
         diagonal: bool,
     ) -> Array {
         let s = self.inner.borrow_mut();
-        let start_x = x1.round() as i32;
-        let start_y = y1.round() as i32;
-        let target_x = x2.round() as i32;
-        let target_y = y2.round() as i32;
+        // R135: no path to or from a place that is not a cell.
+        let (Some(start_x), Some(start_y), Some(target_x), Some(target_y)) =
+            (path_cell(x1), path_cell(y1), path_cell(x2), path_cell(y2))
+        else {
+            return Array::new();
+        };
 
         if start_x == target_x && start_y == target_y {
             return Array::new();
@@ -298,8 +310,10 @@ impl ScriptCtx {
         struct Node {
             x: i32,
             y: i32,
-            g: i32,
-            f: i32,
+            // `i64`: ten times the distance across the whole `i32` grid
+            // does not fit in an `i32` (R135).
+            g: i64,
+            f: i64,
         }
 
         impl Ord for Node {
@@ -313,12 +327,12 @@ impl ScriptCtx {
             }
         }
 
-        const STRAIGHT: i32 = 10;
-        const DIAGONAL: i32 = 14;
+        const STRAIGHT: i64 = 10;
+        const DIAGONAL: i64 = 14;
 
         let heuristic = |x: i32, y: i32| {
-            let dx = (x - target_x).abs();
-            let dy = (y - target_y).abs();
+            let dx = (x as i64 - target_x as i64).abs();
+            let dy = (y as i64 - target_y as i64).abs();
             if diagonal {
                 let (lo, hi) = (dx.min(dy), dx.max(dy));
                 hi * STRAIGHT + lo * (DIAGONAL - STRAIGHT)
@@ -345,7 +359,7 @@ impl ScriptCtx {
                 if mask_bits != 0 && (mask_bits & layer_bits) == 0 {
                     continue;
                 }
-                if let Some(&(px, py)) = s.positions.get(&id) {
+                if let Some((px, py)) = s.world_pos(id) {
                     if nx >= px.round() as i32
                         && nx < (px + w).round() as i32
                         && ny >= py.round() as i32
@@ -358,7 +372,7 @@ impl ScriptCtx {
             false
         };
 
-        let neighbors: &[(i32, i32, i32)] = if diagonal {
+        let neighbors: &[(i32, i32, i64)] = if diagonal {
             &[
                 (0, 1, STRAIGHT),
                 (0, -1, STRAIGHT),
@@ -395,8 +409,8 @@ impl ScriptCtx {
             }
 
             for &(dx, dy, cost) in neighbors {
-                let nx = current.x + dx;
-                let ny = current.y + dy;
+                let nx = current.x.saturating_add(dx);
+                let ny = current.y.saturating_add(dy);
 
                 if blocked_at(nx, ny) {
                     continue;
@@ -404,16 +418,12 @@ impl ScriptCtx {
                 // No-corner-cutting: a diagonal step is only legal if both
                 // of the orthogonal cells it would otherwise clip past are
                 // also open.
-                if dx != 0
-                    && dy != 0
-                    && (blocked_at(current.x + dx, current.y)
-                        || blocked_at(current.x, current.y + dy))
-                {
+                if dx != 0 && dy != 0 && (blocked_at(nx, current.y) || blocked_at(current.x, ny)) {
                     continue;
                 }
 
                 let tentative_g = current.g + cost;
-                if tentative_g < *g_score.get(&(nx, ny)).unwrap_or(&i32::MAX) {
+                if tentative_g < *g_score.get(&(nx, ny)).unwrap_or(&i64::MAX) {
                     came_from.insert((nx, ny), (current.x, current.y));
                     g_score.insert((nx, ny), tentative_g);
                     let f = tentative_g + heuristic(nx, ny);
@@ -464,12 +474,14 @@ impl ScriptCtx {
     /// behavior, since a range preview should show exactly what a script's
     /// own `is_solid_at`-gated move would allow, not a filtered subset.
     /// Returns `[[x, y], [x, y], ...]`, NOT including `id`'s own starting
-    /// cell (nothing "moves zero steps"). An unknown `id` or a
+    /// cell (nothing "moves zero steps"). Stops at `movement::MAX_CELLS`
+    /// cells, the nearest ones, so no budget can freeze the game (R134).
+    /// An unknown `id` or a
     /// non-positive `budget` both just return an empty array — no reason
     /// to panic on either.
     pub fn reachable_within(&mut self, id: i64, budget: i64) -> Array {
         let s = self.inner.borrow_mut();
-        let Some(&(start_x, start_y)) = s.positions.get(&id) else { return Array::new() };
+        let Some((start_x, start_y)) = s.world_pos(id) else { return Array::new() };
         let start_x = start_x.round() as i32;
         let start_y = start_y.round() as i32;
         if budget <= 0 {
@@ -486,7 +498,7 @@ impl ScriptCtx {
                 if cid == id || !solid {
                     continue;
                 }
-                if let Some(&(px, py)) = s.positions.get(&cid) {
+                if let Some((px, py)) = s.world_pos(cid) {
                     if nx >= px.round() as i32
                         && nx < (px + w).round() as i32
                         && ny >= py.round() as i32
@@ -517,13 +529,16 @@ impl ScriptCtx {
                 continue;
             }
             for (dx, dy) in [(0, 1), (0, -1), (1, 0), (-1, 0)] {
-                let (nx, ny) = (x + dx, y + dy);
+                let (nx, ny) = (x.saturating_add(dx), y.saturating_add(dy));
                 if visited.contains(&(nx, ny)) || blocked_at(nx, ny) {
                     continue;
                 }
                 visited.insert((nx, ny));
                 result
                     .push(Dynamic::from(vec![Dynamic::from(nx as f64), Dynamic::from(ny as f64)]));
+                if result.len() >= crate::movement::MAX_CELLS {
+                    return result;
+                }
                 frontier.push_back((nx, ny, steps + 1));
             }
         }

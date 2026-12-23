@@ -89,12 +89,8 @@ pub fn run_editor_app(
                 // Step 9-6 (docs/bristlebit-master-plan.md §5.8): File >
                 // Project Settings can change `project.ron` while the
                 // editor is open, so it's re-read at every F5. A level
-                // with no `project.ron` beside it keeps what launched it.
-                let folder = std::path::Path::new(&level_data.path)
-                    .parent()
-                    .map(|d| d.to_string_lossy().into_owned())
-                    .filter(|d| !d.is_empty())
-                    .unwrap_or_else(|| ".".to_string());
+                // with no `project.ron` keeps what launched it.
+                let folder = ProjectData::folder_of(&level_data.path);
                 let settings = match load_project(&folder) {
                     (s, Some(_)) => s,
                     (_, None) => settings,

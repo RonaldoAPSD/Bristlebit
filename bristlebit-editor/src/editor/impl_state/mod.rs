@@ -222,12 +222,21 @@ impl EditorState {
                     }
                 }
             }
-            Command::ResizeLevel { before_w, before_h, before_tiles, .. } => {
+            Command::ResizeLevel {
+                before_w,
+                before_h,
+                before_tiles,
+                before_spawn,
+                before_extra_spawns,
+                ..
+            } => {
                 self.grid.resize(*before_w, *before_h);
                 // Restoration of lost tiles. resize() clears outside bounds, so we put them back.
                 for t in before_tiles {
                     self.grid.place(t.x, t.y, t.layer, t.clone());
                 }
+                self.grid.spawn_point = *before_spawn;
+                self.grid.extra_spawns = before_extra_spawns.clone();
             }
             Command::MoveSpawn { before, .. } => {
                 self.grid.spawn_point = *before;

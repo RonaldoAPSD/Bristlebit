@@ -1,6 +1,7 @@
 // renderer/backend.rs — Abstracted rendering backends.
 
 use crate::renderer::color::DEFAULT_BG;
+use crate::renderer::font::glyphs;
 use crate::renderer::texture::Texture;
 use bristlebit_sim::math::Rect;
 use std::collections::HashMap;
@@ -139,26 +140,17 @@ impl WgpuBackend {
             });
 
         // ── Create Font Atlas ─────────────────────────────────────────────
-        use font8x8::legacy::BASIC_LEGACY;
-        let mut font_data = vec![0u8; 128 * 8 * 8 * 4];
-        for (ch, bitmap) in BASIC_LEGACY.iter().enumerate() {
-            for y in 0..8 {
-                let row = bitmap[y];
-                for x in 0..8 {
-                    let pixel_on = (row >> x) & 1 != 0;
-                    let idx = (ch * 64 + y * 8 + x) * 4;
-                    let val = if pixel_on { 255 } else { 0 };
-                    font_data[idx] = val;
-                    font_data[idx + 1] = val;
-                    font_data[idx + 2] = val;
-                    font_data[idx + 3] = val;
-                }
-            }
-        }
+        // Which character goes where is `font/glyphs.rs`'s business.
+        let font_data = glyphs::atlas_pixels();
+        let font_size = wgpu::Extent3d {
+            width: glyphs::ATLAS_PX as u32,
+            height: glyphs::ATLAS_PX as u32,
+            depth_or_array_layers: 1,
+        };
 
         let font_texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Font Texture"),
-            size: wgpu::Extent3d { width: 8, height: 1024, depth_or_array_layers: 1 },
+            size: font_size,
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -192,10 +184,10 @@ impl WgpuBackend {
             &font_data,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(8 * 4),
-                rows_per_image: Some(1024),
+                bytes_per_row: Some(font_size.width * 4),
+                rows_per_image: Some(font_size.height),
             },
-            wgpu::Extent3d { width: 8, height: 1024, depth_or_array_layers: 1 },
+            font_size,
         );
         let font_view = font_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -217,8 +209,8 @@ impl WgpuBackend {
 
         // R26 (7B-3, docs/bristlebit-master-plan.md §5.2): inserted directly,
         // not through `upload_texture`/`texture_budget` — the font atlas
-        // is foundational (every glyph draw needs it) and tiny (8x1024
-        // RGBA8 = 32 KB), so it's simplest to just never make it an
+        // is foundational (every glyph draw needs it) and tiny (256x256
+        // RGBA8 = 256 KB), so it's simplest to just never make it an
         // eviction candidate at all rather than track-then-exempt it.
         let mut texture_cache = HashMap::new();
         texture_cache.insert(font_texture_id, font_bind_group);

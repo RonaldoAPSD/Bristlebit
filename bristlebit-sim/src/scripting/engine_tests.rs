@@ -404,16 +404,16 @@ fn api_version_reports_the_current_breaking_change_generation() {
 // ── Test: Step 4g HUD-survives-pause fix (docs/HANDOFF.md) ─────────────────────
 
 #[test]
-fn pending_hud_draws_are_cleared_at_the_start_of_run_scripts_not_by_the_renderer() {
+fn pending_hud_draws_are_cleared_at_the_start_of_a_step_not_by_the_renderer() {
     // PlayState::render used to call ScriptEngine::pending_hud_draws.clear()
     // itself, every frame, regardless of whether a script actually ran that
     // frame. Since PlayState::update (and therefore run_scripts) only runs
     // for the top-of-stack GameState, pausing the game (pushing
     // PauseMenuState on top) meant render kept running and clearing every
     // frame while nothing ever refilled the queue — a script's own drawn
-    // HUD text vanished the instant the game paused. The fix: clear at the
-    // START of run_scripts instead, so the queue only resets when a real
-    // script pass actually happens.
+    // HUD text vanished the instant the game paused. The fix: clear once at
+    // the start of each unpaused step instead (`clear_level_hud`), so the
+    // queue only resets when real script passes are about to refill it.
     let mut script = test_temp_dir();
     script.push("bristlebit_test_hud_persist.rhai");
     std::fs::write(
@@ -441,23 +441,23 @@ fn pending_hud_draws_are_cleared_at_the_start_of_run_scripts_not_by_the_renderer
     );
 
     // Simulate a paused frame: no run_scripts call at all (PlayState::update
-    // doesn't run for a state that isn't on top of the stack). Nothing else
-    // in this headless test touches the queue, pinning that only
-    // run_scripts itself may clear it.
+    // doesn't run for a state that isn't on top of the stack), so nothing
+    // touches the queue.
     assert_eq!(
         engine.pending_hud_draws.len(),
         1,
         "skipping a script pass must not clear the queue"
     );
 
-    // A second real pass must reset the queue before repopulating it —
+    // A second real step must reset the queue before repopulating it —
     // otherwise draws would accumulate across frames instead of reflecting
-    // only the latest pass.
+    // only the latest step.
+    engine.clear_level_hud();
     run_scripts_once(&mut engine, &mut world, &mut log);
     assert_eq!(
         engine.pending_hud_draws.len(),
         1,
-        "a fresh pass must clear stale draws before adding this frame's"
+        "a fresh step must clear stale draws before adding this frame's"
     );
 
     let _ = std::fs::remove_file(&script);

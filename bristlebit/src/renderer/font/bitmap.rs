@@ -3,18 +3,14 @@
 // were added — see `mod.rs`'s header comment.
 
 use super::super::texture::TextureId;
-use super::{Font, GlyphInfo};
+use super::{glyphs, Font, GlyphInfo};
 use bristlebit_sim::math::{Rect, Vec2};
 
 /// Wraps the existing font8x8 atlas (`WgpuBackend::new`'s "Create Font
-/// Atlas" section, `backend.rs`) — reserved texture id 0, glyphs stored
-/// one 8×8-pixel cell per ASCII code point, stacked vertically (`ch_idx *
-/// 8 .. ch_idx * 8 + 8` within a 1024-pixel-tall atlas, `ch_idx = ch as
-/// usize % 128`). This struct doesn't own or rebuild that atlas — it just
-/// knows its fixed addressing scheme, so `glyph()` is a pure computation,
-/// not a cache lookup. **The two places must stay in sync**: if
-/// `backend.rs`'s atlas layout ever changes, `NATIVE_PX`/`GLYPH_COUNT`/the
-/// indexing below have to change with it.
+/// Atlas" section, `backend.rs`) — reserved texture id 0, one 8×8-pixel
+/// cell per character. This struct doesn't own or rebuild that atlas: both
+/// it and the backend ask `glyphs.rs` where a character is, so `glyph()` is
+/// a pure computation, not a cache lookup.
 ///
 /// Only honors integer multiples of its native 8px size — a request for
 /// 12px snaps to the nearest multiple (8 or 16) rather than blurring an
@@ -27,10 +23,7 @@ pub struct BitmapFont {
 }
 
 impl BitmapFont {
-    /// `font8x8::legacy::BASIC_LEGACY` covers exactly the ASCII range —
-    /// `backend.rs` builds its atlas from the same 128 entries.
-    const GLYPH_COUNT: usize = 128;
-    const NATIVE_PX: f32 = 8.0;
+    const NATIVE_PX: f32 = glyphs::GLYPH_PX as f32;
 
     /// The one true instance — every process has exactly one font8x8
     /// atlas, permanently pinned at texture id 0 by `WgpuBackend::new`.
@@ -58,30 +51,17 @@ impl Font for BitmapFont {
     }
 
     fn texture_size(&self) -> (u32, u32) {
-        // Mirrors `backend.rs`'s "Create Font Atlas" section exactly —
-        // 8px wide, 128 stacked 8px-tall glyph cells.
-        (8, 128 * 8)
+        (glyphs::ATLAS_PX as u32, glyphs::ATLAS_PX as u32)
     }
 
     fn glyph(&mut self, ch: char, px: f32) -> Option<GlyphInfo> {
-        // `draw_char`'s legacy `ch as usize % 128` silently wraps an
-        // out-of-range char onto some unrelated glyph rather than failing
-        // — harmless there since script/editor text has always been
-        // ASCII in practice, but this new trait can afford to be honest
-        // about what it doesn't have instead of aliasing.
-        if !ch.is_ascii() {
-            return None;
-        }
+        // A character the font lacks is a hollow box here too (R130), so
+        // the text is as wide as `measure` says it is.
+        let (cell_x, cell_y) = glyphs::cell_origin(ch);
         let scale = Self::scale_for(px);
         let effective = scale * Self::NATIVE_PX;
-        let idx = (ch as usize) % Self::GLYPH_COUNT;
         Some(GlyphInfo {
-            atlas_rect: Rect::new(
-                0.0,
-                idx as f32 * Self::NATIVE_PX,
-                Self::NATIVE_PX,
-                Self::NATIVE_PX,
-            ),
+            atlas_rect: Rect::new(cell_x as f32, cell_y as f32, Self::NATIVE_PX, Self::NATIVE_PX),
             // Phase 7 Part 2d (docs/bristlebit-phase7-plan.md): the pen sits
             // ON THE BASELINE (`Font`'s documented convention), and this
             // font models no descender — the baseline IS the glyph's
@@ -162,11 +142,11 @@ mod tests {
     }
 
     #[test]
-    fn glyph_index_addresses_the_correct_row_in_the_shared_atlas() {
+    fn glyph_index_addresses_the_correct_cell_in_the_shared_atlas() {
         let mut font = BitmapFont::new();
-        // 'B' is ASCII 66 — its 8x8 cell sits 66 rows down the atlas.
+        // 'B' is ASCII 66: two rows of 32 down, and two cells along.
         let g = font.glyph('B', 8.0).unwrap();
-        assert_eq!(g.atlas_rect.y, 66.0 * 8.0);
+        assert_eq!((g.atlas_rect.x, g.atlas_rect.y), (2.0 * 8.0, 2.0 * 8.0));
     }
 
     #[test]
@@ -190,9 +170,11 @@ mod tests {
     }
 
     #[test]
-    fn glyph_returns_none_for_non_ascii_input() {
+    fn r130_a_missing_character_takes_the_width_measure_gives_it() {
         let mut font = BitmapFont::new();
-        assert_eq!(font.glyph('日', 8.0), None);
+        let g = font.glyph('日', 8.0).expect("a hollow box, not nothing");
+        assert_eq!(g.advance, font.measure("日", 8.0).0);
+        assert_ne!(g.atlas_rect, font.glyph('é', 8.0).unwrap().atlas_rect, "é is not missing");
     }
 
     #[test]
@@ -226,6 +208,7 @@ mod tests {
     #[test]
     fn texture_size_matches_backends_own_font_atlas_dimensions() {
         let font = BitmapFont::new();
-        assert_eq!(font.texture_size(), (8, 1024));
+        let (w, h) = font.texture_size();
+        assert_eq!((w * h * 4) as usize, glyphs::atlas_pixels().len());
     }
 }

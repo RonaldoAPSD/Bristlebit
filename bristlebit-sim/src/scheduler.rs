@@ -149,10 +149,15 @@ impl TurnScheduler {
     /// finished its turn — pop it and reinsert it `cost` energy later.
     /// `cost` is clamped to at least 1 so a script that calls `ctx.act(0.0)`
     /// (or a negative value) can't wedge the actor at its own current due
-    /// time and starve everyone behind it.
+    /// time and starve everyone behind it. An enormous cost stops at the
+    /// largest due time there is instead of overflowing (R135).
     pub fn advance(&mut self, actor: EntityId, controller: Controller, cost: u64) {
         if let Some(Reverse((due, _, _))) = self.queue.pop() {
-            self.queue.push(Reverse((due + cost.max(1), controller_rank(controller), actor)));
+            self.queue.push(Reverse((
+                due.saturating_add(cost.max(1)),
+                controller_rank(controller),
+                actor,
+            )));
         }
     }
 

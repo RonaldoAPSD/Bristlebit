@@ -201,7 +201,8 @@ runs the level directly, without the editor. **File > Project
 Settings...** sets which level the project starts on (`main.level` now).
 **File > Export Game...** asks for a folder and makes
 `CoinGrab_Export` in it: a copy of the engine named after the game, plus
-the project's levels, scripts and assets. Run that program and the game
+the project's levels, scripts and folders. The Console says SUCCESS when
+everything was copied, and names any file it left out. Run that program and the game
 starts, with no editor. Export from a release build
 (`cargo build --release`) for a game that runs at full speed.
 

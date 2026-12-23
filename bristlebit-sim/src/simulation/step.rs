@@ -57,7 +57,9 @@ impl Simulation {
         // `step_count`'s own doc comment.
         self.step_count += 1;
 
-        let mut outcome = StepOutcome::default();
+        // R136: starts from what the level's `on_start` or `on_load` asked
+        // for, which had no step of its own to be answered in.
+        let mut outcome = std::mem::take(&mut self.start_outcome);
         let mut logs = Vec::new();
 
         // Step 9-1 (docs/bristlebit-master-plan.md §5.8): a world-pausing scene
@@ -112,6 +114,10 @@ impl Simulation {
             outcome.logs = logs;
             return outcome;
         }
+
+        // R136: before `on_input`, the level's first pass, so that what it
+        // draws is kept. Not while paused: a paused level's HUD stays up.
+        self.script_engine.clear_level_hud();
 
         let front = self.scheduler.peek();
         let is_local = front
@@ -336,16 +342,25 @@ impl Simulation {
             // Step 7.5-7: `ctx.act(cost)` always wins when a script calls
             // it (unchanged); this is only the FALLBACK when it doesn't —
             // see `TurnModel`'s own doc comment (scheduler.rs) for what
-            // each model means.
+            // each model means. R135: a cost that is not a number a turn
+            // can take (`1.0/0.0`) counts as not given.
+            if act_cost.is_some_and(|c| !c.is_finite()) {
+                logs.push(LogEntry::warn(
+                    "act(cost): the cost is not a finite number, so this counts as a normal turn",
+                ));
+            }
+            let usable = |c: &f64| c.is_finite();
             let model_default = match self.turn_model {
                 TurnModel::Alternating => ALTERNATING_COST as f64,
                 TurnModel::Energy => {
                     let speed = world.actors.get(&actor).map(|a| a.speed).unwrap_or(100).max(1);
                     ALTERNATING_COST as f64 * 100.0 / speed as f64
                 }
-                TurnModel::ActionCost => command_cost.unwrap_or(ALTERNATING_COST as f64),
+                TurnModel::ActionCost => {
+                    command_cost.filter(usable).unwrap_or(ALTERNATING_COST as f64)
+                }
             };
-            let cost = act_cost.unwrap_or(model_default).max(1.0) as u64;
+            let cost = act_cost.filter(usable).unwrap_or(model_default).max(1.0) as u64;
             self.scheduler.advance(actor, controller, cost);
             outcome.turn_triggered = true;
             if is_local {

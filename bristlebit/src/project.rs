@@ -316,6 +316,41 @@ impl ProjectData {
         levels
     }
 
+    /// The project folder a level belongs to: the nearest folder with a
+    /// `project.ron`, starting from the level's own and going up, else the
+    /// level's own folder.
+    ///
+    /// R138: a level named without a folder (`bristlebit main.level`, typed
+    /// inside the project) belongs to the current folder, `"."`. It used to
+    /// be looked for in a folder with an empty name, so its `project.ron`
+    /// was ignored; so was the one above a level kept in `levels/`.
+    pub fn folder_of(level_path: &str) -> String {
+        Self::folder_of_from(level_path, &std::env::current_dir().unwrap_or_default())
+    }
+
+    /// `folder_of`, with the current folder given.
+    fn folder_of_from(level_path: &str, current: &std::path::Path) -> String {
+        /// How many folders up to look; as deep as `all_levels_in` goes down.
+        const FARTHEST: usize = 6;
+        let named = |p: &std::path::Path| match p.to_string_lossy() {
+            name if name.is_empty() => ".".to_string(),
+            name => name.into_owned(),
+        };
+        let level = std::path::Path::new(level_path);
+        let full = current.join(level);
+        // The folders as the caller wrote them come first, so that a
+        // relative path stays one; then those above the current folder.
+        let written = level.ancestors().skip(1);
+        let above = full.ancestors().skip(1 + written.clone().count());
+        written
+            .chain(above)
+            .take(FARTHEST + 1)
+            .find(|folder| current.join(folder).join("project.ron").is_file())
+            .or(level.parent())
+            .map(named)
+            .unwrap_or_else(|| ".".to_string())
+    }
+
     /// Whether `folder` has a `project.ron`, readable or not.
     pub fn exists_in(folder: &str) -> bool {
         std::path::Path::new(folder).join("project.ron").exists()
@@ -373,6 +408,35 @@ mod tests {
         assert_eq!(p.world_cell, (8, 16));
         assert_eq!(p.play_settings().cell_scale(), (1.0, 1.0));
         assert_eq!(p.play_settings().gameplay_loop, GameplayLoop::TurnBased);
+    }
+
+    #[test]
+    fn r138_a_level_finds_its_project_from_inside_and_from_above() {
+        let base =
+            std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join("r138");
+        let _ = fs::remove_dir_all(&base);
+        let game = base.join("game");
+        fs::create_dir_all(game.join("levels")).unwrap();
+        fs::create_dir_all(base.join("loose")).unwrap();
+        fs::write(game.join("project.ron"), "").unwrap();
+        let folder = |level: &str, current: &std::path::Path| {
+            ProjectData::folder_of_from(level, current).replace('\\', "/")
+        };
+        // Typed inside the project, as in the defect.
+        assert_eq!(folder("main.level", &game), ".");
+        assert_eq!(folder("levels/one.level", &game), ".");
+        // Typed from the folder above.
+        assert_eq!(folder("game/main.level", &base), "game");
+        assert_eq!(folder("game/levels/one.level", &base), "game");
+        // Typed inside the levels folder, below the project.
+        let whole = |p: &std::path::Path| p.to_string_lossy().replace('\\', "/");
+        assert_eq!(folder("one.level", &game.join("levels")), whole(&game));
+        // A full path, and levels with no project at all.
+        assert_eq!(folder(&whole(&game.join("levels/one.level")), &base), whole(&game));
+        assert_eq!(folder("loose/x.level", &base), "loose");
+        assert_eq!(folder("x.level", &base.join("loose")), ".");
+        assert_eq!(folder("", &base), ".");
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

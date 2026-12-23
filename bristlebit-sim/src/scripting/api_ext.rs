@@ -343,8 +343,12 @@ impl ScriptCtx {
     ) {
         self.fill_rect(x as i64, y as i64, w as i64, h as i64, ch_str, fg, bg)
     }
+    /// Removes everything drawn on the HUD so far this step, by this script
+    /// or another. What is drawn afterwards stays. (R136: it did nothing.)
     pub fn clear_hud(&mut self) {
-        self.inner.borrow_mut().clear_hud = true;
+        let mut s = self.inner.borrow_mut();
+        s.pending_hud_draws.clear();
+        s.clear_hud = true;
     }
 
     pub fn save_game(&mut self, path: String) {

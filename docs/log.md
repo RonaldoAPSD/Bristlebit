@@ -22,6 +22,34 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-3 Wrong behaviour, 2026-12-23, done
+
+- **Changed:** script queries find an attached object where it really is (R129). Accents, lines,
+  blocks, Greek and Hiragana draw; other characters are a hollow box (R130). Escape that closes a
+  menu does not also pause (R131). Undoing a resize restores every spawn (R132). Export copies
+  every folder and says SUCCESS only if all of it worked (R133). `reachable_within` stops at 65,536
+  cells (R134). Infinite turn costs and impossible paths no longer crash (R135). `clear_hud()`, HUD
+  drawn in `on_input`, and `load_level` or `quit_game` in `on_start` work (R136). A level finds its
+  `project.ron` from inside the project and from a subfolder (R138).
+- **Decided (Pichu):** Escape still pauses over a dialogue box or a menu that can't be cancelled.
+  Export leaves out hidden folders, `.sav` files, older exports and unknown loose files, and names
+  the loose ones. `API_VERSION` stays 7; the script reference lists the changes.
+- **Checked:** 787 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy
+  warnings; Ember Front's computer match takes 3.62 s, 3.52 s before.
+  Most new tests were also run on the old code, where they fail. On Windows, by screenshot: the
+  characters, Escape, a project started from inside its folder, `load_level` in `on_start`, and an
+  export through the real dialog, then the exported game. **Linux was not tested.**
+- **Try by hand** (also in the checklist, "Step 1-3" in section 11, and section 3):
+  1. In Emberfall, Escape out of a shopkeeper's menu. Only the menu should close.
+  2. Shrink a level past its spawn points, then Ctrl+Z.
+  3. Export a project with levels in a subfolder and play it.
+  4. Play the shooter's boss and a Great War turn: their attached parts are what R129 touches.
+- **Not done:** nothing. Found on the way and left: R169 (`animate_move` on an attached object) and
+  R170 (the editor is magenta when started outside the repository folder).
+- **Next chat should know:** 1-4 is next. World overlays drawn in `on_input` still vanish; that is
+  documented, so it stayed. `font/glyphs.rs` is the only place that knows the font texture's
+  layout. `ProjectData::folder_of` finds a level's project. `on_start` is in `simulation/spawn.rs`.
+
 ### 1-2 Lost work and crashes, 2026-12-23, done
 
 - **Changed:** closing the window, Close Project, switching level and opening another script ask

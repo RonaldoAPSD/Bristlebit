@@ -96,7 +96,7 @@ Eight weak points explain most of the open defects. Rows marked "new" were found
 | **The screen leaks into the rules (partly new).** Scripts can read the camera and window size, and an unfinished animation delays the next turn by real time. | Different monitors can give different results |
 | **Two copies of the play loop.** The editor and the standalone game each load levels and saves separately. | Every fix is needed twice, as R123 and R124 were in 1-2 |
 | **An entity can be described three ways:** `TileRecord`, `PlayerRecord`, and script spawn calls. | No clean home for a large cast of units |
-| **The editor has no idea of a "document".** `EditorState` has 95 fields, and the unsaved flag is set by hand in 65 places. Since 1-2, `questions.rs` lists what is unsaved and asks | R132 |
+| **The editor has no idea of a "document".** `EditorState` has 95 fields, and the unsaved flag is set by hand in 65 places. Since 1-2, `questions.rs` lists what is unsaved and asks | A resize forgot part of what it had to undo (R132, fixed in 1-3) |
 
 ## Proposed design
 
@@ -135,7 +135,7 @@ flowchart TD
 
 **7. A script contract worth freezing.** Put all writes in one ordered list, so calls apply in the order they were made. Allow shared script files, so one damage formula serves the forecast, the attack and the enemy AI. One script error stops that entity, not every entity using the script. *Closes R137.*
 
-**8. Editor documents.** Level, script, palette and project settings each become a document with a path, an unsaved flag, undo and a save. Closing, renaming and overwriting are then checked in one place. *Closes R132.* Step 1-2 already added the questions themselves.
+**8. Editor documents.** Level, script, palette and project settings each become a document with a path, an unsaved flag, undo and a save. Closing, renaming and overwriting are then checked in one place. Step 1-2 already added the questions themselves.
 
 ### What should not change
 

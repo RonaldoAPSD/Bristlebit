@@ -313,6 +313,22 @@ impl WorldSnapshot {
             fov: world.fov.clone(),
         }
     }
+
+    /// Where `id` really is on the map: its own position plus every
+    /// parent's (R129). `positions` alone is relative to the parent, which
+    /// is what `get_x` reports but not where a child is drawn or collides.
+    /// Adds up in the same order as `World::get_global_position`, with the
+    /// same depth limit, so scripts and collisions agree to the last bit.
+    pub(super) fn world_pos(&self, id: i64) -> Option<(f32, f32)> {
+        let &(mut x, mut y) = self.positions.get(&id)?;
+        let mut at = id;
+        for _ in 0..100 {
+            let Some(&parent) = self.parents.get(&at) else { break };
+            let Some(&(px, py)) = self.positions.get(&parent) else { break };
+            (x, y, at) = (x + px, y + py, parent);
+        }
+        Some((x, y))
+    }
 }
 
 pub(super) struct ScriptState {

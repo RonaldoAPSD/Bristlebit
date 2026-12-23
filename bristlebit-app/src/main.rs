@@ -2,7 +2,6 @@
 
 use std::env;
 use std::io;
-use std::path::Path;
 
 mod app;
 mod standalone;
@@ -64,11 +63,11 @@ fn main() -> io::Result<()> {
                 }
             }
             .with_prefs(PrefsStore::user());
-            let project_dir = Path::new(&path).parent().unwrap_or(Path::new("."));
+            let project_dir = ProjectData::folder_of(&path);
             // The editor has no time model of its own (D6) — only the project's
             // name applies here. `gameplay_loop` (in `settings`) only
             // takes effect once the editor actually enters play mode.
-            let (settings, name) = load_project(&project_dir.to_string_lossy());
+            let (settings, name) = load_project(&project_dir);
             if name.is_some() {
                 editor.project_name = name;
             }
@@ -77,7 +76,7 @@ fn main() -> io::Result<()> {
             // the Files panel showed "(empty folder)" and New Script did
             // nothing — see `open_project_folder`'s own doc comment.
             if !path.is_empty() {
-                editor.open_project_folder(project_dir.to_string_lossy().into_owned());
+                editor.open_project_folder(project_dir);
             }
             let back_to_start = run_editor_app(&mut engine, editor, settings)?;
             // R106 (§3 in the master plan): this return value used to be
@@ -108,7 +107,7 @@ fn main() -> io::Result<()> {
 }
 
 /// `bristlebit path/to.level`: play that level with its project's settings
-/// (the folder it sits in). Also how an exported game starts (R120).
+/// (`ProjectData::folder_of`). Also how an exported game starts (R120).
 fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
     let data = match LevelData::load(path) {
         Ok(d) => d,
@@ -117,8 +116,7 @@ fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
             std::process::exit(1);
         }
     };
-    let project_dir = Path::new(path).parent().unwrap_or(Path::new("."));
-    let (settings, _) = load_project(&project_dir.to_string_lossy());
+    let (settings, _) = load_project(&ProjectData::folder_of(path));
     run_play_app(engine, data, settings)
 }
 

@@ -15,6 +15,7 @@ use bristlebit_sim::math::{Rect, Vec2};
 
 mod atlas;
 mod bitmap;
+pub mod glyphs;
 mod ttf;
 
 pub use atlas::{glyph_atlas_side_for, GlyphAtlas};
@@ -257,9 +258,7 @@ pub trait Font {
     ///
     /// Uses `".."` rather than the plan's literal `…` (U+2026): every
     /// `Font` impl must be able to draw its own truncation marker, and
-    /// `BitmapFont` wraps a pure-ASCII atlas (`glyph` returns `None` for
-    /// anything outside it) — a real ellipsis character would either fail
-    /// to render or silently wrap onto an unrelated glyph. `".."` matches
+    /// `BitmapFont` has no ellipsis and would draw a hollow box. `".."` matches
     /// the ASCII-safe truncation marker `ui/panels/chrome.rs`'s
     /// `draw_text_input` already used before this method existed.
     fn truncate_to_width(&mut self, text: &str, px: f32, max_w: f32) -> String {

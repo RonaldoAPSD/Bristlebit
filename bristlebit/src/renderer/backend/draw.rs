@@ -15,6 +15,7 @@
 use super::vertex::SpriteInstance;
 use super::{default_bg_clear_color, WgpuBackend};
 use crate::renderer::color::{Color, DEFAULT_BG, DEFAULT_FG};
+use crate::renderer::font::glyphs;
 use crate::renderer::texture::Texture;
 use crate::renderer::{CELL_H, CELL_W};
 use bristlebit_sim::math::Rect;
@@ -39,14 +40,13 @@ impl WgpuBackend {
 
         let fg_rgba = fg.to_rgba(DEFAULT_FG);
         let bg_rgba = bg.to_rgba(DEFAULT_BG);
-        let ch_idx = ch as usize % 128;
-        let uv_y = ch_idx as f32 / 128.0;
+        let (uv_offset, uv_size) = glyphs::cell_uv(ch);
 
         self.instances.push(SpriteInstance {
             position: [x as f32, y as f32],
             size: [1.0, 1.0],
-            uv_offset: [0.0, uv_y],
-            uv_size: [1.0, 1.0 / 128.0],
+            uv_offset,
+            uv_size,
             color_fg: fg_rgba,
             color_bg: bg_rgba,
             mode: 0,
@@ -91,8 +91,7 @@ impl WgpuBackend {
 
         let fg_rgba = fg.to_rgba(DEFAULT_FG);
         let bg_rgba = bg.to_rgba(DEFAULT_BG);
-        let ch_idx = ch as usize % 128;
-        let uv_y = ch_idx as f32 / 128.0;
+        let (uv_offset, uv_size) = glyphs::cell_uv(ch);
         // 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): was a hardcoded
         // `/ 8.0` / `/ 16.0` literal pair duplicating CELL_W/CELL_H.
         let cell_x = px / CELL_W as f32;
@@ -101,8 +100,8 @@ impl WgpuBackend {
         self.instances.push(SpriteInstance {
             position: [cell_x, cell_y],
             size,
-            uv_offset: [0.0, uv_y],
-            uv_size: [1.0, 1.0 / 128.0],
+            uv_offset,
+            uv_size,
             color_fg: fg_rgba,
             color_bg: bg_rgba,
             mode: 0,
