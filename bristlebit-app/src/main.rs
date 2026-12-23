@@ -11,9 +11,29 @@ use app::{load_project, run_editor_app, run_play_app};
 use bristlebit::prelude::*;
 use bristlebit_editor::prelude::{EditorState, PrefsStore, StartScreen};
 
+/// The hedgehog at each size a title bar or taskbar asks for, built into the
+/// program so it never depends on a file being nearby. The `.exe` file's own
+/// icon is set separately, by build.rs.
+const WINDOW_ICONS: [&[u8]; 5] = [
+    include_bytes!("../../branding/icon/bristlebit-16.png"),
+    include_bytes!("../../branding/icon/bristlebit-24.png"),
+    include_bytes!("../../branding/icon/bristlebit-32.png"),
+    include_bytes!("../../branding/icon/bristlebit-48.png"),
+    include_bytes!("../../branding/icon/bristlebit-64.png"),
+];
+
 fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
     let mut engine = Engine::new(80, 24, "Bristlebit")?;
+
+    // An exported game is a copy of this program, but its window belongs to
+    // the game, so it goes without the engine's logo.
+    let exported_level = env::current_exe().ok().and_then(|exe| standalone::standalone_game(&exe));
+    if exported_level.is_none() {
+        if let Err(e) = engine.set_window_icon(&WINDOW_ICONS) {
+            eprintln!("Couldn't set the window icon: {e}");
+        }
+    }
 
     if args.len() > 1 {
         let mut editor_mode = false;
@@ -72,9 +92,7 @@ fn main() -> io::Result<()> {
         } else {
             print_usage();
         }
-    } else if let Some(level) =
-        env::current_exe().ok().and_then(|exe| standalone::standalone_game(&exe))
-    {
+    } else if let Some(level) = exported_level {
         // R120: an exported game (Export Game's `.standalone` marker beside
         // the executable) plays instead of opening the editor. Its folder
         // becomes the working directory, so `save_game`/`save_data` files

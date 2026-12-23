@@ -22,6 +22,25 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-1 Repository, 2026-12-23, done
+
+- **Changed:** Rust is pinned to 1.98.1 in `rust-toolchain.toml`. The code is formatted, in a
+  commit of its own. The hedgehog is on `bristlebit.exe`, the title bar and the taskbar. The
+  stray `.png` is deleted. The version is 0.5.12, Phase 9.6 is tagged `v0.5.12`, and `main`
+  matches `claude`.
+- **Decided:** Pichu cannot clear the GitHub billing lock yet, so CI only runs when started by
+  hand. New step 1-14 turns it back on; skip it until Pichu says billing is fixed. An exported
+  game's window has no hedgehog, but its `.exe` file does until 1-12.
+- **Also done:** the check scripts now test formatting, because CI was the only thing doing it.
+- **Checked:** 736 tests passed and 1 ignored; replay three times; `check.ps1`. On Windows, by
+  screenshot: the editor's icons, and a copy set up like an exported game without them.
+  **Linux was not tested**, including the fix to the test that compares Windows paths.
+- **Try by hand:** look for the hedgehog on the taskbar, the title bar and `bristlebit.exe` in
+  Explorer. Export a game and check that its window has the plain icon.
+- **Not done:** the missing Linux packages in `ci.yml`, which are part of 1-14 (R150).
+- **Next chat should know:** step 1-2 is next. The tag `v0.5.12` is on `982d89c`, where the
+  files still say 0.5.11; the number changed in this step.
+
 ### Plan compared with Phase 9.6, 2026-12-23
 
 - **Changed:** docs only: the roadmap, design notes, defect list and this log.

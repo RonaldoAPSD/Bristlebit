@@ -1,0 +1,10 @@
+# The one Rust version everyone builds with. rustup installs it by itself the
+# first time you run cargo here. Without this file, a newer Rust could format
+# the code differently or add warnings nobody's change caused (R53).
+#
+# To move to a newer Rust: change the number, run `cargo fmt --all`, and
+# commit the formatting separately.
+[toolchain]
+channel = "1.98.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

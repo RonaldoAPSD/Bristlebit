@@ -33,7 +33,15 @@
 
 name: CI
 
-on: [push, pull_request]
+# TURNED OFF for now (step 1-1): this runs only when somebody starts it by
+# hand, from the Actions tab on GitHub. GitHub refuses to start any job while
+# the account has a billing lock, so every push got a red cross that said
+# nothing about the code. Step 1-14 in docs/roadmap.md turns it back on, with
+# `on: [push, pull_request]`, once the lock is gone.
+#
+# Until then nothing tests Linux, and the Linux job is known to be incomplete:
+# it does not install the system packages the build needs (R150).
+on: workflow_dispatch
 
 jobs:
   test:
@@ -44,7 +52,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      # Installs the version named in rust-toolchain.toml, so CI and every
+      # developer build with the same Rust (R53).
+      - run: rustup toolchain install
 
       # rustfmt adopted at 7A-9 (docs/bristlebit-master-plan.md §5.1 7A-9, §7.6,
       # Option A) — rustfmt.toml pins the style closest to the pre-fmt hand

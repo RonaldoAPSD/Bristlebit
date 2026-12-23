@@ -96,8 +96,11 @@ done <<< "$tree_output"
 # this project's primary dev platform; add a doc-check.sh alongside this
 # file once CI actually needs one, 7A-7).
 
-# --- 5. cargo fmt --check ---
-# Not yet applicable - 7A-9 hasn't chosen Option A/B yet.
+# --- 5. cargo fmt --check (R53) ---
+# See check.ps1 section 6 for why this is here as well as in CI.
+if ! cargo fmt --all --check >/dev/null; then
+    failures+=("the code is not formatted - run: cargo fmt --all")
+fi
 
 if [ "${#failures[@]}" -gt 0 ]; then
     echo "check.sh FAILED:"

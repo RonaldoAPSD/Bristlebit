@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.11 on `claude`. **Next step:** 1-1. Step 1-0 only waits for two renames that Pichu does at home, so do not wait for it. **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-2. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -38,7 +38,7 @@ Phase 2 comes before Phase 3, so events are built once, with both looks and name
 
 ## One chat per step
 
-Use a new chat for each step, not each phase. Phase 1 alone has 14 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
+Use a new chat for each step, not each phase. Phase 1 alone has 15 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
 
 **To start a step:**
 
@@ -49,7 +49,7 @@ Start the next Bristlebit step. Read CLAUDE.md, the newest entry in docs/log.md,
 **To end a step, finished or not:**
 
 ```
-Close out this step. Run its "Done when" check, the tests and scripts/check.ps1, and show me the real results. Then update the marker and the Next step line in docs/roadmap.md, remove fixed defects from docs/defects.md and add new ones, and update docs/design.md if the design changed. Add an entry to docs/log.md, including what I should try by hand when the phase ends. Commit with the step number first, push, and tell me whether the GitHub checks passed. If anything is unfinished, mark the step [~] and say exactly where you stopped.
+Close out this step. Run its "Done when" check, the tests and scripts/check.ps1, and show me the real results. Then update the marker and the Next step line in docs/roadmap.md, remove fixed defects from docs/defects.md and add new ones, and update docs/design.md if the design changed. Add an entry to docs/log.md, including what I should try by hand when the phase ends. Commit with the step number first, push, and while CI is off, say that Linux was not tested. If anything is unfinished, mark the step [~] and say exactly where you stopped.
 ```
 
 **To end a phase, in its own chat:**
@@ -71,7 +71,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | Step | Change | Done when |
 | --- | --- | --- |
 | `[~]` **1-0** | Rename the engine to Bristlebit everywhere. The code is done; the GitHub repository and the PC folder are still to be renamed (see [log.md](log.md)) | No file, folder or screen shows the old name, and every test still passes |
-| `[ ]` **1-1** | Repository: `main` fast-forwarded to `claude`, Phase 9.6 tagged `v0.5.12` at `982d89c`, Rust version pinned, code formatted once, CI repaired, and the hedgehog icon from `branding/` on the program and the editor window (R40, R53, R150, R151) | CI passes on Windows and Linux, and the taskbar shows the hedgehog |
+| `[x]` **1-1** | Repository: `main` fast-forwarded to `claude`, Phase 9.6 tagged `v0.5.12` at `982d89c`, Rust version pinned, code formatted once, automatic CI turned off until 1-14, and the hedgehog icon from `branding/` on the program and the editor window (R40, R53, R151) | Formatting, the tests, `check.ps1` and three replay runs pass, and the taskbar shows the hedgehog |
 | `[ ]` **1-2** | Lost work and crashes: R123, R124, R140, R152, R153, R157, R163, R164, R165 | Each has a named test, and closing with unsaved work asks first |
 | `[ ]` **1-3** | Wrong behaviour: R129 to R136, R138 | Each has a named test |
 | `[ ]` **1-4** | Node graph bugs: R143 to R146 | A counter, a score and a dice roll work as graphs |
@@ -84,8 +84,11 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[ ]` **1-11** | A small UI kit for the editor and for games, with the Inspector rebuilt on it | The Inspector works by mouse and keyboard, and an idle editor draws nothing |
 | `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-13** | The panel system: five places around the work area, two panels stacked on one side, a preview while dragging, panels that shrink to the edge, and a saved layout. Stats is removed. Needs 1-11 (R98, R158, R159, R162) | A dropped panel is always visible, and closing and reopening the editor brings back the same layout |
+| `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
 
 Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. Each step is its own commit, and the engine runs after every one.
+
+Step 1-14 can be done at any time once billing is fixed. It does not block the end of Phase 1, but it must be done before the 1.0 release.
 
 ## Phase 2: Any genre, both looks
 
@@ -216,11 +219,14 @@ A phase is finished when all of these are true:
 
 1. `cargo build --workspace --bins --examples` and `cargo test --workspace` pass.
 2. `cargo clippy --workspace --all-targets` shows no new warnings since the last gate.
-3. `scripts/check.ps1` (Windows) and `scripts/check.sh` (Linux) pass.
+3. `scripts/check.ps1` (Windows) and `scripts/check.sh` (Linux) pass. While CI is off (until 1-14), nothing runs on Linux, so say that Linux was not tested.
 4. `cargo test --test replay` passes three times, each in a fresh process.
 5. The checklist sections the phase touched are run by hand and ticked.
 6. Every demo plays from start to finish.
 7. The phase's own proof works.
+
+Step 1-14 (CI) does not have to be done to finish Phase 1 or any phase before the last. It must be
+done before 1.0 is tagged at the end of Phase 7.
 
 Then bump the version, tag it, fast-forward `main` to `claude`, and push both.
 

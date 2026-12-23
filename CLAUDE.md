@@ -4,7 +4,7 @@ Bristlebit is a 2D game engine and editor in Rust. The goal of 1.0 is an easy wa
 for people to make 2D games, in ASCII or with sprites, whether or not they can
 program.
 
-**Current version:** 0.5.11 · **Working branch:** `claude` · `main` is trunk
+**Current version:** 0.5.12 · **Working branch:** `claude` · `main` is trunk
 
 ## Read before starting work
 
@@ -30,6 +30,8 @@ cargo run -- <path/to/level.level>             # Play a level
 cargo run -- --editor <path/to/level.level>    # Open a level in the editor
 cargo test --workspace
 ```
+
+`rust-toolchain.toml` pins the Rust version. CI is off until step 1-14, so nothing tests Linux.
 
 `cargo test` does not rebuild the program. Run `cargo build --workspace --bins
 --examples` before testing the built executable by hand.
@@ -89,6 +91,7 @@ cargo test --workspace
 | Commands / input snapshots | bristlebit-sim/src/command.rs |
 | Play mode (presentation) | bristlebit/src/play.rs, bristlebit/src/play/{animation,render}.rs |
 | Headless simulation + entity spawning | bristlebit-sim/src/simulation.rs, bristlebit-sim/src/simulation/spawn.rs |
+| Window and program icon | bristlebit/src/engine/icon.rs, bristlebit-app/build.rs |
 | Font system | bristlebit/src/renderer/font/ |
 | Editor core | bristlebit-editor/src/editor/mod.rs, impl_state/mod.rs |
 | Editor docking | bristlebit-editor/src/editor/panel/mod.rs |

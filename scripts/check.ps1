@@ -204,10 +204,19 @@ if ($LASTEXITCODE -ne 0) {
     $failures += "scripts/doc-check.ps1 failed (see its own output above)"
 }
 
-# --- 6. cargo fmt --check ---
-# Not yet applicable - 7A-9 (docs/bristlebit-master-plan.md par.5.1) hasn't
-# chosen Option A (adopt rustfmt) or Option B (formally opt out) yet. Add
-# the cargo fmt --check call here once it has.
+# --- 6. cargo fmt --check (R53) ---
+# Checked here as well as in CI, because CI is off until step 1-14.
+# rust-toolchain.toml pins the Rust version, so the answer is the same on
+# every machine. To fix a failure: cargo fmt --all
+Push-Location $root
+try {
+    cargo fmt --all --check | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        $failures += "the code is not formatted - run: cargo fmt --all"
+    }
+} finally {
+    Pop-Location
+}
 
 if ($failures.Count -gt 0) {
     Write-Host "check.ps1 FAILED:" -ForegroundColor Red

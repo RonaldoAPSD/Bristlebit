@@ -2,11 +2,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use winit::event_loop::EventLoop;
 use winit::keyboard::ModifiersState;
 use winit::platform::pump_events::EventLoopExtPumpEvents;
+use winit::window::Window;
 
 use crate::audio::AudioEngine;
 use crate::gamepad::GamepadState;
@@ -25,6 +27,7 @@ use bristlebit_sim::world::{EntityId, World};
 // shims (`WindowInit`/`EventPump`) split out to their own file — see
 // engine/window.rs's own header comment for why they're two structs, not
 // one, and why this is a pure file split with no behavior change.
+mod icon;
 mod window;
 use window::{EventPump, WindowInit};
 
@@ -200,6 +203,9 @@ pub trait GameState {
 
 pub struct Engine {
     pub renderer: Renderer,
+    /// The renderer draws into this same window; kept here as well for the
+    /// things that are not drawing, such as its icon.
+    window: Arc<Window>,
     pub event_loop: EventLoop<()>,
     pub gameplay_loop: GameplayLoop,
     pub assets: AssetManager,
@@ -264,12 +270,13 @@ impl Engine {
         // it back here rather than trusting the `width`/`height` this
         // function was originally asked for, which `WindowInit` only ever
         // used as an initial sizing guess.
-        let renderer = Renderer::new(window)?;
+        let renderer = Renderer::new(Arc::clone(&window))?;
         let width = renderer.width;
         let height = renderer.height;
 
         Ok(Engine {
             renderer,
+            window,
             event_loop,
             gameplay_loop: GameplayLoop::RealTime,
             assets: AssetManager::new(),
@@ -287,6 +294,13 @@ impl Engine {
             state_stack: Vec::new(),
             simulation_accumulator: 0.0,
         })
+    }
+
+    /// Puts a picture on the title bar and taskbar. `pngs` is one square icon
+    /// drawn at several sizes; the best fit for this screen is used. Until
+    /// this is called, the window has the system's plain icon.
+    pub fn set_window_icon(&self, pngs: &[&[u8]]) -> io::Result<()> {
+        icon::apply(&self.window, pngs)
     }
 
     pub fn push_state(&mut self, mut state: Box<dyn GameState>) {

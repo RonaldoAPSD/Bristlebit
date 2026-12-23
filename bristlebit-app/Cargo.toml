@@ -15,10 +15,11 @@
 
 [package]
 name       = "bristlebit-app"
-version    = "0.5.11"
+version    = "0.5.12"
 edition    = "2021"
 license    = "Apache-2.0"
 repository = "https://github.com/RonaldoAPSD/Bristlebit"
+build      = "build.rs"
 
 [[bin]]
 name = "bristlebit"
@@ -31,3 +32,8 @@ bristlebit-editor = { path = "../bristlebit-editor" }
 # rhai: `AppState::persistent` carries `rhai::Dynamic` values straight from
 # the scripting engine (bristlebit-sim, via bristlebit's re-export).
 rhai = { version = "1", features = ["no_module", "no_closure", "serde"] }
+
+# winresource: puts the hedgehog icon into bristlebit.exe (see build.rs). It is
+# used only while building on Windows, and is not part of the program.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

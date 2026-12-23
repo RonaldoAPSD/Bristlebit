@@ -476,10 +476,11 @@ manual test failure is new.
 (`.github/workflows/ci.yml`, `windows-latest` + `ubuntu-latest`) that ran
 `tests/replay.rs` on every push. That config was deleted at some point
 before the 2026-09-06 review (R37) and stayed gone until master plan step
-7A-7 restored it — the current `.github/workflows/ci.yml` runs
+7A-7 restored it. **Since step 1-1 it runs only when started by hand**, until
+step 1-14 turns it back on. The current `.github/workflows/ci.yml` runs
 `cargo test --workspace` (which includes `tests/replay.rs` once) and then
 `cargo test --test replay` two more times as independent fresh processes
-(3× total per OS per push), plus `scripts/check.ps1`/`check.sh`. That is
+(3× total per OS per run), plus `scripts/check.ps1`/`check.sh`. That is
 still short of the 5×-independent-fresh-process discipline below, which
 stays a **manual gate**: run it explicitly before trusting a Phase 5+
 change that touches sim ordering, deferred writes, or RNG — CI's 3× isn't

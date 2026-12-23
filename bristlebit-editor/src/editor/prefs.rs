@@ -248,11 +248,12 @@ mod tests {
 
     #[test]
     fn prefs_path_uses_appdata_on_windows() {
-        let path = prefs_path_from(env_of(&[("APPDATA", r"C:\Users\rin\AppData\Roaming")]), true);
-        assert_eq!(
-            path,
-            Some(PathBuf::from(r"C:\Users\rin\AppData\Roaming\Bristlebit\editor_prefs.ron"))
-        );
+        const APPDATA: &str = r"C:\Users\rin\AppData\Roaming";
+        let path = prefs_path_from(env_of(&[("APPDATA", APPDATA)]), true);
+        // Built with `join`, not typed out as one string: Linux joins folders
+        // with `/`, so a typed-out `\` path failed there (part of R150).
+        let expected = PathBuf::from(APPDATA).join("Bristlebit").join("editor_prefs.ron");
+        assert_eq!(path, Some(expected));
     }
 
     #[test]
