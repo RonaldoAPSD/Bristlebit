@@ -67,6 +67,7 @@ pub mod level;
 pub mod level_source;
 pub mod math;
 pub mod movement;
+pub mod orders;
 // Every random number a script draws — see that file's header.
 pub mod random;
 pub mod save;

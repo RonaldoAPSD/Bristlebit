@@ -504,6 +504,16 @@ this step, not on a script explicitly flagging one.
 - [ ] Step 1-6: save in the roguelike straight after a monster hits you, then
       load: the health, the monsters and whose turn it is are the same (R128)
 - [ ] Step 1-6: F3 shows the real frame rate in real-time games as well
+- [ ] Step 1-7: the shooter plays as before: move, aim with the mouse, hold to
+      fire, die, press R. Automated: `tests/shooter_siege.rs`
+- [ ] Step 1-7: in the roguelike, use, drop and cancel from the pack, aim a
+      fireball with the arrows and with the mouse, cancel one with Backspace, read
+      the character sheet (C), and take a level-up
+- [ ] Step 1-7: Ember Front with two players at one keyboard: each has the cursor
+      in their own turn only. Automated, on two computers: `tests/player_slots.rs`
+- [ ] Step 1-7: a save made before 1-7 still opens (Continue on a title screen)
+- [ ] Step 1-7: `set_var` in a level script's `on_input` does nothing, and the
+      Console says so once, with the script's name
 - [ ] `save_game` writes a `.ron`; `load_game` restores world + persistent state
 - [ ] Loading a save resumes at the right level with entities intact, including per-entity global state (`hp_<id>`, `aware_<id>`, etc.) — **D17 fixed in Phase 5 Step 5c** (docs/bristlebit-phase5-plan.md): `SaveState` now carries `globals`/`clips` too, restored directly by `PlayState::from_save` without re-running any script's `on_start`. Automated: `tests/save_load_globals.rs`.
 - [ ] `on_start`, `on_input`, `on_update`, `on_turn`, `on_collide` all fire; missing ones don't error

@@ -9,12 +9,16 @@
 // reads back the model as it stood when the pass began. Opening a widget
 // hands its id back immediately — ids come from a per-pass counter seeded
 // from the model, so two opens in one pass get different ids.
+//
+// Step 1-7 (R147): every widget is some player's. Opened by a player's own
+// actor it is theirs; opened by anything else (a shopkeeper, a scene) it is
+// player 0's, unless the script names another player.
 
 use std::rc::Rc;
 
 use rhai::{Array, Dynamic, Map};
 
-use crate::ui::{paginate, wrap_text, Dialogue, Menu, MenuState, UiModel, UiOp};
+use crate::ui::{paginate, wrap_text, Dialogue, Menu, MenuState, Players, UiModel, UiOp};
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
@@ -30,6 +34,8 @@ pub struct UiCtx {
     pub(super) view: Rc<UiModel>,
     pub(super) ops: Vec<UiOp>,
     pub(super) next_id: i64,
+    /// Set in `on_input`: the one player whose widgets it may touch.
+    pub(super) only: Option<u8>,
 }
 
 impl ScriptEngine {
@@ -40,7 +46,12 @@ impl ScriptEngine {
     }
 
     pub(super) fn ui_ctx(&self) -> UiCtx {
-        UiCtx { view: self.ui_view.clone(), ops: Vec::new(), next_id: self.ui_view.next_id }
+        UiCtx {
+            view: self.ui_view.clone(),
+            ops: Vec::new(),
+            next_id: self.ui_view.next_id,
+            only: None,
+        }
     }
 }
 
@@ -60,16 +71,37 @@ impl ScriptCtx {
         id
     }
 
+    /// The player a widget opened now is for: the one `asked` for, else the
+    /// one who controls the calling entity, else player 0.
+    fn widget_player(&self, asked: Option<i64>, call: &str) -> u8 {
+        let mut state = self.inner.borrow_mut();
+        if let Some(only) = state.ui.only {
+            return only;
+        }
+        if let Some(n) = asked {
+            match super::players::player_number(n) {
+                Some(player) => return player,
+                None => state.players.warnings.push(format!("{call}: there is no player {n}")),
+            }
+        }
+        match state.actor_controllers.get(&self.entity_id) {
+            Some(crate::components::Controller::Player(n)) => *n,
+            _ => 0,
+        }
+    }
+
     /// Open a menu of `items`; returns its id.
     pub fn menu_open(&mut self, items: Array) -> i64 {
         self.menu_open_with(items, Map::new())
     }
 
     /// `menu_open` with options: `title`, `x`/`y` (cells; default centred),
-    /// `width` (cells), `cancelable` (default true), `selected` (start row).
+    /// `width` (cells), `cancelable` (default true), `selected` (start row),
+    /// `player` (whose menu it is).
     pub fn menu_open_with(&mut self, items: Array, opts: Map) -> i64 {
         let items = strings(&items);
         let n = items.len();
+        let player = self.widget_player(opt_i64(&opts, "player"), "menu_open");
         let menu = Menu {
             items,
             selected: opt_i64(&opts, "selected").unwrap_or(0).clamp(0, n.saturating_sub(1) as i64)
@@ -81,6 +113,7 @@ impl ScriptCtx {
             width: opt_i64(&opts, "width").filter(|w| *w > 0),
             cancelable: opts.get("cancelable").and_then(|v| v.as_bool().ok()).unwrap_or(true),
             owner: self.entity_id,
+            player,
         };
         let id = self.next_ui_id();
         self.inner.borrow_mut().ui.ops.push(UiOp::OpenMenu(id, menu));
@@ -108,7 +141,19 @@ impl ScriptCtx {
     /// time; Enter/Space turns the page. The same text and speaker while
     /// that dialogue is still showing does nothing (returns its id).
     pub fn draw_dialogue(&mut self, text: String, speaker: String) -> i64 {
-        let showing = self.inner.borrow().ui.view.open_dialogue().cloned();
+        let player = self.widget_player(None, "draw_dialogue");
+        self.open_dialogue_for(text, speaker, player)
+    }
+
+    /// `draw_dialogue`, for player `player` to read.
+    pub fn draw_dialogue_to(&mut self, text: String, speaker: String, player: i64) -> i64 {
+        let player = self.widget_player(Some(player), "draw_dialogue");
+        self.open_dialogue_for(text, speaker, player)
+    }
+
+    fn open_dialogue_for(&mut self, text: String, speaker: String, player: u8) -> i64 {
+        let me = Players::from([player]);
+        let showing = self.inner.borrow().ui.view.open_dialogue(&me).cloned();
         if let Some(d) = showing.filter(|d| d.text == text && d.speaker == speaker) {
             return d.id;
         }
@@ -119,19 +164,34 @@ impl ScriptCtx {
         let id = self.next_ui_id();
         let owner = self.entity_id;
         let pages = paginate(&text, width);
-        let dialogue = Dialogue { id, speaker, pages, text, page: 0, done: false, owner };
+        let dialogue = Dialogue { id, speaker, pages, text, page: 0, done: false, owner, player };
         self.inner.borrow_mut().ui.ops.push(UiOp::OpenDialogue(dialogue));
         id
     }
 
-    /// Turn the dialogue's page (closing it after the last).
+    /// Turn the dialogue's page (closing it after the last). Everyone's, if
+    /// several players have one open, except in `on_input`.
     pub fn dialogue_advance(&mut self) {
-        self.inner.borrow_mut().ui.ops.push(UiOp::AdvanceDialogue);
+        let mut state = self.inner.borrow_mut();
+        let whose = state.ui.only;
+        state.ui.ops.push(UiOp::AdvanceDialogue(whose));
     }
 
-    /// True while a dialogue box is showing.
+    /// True while a dialogue box is showing to anyone; in `on_input`, to the
+    /// player it runs for.
     pub fn dialogue_open(&mut self) -> bool {
-        self.inner.borrow().ui.view.open_dialogue().is_some()
+        let state = self.inner.borrow();
+        match state.ui.only {
+            Some(player) => state.ui.view.open_dialogue(&Players::from([player])).is_some(),
+            None => state.ui.view.any_dialogue_open(),
+        }
+    }
+
+    /// True while a dialogue box is showing to player `player`.
+    pub fn dialogue_open_for(&mut self, player: i64) -> bool {
+        super::players::player_number(player).is_some_and(|p| {
+            self.inner.borrow().ui.view.open_dialogue(&Players::from([p])).is_some()
+        })
     }
 
     /// True once dialogue `id` was read through, closed or replaced.
@@ -139,9 +199,11 @@ impl ScriptCtx {
         self.inner.borrow().ui.view.dialogue_done(id)
     }
 
-    /// Close the dialogue box.
+    /// Close the dialogue box: like `dialogue_advance`, everyone's.
     pub fn close_dialogue(&mut self) {
-        self.inner.borrow_mut().ui.ops.push(UiOp::CloseDialogue);
+        let mut state = self.inner.borrow_mut();
+        let whose = state.ui.only;
+        state.ui.ops.push(UiOp::CloseDialogue(whose));
     }
 
     /// `text` word-wrapped to `width` characters — an array of lines.
@@ -157,8 +219,10 @@ pub(super) fn register(engine: &mut rhai::Engine) {
     engine.register_fn("menu_closed", ScriptCtx::menu_closed);
     engine.register_fn("menu_close", ScriptCtx::menu_close);
     engine.register_fn("draw_dialogue", ScriptCtx::draw_dialogue);
+    engine.register_fn("draw_dialogue", ScriptCtx::draw_dialogue_to);
     engine.register_fn("dialogue_advance", ScriptCtx::dialogue_advance);
     engine.register_fn("dialogue_open", ScriptCtx::dialogue_open);
+    engine.register_fn("dialogue_open", ScriptCtx::dialogue_open_for);
     engine.register_fn("dialogue_done", ScriptCtx::dialogue_done);
     engine.register_fn("close_dialogue", ScriptCtx::close_dialogue);
     engine.register_fn("wrap_text", ScriptCtx::wrap_text);

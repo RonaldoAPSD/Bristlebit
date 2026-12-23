@@ -160,10 +160,10 @@ pub struct TileRecord {
     /// Makes this tile's entity eligible to take turns under
     /// `TurnScheduler` (Step 5f, docs/bristlebit-phase5-plan.md;
     /// `LEVEL_FORMAT_VERSION` 1 → 2). The player needs no such field — it's
-    /// implicitly `Controller::Local(0)` at speed 100, added unconditionally
+    /// implicitly `Controller::Player(0)` at speed 100, added unconditionally
     /// in `play/spawn.rs` regardless of what any tile authors. A tile actor
-    /// is the computer's unless its `player` names a local player (Step
-    /// 9.6-1: a second side's commander); `Remote` is never level data.
+    /// is the computer's unless its `player` names a player (Step
+    /// 9.6-1: a second side's commander).
     /// `ActorRecord` also
     /// carries this role's numeric `stats` and aware/asleep `tint` pair
     /// (Step 7.5-4) — what lets `demos/roguelike/scripts/enemy.rhai` be one
@@ -213,7 +213,7 @@ pub struct ActorRecord {
     /// behavior every existing actor tile already had.
     #[serde(default = "default_physics")]
     pub physics: bool,
-    /// Step 9.6-1: the local player who drives this actor (0 is the
+    /// Step 9.6-1: the player who drives this actor (0 is the
     /// Player's own slot), or `None` for the computer. Absent from every
     /// level before it; no format bump, since a missing key reads `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

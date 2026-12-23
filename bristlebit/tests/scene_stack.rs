@@ -173,7 +173,8 @@ fn the_key_that_opens_the_pause_scene_does_not_also_close_it() {
 
 fn pause_menu_options(h: &Harness) -> Vec<String> {
     // Step 9-3: the built-in pause scene's list is an engine menu.
-    let (_, menu) = h.sim.ui().active_menu().expect("the pause scene opens a menu");
+    let (_, menu) =
+        h.sim.ui().active_menu(h.sim.local_players()).expect("the pause scene opens a menu");
     assert_eq!(menu.title, "PAUSED");
     menu.items.clone()
 }
@@ -214,7 +215,10 @@ fn resume_closes_the_pause_scene_and_its_menu() {
     h.step(&[]);
     h.step(&["enter"]); // Resume is the first row
     assert!(h.sim.scene_names().is_empty());
-    assert!(h.sim.ui().active_menu().is_none(), "the popped scene's menu went with it");
+    assert!(
+        h.sim.ui().active_menu(h.sim.local_players()).is_none(),
+        "the popped scene's menu went with it"
+    );
     h.assert_no_errors();
 }
 
@@ -366,7 +370,10 @@ fn on_update(id, ctx) { if ctx.dialogue_done(ctx.get_var(id, "d")) { ctx.pop_sce
     h.step(&["enter"]);
     assert_eq!(h.sim.scene_names(), vec!["pause", "inventory"]);
     h.step(&[]);
-    assert_eq!(h.sim.ui().open_dialogue().map(|d| d.pages[0][0].clone()), Some("Gold: 12".into()));
+    assert_eq!(
+        h.sim.ui().open_dialogue(h.sim.local_players()).map(|d| d.pages[0][0].clone()),
+        Some("Gold: 12".into())
+    );
     h.step(&["enter"]); // closes the dialogue; the inventory pops itself
     assert_eq!(h.sim.scene_names(), vec!["pause"]);
     h.step(&["up"]);

@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-7. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-8. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -77,7 +77,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-4** | Node graph bugs: R143 to R146, and six found on the way: R171 to R176. Levels now keep their graphs (level format 8) | A counter, a score and a dice roll work as graphs |
 | `[x]` **1-5** | One `SimState` holding the whole game: R126, R127, R139. Saves have a version number (save format 1) | Save, reload, run 500 ticks: identical to never having saved, in the roguelike and in Ember Front |
 | `[x]` **1-6** | One `tick` at 60 a second in both time modes: R125, R128, R148, R169 | A 5-second timer takes 5 seconds at 30, 60 and 144 Hz |
-| `[ ]` **1-7** | Player slots that mean the same on every computer, with menus per player: R142, R147. Phase 9.6 added numbered players at one screen (`set_controller`) and values that belong to one screen (`set_local`); build on both | Two simulations with the slots swapped stay identical |
+| `[x]` **1-7** | Player slots that mean the same on every computer, with menus per player: R142, R147. `on_input` can only give orders (`API_VERSION` 8, save format 2) | Two simulations with the slots swapped stay identical |
 | `[ ]` **1-8** | Fixed view size with whole-number scaling | A 640×360 project shows the same area at 720p, 1080p, 1440p and 4K |
 | `[ ]` **1-9** | One `PlaySession`; files handled outside the simulation: R141 | The editor preview and the exported game share the same code |
 | `[ ]` **1-10** | Script API settled: writes in order, errors stop one entity, shared script files: R137, R149 | The four demos run on the new API version |
@@ -129,7 +129,7 @@ Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **4-1** | Ready-made team turns: a team on each unit, act with any unit on your side, then end the turn. Ember Front does this in script, with one commander per side and `hold_turn` | Works beside the existing turn models, and Ember Front uses it |
+| `[ ]` **4-1** | Ready-made team turns: a team on each unit (left out of 1-7, where nothing used it), act with any unit on your side, then end the turn. Ember Front does this in script, with one commander per side and `hold_turn` | Works beside the existing turn models, and Ember Front uses it |
 | `[x]` **4-2** | Terrain costs, shared by pathfinding and movement range. Built in Phase 9.6: `move_range` and `move_path` | Forest slows a unit in both |
 | `[ ]` **4-3** | Ready-made range and target picking: cursor, move and attack range, route, action menu and cancel, by mouse, keyboard or gamepad. Ember Front has a script version without gamepad | Move, attack and cancel feel right on all three |
 | `[ ]` **4-4** | Ready-made enemy decisions: score each move, pick the best, spread over several steps. Start from Ember Front's computer player | Enemies use terrain and focus weak units, and 95% of steps on the Great War map take under 4 ms (8.5 ms at the Phase 9.6 gate) |
@@ -188,7 +188,7 @@ Settled by Pichu on 22 December 2026. Do not ask about these again. If one has t
 | Looks and platformer movement come before events | Phases 2 and 3 |
 | Events come before the rebuilt node graph | 3-5, 5-4 |
 | Scripts can share files. This replaces the September decision | 1-10 |
-| `on_input` may only send commands and open menus | 1-7; the shooter's player script is rewritten |
+| `on_input` may only send commands and open menus | 1-7; the shooter's and the roguelike's player scripts are rewritten |
 | Definitions are in 1.0: define a thing once, place it many times. This replaces putting off prefabs | 3-2 |
 | Projects from 0.8 onward open in 1.0. The demos are converted by hand before that | 7-1 |
 | Players can switch between ASCII and sprites only if the developer allows it. It is off by default | 2-1, 2-7 |

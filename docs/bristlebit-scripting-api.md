@@ -55,7 +55,8 @@ below for what it's for and why `on_update` shouldn't read raw keys
 anymore. `on_turn` is Step 5f — see "The command boundary" in §3 for what
 it's for and why `on_update` shouldn't mutate turn-based gameplay state
 anymore either. In a `TurnBased` project, per-step call order is:
-`on_input` (only for a locally-controlled actor awaiting a command) → every
+`on_input` (only for a player's actor awaiting a command, and only on the
+computer that player sits at) → every
 scripted entity's `on_update` → `on_turn` (only for whichever single actor
 `TurnScheduler` is resolving this step) → `on_collide` (only if a turn was
 actually resolved). `on_update` running *before* `on_turn`, not after, is
@@ -354,8 +355,8 @@ happened in the game.
   them, so there's no pass order to protect. `get_local` of a missing key
   is `()`.
 - **Never saved, never part of the game.** Globals are saved with the game
-  and, in a networked match (Phase 10), would differ between the two
-  machines the moment one player moved a cursor. Locals are this screen's
+  and, in a match on two computers, would differ between the two
+  the moment one player moved a cursor. Locals are this screen's
   alone. A new level starts with none. At most 4,096 keys.
 - **Don't feed them into the game.** A local can decide what's drawn and
   which order a script submits (`submit`); the order is what changes the
@@ -494,7 +495,7 @@ Pass `-1` as parent to detach. `set_parent` rejects a reparent that would create
 
 **Semantics (from Phase 1 onward): buffered until consumed.** `just_pressed` is true in exactly **one** simulation step per physical press — no matter how many steps run in a frame — and a press is never lost to a frame that ran zero steps. A press held for less than one frame still registers. `is_held` is continuous state and is unbuffered.
 
-The buffer window is ~100–150ms, which also gives you input forgiveness for free: a jump pressed slightly before landing still fires. In a turn-based game, a key tapped while the next character's animation is still playing is kept for the `on_input` that follows it (see "Turn animation").
+The buffer window is ~100–150ms, which also gives you input forgiveness for free: a jump pressed slightly before landing still fires. In a turn-based game, a key tapped while the next character's animation is still playing is kept for the `on_input` that follows it (see "Turn animation"). It is not kept while a player at another computer is playing.
 
 > Before Phase 1 the behaviour is broken in both directions: a press can fire on several sub-steps in one frame, or be dropped entirely on a light frame (defect D1).
 
@@ -507,11 +508,9 @@ The buffer window is ~100–150ms, which also gives you input forgiveness for fr
 > registered and still work anywhere for compatibility, but only `on_input`
 > gets this guarantee.
 
-**The command boundary.** `on_input` runs once per step and is called only
-for locally-controlled actors — an entity with an `Actor` component whose
-`controller` is `Local` (Step 5f, docs/bristlebit-phase5-plan.md; before that
-component existed, in Step 5e, this just meant the player). Inside it,
-translate raw input into an action:
+**The command boundary.** `on_input` runs once per step, for the player's
+actor whose turn it is, and only on the computer that player sits at. Inside
+it, translate raw input into an action:
 ```rhai
 fn on_input(id, ctx) {
     if ctx.just_pressed("w") { ctx.submit(id, "move", [0.0, -1.0]); }
@@ -519,7 +518,8 @@ fn on_input(id, ctx) {
 ```
 - `submit(actor_id, action, params)` — queues a `Command` for `actor_id`.
   `action` is a name your own scripts choose and interpret; the engine
-  never looks inside it. Meaningful only inside `on_input`.
+  never looks inside it. Meant for `on_input`. From any other function the
+  command waits for the next step.
 - `submit(actor_id, action, params, cost)` (Step 7.5-7, docs/bristlebit-
   master-plan.md §5.6) — same as above, plus a turn cost the command
   itself carries. Only ever read back by `TurnModel::ActionCost` (see
@@ -529,6 +529,35 @@ fn on_input(id, ctx) {
   `""` if none was submitted.
 - `command_param(i)` → the `i`-th param (`f64`), or `0.0` if there's no
   command or the index is out of range.
+
+**What `on_input` may do (step 1-7, API 8).** It can read everything, but it
+can only give orders and change this screen. Only one computer runs it, so a
+change it made to the game would be made there and nowhere else.
+
+| Works in `on_input` | Does nothing there, and logs a warning once |
+| --- | --- |
+| `submit` | `set_var`, `set_global`, `set_persistent` and their `add_`, `remove_` and `clear_` forms |
+| `menu_open`, `menu_close`, `draw_dialogue`, `dialogue_advance`, `close_dialogue`, for its own player | `set_position`, `set_velocity`, `set_parent`, `spawn_entity`, `despawn` and everything else that changes an entity |
+| `draw_hud` and the other HUD calls, sounds, music, particles, `shake_camera` and the camera calls | `load_level`, `save_game`, `load_game`, `save_data`, `push_scene`, `pop_scene` |
+| `set_local`, `clear_local`, `log`, `quit_game`, `return_to_editor` | Timers, `random_…`, `animate_…`, tiles, field of view, `act`, `hold_turn` |
+
+Submit a command, and make the change where it is carried out. In a turn-based
+game that is `on_turn`. In a real-time game it is `on_update`, in the same step:
+```rhai
+fn on_input(id, ctx) {
+    let vx = if ctx.is_held("d") { 1.0 } else { 0.0 };
+    ctx.submit(id, "steer", [vx, ctx.get_mouse_world_x(), ctx.get_mouse_world_y()]);
+}
+fn on_update(id, ctx) {
+    if ctx.command_action() == "steer" { ctx.set_velocity(id, ctx.command_param(0) * 12.0, 0.0); }
+}
+```
+An actor has one command per step, so put everything a step needs in it. Where
+the mouse points belongs in the command too, because no other computer knows
+this one's mouse or camera. A menu opened in `on_input` returns an id that
+`on_input` cannot keep with `set_var`; if you need the id later, submit a
+command and open the menu in `on_turn`, as `demos/roguelike/scripts/player.rhai`
+does. A scene's `on_input` has none of these limits.
 
 **`on_turn` reads the command back out and does the actual game-state
 mutation** — move/attack/quaff, whatever your actions mean:
@@ -544,12 +573,12 @@ fn on_turn(id, ctx) {
 ```
 Under `TurnScheduler` (Step 5f), `on_turn` runs exactly once, only for
 whichever single actor is currently due — an AI actor's turn always, a
-`Local` actor's only once `on_input` has queued something for it. Turn
+player's only once `on_input` has queued something for it. Turn
 scheduling functions:
 - `act(cost)` — marks this `on_turn` call as having consumed a turn, at
   `cost` energy. **Always wins over whatever the project's `TurnModel`
   would otherwise pick** (see below) — this is the one universal override,
-  in every model. Replaces the removed `ctx.trigger_turn()`. For a `Local`
+  in every model. Replaces the removed `ctx.trigger_turn()`. For a player's
   actor, **not** calling this is how a rejected action (a wall bump, an
   empty-handed quaff) costs nothing — the same actor is asked again next
   step instead of the turn advancing. An AI actor's turn always counts
@@ -557,7 +586,7 @@ scheduling functions:
   doing nothing — unconditionally skipping the advance for AI would wedge
   the scheduler on it forever). A cost that is not a finite number, such as
   `1.0/0.0`, counts as a normal turn and logs a warning (step 1-3, R135).
-- `get_turn_number()` → how many turns the local player has completed so
+- `get_turn_number()` → how many turns players have completed so
   far this level. Engine-tracked (not a script global), so unlike the old
   "turn" global this has no same-pass deferred-write lag to guard against.
 - `get_speed(id)` / `set_speed(id, n)` — an actor's `Actor::speed`. Live
@@ -585,19 +614,20 @@ scheduling functions:
   every monster sees the moves the ones before it made.
 
 **Two players (Step 9.6-1).** The Player is always **player 0**. A second
-local player drives an actor of its own, usually a "commander" that moves
+player drives an actor of its own, usually a "commander" that moves
 a whole side:
-- `set_controller(id, "player", n)` — local player `n` (0 to 7) drives
+- `set_controller(id, "player", n)` — player `n` (0 to 7) drives
   actor `id`: its `on_input` runs whenever it's due, exactly like the
-  Player's. Both players read the same keyboard and mouse (hotseat).
+  Player's. Today everyone shares one keyboard and mouse (hotseat). A player
+  number means the same on every computer, and a script cannot ask where a
+  player sits, because the answer would not (step 1-7).
   `set_controller(id, "ai")` hands it back to the computer.
   `set_controller(id, kind)` means player 0 for `"player"`. Deferred,
   applied after the same pass's `make_actor`, so
   `make_actor(b, 100); set_controller(b, "player", 1);` in one pass works.
   An entity that isn't an actor is left alone; an unknown kind or a slot
   out of range is a warning.
-- `get_controller(id)` → `"player"`, `"ai"`, `"remote"` (Phase 10) or
-  `""` (not an actor). `get_player_slot(id)` → the player number, or -1.
+- `get_controller(id)` → `"player"`, `"ai"` or `""` (not an actor). `get_player_slot(id)` → the player number, or -1.
 - In the editor, an actor tile's Inspector row **driven by** cycles
   computer, player 0, player 1 (`ActorRecord::player` in the level file).
 - **Turn order.** At an equal turn time, player 0 goes before player 1,
@@ -606,12 +636,13 @@ a whole side:
   turn (move one unit, then another), and the command that ends the turn
   calls it.
 - `hold_turn()`, inside `on_turn` — this turn isn't over: the same actor
-  goes again next step, and no other actor in between. A local actor's
+  goes again next step, and no other actor in between. A player's
   turn already lasts until it calls `act()`; this gives a computer actor
   the same, so a computer commander can move one unit per step (animated)
   instead of its whole army in one frame. `act()` wins if both are called.
 
-See `bristlebit/tests/two_players.rs`.
+See `bristlebit/tests/two_players.rs`, and `player_slots.rs` for a match on two
+computers.
 
 **`TurnModel` (Step 7.5-7): what `act`'s cost defaults to when a script
 doesn't call it at all.** A project selects one via `ProjectData::turn_model`
@@ -887,7 +918,7 @@ anything, below zero included: whatever falls off the screen is cut, and a
 box with no width or height draws nothing.
 
 ### Menus and dialogue
-`menu_open(items)` → id · `menu_open(items, opts)` → id · `menu_selection(id)` → int · `menu_closed(id)` → bool · `menu_close(id)` · `draw_dialogue(text, speaker)` → id · `dialogue_advance()` · `dialogue_open()` → bool · `dialogue_done(id)` → bool · `close_dialogue()` · `wrap_text(text, width)` → array of lines
+`menu_open(items)` → id · `menu_open(items, opts)` → id · `menu_selection(id)` → int · `menu_closed(id)` → bool · `menu_close(id)` · `draw_dialogue(text, speaker)` → id · `draw_dialogue(text, speaker, player)` → id · `dialogue_advance()` · `dialogue_open()` → bool · `dialogue_open(player)` → bool · `dialogue_done(id)` → bool · `close_dialogue()` · `wrap_text(text, width)` → array of lines
 
 Step 9-3 (docs/bristlebit-master-plan.md §5.8). Unlike `draw_menu` (which
 only draws a list), these are **engine-owned widgets**: open one once, and
@@ -896,11 +927,19 @@ Mono font on the pixel path, above every HUD — until it closes.
 
 - `menu_open(items, opts)`: `opts` may hold `title`, `x`/`y` (cells;
   default centred, always kept on screen), `width` (cells; default fits the
-  longest line), `cancelable` (default `true`), `selected` (starting row).
+  longest line), `cancelable` (default `true`), `selected` (starting row),
+  `player` (whose menu it is; see below).
   Up/Down or W/S move the highlight (wrapping), Enter or Space confirms,
   Escape cancels when allowed, and then does not also open the pause menu.
   With a dialogue box or a menu that can't be cancelled, Escape pauses as
   usual. Only the newest open menu takes the keys.
+- **Every menu and dialogue box is one player's** (step 1-7). Only that
+  player's keys move it, and only their screen shows it. Players who share a
+  keyboard share its keys: they go to the newest box any of them has open.
+  A widget opened by a player's own actor is that player's. Opened by anything
+  else, such as a shopkeeper or a scene, it is player 0's, unless the script
+  says otherwise: `menu_open(items, #{ player: 1 })`,
+  `draw_dialogue(text, speaker, 1)`. Each player has one dialogue box at a time.
 - `menu_selection(id)`: the highlighted row while open, the chosen row once
   confirmed, `-1` once cancelled (or for an unknown id). `menu_closed(id)`
   turns true when it's confirmed or cancelled. A closed menu stays
@@ -913,7 +952,9 @@ Mono font on the pixel path, above every HUD — until it closes.
   showing does nothing (returns the same id), but after it closes the
   same call opens it again. `dialogue_done(id)` is true once that dialogue
   was read through, closed or replaced; `dialogue_advance()` turns the page
-  from a script; `close_dialogue()` closes it.
+  from a script; `close_dialogue()` closes it. `dialogue_open()` is true while
+  anyone has a box open, and `dialogue_open(player)` asks about one player.
+  In `on_input` all of these are about its own player only.
 - While a dialogue box is open it has the keyboard, then the newest menu.
   The keys a widget uses are removed from what every script sees that
   step, so a player doesn't walk while a menu is open.
@@ -993,6 +1034,7 @@ turn order, commands waiting to be carried out, scenes, menus, dialogue, the
 camera settings and node graphs. A loaded game goes on exactly as if it had
 never been saved. Not saved, on purpose:
 
+- Keys tapped while a turn waits for an animation.
 - What only this screen sees: `set_local` values, HUD drawings, sounds and
   music, particles, screen shake, the picture of an animation being played. How
   long a turn still has to wait for one is saved.
@@ -1144,6 +1186,7 @@ Rhai (`go` is one) and can't name a function.
 | 1-3 | `get_entity_at`, `is_solid_at`, `find_entities_in_rect`, `get_distance`, `get_angle_to`, `raycast`, `get_path` and `reachable_within` use an attached entity's place on the map, not its offset from its parent; `reachable_within` stops at 65,536 cells; a turn cost that is not finite counts as a normal turn; `get_path` from or to a place that is not a cell is empty; `clear_hud()`, HUD drawn in `on_input`, and `load_level`, `load_game`, `quit_game`, shakes, particles and animations in `on_start` and `on_load` used to do nothing and now work; Escape that cancels a menu no longer opens the pause menu | **No bump** — names and inputs are the same, and each old result was a bug. Step 1-10 settles the API and its version. |
 | 1-5 | Saves also hold timers, the random stream, the clock, the camera settings, waiting commands and node graphs. `get_elapsed()` and `get_turn_number()` give the real values in `on_load`, and `get_turn_number()` in `on_collide`; all of them gave 0. A script stopped by an error stays stopped after a load unless its text has changed | **No bump** — no call changed, and an older save still opens. A script that starts its timers or sets its camera again in `on_load` still works. |
 | 1-6 | Turn-based games run 60 steps a second at every frame rate. `save_game` writes at the end of the step, wherever it is called. An animation holds up only its own actor's turn, and nothing at all in a real-time game. `animate_move` of an attached entity is measured from its parent, like `set_position`. Timers move on at the start of the step, so `on_input` sees one that has just fired. `is_animating` also works in `on_start`, `on_load` and `on_collide`, and `get_elapsed()` in `on_collide` is no longer one step ahead of the other functions | **No bump** — names and inputs are the same, and each old result was a bug. A turn-based game made on a screen faster than 60 Hz now runs slower than it did there. |
+| 1-7 | A level script's `on_input` can only submit commands, open its own player's menus and dialogue, and change this screen. Calls that change the game do nothing there and log a warning once. Menus and dialogue belong to a player: `menu_open`'s `player` option, `draw_dialogue(text, speaker, player)`, `dialogue_open(player)`. `get_controller` never gives `"remote"`. A `submit` from another function waits for the next step instead of being lost | **Yes** (API 8) — move the change into `on_turn` or `on_update` and send what it needs with `submit`; see "What `on_input` may do". `is_held` and `just_pressed` still work in `on_update` for a game at one computer. |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |
@@ -1165,7 +1208,7 @@ Step 5f. Phase 7.5-1 is the next break after it; 7.5-2 and 7.5-3 (the two
 rows directly above) are both additive and do not bump it further.
 
 `api_version()` was added in Step 3e (deferred from the original Phase 1 plan) —
-it currently returns `7`: `1` was the pre-refactor baseline, `2` covers Phase 2's
+it currently returns `8`: `1` was the pre-refactor baseline, `2` covers Phase 2's
 row above (informational only — nothing script-visible actually changed), `3`
 covers Phase 3's breaking renames (`set_color`/`set_z_order`/`set_animation`),
 `4` covers Step 4g's `get_mouse_world_y` change, `5` covers Step 5e's command
@@ -1177,7 +1220,7 @@ unit storage, `load_level` last-wins) — Step 7.5-2's `add_global`/
 `add_persistent` row, Step 7.5-3's `set_var`/`get_var`/`has_var`/
 `remove_var`/`add_var` row, and Step 7.5-4's `get_stat`/`get_tint_aware`/
 `get_tint_asleep` row all shipped after `7` without needing an `8`/`9`/`10`,
-being additive. Bump it at every future "yes" above.
+being additive. `8` covers step 1-7's `on_input` rule. Bump it at every future "yes" above.
 
 ---
 

@@ -1,7 +1,7 @@
 // tests/tactics_demo.rs — Step 9.6-4 (docs/bristlebit-master-plan.md §5.8.6):
 // Ember Front, the tactics demo (`demos/tactics/`), played headlessly by
 // ORDERS — the commands a commander submits (`move`, `build`, `end`), fed in
-// as external commands, exactly as Phase 10 will feed a remote player's.
+// as external commands, exactly as `on_input` gives a player's.
 // The rules are checked on small boards built here with the demo's own
 // scripts and tileset; the shipped map is checked to load and play.
 

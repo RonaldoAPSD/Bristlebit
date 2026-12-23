@@ -22,6 +22,29 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-7 Player slots, 2026-12-23, done
+
+- **Changed:** a player is a number, the same on every computer (R142). Menus and dialogue belong to a
+  player (R147). `Simulation::read_players` turns this computer's keys into `PlayerOrders` and changes
+  nothing in the game; `tick_with` carries out everyone's. `tick` does both, for play at one computer.
+- **Decided (Pichu):** a level's `on_input` can only submit commands, use its own player's menus and
+  change this screen. Other calls do nothing and log a warning once: `API_VERSION` 8. Save format 2,
+  with older saves still opening. A key tapped during an animation is no longer saved. `team` waits
+  for 4-1. The camera is left out of the comparison until 1-8.
+- **Also changed:** the roguelike's player script was rewritten too, not only the shooter's.
+- **Found on the way, fixed:** keys tapped while the other player's piece slid were kept for your turn.
+- **Checked:** 844 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. `player_slots.rs` plays a small game and eight turns of Ember Front as two
+  computers that pass only orders, and compares the whole game after every tick. Breaking any one of
+  six parts makes a test fail. Speed is unchanged (Great War 1.2 ms a tick). On Windows, by screenshot: the shooter,
+  the roguelike's menus, Ember Front, Continue on both of Pichu's old saves (copies), and the shooter
+  tutorial's script, whose picture is new. **Linux was not tested.**
+- **Try by hand:** the checklist, section 13, the five "Step 1-7" lines.
+- **Not done:** nothing. Found and left: R182 (keys read outside `on_input`), for 1-10, and R183 (Escape
+  pauses one computer only), for 6-1.
+- **Next chat should know:** 1-8 is next. Scripts still read the camera and window size, and a dialogue
+  box is paged by the window's width, so two window sizes can still differ there. What is left for
+  online play is in `design.md`, "Online play". `on_input` runs before the tick, not inside it.
+
 ### 1-6 One tick, one clock, 2026-12-23, done
 
 - **Changed:** one function, `Simulation::tick`, has the whole order of a step, and both time modes run

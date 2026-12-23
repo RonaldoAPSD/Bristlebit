@@ -104,9 +104,10 @@ pub struct GamepadSnapshot {
 /// `on_input` that comes after it. Without this a key tapped a moment too early
 /// would be lost instead of merely late (D19).
 ///
-/// Part of `SimState`, because it decides what a player's next turn is. Only
-/// presses need keeping: whether a key is held is true or not at the time.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+/// Kept beside the game and not in it: these are still only keys on one
+/// computer, and nothing has been done with them yet (step 1-7). Only presses
+/// need keeping: whether a key is held is true or not at the time.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct WaitingPresses {
     keys: BTreeSet<String>,
     /// (left, right).

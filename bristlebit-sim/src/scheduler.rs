@@ -82,23 +82,21 @@ pub enum TurnModel {
     ActionCost,
 }
 
-/// Local actors sort before Ai/Remote at an equal due time. Without this, a
+/// Players sort before the computer at an equal due time. Without this, a
 /// level whose enemies happen to have lower `EntityId`s than the player —
-/// true for the roguelike, since `play/spawn.rs` spawns every tile
+/// true for the roguelike, since `simulation/spawn.rs` spawns every tile
 /// (enemies included) before the player — would let AI act before the
 /// player's very first input ever arrives, on the very first round where
 /// everyone starts at the same due time.
 ///
-/// Step 9.6-1: local players also rank by player number, so in a two-player
-/// game player 0 goes first whichever commander has the lower id (a painted
-/// tile spawns before the Player). Remote players (Phase 10) the same, after
-/// the computer, as before.
+/// Step 9.6-1: players also rank by number, so in a two-player game player 0
+/// goes first whichever commander has the lower id (a painted tile spawns
+/// before the Player). Where a player sits makes no difference (R142).
 fn controller_rank(c: Controller) -> u8 {
-    const LAST_SLOT: u8 = (crate::scripting::MAX_LOCAL_PLAYERS - 1) as u8;
+    const LAST_PLAYER: u8 = crate::orders::MAX_PLAYERS - 1;
     match c {
-        Controller::Local(n) => n.min(LAST_SLOT),
-        Controller::Ai => LAST_SLOT + 1,
-        Controller::Remote(n) => LAST_SLOT + 2 + n.min(LAST_SLOT),
+        Controller::Player(n) => n.min(LAST_PLAYER),
+        Controller::Ai => LAST_PLAYER + 1,
     }
 }
 
@@ -167,7 +165,7 @@ impl TurnScheduler {
     }
 
     /// Step 9.6-1: `actor` changed hands (`ctx.set_controller`) — keep its
-    /// place in the round, only its tiebreak rank changes (a local player
+    /// place in the round, only its tiebreak rank changes (a player
     /// still goes before the computer at an equal due time). Nothing for
     /// an actor that isn't queued.
     pub fn set_controller(&mut self, actor: EntityId, controller: Controller) {
@@ -200,25 +198,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn local_acts_before_ai_at_an_equal_due_time_even_with_a_higher_entity_id() {
+    fn a_player_acts_before_ai_at_an_equal_due_time_even_with_a_higher_entity_id() {
         let mut s = TurnScheduler::new();
         // Enemies spawned (and therefore id-assigned) before the player —
         // exactly play/spawn.rs's own order — must not let a lower-id AI
         // actor act before the player's first turn.
         s.insert(1, Controller::Ai);
         s.insert(2, Controller::Ai);
-        s.insert(99, Controller::Local(0));
-        assert_eq!(
-            s.peek(),
-            Some(99),
-            "the local player must be checked first despite the highest id"
-        );
+        s.insert(99, Controller::Player(0));
+        assert_eq!(s.peek(), Some(99), "the player must be checked first despite the highest id");
     }
 
     #[test]
     fn round_robin_cycles_every_actor_once_before_repeating() {
         let mut s = TurnScheduler::new();
-        s.insert(10, Controller::Local(0));
+        s.insert(10, Controller::Player(0));
         s.insert(20, Controller::Ai);
         s.insert(30, Controller::Ai);
 
@@ -226,7 +220,7 @@ mod tests {
         for _ in 0..6 {
             let actor = s.peek().unwrap();
             order.push(actor);
-            let controller = if actor == 10 { Controller::Local(0) } else { Controller::Ai };
+            let controller = if actor == 10 { Controller::Player(0) } else { Controller::Ai };
             s.advance(actor, controller, ALTERNATING_COST);
         }
         assert_eq!(
@@ -239,14 +233,14 @@ mod tests {
     #[test]
     fn remove_drops_an_actor_and_it_never_comes_up_again() {
         let mut s = TurnScheduler::new();
-        s.insert(1, Controller::Local(0));
+        s.insert(1, Controller::Player(0));
         s.insert(2, Controller::Ai);
         s.remove(2);
 
         for _ in 0..4 {
             let actor = s.peek().unwrap();
             assert_eq!(actor, 1, "the removed actor must never be scheduled again");
-            s.advance(actor, Controller::Local(0), ALTERNATING_COST);
+            s.advance(actor, Controller::Player(0), ALTERNATING_COST);
         }
     }
 
@@ -261,10 +255,10 @@ mod tests {
     #[test]
     fn a_queue_saved_in_the_middle_of_a_round_comes_back_exactly() {
         let mut s = TurnScheduler::new();
-        s.insert(1, Controller::Local(0));
+        s.insert(1, Controller::Player(0));
         s.insert(2, Controller::Ai);
         s.insert(3, Controller::Ai);
-        s.advance(1, Controller::Local(0), 60);
+        s.advance(1, Controller::Player(0), 60);
         let back: TurnScheduler = ron::from_str(&ron::to_string(&s).unwrap()).unwrap();
         assert_eq!(back, s);
         assert_eq!(back.peek(), Some(2));
@@ -273,7 +267,7 @@ mod tests {
     #[test]
     fn from_pairs_skips_an_entry_whose_actor_no_longer_exists() {
         let s = TurnScheduler::from_pairs(&[(1, 0), (2, 100)], |id| {
-            (id == 1).then_some(Controller::Local(0))
+            (id == 1).then_some(Controller::Player(0))
         });
         assert_eq!(s.queue.len(), 1);
         assert_eq!(s.peek(), Some(1));
@@ -282,15 +276,15 @@ mod tests {
     /// Step 9.6-1: at an equal due time player 0 goes before player 1
     /// whatever their ids, and both before the computer.
     #[test]
-    fn local_players_go_in_player_order_then_the_computer() {
+    fn players_go_in_number_order_then_the_computer() {
         let mut s = TurnScheduler::new();
         s.insert(3, Controller::Ai);
-        s.insert(5, Controller::Local(1));
-        s.insert(9, Controller::Local(0));
+        s.insert(5, Controller::Player(1));
+        s.insert(9, Controller::Player(0));
         assert_eq!(s.peek(), Some(9));
-        s.advance(9, Controller::Local(0), ALTERNATING_COST);
+        s.advance(9, Controller::Player(0), ALTERNATING_COST);
         assert_eq!(s.peek(), Some(5));
-        s.advance(5, Controller::Local(1), ALTERNATING_COST);
+        s.advance(5, Controller::Player(1), ALTERNATING_COST);
         assert_eq!(s.peek(), Some(3));
     }
 
@@ -299,11 +293,11 @@ mod tests {
     #[test]
     fn set_controller_keeps_the_due_time_and_changes_the_rank() {
         let mut s = TurnScheduler::new();
-        s.insert(1, Controller::Local(0));
+        s.insert(1, Controller::Player(0));
         s.insert(2, Controller::Ai);
-        s.advance(1, Controller::Local(0), ALTERNATING_COST); // 1 is due later now
+        s.advance(1, Controller::Player(0), ALTERNATING_COST); // 1 is due later now
         assert_eq!(s.peek(), Some(2));
-        s.set_controller(2, Controller::Local(1));
+        s.set_controller(2, Controller::Player(1));
         assert_eq!(s.queue.iter().find(|e| e.2 == 2).map(|e| e.0), Some(0));
         assert_eq!(s.peek(), Some(2), "still due first");
         s.set_controller(1, Controller::Ai);

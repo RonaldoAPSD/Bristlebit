@@ -148,6 +148,6 @@ fn make_actor_ignores_missing_entities_and_existing_actors() {
     assert_eq!(h.sim.state.world.actors.len(), before);
     assert!(matches!(
         h.sim.state.world.actors[&player].controller,
-        bristlebit_sim::components::Controller::Local(_)
+        bristlebit_sim::components::Controller::Player(_)
     ));
 }

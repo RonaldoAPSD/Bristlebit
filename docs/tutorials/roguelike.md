@@ -298,20 +298,26 @@ Items are spawned entities too, tagged `item`, with a `kind` and a
 - **I** opens the pack as a menu (`menu_open`).
 - **X** drops something.
 
-Menus are opened and read in `on_input`, while the game waits:
+Opening a menu is a command too, though it costs no turn. `on_input` can't
+change the game, so it submits `open_use`, and `on_turn` opens the menu and
+keeps its id in a var:
 
 ```rust
-fn menu_input(id, ctx) {
-    let m = ctx.get_var(id, "menu");
-    if !ctx.menu_closed(m) { return; }
-    let pick = ctx.menu_selection(m);
-    ...
-    ctx.submit(id, "use", [pick * 1.0]);
+ctx.set_var(id, "menu", ctx.menu_open(names, #{ title: "Use which item?" }));
+```
+
+While that var is there, `on_input` only waits for the menu to close:
+
+```rust
+if ctx.has_var(id, "menu") {
+    if ctx.menu_closed(ctx.get_var(id, "menu")) { ctx.submit(id, "chosen", []); }
+    return;
 }
 ```
 
-Only the final choice becomes a command, so using an item is a turn like
-any other. `item_info` says what each kind does:
+`on_turn` answers `chosen` by reading the choice with `menu_selection`,
+forgetting the menu, and using or dropping the item. That is a turn like any
+other. `item_info` says what each kind does:
 
 - healing potions heal;
 - the lightning scroll strikes the nearest monster in view;
@@ -332,6 +338,9 @@ The confusion and fireball scrolls need a target. Choosing one spawns a
 - Enter or a mouse click casts;
 - Backspace or a right-click cancels.
 
+Each of those keys is a command as well (`aim`, `cast`, `aim_cancel`), and
+`on_turn` moves the cursor.
+
 Escape stays the pause menu: when no menu is open, the engine gives it to
 the pause scene.
 
@@ -348,7 +357,7 @@ but the command records the cell that was chosen.
 ## 10. Experience and levels
 
 Each kill adds its XP. When it reaches `100 + 150 × level`, `on_input`
-opens a menu that can't be cancelled: Toughness (+20 max HP), Strength
+submits `offer_level`, and `on_turn` opens a menu that can't be cancelled: Toughness (+20 max HP), Strength
 (+1 power) or Agility (+1 defense). Choosing costs no turn.
 
 ![Level up](img/roguelike/15_level_up.png)

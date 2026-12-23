@@ -45,16 +45,16 @@ use super::types::*;
 // `WorldSnapshot::build` now runs once per tick in `Simulation::tick`
 // (play.rs) and its `Rc` is cloned (O(1)) into every pass that step needs.
 //
+// `on_input` runs before the tick since step 1-7, and the tick takes over its
+// snapshot (`refresh_clips`).
+//
 // Consequence to know about: because the snapshot is frozen at the start of
 // a step, a pass later in that same step won't see a write an *earlier*
 // pass in the *same* step made to `World` directly — this was already true
 // within a single pass (deferred writes; see this module's header comment
-// on `ScriptState` below) and is now also true *across* on_input/on_update/
-// on_turn within one step. In practice this doesn't matter for any script
-// today: on_input's contract is "read input, call `ctx.submit`" — it never
-// mutates world state a later pass would need to observe. If a future
-// script ever needs same-step mutation visibility across these three
-// passes specifically, that's the seam to revisit.
+// on `ScriptState` below) and is now also true *across* on_update and
+// on_turn within one step. If a future script ever needs same-step mutation
+// visibility across those passes specifically, that's the seam to revisit.
 pub struct WorldSnapshot {
     pub(super) positions: BTreeMap<i64, (f32, f32)>,
     pub(super) velocities: HashMap<i64, (f32, f32)>,
@@ -273,15 +273,7 @@ impl WorldSnapshot {
             tag_to_ids.entry(name).or_default().push(eid);
         }
 
-        let mut animator_frames = BTreeMap::new();
-        let mut clip_finished = HashSet::with_capacity(world.animators.len());
-        for (id, animator) in &world.animators {
-            let eid = *id as i64;
-            animator_frames.insert(eid, animator.frame);
-            if animator.just_finished {
-                clip_finished.insert(eid);
-            }
-        }
+        let (animator_frames, clip_finished) = clip_reads(world);
 
         let mut vars = BTreeMap::new();
         for (id, v) in &world.vars {
@@ -315,6 +307,14 @@ impl WorldSnapshot {
         }
     }
 
+    /// Brings a snapshot up to date for a world in which only animation clips
+    /// have moved on since. That is all that happens between a player's
+    /// `on_input` and the rest of the tick, and building a whole snapshot
+    /// again cost up to a fifth of the tick (step 1-7).
+    pub(crate) fn refresh_clips(&mut self, world: &World) {
+        (self.animator_frames, self.clip_finished) = clip_reads(world);
+    }
+
     /// Where `id` really is on the map: its own position plus every
     /// parent's (R129). `positions` alone is relative to the parent, which
     /// is what `get_x` reports but not where a child is drawn or collides.
@@ -330,6 +330,14 @@ impl WorldSnapshot {
         }
         Some((x, y))
     }
+}
+
+/// What `get_frame` and `clip_finished` read: the frame of every animator, and
+/// the ones whose clip has just ended.
+fn clip_reads(world: &World) -> (BTreeMap<i64, usize>, HashSet<i64>) {
+    let frames = world.animators.iter().map(|(&id, a)| (id as i64, a.frame)).collect();
+    let finished = world.animators.iter().filter(|(_, a)| a.just_finished);
+    (frames, finished.map(|(&id, _)| id as i64).collect())
 }
 
 pub(super) struct ScriptState {
@@ -385,15 +393,13 @@ pub(super) struct ScriptState {
     /// call's fg/bg from double-logging without the extra bookkeeping a
     /// truly permanent dedup set would need to survive across passes.
     pub(super) logged_bad_colors: BTreeSet<String>,
-    /// The calling entity's command from the *previous* `on_input` pass,
-    /// looked up by actor id — what `ctx.command_action()`/`command_param()`
-    /// read (Step 5e, docs/bristlebit-phase5-plan.md). Read-only here, unlike
-    /// `pending_commands` below; whoever constructs a `ScriptState` decides
-    /// what this holds — the on_update pass gets the on_input pass's own
-    /// result, every other pass gets an empty map (see the `run_*` methods
-    /// in engine.rs).
+    /// The commands of this tick, by actor: what `ctx.command_action()` and
+    /// `command_param()` read (Step 5e, docs/bristlebit-phase5-plan.md).
+    /// Read-only here, unlike `pending_commands` below. The `on_update` and
+    /// `on_turn` passes get what the players ordered; every other pass gets an
+    /// empty map.
     pub(super) commands: BTreeMap<i64, Command>,
-    /// How many turns the local player has completed so far this level —
+    /// How many turns players have completed so far this level —
     /// what `ctx.get_turn_number()` reads (Step 5f, docs/bristlebit-phase5-plan.md).
     /// Engine-tracked plain data, not a script global: `SimState::turn_number`
     /// goes up directly in `run_actor_turn` right after the player's
@@ -499,7 +505,7 @@ pub(super) struct ScriptState {
     /// `SimState::timers`, lent to this pass — see `from_snapshot`.
     pub(super) timers: BTreeMap<crate::world::EntityId, BTreeMap<String, TimerState>>,
     /// `ctx.submit()`'s write queue (Step 5e, docs/bristlebit-phase5-plan.md)
-    /// — meaningful only from `on_input`; see `commands`'s own doc comment
+    /// — meant for `on_input`; see `commands`'s own doc comment
     /// for the read side.
     pub(super) pending_commands: Vec<Command>,
     /// `ctx.act()`'s write queue (Step 5f) — see `ScriptUpdateResult::act_cost`'s

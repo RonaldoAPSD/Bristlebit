@@ -132,12 +132,10 @@ impl ScriptCtx {
 
     // ── Step 5e: the command boundary ─────────────────────────────────────────
 
-    /// Queue a `Command` for `actor_id`. Meaningful only inside `on_input`
-    /// — anything submitted from `on_update`/`on_collide`/`on_start` is
-    /// still collected into this pass's `ScriptUpdateResult.commands`, but
-    /// by the time the *next* `on_input` pass runs it will have already
-    /// been overwritten, since commands don't accumulate across passes
-    /// (see that field's doc comment). `params` accepts either ints or
+    /// Queue a `Command` for `actor_id`. Meant for `on_input`, whose commands
+    /// are carried out in the very next tick. One submitted anywhere else
+    /// waits in `SimState::commands` for the tick after this one, and is
+    /// dropped then if it isn't that actor's turn. `params` accepts ints or
     /// floats — Rhai integer literals (`1`, not `1.0`) are the common case
     /// in a script's `submit` call, so both are coerced to `f64` here
     /// rather than making every caller write `.0`.
@@ -204,7 +202,7 @@ impl ScriptCtx {
     /// Marks this `on_turn` call as having consumed a turn, at `cost`
     /// energy (`TurnScheduler::advance`'s unit — 100 is a normal turn under
     /// today's `Alternating`-only scheduling). Replaces the removed
-    /// `ctx.trigger_turn()`. For a locally-controlled actor, NOT calling
+    /// `ctx.trigger_turn()`. For a player's actor, NOT calling
     /// this is how a rejected action (a wall bump, an out-of-potions quaff)
     /// costs nothing — the actor's own next `on_input` gets asked again
     /// immediately, no turn spent. An AI actor's turn always counts whether
@@ -215,7 +213,7 @@ impl ScriptCtx {
         self.inner.borrow_mut().pending_act_cost = Some(cost);
     }
 
-    /// How many turns the local player has completed so far this level —
+    /// How many turns players have completed so far this level —
     /// replaces the old "turn" global (see player.rhai's header comment for
     /// what used to live there).
     pub fn get_turn_number(&mut self) -> i64 {

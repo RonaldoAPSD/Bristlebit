@@ -2,9 +2,9 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R182**. Rows R123 to R142 come from the December 2026 review
+number is **R184**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
-R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 and R180 were found in step 1-5, and R181 in step 1-6. R121 and
+R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 and R180 were found in step 1-5, R181 in step 1-6, and R182 and R183 in step 1-7. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -20,14 +20,13 @@ in today's code before fixing it. File and line numbers may have moved too.
 
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
-| R142 | S2 | `Local` and `Remote` are different actors inside the simulation, so two machines disagree | `scheduler.rs:89`, `step.rs:198`, `:316`, `:336`, `:403` | 1-7 |
-| R147 | S3 | All players would share one set of menus and one cursor | `ui.rs`, `UiModel` | 1-7 |
 | R141 | S3 | Scripts load and hot-reload through `fs` inside the simulation, and `check.sh` misses it | `scripting/engine.rs:248`, `:563` | 1-9 |
 | R137 | S3 | One script error disables that script for every entity using it | `scripting/engine.rs:353` | 1-10 |
 | R149 | S3 | Script writes apply by kind, not in the order they were made | `scripting/apply.rs` | 1-10 |
 | R178 | S3 | When two objects' graphs add to the same global in one step, one of the two is lost: Set Global writes a total, not an amount. Scripts have `add_global` for this; graphs have no such node | `graph/codegen.rs`, Set Global and Set Persistent | 1-10 |
 | R179 | S3 | Three rare kinds of script value turn into text in a save: blobs, timestamps and function pointers. A script that keeps one in a global, a persistent value or a `set_var` gets a different kind of value back after loading | `rhai`'s own saving of `Dynamic`; `state.rs` | 1-10 |
 | R180 | S2 | A script can call Rhai's own `timestamp()` and `sleep(seconds)`. The first reads the computer's clock, so two machines can differ. The second freezes the whole program for as long as it says, the editor included, and the operation limit does not stop it | `scripting/engine.rs`, `ScriptEngine::new` | 1-10 |
+| R182 | S3 | Scripts can still read the keyboard, mouse and gamepad outside a player's `on_input`: in `on_update`, and in a scene. Only one computer in a match has those keys, so the two would part ways. The menus of the RPG and the pause scenes are safe, because they use engine menus | `simulation/tick.rs`, `PassInfo::args`; `scripting/scene.rs` | 1-10 |
 | R181 | S3 | A scene that pauses the world has timers that never move, so `start_timer` in a pause menu or a battle never fires. All timers stop while the world is paused, and the scene's own should not | `simulation/tick.rs`, `pass_time` | 1-10 |
 
 ## Repository
@@ -76,3 +75,9 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R98 | S4 | The stats panel counts by tag, so every tile with no tag shows the same number (or 0). The panel is removed | `ui/panels/dock.rs` | 1-13 |
 | R100 | S4 | The grid is hidden under tiles, and the Files panel gives no hint that it scrolls | `impl_render/mod.rs` | 5-6 |
 | R107 | S4 | Small layout faults in the palette, title bar, Add Node menu and context menus | `ui/` | 5-6 |
+
+## Online play
+
+| # | Sev | Problem | Where | Step |
+| --- | --- | --- | --- | --- |
+| R183 | S3 | Escape opens the pause scene directly, on the computer where it is pressed. In a match on two computers only that one would pause. It has to become an order, like menu keys | `simulation/scenes.rs`, `request_pause`; `play.rs`, `update` | 6-1 |

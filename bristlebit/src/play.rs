@@ -344,7 +344,6 @@ impl GameState for PlayState {
             input: &input.snapshot(),
             mouse: mouse.snapshot(),
             gamepad: &gamepad.snapshot(),
-            // Nobody else gives orders in local play; a network will (Phase 6).
             external_commands: &[],
             camera_origin: self.script_camera_origin(),
             viewport_w: viewport_width,
@@ -536,8 +535,8 @@ impl GameState for PlayState {
         draw_hud_queue(renderer, self.sim.scene_hud_draws().iter());
 
         // Step 9-3: script menus and the dialogue box, above every HUD.
-        let ui = self.sim.ui();
-        if ui.open_dialogue().is_some() || ui.active_menu().is_some() {
+        let (ui, here) = (self.sim.ui(), self.sim.local_players());
+        if ui.open_dialogue(here).is_some() || ui.active_menu(here).is_some() {
             if !self.ui_font_tried {
                 self.ui_font_tried = true;
                 match crate::renderer::font::bundled_ui_font() {
@@ -547,7 +546,7 @@ impl GameState for PlayState {
             }
             if let Some(font) = self.ui_font.as_mut() {
                 let (vw, vh) = (renderer.width, renderer.height);
-                ui_draw::draw_ui(renderer, font, self.sim.ui(), vw, vh);
+                ui_draw::draw_ui(renderer, font, ui, here, vw, vh);
             }
         }
         // Not cleared here anymore (Step 4g) — see

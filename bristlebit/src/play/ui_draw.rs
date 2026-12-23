@@ -16,7 +16,7 @@
 // top), then the dialogue box.
 
 use bristlebit_sim::math::{Rect, Vec2};
-use bristlebit_sim::ui::{Dialogue, Menu, UiModel, DIALOGUE_LINES};
+use bristlebit_sim::ui::{Dialogue, Menu, Players, UiModel, DIALOGUE_LINES};
 
 use crate::renderer::color::Color;
 use crate::renderer::{DrawSurface, Font, CELL_H, CELL_W};
@@ -150,17 +150,19 @@ fn draw_dialogue(
     text(surface, font, marker, r.x + r.w.saturating_sub(3), r.y + r.h - 2, DIM);
 }
 
-/// Draws every open menu (oldest first) and the dialogue box.
+/// Draws the open menus (oldest first) and the dialogue box of `players`, the
+/// ones at this computer. Nobody sees another player's menus (R147).
 pub(super) fn draw_ui(
     surface: &mut dyn DrawSurface,
     font: &mut dyn Font,
     ui: &UiModel,
+    players: &Players,
     vw: usize,
     vh: usize,
 ) {
-    let active = ui.active_menu().map(|(id, _)| id);
-    let dialogue = ui.open_dialogue();
-    for (id, m) in ui.open_menus() {
+    let active = ui.active_menu(players).map(|(id, _)| id);
+    let dialogue = ui.open_dialogue(players);
+    for (id, m) in ui.open_menus(players) {
         draw_menu(surface, font, m, dialogue.is_none() && Some(id) == active, vw, vh);
     }
     if let Some(d) = dialogue {
@@ -184,6 +186,7 @@ mod tests {
             width: None,
             cancelable: true,
             owner: 0,
+            player: 0,
         }
     }
 
@@ -220,6 +223,7 @@ mod tests {
             page: 0,
             done: false,
             owner: 0,
+            player: 0,
         };
         let r = dialogue_rect(&d, 80, 24);
         assert_eq!((r.x, r.w), (1, 78));
@@ -245,6 +249,7 @@ mod tests {
             page: 0,
             done: false,
             owner: 0,
+            player: 0,
         };
         ui.apply(vec![
             UiOp::OpenMenu(0, menu(&["Attack", "Run"], "Battle")),
@@ -252,7 +257,7 @@ mod tests {
         ]);
         let mut r = NullRenderer::new(80 * CELL_W, 24 * CELL_H);
         r.start_recording();
-        draw_ui(&mut r, &mut font, &ui, 80, 24);
+        draw_ui(&mut r, &mut font, &ui, &Players::from([0]), 80, 24);
         let texts: Vec<String> = r
             .ops()
             .iter()

@@ -25,7 +25,7 @@ use rand::SeedableRng;
 use rhai::Dynamic;
 use serde::{Deserialize, Serialize};
 
-use crate::command::{Command, WaitingPresses};
+use crate::command::Command;
 use crate::components::AnimationClip;
 use crate::random::RandomStream;
 use crate::scheduler::TurnScheduler;
@@ -53,7 +53,7 @@ pub struct SimState {
     pub commands: BTreeMap<i64, Command>,
     /// Whose turn it is, and when everyone else's comes.
     pub scheduler: TurnScheduler,
-    /// How many turns local players have finished: `get_turn_number()`.
+    /// How many turns players have finished: `get_turn_number()`.
     pub turn_number: i64,
     /// How many ticks have run. `get_elapsed()` is this times the length of
     /// one tick, never a clock, so it comes out the same on every machine and
@@ -69,9 +69,6 @@ pub struct SimState {
     /// 1-6; a save from before it has nothing playing.
     #[serde(default)]
     pub animations: BTreeMap<EntityId, u32>,
-    /// What was pressed during such a wait, for the turn that follows (D19).
-    #[serde(default)]
-    pub waiting_presses: WaitingPresses,
     /// Entities given a script by `set_script`, whose `on_start` runs at the
     /// beginning of the next step. A list, not a set: `set_script` twice in
     /// one pass means two calls.
@@ -84,7 +81,7 @@ pub struct SimState {
     pub graph_scripts: BTreeMap<String, GraphScript>,
     /// The scene stack, bottom to top (`simulation/scenes.rs`).
     pub scenes: Vec<SceneFrame>,
-    /// Open menus and the dialogue box.
+    /// Every player's open menus and dialogue box.
     pub ui: UiModel,
     /// The camera as scripts have set it: target, zoom, bounds and speed.
     pub camera: CameraSettings,
@@ -119,7 +116,6 @@ impl SimState {
             random: RandomStream::seed_from_u64(seed),
             timers: BTreeMap::new(),
             animations: BTreeMap::new(),
-            waiting_presses: WaitingPresses::default(),
             waiting_for_on_start: Vec::new(),
             stopped_scripts: BTreeMap::new(),
             graph_scripts: BTreeMap::new(),

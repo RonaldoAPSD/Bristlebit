@@ -1,0 +1,94 @@
+(
+    version: 1,
+    level_path: "tests/fixtures/save_format_1/small.level",
+    state: (
+        world: (
+            next_id: 3,
+            transforms: {
+                1: (position: (x: 1.0, y: 1.0), velocity: (x: 0.0, y: 0.0), parent: None),
+                2: (position: (x: 9.0, y: 5.0), velocity: (x: 0.0, y: 0.0), parent: None),
+            },
+            sprites: {
+                1: (source: Glyph(ch: '@', bg: Reset), tint: Green, size: None, layer: 15, visible: true, flip_x: false, flip_y: false),
+                2: (source: Glyph(ch: 'B', bg: Reset), tint: White, size: None, layer: 2, visible: true, flip_x: false, flip_y: false),
+            },
+            colliders: {
+                1: (width: 0.75, height: 0.75, solid: true, layer: "", mask: [], locked: false),
+                2: (width: 1.0, height: 1.0, solid: false, layer: "", mask: [], locked: false),
+            },
+            tags: {
+                1: (name: "player"),
+                2: (name: "blue"),
+            },
+            scripts: {
+                1: (path: "tests/fixtures/save_format_1/player.rhai"),
+            },
+            animators: {},
+            actors: {
+                1: (speed: 100, controller: Local(0), stats: {}, tint_aware: Reset, tint_asleep: Reset, physics: true),
+                2: (speed: 100, controller: Local(1), stats: {}, tint_aware: Reset, tint_asleep: Reset, physics: true),
+            },
+            vars: {},
+            tilemaps: {},
+            tile_defs: {},
+            fov: None,
+            fov_visibility: {},
+            exits: {},
+            y_sort: false,
+        ),
+        persistent: {},
+        globals: {
+            "chosen": 0,
+            "closed": false,
+            "menu": 0,
+            "read": false,
+            "talk": 1,
+        },
+        clips: {},
+        commands: {},
+        scheduler: (
+            queue: [
+                (0, 0, 1),
+                (0, 1, 2),
+            ],
+        ),
+        turn_number: 0,
+        step_count: 3,
+        random: (
+            s: (678953722545441992, 2172230297942992439, 6509536216200756028, 4548665366651773082),
+        ),
+        timers: {},
+        animations: {},
+        waiting_presses: (
+            keys: [],
+            mouse: (false, false),
+            gamepad: [],
+        ),
+        waiting_for_on_start: [],
+        stopped_scripts: {},
+        graph_scripts: {},
+        scenes: [],
+        ui: (
+            menus: {
+                0: (items: ["Attack", "Item", "Run"], selected: 0, state: Open, title: "Battle", x: None, y: None, width: None, cancelable: true, owner: 1),
+            },
+            dialogue: Some((
+                id: 1,
+                speaker: "Old man",
+                text: "Good evening.",
+                pages: [["Good evening."]],
+                page: 0,
+                done: false,
+                owner: 1,
+            )),
+            next_id: 2,
+        ),
+        camera: (
+            target: Default,
+            zoom: 1.0,
+            bounds: None,
+            speed: 5.0,
+        ),
+        camera_entity: Some(1),
+    ),
+)

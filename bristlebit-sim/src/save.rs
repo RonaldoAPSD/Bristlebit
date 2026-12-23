@@ -17,8 +17,10 @@ use std::path::Path;
 /// change to `SimState` would make an older program misread a save, and teach
 /// `from_ron` to bring the previous format up to date.
 ///
-/// Saves made before step 1-5 have no number, which counts as 0.
-pub const SAVE_FORMAT_VERSION: u32 = 1;
+/// Saves made before step 1-5 have no number, which counts as 0. Format 2
+/// (step 1-7) gives every menu and dialogue box a player. Format 1 needs no
+/// step of its own: `UiModel` and `Controller` still read the older names.
+pub const SAVE_FORMAT_VERSION: u32 = 2;
 
 /// A saved game: `SimState`, and the two things needed to open it.
 #[derive(Debug, Clone, Serialize, Deserialize)]

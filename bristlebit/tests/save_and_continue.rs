@@ -515,14 +515,17 @@ fn a_save_made_in_on_start_has_the_turn_order() {
 }
 
 #[test]
-fn a_key_pressed_during_an_animation_is_saved_with_the_wait() {
+fn a_key_pressed_during_an_animation_is_kept_beside_the_game_and_not_saved() {
     let mut kept = Small::scripted("waiting_key", "");
     kept.sim.set_gameplay_loop(GameplayLoop::TurnBased);
     let player = kept.sim.state.world.find_by_tag("player").unwrap();
     let script = kept.dir.join("player.rhai").to_string_lossy().into_owned();
     std::fs::write(
         &script,
-        r#"fn on_input(id, ctx) { if ctx.just_pressed("d") { ctx.add_global("steps", 1); } }"#,
+        r#"
+        fn on_input(id, ctx) { if ctx.just_pressed("d") { ctx.submit(id, "step", []); } }
+        fn on_turn(id, ctx) { if ctx.command_action() == "step" { ctx.add_global("steps", 1); } }
+        "#,
     )
     .unwrap();
     kept.sim.state.world.add_script(player, bristlebit_sim::components::Script::new(&script));
@@ -534,9 +537,11 @@ fn a_key_pressed_during_an_animation_is_saved_with_the_wait() {
     assert_eq!(kept.global("steps"), "", "it waits");
     let mut loaded = kept.save_and_reload();
     loaded.sim.set_gameplay_loop(GameplayLoop::TurnBased);
-    for game in [&mut kept, &mut loaded] {
-        game.run(30);
-        assert_eq!(game.global("steps"), "1.0", "pressed once, seen once");
-    }
-    assert_same_game(&kept.sim, &loaded.sim, "after the wait");
+    // Step 1-7: a press nothing has been done with is not part of the game yet.
+    // Another computer in the match would not have it either.
+    assert_same_game(&kept.sim, &loaded.sim, "during the wait");
+    kept.run(30);
+    loaded.run(30);
+    assert_eq!(kept.global("steps"), "1.0", "pressed once, seen once");
+    assert_eq!(loaded.global("steps"), "", "the wait goes on, without the press");
 }

@@ -1,0 +1,29 @@
+(
+    version: 8,
+    name: "Untitled",
+    width: 20,
+    height: 10,
+    spawns: {
+        "player": (1.0, 1.0),
+    },
+    tiles: [],
+    player: (
+        glyph: '@',
+        fg: Green,
+        bg: Reset,
+        solid: false,
+        trigger: false,
+        tag: "player",
+        camera_follow: true,
+        script: Some("player.rhai"),
+        collider_layer: "",
+        collider_mask: [],
+        collider_w: 0.75,
+        collider_h: 0.75,
+        layer: 15,
+    ),
+    seed: 7,
+    collision_layers: [
+        "solid",
+    ],
+)

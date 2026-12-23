@@ -1,5 +1,5 @@
 // tests/two_players.rs — Step 9.6-1 (docs/bristlebit-master-plan.md §5.8.6):
-// two local players. The Player is player 0's commander; `on_start` spawns a
+// two players at one keyboard. The Player is player 0's commander; `on_start` spawns a
 // second commander and hands it to player 1 (`set_controller`). Under
 // `TurnModel::Alternating` they take turns: a command without `act()` keeps
 // the turn, "end" calls it. Also: an AI commander holding its turn
@@ -134,7 +134,7 @@ impl H {
 fn two_local_commanders_alternate_and_a_move_keeps_the_turn() {
     let mut h = project("alternate", &[("commander.rhai", COMMANDER)], "commander.rhai", 256);
     let blue = h.tagged("blue");
-    assert_eq!(h.sim.state.world.actors[&blue].controller, Controller::Local(1));
+    assert_eq!(h.sim.state.world.actors[&blue].controller, Controller::Player(1));
 
     // Player 0 moves twice: still player 0's turn.
     h.press("m");
@@ -253,7 +253,7 @@ fn a_level_tile_can_be_player_ones_commander() {
 
     let mut h = load(data, 1);
     let blue = h.tagged("blue");
-    assert_eq!(h.sim.state.world.actors[&blue].controller, Controller::Local(1));
+    assert_eq!(h.sim.state.world.actors[&blue].controller, Controller::Player(1));
     h.press("e");
     h.press("m");
     assert_eq!(h.num("moves_1"), 1, "player 1 has the turn after player 0 ends");
@@ -267,7 +267,7 @@ fn a_save_keeps_who_drives_each_commander() {
     let blue = h.tagged("blue");
     let saved = ron::ser::to_string(&h.sim.state.world).unwrap();
     let world: World = ron::de::from_str(&saved).unwrap();
-    assert_eq!(world.actors[&blue].controller, Controller::Local(1));
+    assert_eq!(world.actors[&blue].controller, Controller::Player(1));
     let player = world.find_by_tag("player").unwrap();
-    assert_eq!(world.actors[&player].controller, Controller::Local(0));
+    assert_eq!(world.actors[&player].controller, Controller::Player(0));
 }

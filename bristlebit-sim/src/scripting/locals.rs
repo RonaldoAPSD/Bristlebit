@@ -5,7 +5,7 @@
 // highlighted row of a menu, "is the hand-over curtain still up" — what the
 // person at this screen is doing, not what has happened in the game. Kept
 // in globals, that state is part of the simulation: saved with the game,
-// and, once Phase 10 runs a match on two machines, different on each (only
+// and, in a match on two computers, different on each (only
 // the machine whose player is moving the cursor changes it) — which a
 // desync check would rightly flag. Locals live beside the simulation
 // instead:

@@ -8,6 +8,12 @@
 // best score (`ember_assault_best.sav`) and the options the pause menu sets
 // (`ember_assault_options.sav`), read back with `load_data` in `on_start`.
 //
+// KEYS BECOME ONE COMMAND. `on_input` only reads the keyboard and the mouse,
+// and submits what they mean: which way to go, whether to fire, and at what
+// point in the arena. `on_update` reads the command back and does it. So the
+// game never asks what is on this screen, and the same commands always play
+// the same run.
+//
 // DIRECTIONS WITHOUT TRIGONOMETRY. A spread shot needs the aim direction
 // turned by a few degrees. `sin`/`cos` would do it, but they come from the
 // platform's maths library, which can differ by a bit between machines —
@@ -37,10 +43,11 @@ fn on_start(id, ctx) {
     ctx.set_camera_bounds(0, 0, 160, 60);
 }
 
+fn is_over(ctx) { ctx.get_global("hp") <= 0 || ctx.has_global("won") }
+
 fn on_input(id, ctx) {
-    if ctx.get_global("hp") <= 0 || ctx.has_global("won") {
-        ctx.set_velocity(id, 0.0, 0.0);
-        if ctx.just_pressed("r") { ctx.load_level("arena.level"); }
+    if is_over(ctx) {
+        if ctx.just_pressed("r") { ctx.submit(id, "restart", []); }
         return;
     }
     let vx = 0.0;
@@ -49,9 +56,24 @@ fn on_input(id, ctx) {
     if ctx.is_held("d") || ctx.is_held("right") { vx += 1.0; }
     if ctx.is_held("w") || ctx.is_held("up") { vy -= 1.0; }
     if ctx.is_held("s") || ctx.is_held("down") { vy += 1.0; }
+    let fire = if ctx.mouse_left_held() { 1.0 } else { 0.0 };
+    ctx.submit(id, "control", [vx, vy, fire, ctx.get_mouse_world_x(), ctx.get_mouse_world_y()]);
+}
+
+/// Does what `on_input` submitted this tick.
+fn carry_out(id, ctx) {
+    let action = ctx.command_action();
+    if is_over(ctx) {
+        ctx.set_velocity(id, 0.0, 0.0);
+        if action == "restart" { ctx.load_level("arena.level"); }
+        return;
+    }
+    if action != "control" { return; }
+    let vx = ctx.command_param(0);
+    let vy = ctx.command_param(1);
     if vx != 0.0 && vy != 0.0 { vx *= 0.70710678; vy *= 0.70710678; }
     ctx.set_velocity(id, vx * move_speed(), vy * move_speed());
-    if ctx.mouse_left_held() { shoot(id, ctx); }
+    if ctx.command_param(2) > 0.0 { shoot(id, ctx, ctx.command_param(3), ctx.command_param(4)); }
 }
 
 // ── Shooting ─────────────────────────────────────────────────────────────
@@ -62,13 +84,14 @@ fn turn6(d, sign) { turn(d, 0.9945219, 0.1045285 * sign) }
 fn turn12(d, sign) { turn(d, 0.9781476, 0.2079117 * sign) }
 fn turn18(d, sign) { turn(d, 0.9510565, 0.3090170 * sign) }
 
-fn shoot(id, ctx) {
+/// Fires at the point (tx, ty), if the weapon is ready.
+fn shoot(id, ctx, tx, ty) {
     let now = ctx.get_elapsed();
     if now < ctx.get_global("fire_ready") { return; }
     let px = ctx.get_x(id);
     let py = ctx.get_y(id);
-    let dx = ctx.get_mouse_world_x() - px;
-    let dy = ctx.get_mouse_world_y() - py;
+    let dx = tx - px;
+    let dy = ty - py;
     let d2 = dx * dx + dy * dy;
     if d2 < 0.01 { return; }
     let inv = 1.0 / d2.sqrt();
@@ -136,6 +159,7 @@ fn on_collide(id, other, ctx) {
 // ── HUD, death, the high score ───────────────────────────────────────────
 
 fn on_update(id, ctx) {
+    carry_out(id, ctx);
     let hp = ctx.get_global("hp");
     if hp <= 0 && !ctx.has_global("over") { game_over(ctx); }
     draw_stats(ctx);

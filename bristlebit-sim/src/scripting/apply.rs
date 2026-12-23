@@ -1,8 +1,8 @@
 // scripting/apply.rs — ScriptEngine::apply_ctx: folds one ScriptCtx's
 // pending_* write queues into World (and ScriptEngine's own pending-audio/
 // HUD queues), producing the ScriptUpdateResult a caller (run_on_start_all/
-// run_on_input/run_on_turn/run_scripts/run_collisions, all in engine.rs)
-// applies to its own state.
+// run_on_turn/run_scripts/run_collisions) applies to its own state. `on_input`
+// does not come through here: it may not change the game (input_pass.rs).
 //
 // Split into its own file rather than left in engine.rs: engine.rs was at
 // 573/600 lines (CLAUDE.md's hard limit) before this move, and Phase 6

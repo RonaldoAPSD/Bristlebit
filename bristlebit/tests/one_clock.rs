@@ -152,8 +152,9 @@ fn r148_waiting_for_an_animation_is_the_same_at_every_frame_rate() {
 #[test]
 fn a_real_time_game_never_stops_for_an_animation() {
     let script = r#"
-        fn on_input(id, ctx) { ctx.add_global("inputs", 1); }
+        fn on_input(id, ctx) { ctx.submit(id, "act", []); }
         fn on_update(id, ctx) {
+            if ctx.command_action() == "act" { ctx.add_global("inputs", 1); }
             if ctx.get_elapsed() == 0.0 { ctx.animate_flash(id, "Red", 1.0); }
             if ctx.is_animating(id) { ctx.add_global("flashing", 1); }
         }

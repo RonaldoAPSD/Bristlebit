@@ -100,19 +100,27 @@ fn on_input(id, ctx) {
     if ctx.is_held("d") { vx += 1.0; }
     if ctx.is_held("w") { vy -= 1.0; }
     if ctx.is_held("s") { vy += 1.0; }
-    ctx.set_velocity(id, vx * 12.0, vy * 12.0);
-    if ctx.mouse_left_held() && ctx.get_elapsed() >= ready(ctx) { shoot(id, ctx); }
+    let fire = if ctx.mouse_left_held() { 1.0 } else { 0.0 };
+    ctx.submit(id, "control", [vx, vy, fire, ctx.get_mouse_world_x(), ctx.get_mouse_world_y()]);
+}
+
+fn on_update(id, ctx) {
+    if ctx.command_action() != "control" { return; }
+    ctx.set_velocity(id, ctx.command_param(0) * 12.0, ctx.command_param(1) * 12.0);
+    if ctx.command_param(2) > 0.0 && ctx.get_elapsed() >= ready(ctx) {
+        shoot(id, ctx, ctx.command_param(3), ctx.command_param(4));
+    }
 }
 
 fn ready(ctx) {
     if ctx.has_global("ready") { ctx.get_global("ready") } else { 0.0 }
 }
 
-fn shoot(id, ctx) {
+fn shoot(id, ctx, tx, ty) {
     let px = ctx.get_x(id);
     let py = ctx.get_y(id);
-    let dx = ctx.get_mouse_world_x() - px;
-    let dy = ctx.get_mouse_world_y() - py;
+    let dx = tx - px;
+    let dy = ty - py;
     let d = (dx * dx + dy * dy).sqrt();
     if d < 0.1 { return; }
     let b = ctx.spawn_entity("*", px + dx / d, py + dy / d, "bullet", "White", "Reset", 12, false, 0.4, 0.4, "pbullet");
@@ -124,6 +132,18 @@ fn shoot(id, ctx) {
 ```
 
 ![The player script](img/shooter/03_player_script.png)
+
+The script is in two halves:
+
+- **`on_input`** reads the keys and the mouse. It can't change the game. It
+  submits one command, `control`, that says which way to go, whether to
+  fire, and at what point.
+- **`on_update`** runs right after it, reads the command back with
+  `command_action` and `command_param`, and does it.
+
+It looks like a detour in a game for one player. It means the game never
+depends on your keyboard or your screen, so the same commands always play
+the same run.
 
 How the bullet is built:
 

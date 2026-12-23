@@ -146,12 +146,19 @@ fn on_update(id, ctx) {
     let mut h = H::new("dialogue", script);
     h.step(&[]);
     h.step(&[]);
-    let pages = h.sim.ui().open_dialogue().expect("showing").pages.len();
+    let pages = h.sim.ui().open_dialogue(h.sim.local_players()).expect("showing").pages.len();
     assert!(pages >= 2, "a long text is paged ({pages})");
     assert_eq!(h.global("same").as_bool().ok(), Some(true), "redrawing it while open is a no-op");
     assert_eq!(
         h.int("lines"),
-        h.sim.ui().open_dialogue().unwrap().pages.iter().map(|p| p.len()).sum::<usize>() as i64
+        h.sim
+            .ui()
+            .open_dialogue(h.sim.local_players())
+            .unwrap()
+            .pages
+            .iter()
+            .map(|p| p.len())
+            .sum::<usize>() as i64
     );
     for _ in 0..pages {
         h.step(&["enter"]);
@@ -174,14 +181,14 @@ fn on_update(id, ctx) {
     let mut h = H::new("advance", script);
     h.step(&[]);
     h.step(&[]);
-    assert_eq!(h.sim.ui().open_dialogue().map(|d| d.page), Some(0));
+    assert_eq!(h.sim.ui().open_dialogue(h.sim.local_players()).map(|d| d.page), Some(0));
     h.step(&[]);
     h.step(&[]);
-    let after_advance = h.sim.ui().dialogue.clone().unwrap();
+    let after_advance = h.sim.ui().dialogues[&0].clone();
     assert!(after_advance.page == 1 || after_advance.done);
     h.step(&[]);
     h.step(&[]);
-    assert!(h.sim.ui().open_dialogue().is_none(), "closed");
+    assert!(h.sim.ui().open_dialogue(h.sim.local_players()).is_none(), "closed");
     h.no_errors();
 }
 
@@ -202,7 +209,8 @@ fn on_update(id, ctx) {{
     h.step(&["down"]);
     h.step(&[]);
     let save = SaveState::load_from_file(&save).expect("saved");
-    let (_, menu) = save.state.ui.active_menu().expect("the menu is in the save");
+    let (_, menu) =
+        save.state.ui.active_menu(h.sim.local_players()).expect("the menu is in the save");
     assert_eq!((menu.items.len(), menu.selected), (2, 1));
     h.no_errors();
 }

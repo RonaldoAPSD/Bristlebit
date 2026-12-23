@@ -1,8 +1,8 @@
 // tests/tactics/mod.rs — the harness both tactics test files share
 // (tactics_demo.rs, tactics_ai.rs): a project folder with Ember Front's
 // scripts and tileset, small boards built in code, and `H`, which steps a
-// `Simulation` and feeds it ORDERS as external commands — the way Phase 10
-// will feed a remote player's.
+// `Simulation` and feeds it ORDERS as external commands — one
+// per tick, as they come from a player's `on_input`.
 #![allow(dead_code)]
 
 use bristlebit::level_source::FsLevelSource;

@@ -33,7 +33,11 @@ use std::collections::BTreeMap;
 /// queue a real `PendingWrite::Remove` instead of the old
 /// `Dynamic::UNIT`-means-delete sentinel; `load_level` is last-wins now,
 /// matching `save_game`/`play_music` (was first-wins).
-pub const API_VERSION: i64 = 7;
+/// 7 -> 8 at step 1-7: `on_input` can only give orders (`submit`, its own
+/// player's menus) and change this screen. Calls that change the game do
+/// nothing there and log a warning; send a command and make the change in
+/// `on_turn` or `on_update` (input_pass.rs).
+pub const API_VERSION: i64 = 8;
 
 // ── Console log types (used by editor console panel) ─────────────────────────
 
@@ -76,20 +80,16 @@ pub struct ScriptUpdateResult {
     pub clear_hud: bool,
     pub particles: Vec<ParticleRequest>,
     /// Commands `ctx.submit()` queued this pass, keyed by actor id (Step
-    /// 5e, docs/bristlebit-phase5-plan.md) — `on_input`'s own result feeds
-    /// this into the subsequent `on_update` pass's `ScriptState.commands`,
-    /// which is what `ctx.command_action()`/`command_param()` read. Unlike
-    /// `globals`, this does *not* accumulate across passes — each
-    /// `on_input` pass's commands fully replace whatever was here before,
-    /// since a command means "what this actor wants to do this step," not
-    /// persistent state.
+    /// 5e, docs/bristlebit-phase5-plan.md). They wait in `SimState::commands`
+    /// for the next tick. A player's own come another way: `on_input` puts
+    /// them in the player's orders (`orders.rs`).
     pub commands: BTreeMap<i64, Command>,
     /// `Some(cost)` if `ctx.act(cost)` was called this pass — Step 5f
     /// (docs/bristlebit-phase5-plan.md). Meaningful only for an `on_turn`
     /// pass: `PlayState::run_actor_turn` (play.rs) reads it to decide both
     /// *whether* this step consumed a turn (an AI actor's turn always
     /// counts even without calling `act`, so a sleeping monster can't wedge
-    /// the scheduler — but a `Local` actor's turn counts only if `act` was
+    /// the scheduler — but a player's turn counts only if `act` was
     /// called, which is what lets a rejected action like a wall bump cost
     /// nothing) and, when it did, how much energy to charge
     /// `TurnScheduler::advance`. Replaces the removed `trigger_turn` field

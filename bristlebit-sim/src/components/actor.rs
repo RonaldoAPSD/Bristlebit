@@ -5,7 +5,7 @@
 // answer the scheduler's two questions: "who acts next" (via `speed`, once
 // a non-`Alternating` mode ships) and "where do their commands come from"
 // (via `controller`). A `RealTime`-mode project can ignore it entirely: the
-// scheduler still runs (every player unconditionally gets `Local(0)`, see
+// scheduler still runs (every player unconditionally gets `Player(0)`, see
 // `play/spawn.rs`), but a script with no `on_input`/`on_turn` functions
 // never notices — see `scheduler.rs`'s header comment.
 //
@@ -24,16 +24,20 @@ use crate::color::Color;
 /// Who supplies this actor's commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Controller {
-    /// A local player, indexed by slot. The Player is slot 0; since Step
-    /// 9.6-1 a script (`ctx.set_controller(id, "player", n)`) or a level
-    /// tile (`ActorRecord::player`) can give an actor to another local
-    /// player — a second side's commander in a hotseat game.
-    Local(u8),
+    /// A player, by number. The level's Player is player 0; since Step 9.6-1
+    /// a script (`ctx.set_controller(id, "player", n)`) or a level tile
+    /// (`ActorRecord::player`) can give an actor to another player — a second
+    /// side's commander.
+    ///
+    /// It does not say where that player sits (step 1-7, R142). If it did, two
+    /// computers in one match would each have a different world. Only the host
+    /// knows who is at its own keyboard (`Simulation::set_local_players`).
+    ///
+    /// Saves from before save format 2 call it `Local`.
+    #[serde(alias = "Local")]
+    Player(u8),
     /// Anything scripted — every enemy in the roguelike.
     Ai,
-    /// A remote peer, indexed by slot. Phase 10's netcode; nothing
-    /// constructs this yet.
-    Remote(u8),
 }
 
 /// Makes an entity eligible to take turns under `TurnScheduler`.
@@ -50,7 +54,7 @@ pub struct Actor {
     pub speed: u32,
     pub controller: Controller,
     /// See `ActorRecord::stats` (level.rs). Empty for the player
-    /// (`Actor::local`) — nothing today reads a local player's own stats
+    /// (`Actor::player`) — nothing today reads a player's own stats
     /// through this mechanism.
     #[serde(default)]
     pub stats: BTreeMap<String, f64>,
@@ -88,10 +92,10 @@ impl Actor {
     /// The player, always — `play/spawn.rs` gives every player entity one
     /// of these unconditionally, regardless of the project's
     /// `GameplayLoop`.
-    pub fn local(slot: u8) -> Self {
+    pub fn player(number: u8) -> Self {
         Actor {
             speed: 100,
-            controller: Controller::Local(slot),
+            controller: Controller::Player(number),
             stats: BTreeMap::new(),
             tint_aware: Color::Reset,
             tint_asleep: Color::Reset,

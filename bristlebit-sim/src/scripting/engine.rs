@@ -1,7 +1,7 @@
 // scripting/engine.rs — ScriptState and ScriptEngine core.
 
 use rhai::{Engine, Scope, AST};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::rc::Rc;
 use std::time::SystemTime;
@@ -104,6 +104,9 @@ pub struct ScriptEngine {
     pub pending_spatial_sounds: Vec<(String, f32, f32)>,
     pub pending_music: Option<String>,
     pub stop_music: bool,
+    /// Calls `on_input` was told do nothing there, by script, so that each is
+    /// reported once and not 60 times a second (input_pass.rs).
+    pub(super) refusals_logged: BTreeSet<(String, &'static str)>,
 }
 
 /// R116 (Step 9-8, docs/bristlebit-master-plan.md §5.8): the script limits
@@ -180,6 +183,7 @@ impl ScriptEngine {
             pending_spatial_sounds: Vec::new(),
             pending_music: None,
             stop_music: false,
+            refusals_logged: BTreeSet::new(),
         }
     }
 
@@ -291,6 +295,7 @@ impl ScriptEngine {
             .filter(|n| LIFECYCLE.contains(n))
             .map(str::to_string)
             .collect();
+        self.refusals_logged.retain(|(script, _)| *script != path);
         self.lifecycle_fns.insert(path.clone(), defined);
         self.fingerprints.insert(path.clone(), print);
         self.ast_cache.insert(path, ast);
@@ -350,9 +355,22 @@ impl ScriptEngine {
         if let Err(e) = self.engine.call_fn::<rhai::Dynamic>(&mut scope, ast, fn_name, args) {
             if !Self::is_missing_optional_fn(&e, fn_name) {
                 log.push(LogEntry::error(format!("{} '{}': {}", log_label, path, e)));
-                let print = self.fingerprints.get(path).copied().unwrap_or_default();
-                state.stopped_scripts.insert(path.to_string(), print);
+                self.stop_script(state, path);
             }
+        }
+    }
+
+    /// Stops the script at `path` until its text changes (D9).
+    fn stop_script(&self, state: &mut SimState, path: &str) {
+        let print = self.fingerprints.get(path).copied().unwrap_or_default();
+        state.stopped_scripts.insert(path.to_string(), print);
+    }
+
+    /// Stops the script of `actor`, whose `on_input` failed on the computer
+    /// its player sits at (`PlayerOrders::failed`).
+    pub fn stop_script_of(&self, state: &mut SimState, actor: EntityId) {
+        if let Some(path) = state.world.scripts.get(&actor).map(|s| s.path.clone()) {
+            self.stop_script(state, &path);
         }
     }
 
@@ -368,42 +386,8 @@ impl ScriptEngine {
     // location; `is_missing_optional_fn` above went from private to
     // `pub(super)` as the one visibility bump this split needed.
 
-    /// Step 5e's `on_input` pass (docs/bristlebit-phase5-plan.md): runs once
-    /// per step, for a single locally-controlled actor only — callers pass
-    /// whichever `EntityId` `TurnScheduler` is currently resolving (see
-    /// `run_level_scripts`), not a stored id: player identity comes from
-    /// `Actor::controller` being `Controller::Local` (Step 5g), and even
-    /// with more than one local player only one can be "up" at a time. Its
-    /// own `apply_ctx` commits `ctx.submit()`'s queued command into
-    /// `ScriptUpdateResult.commands` *before* `run_scripts`'s `on_update`
-    /// pass runs — that ordering (caller's responsibility: call this,
-    /// apply its result, then call `run_scripts`) is what lets `on_update`
-    /// read the command back out via `command_action`/`command_param`.
-    pub fn run_on_input(
-        &mut self,
-        state: &mut SimState,
-        snapshot: Rc<WorldSnapshot>,
-        log: &mut Vec<LogEntry>,
-        actor_id: EntityId,
-        args: PassArgs,
-    ) -> ScriptUpdateResult {
-        let path = state.world.scripts.get(&actor_id).map(|s| s.path.clone());
-        let mut ctx_state = ScriptState::from_snapshot(state, snapshot, args);
-        self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
-        let ctx = ScriptCtx::new(ctx_state);
-        if let Some(path) = path {
-            let entity_ctx = ctx.with_entity(actor_id as i64);
-            self.call_lifecycle_fn(
-                state,
-                &path,
-                "on_input",
-                "on_input",
-                (actor_id as i64, entity_ctx),
-                log,
-            );
-        }
-        self.apply_ctx(ctx, state, log)
-    }
+    // run_on_input moved to input_pass.rs (step 1-7), with the rules for what a
+    // script may do in it.
 
     /// Step 5f's `on_turn` pass (docs/bristlebit-phase5-plan.md): runs for the
     /// single actor `TurnScheduler` just handed the turn to — the AI
@@ -411,7 +395,7 @@ impl ScriptEngine {
     /// actor (not just `Local`), never reads raw input, and is where the
     /// actual game-state mutation (movement, attacks, quaffing) happens.
     /// `ctx.command_action()`/`command_param()` inside it read whatever the
-    /// *same* step's `on_input` pass (for a `Local` actor) already
+    /// *same* step's `on_input` pass (for a player's actor) already
     /// committed — see `run_level_scripts` (simulation/step.rs).
     pub fn run_on_turn(
         &mut self,

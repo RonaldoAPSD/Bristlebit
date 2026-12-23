@@ -7,6 +7,8 @@ mod api_spatial;
 mod apply;
 mod collisions;
 mod engine;
+// Step 1-7: `on_input`, and what a script may do in it.
+mod input_pass;
 mod lifecycle;
 mod registry;
 // Step 9-1: the scene stack's scripting half — see that file's header.
@@ -32,7 +34,6 @@ pub use engine::*;
 pub use fov_api::FovOp;
 pub use locals::MAX_LOCALS;
 pub use overlay::{WorldOverlay, DEFAULT_TINT_ALPHA, MAX_OVERLAYS, OVERLAY_Z};
-pub use players::MAX_LOCAL_PLAYERS;
 pub use scene::{FlowRequest, SceneInfo, SceneOp, BUILTIN_PAUSE_KEY, BUILTIN_PAUSE_SOURCE};
 pub use sprite::SpriteOp;
 pub use tiles::TileOp;

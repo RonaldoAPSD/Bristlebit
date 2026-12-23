@@ -11,14 +11,15 @@
 // then takes its turn (monster.rhai) — all of them in the same frame,
 // thanks to the project's `ai_turns_per_step`.
 //
-// MENUS AND AIMING happen in `on_input`, while the game waits for the
-// player: I (inventory), D (drop) and the level-up choice open a menu; a
-// scroll that needs a target (confusion, fireball) puts a cursor on the map
-// that the arrows move — or click a cell — and Enter confirms (Backspace
-// or a right-click cancels). Only the
-// final choice becomes a command, with the item's slot and the target cell
-// in its params, so the turn itself happens in `on_turn` like any other —
-// and a recorded game replays it exactly.
+// MENUS AND AIMING are free: the game waits for the player. I (inventory), X
+// (drop) and the level-up choice open a menu; a scroll that needs a target
+// (confusion, fireball) puts a cursor on the map that the arrows move — or
+// click a cell — and Enter confirms (Backspace or a right-click cancels).
+//
+// EVERY KEY IS A COMMAND, those too. `on_input` cannot change the game: it
+// may only submit. So opening the pack, moving the cursor and taking the
+// choice made in a menu are commands like a step or a blow, and `on_turn`
+// carries them all out. A recorded game replays exactly, menus included.
 //
 // STATE. Everything about the run lives in PERSISTENT state, so it carries
 // down the stairs (each floor is a fresh load of dungeon.level) and into a
@@ -97,15 +98,18 @@ fn on_input(id, ctx) {
         if ctx.just_pressed("enter") { ctx.submit(id, "title", []); }
         return;
     }
-    if ctx.has_var(id, "menu") { menu_input(id, ctx); return; }
+    // Something is open: wait for it, or move the cursor.
+    if ctx.has_var(id, "menu") {
+        if ctx.menu_closed(ctx.get_var(id, "menu")) { ctx.submit(id, "chosen", []); }
+        return;
+    }
     if ctx.has_var(id, "aim") { aim_input(id, ctx); return; }
     if ctx.has_var(id, "sheet") {
-        if ctx.dialogue_done(ctx.get_var(id, "sheet")) { ctx.remove_var(id, "sheet"); }
+        if ctx.dialogue_done(ctx.get_var(id, "sheet")) { ctx.submit(id, "sheet_read", []); }
         return;
     }
     if ctx.get_persistent("xp") >= xp_to_next(ctx.get_persistent("level")) {
-        let choices = ["Toughness (+20 max HP)", "Strength (+1 power)", "Agility (+1 defense)"];
-        open_menu(id, ctx, "levelup", choices, "Level up! Choose:", false);
+        ctx.submit(id, "offer_level", []);
         return;
     }
     let dx = 0;
@@ -118,52 +122,9 @@ fn on_input(id, ctx) {
     if ctx.just_pressed("space") { ctx.submit(id, "wait", []); return; }
     if ctx.just_pressed("enter") { ctx.submit(id, "stairs", []); return; }
     if ctx.just_pressed("g") { ctx.submit(id, "pickup", []); return; }
-    if ctx.just_pressed("i") { open_pack(id, ctx, "use", "Use which item?"); return; }
-    if ctx.just_pressed("x") { open_pack(id, ctx, "drop", "Drop which item?"); return; }
-    if ctx.just_pressed("c") { ctx.set_var(id, "sheet", ctx.draw_dialogue(character_sheet(ctx), "Character")); }
-}
-
-fn open_menu(id, ctx, purpose, items, title, cancelable) {
-    ctx.set_var(id, "menu", ctx.menu_open(items, #{ title: title, cancelable: cancelable }));
-    ctx.set_var(id, "menu_for", purpose);
-}
-
-fn open_pack(id, ctx, purpose, title) {
-    let pack = ctx.get_persistent("inventory");
-    if pack.len() == 0 {
-        say(ctx, [["Your pack is empty.", "#808080"]]);
-        return;
-    }
-    let names = [];
-    for it in pack { names.push(it.name); }
-    open_menu(id, ctx, purpose, names, title, true);
-}
-
-/// A menu is open: wait for it, then act on the choice.
-fn menu_input(id, ctx) {
-    let m = ctx.get_var(id, "menu");
-    if !ctx.menu_closed(m) { return; }
-    let pick = ctx.menu_selection(m);
-    let purpose = ctx.get_var(id, "menu_for");
-    ctx.menu_close(m);
-    ctx.remove_var(id, "menu");
-    if pick < 0 { return; }
-    if purpose == "levelup" { ctx.submit(id, "levelup", [pick * 1.0]); return; }
-    if purpose == "drop" { ctx.submit(id, "drop", [pick * 1.0]); return; }
-    let kind = ctx.get_persistent("inventory")[pick].kind;
-    let info = item_info(kind);
-    if info.effect == "confusion" || info.effect == "fireball" {
-        // Aim first: a cursor on the player, moved with the arrows.
-        let cursor = ctx.spawn_entity("X", ctx.get_x(id), ctx.get_y(id), "cursor");
-        ctx.set_tint(cursor, "#ffff00", "#604000");
-        ctx.set_layer_order(cursor, 50);
-        ctx.set_fov_visibility(cursor, "always");
-        ctx.set_var(id, "aim", #{ slot: pick, x: ctx.get_x(id), y: ctx.get_y(id), cursor: cursor });
-        let what = if info.effect == "fireball" { "Fireball (radius 3 - it burns you too)" } else { "Confusion" };
-        say(ctx, [[what + ": aim with the arrows or the mouse, Enter or click to cast, Backspace to cancel.", "#80c0ff"]]);
-        return;
-    }
-    ctx.submit(id, "use", [pick * 1.0]);
+    if ctx.just_pressed("i") { ctx.submit(id, "open_use", []); return; }
+    if ctx.just_pressed("x") { ctx.submit(id, "open_drop", []); return; }
+    if ctx.just_pressed("c") { ctx.submit(id, "sheet", []); }
 }
 
 /// Aiming a scroll: arrows move the cursor, Enter or a click casts,
@@ -172,8 +133,7 @@ fn menu_input(id, ctx) {
 fn aim_input(id, ctx) {
     let aim = ctx.get_var(id, "aim");
     if ctx.just_pressed("backspace") || ctx.mouse_right_pressed() {
-        ctx.despawn(aim.cursor);
-        ctx.remove_var(id, "aim");
+        ctx.submit(id, "aim_cancel", []);
         return;
     }
     let tx = aim.x;
@@ -188,18 +148,85 @@ fn aim_input(id, ctx) {
     if ctx.just_pressed("down") || ctx.just_pressed("s") { ty += 1.0; }
     if ctx.just_pressed("left") || ctx.just_pressed("a") { tx -= 1.0; }
     if ctx.just_pressed("right") || ctx.just_pressed("d") { tx += 1.0; }
-    if fire {
-        ctx.despawn(aim.cursor);
-        ctx.remove_var(id, "aim");
-        ctx.submit(id, "cast", [aim.slot * 1.0, tx, ty]);
-        return;
-    }
-    if tx != aim.x || ty != aim.y {
-        aim.x = tx;
-        aim.y = ty;
-        ctx.set_position(aim.cursor, tx, ty);
+    if fire { ctx.submit(id, "cast", [aim.slot * 1.0, tx, ty]); }
+    else if tx != aim.x || ty != aim.y { ctx.submit(id, "aim", [tx, ty]); }
+}
+
+// ── Menus and aiming, carried out (none of it costs a turn) ──────────────
+
+fn open_menu(id, ctx, purpose, items, title, cancelable) {
+    ctx.set_var(id, "menu", ctx.menu_open(items, #{ title: title, cancelable: cancelable }));
+    ctx.set_var(id, "menu_for", purpose);
+    #{ turn: false, msgs: [] }
+}
+
+fn offer_level(id, ctx) {
+    let choices = ["Toughness (+20 max HP)", "Strength (+1 power)", "Agility (+1 defense)"];
+    open_menu(id, ctx, "levelup", choices, "Level up! Choose:", false)
+}
+
+fn open_pack(id, ctx, purpose, title) {
+    let pack = ctx.get_persistent("inventory");
+    if pack.len() == 0 { return #{ turn: false, msgs: [["Your pack is empty.", "#808080"]] }; }
+    let names = [];
+    for it in pack { names.push(it.name); }
+    open_menu(id, ctx, purpose, names, title, true)
+}
+
+/// The open menu was closed: act on the choice. Using or dropping an item is
+/// then a turn like any other.
+fn chosen(id, ctx) {
+    let m = ctx.get_var(id, "menu");
+    let pick = ctx.menu_selection(m);
+    let purpose = ctx.get_var(id, "menu_for");
+    ctx.menu_close(m);
+    ctx.remove_var(id, "menu");
+    if pick < 0 { return #{ turn: false, msgs: [] }; }
+    if purpose == "levelup" { return do_levelup(ctx, pick); }
+    if purpose == "drop" { return do_drop(id, ctx, pick); }
+    let effect = item_info(ctx.get_persistent("inventory")[pick].kind).effect;
+    if effect == "confusion" || effect == "fireball" { return start_aiming(id, ctx, pick, effect); }
+    do_use(id, ctx, pick, -1.0, -1.0)
+}
+
+/// Aim first: a cursor on the player, moved with the arrows.
+fn start_aiming(id, ctx, slot, effect) {
+    let cursor = ctx.spawn_entity("X", ctx.get_x(id), ctx.get_y(id), "cursor");
+    ctx.set_tint(cursor, "#ffff00", "#604000");
+    ctx.set_layer_order(cursor, 50);
+    ctx.set_fov_visibility(cursor, "always");
+    ctx.set_var(id, "aim", #{ slot: slot, x: ctx.get_x(id), y: ctx.get_y(id), cursor: cursor });
+    let what = if effect == "fireball" { "Fireball (radius 3 - it burns you too)" } else { "Confusion" };
+    #{ turn: false, msgs: [[what + ": aim with the arrows or the mouse, Enter or click to cast, Backspace to cancel.", "#80c0ff"]] }
+}
+
+fn move_aim(id, ctx, x, y) {
+    if ctx.has_var(id, "aim") {
+        let aim = ctx.get_var(id, "aim");
+        aim.x = x;
+        aim.y = y;
+        ctx.set_position(aim.cursor, x, y);
         ctx.set_var(id, "aim", aim);
     }
+    #{ turn: false, msgs: [] }
+}
+
+fn stop_aiming(id, ctx) {
+    if ctx.has_var(id, "aim") {
+        ctx.despawn(ctx.get_var(id, "aim").cursor);
+        ctx.remove_var(id, "aim");
+    }
+    #{ turn: false, msgs: [] }
+}
+
+fn open_sheet(id, ctx) {
+    ctx.set_var(id, "sheet", ctx.draw_dialogue(character_sheet(ctx), "Character"));
+    #{ turn: false, msgs: [] }
+}
+
+fn close_sheet(id, ctx) {
+    ctx.remove_var(id, "sheet");
+    #{ turn: false, msgs: [] }
 }
 
 fn character_sheet(ctx) {
@@ -222,16 +249,27 @@ fn on_turn(id, ctx) {
         if action == "title" { ctx.load_level("title.level"); }
         return;
     }
-    let slot = ctx.command_param(0).to_int();
-    let r = if action == "move" { do_move(id, ctx) }
-        else if action == "wait" { #{ turn: true, msgs: [] } }
-        else if action == "stairs" { do_stairs(id, ctx) }
-        else if action == "pickup" { do_pickup(id, ctx) }
-        else if action == "use" { do_use(id, ctx, slot, -1.0, -1.0) }
-        else if action == "cast" { do_use(id, ctx, slot, ctx.command_param(1), ctx.command_param(2)) }
-        else if action == "drop" { do_drop(id, ctx, slot) }
-        else if action == "levelup" { do_levelup(ctx, slot) }
-        else { #{ turn: false, msgs: [] } };
+    let a = ctx.command_param(0);
+    let b = ctx.command_param(1);
+    let r = switch action {
+        "move" => do_move(id, ctx),
+        "wait" => #{ turn: true, msgs: [] },
+        "stairs" => do_stairs(id, ctx),
+        "pickup" => do_pickup(id, ctx),
+        "open_use" => open_pack(id, ctx, "use", "Use which item?"),
+        "open_drop" => open_pack(id, ctx, "drop", "Drop which item?"),
+        "offer_level" => offer_level(id, ctx),
+        "chosen" => chosen(id, ctx),
+        "aim" => move_aim(id, ctx, a, b),
+        "aim_cancel" => stop_aiming(id, ctx),
+        "cast" => {
+            stop_aiming(id, ctx);
+            do_use(id, ctx, a.to_int(), b, ctx.command_param(2))
+        }
+        "sheet" => open_sheet(id, ctx),
+        "sheet_read" => close_sheet(id, ctx),
+        _ => #{ turn: false, msgs: [] },
+    };
     say(ctx, r.msgs);
     if r.turn { ctx.act(100.0); }
 }

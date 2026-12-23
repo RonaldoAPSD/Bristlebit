@@ -8,8 +8,9 @@
 // needs, such as the camera's smooth position, particles and shake, belongs to
 // `bristlebit::play::PlayState`, which holds a `Simulation` and ticks it.
 //
-// `TickInput::external_commands` is how something other than a script gives an
-// actor an order: a test (`tests/external_commands.rs`), and later the network.
+// A tick is given what every player did (`orders.rs`), and does not know which
+// of them sit at this computer. Finding that out is `read_players`' job.
+// `TickInput::external_commands` is how a test gives an actor an order.
 
 // `Simulation::do_on_start` lives in `simulation/spawn.rs` — a genuine
 // child module (Rust 2018+'s file+sibling-directory layout: `simulation.rs`
@@ -17,6 +18,8 @@
 // `simulation/spawn.rs`), not a `scripting`-style module-tree sibling. See
 // that file's own header comment for why this one is a child instead.
 mod spawn;
+// Which players sit here, and what they do in a tick (step 1-7).
+mod players;
 // The order of one tick, and the level's scripts and turns within it.
 mod step;
 mod tick;
@@ -128,20 +131,18 @@ fn drain_diagnostics_into(world: &World, logs: &mut Vec<LogEntry>) {
     }
 }
 
-/// True if `id` is any locally-controlled actor — see
-/// `bristlebit::play`'s former "Player identity" section (Step 5g,
-/// docs/bristlebit-phase5-plan.md) for why this is a query, not a stored id.
-fn is_local_player(world: &World, id: EntityId) -> bool {
-    matches!(world.actors.get(&id).map(|a| a.controller), Some(Controller::Local(_)))
+/// True if a player controls `id`, at whichever computer that player sits.
+fn is_player(world: &World, id: EntityId) -> bool {
+    matches!(world.actors.get(&id).map(|a| a.controller), Some(Controller::Player(_)))
 }
 
-/// True if `id` is any `Actor` (local, AI, or a future `Remote`) whose own
+/// True if `id` is any `Actor` (a player's or the computer's) whose own
 /// `physics` flag is set — Step 7.5-6 (docs/bristlebit-master-plan.md §5.6):
 /// what a tick's solid-collision resolution gates on, broader
-/// than `is_local_player`'s narrower "who receives on_input" question.
+/// than `is_player`'s narrower "who receives on_input" question.
 /// `unwrap_or(false)`: an entity with no `Actor` at all (every enemy in
 /// the shooter demo, deliberately — an actor in a real-time level would
-/// stall the local player's `on_input` under `TurnScheduler`; the retired
+/// stall the player's `on_input` under `TurnScheduler`; the retired
 /// `gen_shooter.rs` explained it at length) never gets engine-side resolution this way either;
 /// `physics: false` is the same "opt out" for an entity that DOES have an
 /// `Actor` but manages its own collision by hand.
@@ -149,14 +150,14 @@ fn actor_has_physics(world: &World, id: EntityId) -> bool {
     world.actors.get(&id).map(|a| a.physics).unwrap_or(false)
 }
 
-/// Every locally-controlled actor, in `EntityId` order (`world.actors` is a
+/// Every actor a player controls, in `EntityId` order (`world.actors` is a
 /// `BTreeMap`, Step 5b) — for `fill_gaps_of_old_save`, whose camera follows the
 /// first of them.
-fn local_player_ids(world: &World) -> impl Iterator<Item = EntityId> + '_ {
+fn player_ids(world: &World) -> impl Iterator<Item = EntityId> + '_ {
     world
         .actors
         .iter()
-        .filter(|(_, a)| matches!(a.controller, Controller::Local(_)))
+        .filter(|(_, a)| matches!(a.controller, Controller::Player(_)))
         .map(|(&id, _)| id)
 }
 
@@ -170,13 +171,14 @@ pub const SIM_DT: f32 = 1.0 / 60.0;
 ///
 /// There is no time in it: a tick is always `SIM_DT` long, and how many have
 /// run is counted in `SimState`. A caller cannot get either of them wrong.
+#[derive(Clone, Copy)]
 pub struct TickInput<'a> {
     pub input: &'a InputSnapshot,
     pub mouse: MouseSnapshot,
     pub gamepad: &'a GamepadSnapshot,
-    /// Orders from outside: a test today (`tests/external_commands.rs`), a
-    /// player on another computer in Phase 6. They count the same as an
-    /// actor's own `ctx.submit()`. One per actor: a second replaces the first.
+    /// Orders from no player in particular, such as a test's
+    /// (`tests/external_commands.rs`). They count the same as an actor's own
+    /// `ctx.submit()`. One per actor: a second replaces the first.
     pub external_commands: &'a [Command],
     /// Caller-supplied — `Simulation` does not own the presentation
     /// `Camera` (that stays in `bristlebit::play::PlayState`).
@@ -235,10 +237,21 @@ pub struct Simulation {
     /// fields here come from the level or the project, or last for one step.
     /// Public, because the host draws it and runs its physics.
     pub state: SimState,
-    /// R136: what the level's `on_start` or `on_load` asked for (a level
-    /// change, a load, quitting, a shake). `on_start` returns only log
-    /// lines, so the first tick hands this over as its own output.
-    start_output: TickOutput,
+    /// What was asked for before the tick that has to answer it: by the
+    /// level's `on_start` or `on_load` (R136), which return only log lines,
+    /// and by `on_input`, which runs before the tick (`read_players`). The
+    /// next tick hands this over as its own output.
+    early_output: TickOutput,
+    /// The players at this computer (`set_local_players`). Not in `SimState`,
+    /// because it is different on each computer in a match.
+    local_players: crate::ui::Players,
+    /// What was pressed at this computer while the next turn waited for an
+    /// animation (D19). Presses become part of the game only as orders, so
+    /// this is not saved.
+    waiting_presses: crate::command::WaitingPresses,
+    /// `read_players` has emptied the level's HUD for the coming tick, and
+    /// `on_input` may have drawn on it since.
+    level_hud_cleared: bool,
     /// Whether `state` came from a save, so that `on_start` must not spawn
     /// the level again.
     is_loading_save: bool,
@@ -309,7 +322,10 @@ impl Simulation {
             level,
             script_engine,
             state,
-            start_output: TickOutput::default(),
+            early_output: TickOutput::default(),
+            local_players: players::all_players(),
+            waiting_presses: Default::default(),
+            level_hud_cleared: false,
             is_loading_save: false,
             layers,
             turn_model: TurnModel::default(),
@@ -434,7 +450,7 @@ impl Simulation {
     /// (`fresh` is a new game's state), and the camera follows the player.
     fn fill_gaps_of_old_save(&mut self, fresh: SimState) {
         self.state.random = fresh.random;
-        self.state.camera_entity = local_player_ids(&self.state.world).next();
+        self.state.camera_entity = player_ids(&self.state.world).next();
         if self.state.scheduler.is_empty() {
             self.rebuild_scheduler();
         }

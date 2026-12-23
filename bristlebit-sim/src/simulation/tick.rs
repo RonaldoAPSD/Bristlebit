@@ -9,9 +9,11 @@
 // gives a tick its input and gets the same result.
 //
 // A tick, in order:
-//   1. Input. Open menus take the keys they use; scripts see the rest.
+//   0. Before it, `read_players` turns this computer's keys into orders, and
+//      runs `on_input` (simulation/players.rs).
+//   1. Orders: what every player did to their menus.
 //   2. Time. Animation waits, timers and animation clips move on.
-//   3. Scenes, then the level's `on_input` and `on_update`.
+//   3. Scenes, then the level's `on_update`.
 //   4. The next turn, or several with `ai_turns_per_step`.
 //   5. Physics and collisions.
 //   6. Pushing out of walls, exits, then `on_collide`.
@@ -24,18 +26,20 @@
 // Who calls it how often is `bristlebit/src/sim.rs`'s job: 60 times a second.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use crate::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use crate::event::EventBus;
 use crate::math::Vec2;
+use crate::orders::Orders;
 use crate::save::SaveState;
 use crate::scheduler::GameplayLoop;
-use crate::scripting::{LogEntry, PassArgs};
+use crate::scripting::{LogEntry, PassArgs, WorldSnapshot};
+use crate::ui::without_menu_keys;
 use crate::world::EntityId;
 
 use super::{
-    actor_has_physics, drain_diagnostics_into, is_local_player, Simulation, TickInput, TickOutput,
-    SIM_DT,
+    actor_has_physics, drain_diagnostics_into, is_player, Simulation, TickInput, TickOutput, SIM_DT,
 };
 
 /// What every script pass of one tick is told about the world outside.
@@ -47,6 +51,20 @@ pub(super) struct PassInfo<'a> {
     pub viewport: (usize, usize),
     /// `get_elapsed()`: the same for the whole tick.
     pub elapsed: f32,
+}
+
+impl<'a> PassInfo<'a> {
+    /// `keys` is what menus left of `input`'s keys.
+    pub(super) fn new(input: &TickInput<'a>, keys: &'a InputSnapshot, elapsed: f32) -> Self {
+        PassInfo {
+            input: keys,
+            mouse: input.mouse,
+            gamepad: input.gamepad,
+            camera_origin: input.camera_origin,
+            viewport: (input.viewport_w, input.viewport_h),
+            elapsed,
+        }
+    }
 }
 
 impl PassInfo<'_> {
@@ -86,15 +104,35 @@ impl PassInfo<'_> {
 }
 
 impl Simulation {
-    /// Runs one tick. See this file's header for the order, which is part of
-    /// how games behave: changing it changes them.
+    /// Runs one tick of a game with all its players at this computer.
     pub fn tick(&mut self, input: TickInput<'_>) -> TickOutput {
+        let (orders, world_read) = self.read_players_and_world(&input);
+        self.run_tick(input, &orders, world_read)
+    }
+
+    /// Runs one tick, given what every player did: `read_players`' answer here,
+    /// and on the other computers of the match. See this file's header for the
+    /// order, which is part of how games behave: changing it changes them.
+    pub fn tick_with(&mut self, input: TickInput<'_>, orders: &Orders) -> TickOutput {
+        self.run_tick(input, orders, None)
+    }
+
+    /// `world_read` is the world as `on_input` read it a moment ago, to save
+    /// reading it all again. Only `tick` has one to give: between the two
+    /// halves of a match's tick, the host could have changed the world.
+    fn run_tick(
+        &mut self,
+        input: TickInput<'_>,
+        orders: &Orders,
+        world_read: Option<Rc<WorldSnapshot>>,
+    ) -> TickOutput {
         let elapsed = self.elapsed();
         self.state.step_count += 1; // R16
-        let mut logs = Vec::new();
-        // R136: starts from what the level's `on_start` or `on_load` asked
-        // for, which had no tick of its own to be answered in.
-        let mut out = std::mem::take(&mut self.start_output);
+
+        // Starts from what `on_start` (R136) and `on_input` asked for, which
+        // had no tick of their own to be answered in.
+        let mut out = std::mem::take(&mut self.early_output);
+        let mut logs = std::mem::take(&mut out.logs);
 
         // Step 9-1: decided once, here, so that closing a pause menu does not
         // hand the same key press to the level a moment later.
@@ -107,28 +145,23 @@ impl Simulation {
         }
 
         // Step 9-3: open menus and the dialogue box get the keyboard first;
-        // the keys they use are removed from what scripts see.
-        let filtered = self.state.ui.handle_input(input.input);
-        if filtered.is_some() {
-            self.script_engine.set_ui_view(self.state.ui.clone());
-        }
-        let info = PassInfo {
-            input: filtered.as_ref().unwrap_or(input.input),
-            mouse: input.mouse,
-            gamepad: input.gamepad,
-            camera_origin: input.camera_origin,
-            viewport: (input.viewport_w, input.viewport_h),
-            elapsed,
-        };
+        // the keys they use are removed from what scripts see. Asked before
+        // the orders, which may close the menu that takes the key.
+        let widget = self.state.ui.read_keys(&self.local_players, input.input);
+        let left = widget.map(|_| without_menu_keys(input.input));
+        let info = PassInfo::new(&input, left.as_ref().unwrap_or(input.input), elapsed);
+        self.begin_orders(orders);
 
         self.pass_time(paused);
 
         // Built once and shared by the passes below — see `WorldSnapshot`'s
         // own doc comment (scripting/state.rs) for what building it costs.
-        let snapshot = self.world_snapshot();
+        let snapshot = self.up_to_date(world_read);
         self.run_scene_step(snapshot.clone(), &info, &mut logs, &mut out);
         if !paused {
-            self.run_level_scripts(snapshot, &info, input.external_commands, &mut logs, &mut out);
+            // A test's command for an actor replaces the actor's own.
+            let commands = orders.values().flat_map(|o| &o.commands).chain(input.external_commands);
+            self.run_level_scripts(snapshot, &info, commands, &mut logs, &mut out);
             if self.gameplay_loop == GameplayLoop::RealTime || out.turn_triggered {
                 self.run_physics_and_collisions(&info, &mut logs, &mut out);
             }
@@ -137,6 +170,17 @@ impl Simulation {
         self.save_and_load(&mut logs, &mut out);
         out.logs = logs;
         out
+    }
+
+    /// `world_read` with the clips `pass_time` has moved on since, or the
+    /// world read afresh.
+    fn up_to_date(&self, world_read: Option<Rc<WorldSnapshot>>) -> Rc<WorldSnapshot> {
+        let Some(mut snapshot) = world_read else { return self.world_snapshot() };
+        match Rc::get_mut(&mut snapshot) {
+            Some(read) => read.refresh_clips(&self.state.world),
+            None => return self.world_snapshot(),
+        }
+        snapshot
     }
 
     /// Step 2 of a tick: everything that counts time moves on by one tick,
@@ -163,6 +207,11 @@ impl Simulation {
     /// on. Real-time games have no turn to hold up, so nothing waits there.
     pub(super) fn waits_for_animation(&self, actor: EntityId) -> bool {
         self.gameplay_loop == GameplayLoop::TurnBased && self.state.is_animating(actor)
+    }
+
+    /// The same question, asked just before the tick that counts down.
+    pub(super) fn will_wait_for_animation(&self, actor: EntityId) -> bool {
+        self.waits_for_animation(actor) && self.state.animations.get(&actor) > Some(&1)
     }
 
     /// Steps 5 and 6 of a tick: things move and touch, and scripts hear of it.
@@ -209,9 +258,9 @@ impl Simulation {
 
             // Exits are for players only: a monster that steps onto the
             // stairs must never change the level.
-            let other = if is_local_player(world, a) {
+            let other = if is_player(world, a) {
                 b
-            } else if is_local_player(world, b) {
+            } else if is_player(world, b) {
                 a
             } else {
                 continue;

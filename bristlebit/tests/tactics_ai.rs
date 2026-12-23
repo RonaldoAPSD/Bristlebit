@@ -1,5 +1,5 @@
 // tests/tactics_ai.rs — Step 9.6-5 (docs/bristlebit-master-plan.md §5.8.6):
-// Ember Front's computer opponent, and the property Phase 10 is built on:
+// Ember Front's computer opponent, and the property online play is built on:
 // a match is its orders. Two computers play the shipped map to the end
 // (R122's day limit decides it if nothing else does); the same match comes
 // out twice; and its order history (the director's "history" global —

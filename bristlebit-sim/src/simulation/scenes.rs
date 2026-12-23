@@ -90,7 +90,7 @@ impl Simulation {
     /// scene that is open handles Esc in its own `on_input`). The project's
     /// `scenes/pause.rhai` if it has one, else the built-in menu.
     pub fn request_pause(&mut self, logs: &mut Vec<LogEntry>) {
-        if self.state.scenes.is_empty() && !self.state.ui.escape_closes_menu() {
+        if self.state.scenes.is_empty() && !self.state.ui.escape_closes_menu(&self.local_players) {
             self.push_scene_frame("pause".to_string(), None, true, Dynamic::UNIT, logs);
         }
     }

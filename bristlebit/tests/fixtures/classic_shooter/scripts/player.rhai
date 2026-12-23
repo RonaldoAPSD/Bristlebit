@@ -31,12 +31,11 @@
 // exactly what the roguelike's own player.rhai has to route around, since
 // its lazy-init can't use on_start; see that script's header comment.)
 //
-// NOTHING IS SUBMITTED AND ctx.act IS NEVER CALLED. `submit`/`on_turn`/`act`
-// are the turn-based command boundary; in realtime the player just writes
-// velocity directly from on_input and lets `World::integrate_physics` carry
-// it. Not calling `act` also keeps this actor at the front of `TurnScheduler`
-// forever, which is precisely what makes `on_input` run every single step —
-// see gen_shooter.rs fact (3).
+// ONE COMMAND A TICK, AND ctx.act IS NEVER CALLED. `on_input` submits what the
+// keys and the mouse mean, and `on_update` reads it back and does it (step
+// 1-7: `on_input` cannot change the game itself). Not calling `act` keeps this
+// actor at the front of `TurnScheduler` forever, which is precisely what makes
+// `on_input` run every single step — see gen_shooter.rs fact (3).
 //
 // WALLS ARE FREE, EVERYTHING ELSE IS NOT. `Simulation::late_step` resolves
 // solid collisions only for the local player, so the arena walls stop this
@@ -87,21 +86,32 @@ fn on_start(id, ctx) {
 /// step, for as long as this actor stays at the scheduler's front.
 fn on_input(id, ctx) {
     if is_dead(ctx) {
+        if ctx.just_pressed("r") { ctx.submit(id, "restart", []); }
+        return;
+    }
+    let vx = 0.0;
+    let vy = 0.0;
+    if ctx.is_held("a") { vx -= 1.0; }
+    if ctx.is_held("d") { vx += 1.0; }
+    if ctx.is_held("w") { vy -= 1.0; }
+    if ctx.is_held("s") { vy += 1.0; }
+    let fire = if ctx.mouse_left_held() { 1.0 } else { 0.0 };
+    ctx.submit(id, "control", [vx, vy, fire, ctx.get_mouse_world_x(), ctx.get_mouse_world_y()]);
+}
+
+/// Does what was submitted, then draws the stats bar and, if it applies, the
+/// death screen.
+fn on_update(id, ctx) {
+    if is_dead(ctx) {
         // Stop dead rather than coasting: velocity persists in `Transform`
         // until something overwrites it, so skipping this would leave the
         // corpse drifting into a wall.
         ctx.set_velocity(id, 0.0, 0.0);
-        if ctx.just_pressed("r") { ctx.load_level("arena.level"); }
-        return;
+        if ctx.command_action() == "restart" { ctx.load_level("arena.level"); }
+    } else if ctx.command_action() == "control" {
+        do_move(id, ctx, ctx.command_param(0), ctx.command_param(1));
+        if ctx.command_param(2) > 0.0 { do_shoot(id, ctx, ctx.command_param(3), ctx.command_param(4)); }
     }
-    do_move(id, ctx);
-    do_shoot(id, ctx);
-}
-
-/// Presentation only — the stats bar and, if it applies, the death screen.
-/// Gameplay state is mutated in on_input (this script) and on_update
-/// (director.rhai), never here.
-fn on_update(id, ctx) {
     draw_stats(ctx);
     if is_dead(ctx) { draw_death_screen(ctx); }
 }
@@ -129,33 +139,22 @@ fn on_collide(id, other, ctx) {
 
 // ── Movement and shooting ────────────────────────────────────────────────────
 
-/// Eight-directional movement from WASD. Writes velocity and nothing else —
+/// Eight-directional movement. Writes velocity and nothing else —
 /// `World::integrate_physics` does the moving, and the engine's own solid
 /// resolution does the wall stopping.
-fn do_move(id, ctx) {
-    let vx = 0.0;
-    let vy = 0.0;
-    if ctx.is_held("a") { vx -= 1.0; }
-    if ctx.is_held("d") { vx += 1.0; }
-    if ctx.is_held("w") { vy -= 1.0; }
-    if ctx.is_held("s") { vy += 1.0; }
+fn do_move(id, ctx, vx, vy) {
     if vx != 0.0 && vy != 0.0 { vx *= diag(); vy *= diag(); }
     ctx.set_velocity(id, vx * move_speed(), vy * move_speed());
 }
 
-/// Aims at the mouse's world position and fires left-click, on a cooldown.
+/// Fires at the point (tx, ty), on a cooldown.
 ///
-/// `mouse_left_held`, not `mouse_left_pressed`: a shooter wants to hold the
-/// button down and keep firing, and the cooldown (not the click rate) is what
-/// sets the actual rate of fire.
+/// `on_input` asks `mouse_left_held`, not `mouse_left_pressed`: a shooter wants
+/// to hold the button down and keep firing, and the cooldown (not the click
+/// rate) is what sets the actual rate of fire.
 ///
-/// `get_mouse_world_x/y` add the mouse's screen cell to the camera's own
-/// position (see that function's doc comment in
-/// docs/bristlebit-scripting-api.md) — since this arena is exactly
-/// viewport-sized, the camera never scrolls, so that's the one case where the
-/// "not replay-safe" warning attached to camera-derived reads doesn't apply:
-/// a value that never leaves a single fixed point can't diverge between runs.
-/// A scrolling level using this same pattern would need to reason about that.
+/// The point is where the mouse was in the arena, worked out in `on_input` and
+/// sent in the command. Only that computer knows its mouse and its camera.
 ///
 /// The cooldown is kept as an absolute deadline in "fire_ready" rather than a
 /// counter decremented each step, because a decrement would have to read its
@@ -163,15 +162,14 @@ fn do_move(id, ctx) {
 /// the same pass, so a value written and re-read across passes is fine but a
 /// running total accumulated within one is not. Deadlines sidestep the whole
 /// question.
-fn do_shoot(id, ctx) {
-    if !ctx.mouse_left_held() { return; }
+fn do_shoot(id, ctx, tx, ty) {
     let now = ctx.get_elapsed();
     if now < ctx.get_global("fire_ready") { return; }
 
     let px = ctx.get_x(id);
     let py = ctx.get_y(id);
-    let dx = ctx.get_mouse_world_x() - px;
-    let dy = ctx.get_mouse_world_y() - py;
+    let dx = tx - px;
+    let dy = ty - py;
     let d2 = dx * dx + dy * dy;
     // The cursor sitting exactly on the player has no meaningful direction —
     // skip the shot entirely rather than fire toward (0, 0)/normalise noise

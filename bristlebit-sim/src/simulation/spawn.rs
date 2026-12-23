@@ -47,9 +47,9 @@ impl Simulation {
         drain_diagnostics_into(&self.state.world, &mut logs);
         // A save asked for in `on_start` waits for the turn order, made just
         // above. Written any earlier, it opened as a game with no turns.
-        let mut out = std::mem::take(&mut self.start_output);
+        let mut out = std::mem::take(&mut self.early_output);
         self.save_and_load(&mut logs, &mut out);
-        self.start_output = out;
+        self.early_output = out;
         logs
     }
 
@@ -80,7 +80,7 @@ impl Simulation {
     fn keep_start_output(&mut self, res: ScriptUpdateResult, logs: &mut Vec<LogEntry>) {
         let mut out = TickOutput::default();
         self.apply_script_result(res, logs, &mut out);
-        self.start_output = out;
+        self.early_output = out;
     }
 
     /// The camera's top-left corner before the first frame, for scripts that
@@ -235,12 +235,10 @@ impl Simulation {
                 // Step 7.5-6: same copy-not-fold reasoning as the three
                 // fields above.
                 actor.physics = ar.physics;
-                // Step 9.6-1: a tile actor a local player drives (a second
+                // Step 9.6-1: a tile actor a player drives (a second
                 // side's commander). Slots past the last are the computer's.
-                if let Some(n) =
-                    ar.player.filter(|&n| i64::from(n) < crate::scripting::MAX_LOCAL_PLAYERS)
-                {
-                    actor.controller = crate::components::Controller::Local(n);
+                if let Some(n) = ar.player.filter(|&n| n < crate::orders::MAX_PLAYERS) {
+                    actor.controller = crate::components::Controller::Player(n);
                 }
                 self.state.world.add_actor(id, actor);
             }
@@ -317,7 +315,7 @@ impl Simulation {
         p_col.set_mask(&self.layers, pr.collider_mask.clone());
         self.state.world.add_collider(player, p_col);
         self.state.world.add_tag(player, Tag::new(&pr.tag));
-        self.state.world.add_actor(player, Actor::local(0));
+        self.state.world.add_actor(player, Actor::player(0));
 
         if let Some(ref script_path) = pr.script.clone() {
             let full =

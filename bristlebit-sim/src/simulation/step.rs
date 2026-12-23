@@ -13,53 +13,32 @@ use crate::scripting::{LogEntry, ScriptUpdateResult, WorldSnapshot};
 use crate::world::EntityId;
 
 use super::tick::PassInfo;
-use super::{is_local_player, Simulation, TickOutput};
+use super::{is_player, Simulation, TickOutput};
 
 impl Simulation {
-    /// Runs `on_input` for the local player whose turn it is, `on_update` for
-    /// every scripted entity, then `on_turn` for whoever is due. The order
-    /// matters: a player's command is given in the first, can be read in the
-    /// second and is carried out in the third.
-    pub(super) fn run_level_scripts(
+    /// Runs `on_update` for every scripted entity, then `on_turn` for whoever is
+    /// due. The order matters: a player's command, given in `on_input` before
+    /// the tick, can be read in the first and is carried out in the second.
+    pub(super) fn run_level_scripts<'a>(
         &mut self,
         snapshot: Rc<WorldSnapshot>,
         info: &PassInfo<'_>,
-        external_commands: &[Command],
+        commands: impl Iterator<Item = &'a Command>,
         logs: &mut Vec<LogEntry>,
         out: &mut TickOutput,
     ) {
-        // R136: before `on_input`, the level's first pass, so that what it
-        // draws is kept. Not while paused: a paused level's HUD stays up.
-        self.script_engine.clear_level_hud();
+        // R136: normally done by `read_players`, before `on_input` drew.
+        if !std::mem::take(&mut self.level_hud_cleared) {
+            self.script_engine.clear_level_hud();
+        }
 
         let front = self.state.scheduler.peek();
-        let is_local = front.is_some_and(|f| is_local_player(&self.state.world, f));
+        let has_player = front.is_some_and(|f| is_player(&self.state.world, f));
         // R148: the actor whose turn is next may still be sliding into place.
         let waiting = front.is_some_and(|f| self.waits_for_animation(f));
 
-        if waiting {
-            // D19: a key tapped meanwhile is for the turn that is coming.
-            self.state.waiting_presses.add(info.input, info.mouse, info.gamepad);
-        } else if let Some(front) = front.filter(|_| is_local) {
-            let mut args = info.args(&self.level.spawns, BTreeMap::new());
-            std::mem::take(&mut self.state.waiting_presses).give_to(
-                &mut args.input,
-                &mut args.mouse,
-                &mut args.gamepad,
-            );
-            let res = self.script_engine.run_on_input(
-                &mut self.state,
-                snapshot.clone(),
-                logs,
-                front,
-                args,
-            );
-            self.apply_script_result(res, logs, out);
-        }
-
-        // Commands from outside count the same as an entity's own
-        // `ctx.submit()`. A second one for the same actor replaces the first.
-        for cmd in external_commands {
+        // One command per actor: a second replaces the first.
+        for cmd in commands {
             self.state.commands.insert(cmd.actor as i64, cmd.clone());
         }
 
@@ -87,10 +66,17 @@ impl Simulation {
         if let Some(front) = front.filter(|_| !waiting) {
             let has_command =
                 turn_commands.get(&(front as i64)).map(|c| !c.action.is_empty()).unwrap_or(false);
-            if !is_local || has_command {
-                let consumed =
-                    self.run_actor_turn(snapshot, front, is_local, turn_commands, info, logs, out);
-                held = !is_local && !consumed;
+            if !has_player || has_command {
+                let consumed = self.run_actor_turn(
+                    snapshot,
+                    front,
+                    has_player,
+                    turn_commands,
+                    info,
+                    logs,
+                    out,
+                );
+                held = !has_player && !consumed;
             }
         }
 
@@ -129,8 +115,8 @@ impl Simulation {
         Rc::new(WorldSnapshot::build(&self.state.world, &self.layers, &self.level.spawns))
     }
 
-    /// Runs `actor`'s `on_turn`, applies the result, and — unless a `Local`
-    /// actor's action was rejected, or an AI actor held its turn (Step
+    /// Runs `actor`'s `on_turn`, applies the result, and — unless a player's
+    /// action was rejected, or an AI actor held its turn (Step
     /// 9.6-1, `ctx.hold_turn`) — advances `state.scheduler` and marks this
     /// step as having consumed a turn. Returns whether it did.
     #[allow(clippy::too_many_arguments)]
@@ -138,7 +124,7 @@ impl Simulation {
         &mut self,
         snapshot: Rc<WorldSnapshot>,
         actor: EntityId,
-        is_local: bool,
+        has_player: bool,
         commands: BTreeMap<i64, Command>,
         info: &PassInfo<'_>,
         logs: &mut Vec<LogEntry>,
@@ -161,15 +147,15 @@ impl Simulation {
         let hold = res.hold_turn;
         self.apply_script_result(res, logs, out);
 
-        // An AI actor's turn always counts; a Local actor's turn counts only
+        // An AI actor's turn always counts; a player's turn counts only
         // if it called `ctx.act` — see `docs/bristlebit-scripting-api.md`'s
         // "The command boundary" for why (a rejected action like a wall
         // bump costs nothing). Guarded on the scheduler's front still being
         // `actor`: `apply_script_result` above may already have removed it
         // (a self-despawn during its own on_turn).
         // Step 9.6-1: `hold_turn` gives an AI actor the same "not over yet"
-        // a local actor has by not calling `act`; `act` still wins.
-        let consumed = (!is_local && !hold) || act_cost.is_some();
+        // a player has by not calling `act`; `act` still wins.
+        let consumed = (!has_player && !hold) || act_cost.is_some();
         if consumed && self.state.scheduler.peek() == Some(actor) {
             let controller =
                 self.state.world.actors.get(&actor).map(|a| a.controller).unwrap_or(Controller::Ai);
@@ -198,7 +184,7 @@ impl Simulation {
             let cost = act_cost.filter(usable).unwrap_or(model_default).max(1.0) as u64;
             self.state.scheduler.advance(actor, controller, cost);
             out.turn_triggered = true;
-            if is_local {
+            if has_player {
                 self.state.turn_number += 1;
             }
         }
@@ -270,7 +256,9 @@ impl Simulation {
         // that carved the floor sees that floor.
         let fov_ops = std::mem::take(&mut res.fov_ops);
         self.apply_fov_ops(fov_ops, logs);
-        self.state.commands = res.commands;
+        // Added to those already waiting: an order given to an actor that is
+        // still being animated must not be lost to a pass that gives none.
+        self.state.commands.extend(res.commands);
         res.camera.apply_to(&mut self.state.camera);
 
         // Step 9.5-5: `save_data` values, each to its own small file.
