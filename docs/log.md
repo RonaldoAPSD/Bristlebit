@@ -41,9 +41,8 @@ When this file passes 20 entries, move the oldest into
   2. **Still to do: rename the project folder on the PC** to `bristlebit`, with the editor,
      terminal and Claude Code closed. Open the new folder in Claude Code for the next chat.
      Claude Code keeps its memory per folder, so copy the old memory folder across too.
-- **Also open:** `.claude/settings.json` is the one tracked file with the old name. It is a
-  list of old permissions and shows the Windows user name. Pichu has not yet said whether
-  to clear it.
+- **Also done:** the old permissions list in `.claude/settings.json` is cleared, with
+  Pichu's yes. It was the last tracked file with the old name.
 - **Next chat should know:** mark 1-0 `[x]` once both renames are done. Compare the roadmap
   with Phase 9.6 before starting 1-1. No `cargo fmt` was run; 1-1 does that.
 
