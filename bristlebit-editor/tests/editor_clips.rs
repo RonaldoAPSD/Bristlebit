@@ -8,7 +8,6 @@
 
 mod common;
 
-use common::{canvas_pixel_for_grid, ensure_workspace_root_cwd, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::clip_editor::ClipField;
@@ -17,6 +16,7 @@ use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::clip_asset::ClipData;
 use bristlebit_sim::math::Rect;
 use bristlebit_sim::tileset::{TilesetData, TilesetRegion};
+use common::{canvas_pixel_for_grid, ensure_workspace_root_cwd, EditorHarness};
 use std::path::{Path, PathBuf};
 
 /// A temp project with a 64×16 sheet (four 16×16 cells) sliced as tileset

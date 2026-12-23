@@ -131,8 +131,10 @@ fn two_add_global_calls_to_the_same_key_in_one_pass_both_land() {
 /// `or_zero()` used to give the demo scripts by hand.
 #[test]
 fn add_global_on_a_never_set_key_treats_it_as_zero() {
-    let (result, _log) =
-        run_source_with_result("fresh_key", r#"fn on_update(id, ctx) { ctx.add_global("gold", 3); }"#);
+    let (result, _log) = run_source_with_result(
+        "fresh_key",
+        r#"fn on_update(id, ctx) { ctx.add_global("gold", 3); }"#,
+    );
     let gold = result.globals.get("gold").unwrap().as_float().unwrap();
     assert_eq!(gold, 3.0);
 }

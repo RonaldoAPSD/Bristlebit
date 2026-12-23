@@ -13,10 +13,10 @@
 
 mod common;
 
-use common::{canvas_center, canvas_pixel_for_grid, click_menu_item, open_menu, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit_editor::editor::ui::{ChromeMetrics, MenuKind, ToolKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, TextInputPurpose};
+use common::{canvas_center, canvas_pixel_for_grid, click_menu_item, open_menu, EditorHarness};
 
 // ── Baseline: the harness itself behaves like a fresh editor ────────────────
 
@@ -367,4 +367,3 @@ fn undo_reverts_a_placed_tile() {
     h.release_key(Key::LeftCtrl);
     assert_eq!(h.state.grid().tiles.len(), 0, "Ctrl+Z must undo the placed tile");
 }
-

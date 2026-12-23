@@ -287,7 +287,6 @@ impl WorldSnapshot {
             vars.insert(*id as i64, v.values.clone());
         }
 
-
         WorldSnapshot {
             positions,
             velocities,

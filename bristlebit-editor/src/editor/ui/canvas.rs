@@ -195,11 +195,7 @@ fn dim_color(c: Color) -> Color {
     }
 }
 
-pub fn draw_grid_overlay(
-    renderer: &mut dyn DrawSurface,
-    grid: &LevelGrid,
-    view: &CanvasView,
-) {
+pub fn draw_grid_overlay(renderer: &mut dyn DrawSurface, grid: &LevelGrid, view: &CanvasView) {
     // Visibility range in grid cells
     let (cw_grid, ch_grid) = view.visible_cells();
 
@@ -217,24 +213,12 @@ pub fn draw_grid_overlay(
                 continue;
             }
             let ch = if on_col && on_row { '+' } else { '.' };
-            draw_scaled_tile(
-                renderer,
-                gx,
-                gy,
-                ch,
-                Color::DarkGrey,
-                Color::Reset,
-                view,
-            );
+            draw_scaled_tile(renderer, gx, gy, ch, Color::DarkGrey, Color::Reset, view);
         }
     }
 }
 
-pub fn draw_void(
-    renderer: &mut dyn DrawSurface,
-    grid: &LevelGrid,
-    view: &CanvasView,
-) {
+pub fn draw_void(renderer: &mut dyn DrawSurface, grid: &LevelGrid, view: &CanvasView) {
     let (cw_grid, ch_grid) = view.visible_cells();
 
     let start_gx = view.scroll.0.floor() as i32;
@@ -243,48 +227,20 @@ pub fn draw_void(
     for gy in start_gy..(start_gy + ch_grid + 1) {
         for gx in start_gx..(start_gx + cw_grid + 1) {
             if !grid.in_bounds(gx, gy) {
-                draw_scaled_tile(
-                    renderer,
-                    gx,
-                    gy,
-                    ' ',
-                    Color::Reset,
-                    Color::Black,
-                    view,
-                );
+                draw_scaled_tile(renderer, gx, gy, ' ', Color::Reset, Color::Black, view);
             }
         }
     }
 }
 
-pub fn draw_level_boundary(
-    renderer: &mut dyn DrawSurface,
-    grid: &LevelGrid,
-    view: &CanvasView,
-) {
+pub fn draw_level_boundary(renderer: &mut dyn DrawSurface, grid: &LevelGrid, view: &CanvasView) {
     let gw = grid.width as i32;
     let gh = grid.height as i32;
     for gy in 0..gh {
-        draw_scaled_tile(
-            renderer,
-            gw,
-            gy,
-            '|',
-            Color::DarkGrey,
-            Color::Reset,
-            view,
-        );
+        draw_scaled_tile(renderer, gw, gy, '|', Color::DarkGrey, Color::Reset, view);
     }
     for gx in 0..gw {
-        draw_scaled_tile(
-            renderer,
-            gx,
-            gh,
-            '-',
-            Color::DarkGrey,
-            Color::Reset,
-            view,
-        );
+        draw_scaled_tile(renderer, gx, gh, '-', Color::DarkGrey, Color::Reset, view);
     }
     draw_scaled_tile(renderer, gw, gh, '+', Color::DarkGrey, Color::Reset, view);
 }
@@ -324,35 +280,15 @@ pub fn draw_cursor_highlight(
 
     if select_mode {
         // Correct color for select mode as per plan: stark Dark Blue background for visibility
-        draw_scaled_tile(
-            renderer,
-            gx,
-            gy,
-            '+',
-            Color::Yellow,
-            Color::DarkBlue,
-            view,
-        );
+        draw_scaled_tile(renderer, gx, gy, '+', Color::Yellow, Color::DarkBlue, view);
     } else {
         let tile = palette.current();
         // Correct color for paint mode as per plan: stark White background to make it pop
-        draw_scaled_tile(
-            renderer,
-            gx,
-            gy,
-            tile.glyph,
-            tile.fg,
-            Color::White,
-            view,
-        );
+        draw_scaled_tile(renderer, gx, gy, tile.glyph, tile.fg, Color::White, view);
     }
 }
 
-pub fn draw_spawn_marker(
-    renderer: &mut dyn DrawSurface,
-    spawn: (f32, f32),
-    view: &CanvasView,
-) {
+pub fn draw_spawn_marker(renderer: &mut dyn DrawSurface, spawn: (f32, f32), view: &CanvasView) {
     draw_scaled_tile(
         renderer,
         spawn.0.round() as i32,
@@ -382,15 +318,7 @@ pub fn draw_extra_spawns(
     for (name, x, y) in spawns {
         let gx = x.round() as i32;
         let gy = y.round() as i32;
-        draw_scaled_tile(
-            renderer,
-            gx,
-            gy,
-            '!',
-            Color::Magenta,
-            Color::Reset,
-            view,
-        );
+        draw_scaled_tile(renderer, gx, gy, '!', Color::Magenta, Color::Reset, view);
 
         let (px, py) = view.grid_to_pixel(gx, gy);
         let label: String = name.chars().take(3).collect();
@@ -426,15 +354,7 @@ pub fn draw_rect_preview(
     let y1 = anchor.1.max(current.1);
     for gy in y0..=y1 {
         for gx in x0..=x1 {
-            draw_scaled_tile(
-                renderer,
-                gx,
-                gy,
-                glyph,
-                Color::Black,
-                Color::White,
-                view,
-            );
+            draw_scaled_tile(renderer, gx, gy, glyph, Color::Black, Color::White, view);
         }
     }
 }
@@ -447,15 +367,7 @@ pub fn draw_line_preview(
     view: &CanvasView,
 ) {
     for (gx, gy) in bresenham(anchor, current) {
-        draw_scaled_tile(
-            renderer,
-            gx,
-            gy,
-            glyph,
-            Color::Black,
-            Color::Cyan,
-            view,
-        );
+        draw_scaled_tile(renderer, gx, gy, glyph, Color::Black, Color::Cyan, view);
     }
 }
 

@@ -18,12 +18,13 @@
 // tests behavior against whatever the committed floor1.level currently is.
 
 mod common;
-use common::{dynamic_as_i64, find_tagged_entity_at, TurnHarness};
 use bristlebit::prelude::*;
+use common::{dynamic_as_i64, find_tagged_entity_at, TurnHarness};
 
 // `CARGO_MANIFEST_DIR`-relative, not CWD-relative — see tests/replay.rs's
 // own comment on this (Step 5i's workspace split, docs/bristlebit-phase5-plan.md).
-const FLOOR1: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor1.level");
+const FLOOR1: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor1.level");
 
 #[test]
 fn pressing_w_moves_the_player_one_cell_up_and_triggers_a_turn() {

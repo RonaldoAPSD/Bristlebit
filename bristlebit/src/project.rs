@@ -332,9 +332,10 @@ mod tests {
     /// with the glyph cell, so every existing project draws as before.
     #[test]
     fn an_old_project_ron_gets_the_glyph_world_cell() {
-        let p: ProjectData =
-            ron::de::from_str("(name: \"Old\", visual_style: ClassicASCII, gameplay_loop: TurnBased)")
-                .expect("an old project.ron parses");
+        let p: ProjectData = ron::de::from_str(
+            "(name: \"Old\", visual_style: ClassicASCII, gameplay_loop: TurnBased)",
+        )
+        .expect("an old project.ron parses");
         assert_eq!(p.world_cell, (8, 16));
         assert_eq!(p.play_settings().cell_scale(), (1.0, 1.0));
         assert_eq!(p.play_settings().gameplay_loop, GameplayLoop::TurnBased);

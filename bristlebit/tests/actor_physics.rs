@@ -30,8 +30,7 @@ fn wall_and_mover_level(physics: bool) -> LevelData {
     let mut data = LevelData::empty(10, 10);
     data.tiles.push(TileRecord::new(5, 5, 1, '#', Color::White, Color::Reset, true, false, "wall"));
 
-    let mut mover =
-        TileRecord::new(5, 5, 1, 'm', Color::White, Color::Reset, true, false, "mover");
+    let mut mover = TileRecord::new(5, 5, 1, 'm', Color::White, Color::Reset, true, false, "mover");
     let mut actor = ActorRecord::default();
     actor.physics = physics;
     mover.actor = Some(actor);
@@ -43,7 +42,17 @@ fn resolve(sim: &mut Simulation, world: &mut World) -> StepOutcome {
     let mut events = EventBus::new();
     world.detect_collisions(&mut events);
     let prev_positions = world.snapshot_positions();
-    sim.late_step(world, &events, &prev_positions, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10, &mut BTreeMap::new())
+    sim.late_step(
+        world,
+        &events,
+        &prev_positions,
+        Vec2::ZERO,
+        1.0 / 60.0,
+        0.0,
+        10,
+        10,
+        &mut BTreeMap::new(),
+    )
 }
 
 #[test]
@@ -105,8 +114,7 @@ fn the_local_player_is_still_pushed_out_of_a_wall_it_overlaps() {
 #[test]
 fn an_ai_actor_walking_onto_an_exit_tile_never_triggers_a_level_transition() {
     let mut data = LevelData::empty(10, 10);
-    let mut exit =
-        TileRecord::new(5, 5, 1, '>', Color::Cyan, Color::Reset, false, true, "stairs");
+    let mut exit = TileRecord::new(5, 5, 1, '>', Color::Cyan, Color::Reset, false, true, "stairs");
     exit.next_level = Some("unused.level".to_string());
     data.tiles.push(exit);
     let mut ai_mover =

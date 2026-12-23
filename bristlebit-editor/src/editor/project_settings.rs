@@ -69,7 +69,9 @@ impl ProjectField {
             ProjectField::Name => "Project name",
             ProjectField::WorldCell => "World cell as width,height in pixels (8,16 or 16,16)",
             ProjectField::PixelsPerUnit => "Source pixels per world unit (e.g. 16)",
-            ProjectField::AiTurns => "AI turns one step may resolve (1 = one actor per step; 256 = all at once)",
+            ProjectField::AiTurns => {
+                "AI turns one step may resolve (1 = one actor per step; 256 = all at once)"
+            }
             _ => "Value",
         }
     }
@@ -118,7 +120,11 @@ pub fn cycle_project_field(p: &mut ProjectData, field: ProjectField, levels: &[S
 }
 
 /// Applies a typed value; `Err` says what was wrong.
-pub fn set_project_field(p: &mut ProjectData, field: ProjectField, text: &str) -> Result<(), String> {
+pub fn set_project_field(
+    p: &mut ProjectData,
+    field: ProjectField,
+    text: &str,
+) -> Result<(), String> {
     let t = text.trim();
     match field {
         ProjectField::Name if !t.is_empty() => p.name = t.to_string(),

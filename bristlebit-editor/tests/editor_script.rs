@@ -5,12 +5,12 @@
 
 mod common;
 
-use common::{click_menu_item, open_menu, select_dock_tab, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::ui::{ChromeMetrics, MenuKind, ScriptLayout, ToolbarAction};
 use bristlebit_editor::editor::EditorMode;
+use common::{click_menu_item, open_menu, select_dock_tab, EditorHarness};
 
 /// Opens `content` as `<dir>/script.rhai` through the real File Browser
 /// click path (fullscreen), then leaves fullscreen and docks+selects the

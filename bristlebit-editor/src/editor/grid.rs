@@ -380,11 +380,8 @@ mod tests {
     fn spawns_convert_to_the_v7_map_and_back_without_losing_a_duplicate() {
         let mut grid = LevelGrid::new(10, 10);
         grid.spawn_point = (2.0, 3.0);
-        grid.extra_spawns = vec![
-            ("door".into(), 1.0, 1.0),
-            ("door".into(), 4.0, 4.0),
-            ("player".into(), 9.0, 9.0),
-        ];
+        grid.extra_spawns =
+            vec![("door".into(), 1.0, 1.0), ("door".into(), 4.0, 4.0), ("player".into(), 9.0, 9.0)];
         let data = grid.to_level_data();
         assert_eq!(data.player_spawn(), (2.0, 3.0));
         assert_eq!(data.spawns.len(), 4);

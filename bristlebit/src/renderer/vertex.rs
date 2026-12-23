@@ -6,8 +6,8 @@
 // the next-cleanest unit to pull out after `TextureBudget` itself still
 // wasn't enough on its own.
 
-use bytemuck::{Pod, Zeroable};
 use bristlebit_sim::math::Rect;
+use bytemuck::{Pod, Zeroable};
 
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Pod, Zeroable)]

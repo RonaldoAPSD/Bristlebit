@@ -624,16 +624,20 @@ mod sprite_tests {
         assert!(ent(monster).is_none(), "an actor out of view isn't drawn");
 
         world.fov_visibility.insert(monster, FovVisibility::Always);
-        assert!(DrawList::from_world(&world).commands.iter().any(|c| c.id == monster), "unless it's 'always'");
+        assert!(
+            DrawList::from_world(&world).commands.iter().any(|c| c.id == monster),
+            "unless it's 'always'"
+        );
         world.fov = Some(Rc::new(FovMap::new((0, 0), 10, 1)));
         let none = DrawList::from_world(&world);
         assert!(!none.commands.iter().any(|c| c.id == map_id), "nothing explored: no cells at all");
-        assert!(
-            !none.commands.iter().any(|c| c.id == item),
-            "an item never seen isn't remembered"
-        );
+        assert!(!none.commands.iter().any(|c| c.id == item), "an item never seen isn't remembered");
         world.fov = None;
-        assert_eq!(DrawList::from_world(&world).commands.iter().filter(|c| c.dim).count(), 0, "fog off");
+        assert_eq!(
+            DrawList::from_world(&world).commands.iter().filter(|c| c.dim).count(),
+            0,
+            "fog off"
+        );
     }
 
     /// Step 9.6-2: terrain fog draws every cell (dimmed out of view) and

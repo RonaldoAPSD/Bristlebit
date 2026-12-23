@@ -65,12 +65,8 @@ fn step(
 ) {
     let input = InputSnapshot::default();
     let gamepad = GamepadSnapshot::default();
-    let mut external = vec![Command {
-        actor: player,
-        action: "wait".to_string(),
-        params: vec![],
-        cost: None,
-    }];
+    let mut external =
+        vec![Command { actor: player, action: "wait".to_string(), params: vec![], cost: None }];
     external.extend_from_slice(extra);
     sim.step(
         world,

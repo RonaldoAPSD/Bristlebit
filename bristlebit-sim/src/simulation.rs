@@ -47,9 +47,9 @@ mod step;
 pub mod scenes;
 // Step 8-2: tileset-region sprite resolution for `do_on_start` — see that
 // file's own header comment.
-mod tilesets;
 mod sprites;
 mod tiles;
+mod tilesets;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -60,11 +60,11 @@ use crate::layers::LayerRegistry;
 use crate::level::LevelData;
 use crate::level_source::{LevelSource, NullLevelSource};
 use crate::math::Vec2;
-use std::rc::Rc;
 use crate::save::SaveState;
 use crate::scheduler::{TurnModel, TurnScheduler};
 use crate::scripting::{HudDraw, LogEntry, PassArgs, ScriptEngine, ShakeState};
 use crate::world::{EntityId, World};
+use std::rc::Rc;
 
 // ── Path resolution ─────────────────────────────────────────────────────────
 //
@@ -358,8 +358,7 @@ pub struct Simulation {
     /// not — and project clips that couldn't be loaded (simulation/
     /// sprites.rs). For the life of the level, so each file is read and
     /// each problem reported once.
-    sprite_regions:
-        BTreeMap<(String, String), Result<(String, crate::math::Rect), String>>,
+    sprite_regions: BTreeMap<(String, String), Result<(String, crate::math::Rect), String>>,
     missing_clips: std::collections::BTreeSet<String>,
 }
 

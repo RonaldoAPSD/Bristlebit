@@ -22,7 +22,8 @@ const TILESET: &str = r#"(
         (name: "walk", col: 1, row: 0, w: 1, h: 1),
     ],
 )"#;
-const CLIP: &str = r#"(name: "walk", tileset: "hero", frames: ["stand", "walk"], fps: 4.0, looping: true)"#;
+const CLIP: &str =
+    r#"(name: "walk", tileset: "hero", frames: ["stand", "walk"], fps: 4.0, looping: true)"#;
 
 struct H {
     sim: Simulation,

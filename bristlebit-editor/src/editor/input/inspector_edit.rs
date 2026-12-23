@@ -165,10 +165,11 @@ impl EditorState {
                 Some(match field {
                     Fg => color_to_name(t.fg),
                     Bg => color_to_name(t.bg),
-                    Sprite => {
-                        t.sprite.as_ref().map(|s| format!("{}:{}", s.tileset, s.region))?
-                            .to_string()
-                    }
+                    Sprite => t
+                        .sprite
+                        .as_ref()
+                        .map(|s| format!("{}:{}", s.tileset, s.region))?
+                        .to_string(),
                     Clip => t.clip.clone().unwrap_or_default(),
                     ActorSpeed => actor?.speed.to_string(),
                     TintAware => color_to_name(actor?.tint_aware),

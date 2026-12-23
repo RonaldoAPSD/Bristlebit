@@ -7,36 +7,36 @@ pub mod assets;
 pub mod commands;
 pub mod grid;
 pub mod palette;
-pub mod project_settings;
 pub mod panel;
 pub mod prefs;
+pub mod project_settings;
 pub mod start_screen;
 pub mod ui;
 
+pub mod clip_editor;
 mod graph_ui;
 pub mod helpers;
 mod impl_render;
 mod impl_state;
-pub mod clip_editor;
 pub mod importer;
 mod input;
 mod mode;
 pub mod sprites;
 mod theme_loader;
 
-use commands::UndoStack;
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
 use bristlebit::renderer::{Font, Texture, UiSpace};
 use bristlebit::theme::Theme;
 use bristlebit_sim::level::TileRecord;
 use bristlebit_sim::scripting::LogEntry;
+use commands::UndoStack;
 use grid::LevelGrid;
+pub use mode::{EditorMode, InspTarget, Modal, ModalPurpose, TextInputPurpose};
 use palette::TilePalette;
 use panel::{PanelId, PanelManager};
 use prefs::{EditorPrefs, PrefsStore};
 use theme_loader::{list_available_themes, load_editor_theme_named, DEFAULT_THEME};
 pub use ui::HierarchySelection;
-pub use mode::{EditorMode, InspTarget, Modal, ModalPurpose, TextInputPurpose};
 use ui::{MenuKind, UiFrame};
 
 /// One in-progress freehand paint/scatter/erase-drag batch's accumulated

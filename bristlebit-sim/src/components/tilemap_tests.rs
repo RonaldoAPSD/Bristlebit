@@ -320,7 +320,11 @@ fn editing_cells_interns_defs_and_growing_keeps_every_tile_in_place() {
     assert!(map.set_cell(0, 5, 4, f));
     assert!(!map.set_cell(1, 0, 0, w), "outside the grid: nothing placed");
     assert!(map.set_cell(2, 3, 3, 0), "clearing an empty layer is fine and adds no layer");
-    assert_eq!(map.layers.iter().map(|l| l.layer).collect::<Vec<_>>(), vec![0, 1], "layers stay sorted");
+    assert_eq!(
+        map.layers.iter().map(|l| l.layer).collect::<Vec<_>>(),
+        vec![0, 1],
+        "layers stay sorted"
+    );
 
     assert!(map.grow_to_cover(0, 0, 10, 8));
     assert_eq!((map.origin, map.width, map.height), ((0, 0), 10, 8));

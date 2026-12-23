@@ -341,7 +341,8 @@ impl ScriptEngine {
     /// lifecycle functions it defines (`lifecycle_fns`). Every insertion
     /// into `ast_cache` goes through here, so the two can't disagree.
     fn cache_ast(&mut self, path: String, ast: AST) {
-        const LIFECYCLE: [&str; 6] = ["on_start", "on_update", "on_collide", "on_input", "on_turn", "on_load"];
+        const LIFECYCLE: [&str; 6] =
+            ["on_start", "on_update", "on_collide", "on_input", "on_turn", "on_load"];
         let defined: Vec<String> = ast
             .iter_functions()
             .map(|f| f.name)

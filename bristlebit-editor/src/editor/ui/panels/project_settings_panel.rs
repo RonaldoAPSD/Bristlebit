@@ -52,12 +52,28 @@ pub fn draw_project_settings_modal(
     draw_themed_title_strip(painter, theme, chrome_tex, mx, my, mw);
     let title = " PROJECT SETTINGS ";
     let title_w = painter.measure(font, title, text_px);
-    draw_text_row(painter, font, title, Rect::new(mx + pad, my, title_w, row_h), text_px, title_fg, panel_bg);
+    draw_text_row(
+        painter,
+        font,
+        title,
+        Rect::new(mx + pad, my, title_w, row_h),
+        text_px,
+        title_fg,
+        panel_bg,
+    );
 
     let mut y = my + row_h * 1.5;
     for field in ProjectField::ALL {
         let label = Rect::new(mx + pad, y, label_w, row_h);
-        draw_text_row(painter, font, &format!("{}:", field.label()), label, text_px, text_fg, panel_bg);
+        draw_text_row(
+            painter,
+            font,
+            &format!("{}:", field.label()),
+            label,
+            text_px,
+            text_fg,
+            panel_bg,
+        );
         let value = project_field_value(project, field);
         let shown = if field.cycles() { format!("< {value} >") } else { value };
         let r = Rect::new(mx + pad + label_w, y, value_w, row_h);
@@ -66,11 +82,29 @@ pub fn draw_project_settings_modal(
         y += row_h;
     }
     y += row_h * 0.5;
-    draw_text_row(painter, font, hint, Rect::new(mx + pad, y, mw - 2.0 * pad, row_h), text_px, dim, panel_bg);
+    draw_text_row(
+        painter,
+        font,
+        hint,
+        Rect::new(mx + pad, y, mw - 2.0 * pad, row_h),
+        text_px,
+        dim,
+        panel_bg,
+    );
     y += row_h * 1.25;
     let close = "[ Close ]";
     let close_w = painter.measure(font, close, text_px);
     let r = Rect::new(mx + mw - pad - close_w, y, close_w, row_h);
     let fg = bristlebit::renderer::color::Color::Black;
-    draw_button_px(painter, frame, font, WidgetId::ProjectSettingsClose, r, text_px, close, fg, accent);
+    draw_button_px(
+        painter,
+        frame,
+        font,
+        WidgetId::ProjectSettingsClose,
+        r,
+        text_px,
+        close,
+        fg,
+        accent,
+    );
 }

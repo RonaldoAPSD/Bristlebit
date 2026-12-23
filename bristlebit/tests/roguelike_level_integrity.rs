@@ -97,12 +97,7 @@ fn every_script_and_next_level_path_a_level_references_exists_on_disk() {
     for path in LEVELS {
         let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {}: {}", path, e));
         if let Some(ref script) = data.player.script {
-            assert!(
-                exists(script, path),
-                "{}: player script '{}' does not exist",
-                path,
-                script
-            );
+            assert!(exists(script, path), "{}: player script '{}' does not exist", path, script);
         }
         // Step 8-1: `all_tiles()`, not `tiles` — on a v4 level `tiles` is
         // only the interactive ones; the walls/floors are in `tilemap`.

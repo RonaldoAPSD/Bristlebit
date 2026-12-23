@@ -716,8 +716,8 @@ mod tests {
     #[test]
     fn a_pre_7_5_4_actor_record_loads_with_stats_and_tint_defaulted() {
         // Every `ActorRecord` written before this step only ever had `speed`.
-        let ar: ActorRecord =
-            ron::de::from_str("(speed: 100)").expect("old ActorRecord shape must still deserialize");
+        let ar: ActorRecord = ron::de::from_str("(speed: 100)")
+            .expect("old ActorRecord shape must still deserialize");
         assert!(ar.stats.is_empty(), "a pre-7.5-4 record has no stats to default from");
         assert_eq!(ar.tint_aware, Color::Reset, "no tint authored yet must mean no override");
         assert_eq!(ar.tint_asleep, Color::Reset);

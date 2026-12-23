@@ -274,9 +274,7 @@ impl ScriptCtx {
     }
     pub fn get_tint_asleep(&mut self, id: i64) -> String {
         let inner = self.inner.borrow_mut();
-        color_to_name(
-            inner.actor_tints.get(&id).map(|&(_, asleep)| asleep).unwrap_or(Color::Reset),
-        )
+        color_to_name(inner.actor_tints.get(&id).map(|&(_, asleep)| asleep).unwrap_or(Color::Reset))
     }
 
     pub fn get_spawn_point(&mut self, name: String) -> Array {
@@ -566,7 +564,16 @@ impl ScriptCtx {
     }
     /// `f64` overload — same reasoning as `draw_hud_f` above.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw_panel_f(&mut self, x: f64, y: f64, w: f64, h: f64, title: String, fg: String, bg: String) {
+    pub fn draw_panel_f(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        title: String,
+        fg: String,
+        bg: String,
+    ) {
         self.draw_panel(x as i64, y as i64, w as i64, h as i64, title, fg, bg)
     }
 

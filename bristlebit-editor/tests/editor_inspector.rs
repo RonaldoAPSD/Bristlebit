@@ -6,13 +6,13 @@
 
 mod common;
 
-use common::{canvas_pixel_for_grid, click_menu_item, open_menu, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit::renderer::color::Color;
 use bristlebit_editor::editor::ui::{
     HierarchySelection, InspectorField, MenuKind, ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::{EditorMode, TextInputPurpose};
+use common::{canvas_pixel_for_grid, click_menu_item, open_menu, EditorHarness};
 
 /// Clicks the Inspector row for `field`, scrolling the Inspector down
 /// (the mouse wheel over it) until the row is on screen.

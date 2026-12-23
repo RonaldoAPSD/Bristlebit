@@ -44,10 +44,22 @@ pub enum InspTarget {
 pub enum TextInputPurpose {
     LevelName,
     SaveAs,
-    ScriptPath { gx: i32, gy: i32 },
-    TileNextLevel { gx: i32, gy: i32 },
-    TileTag { gx: i32, gy: i32 },
-    TileGlyph { gx: i32, gy: i32 },
+    ScriptPath {
+        gx: i32,
+        gy: i32,
+    },
+    TileNextLevel {
+        gx: i32,
+        gy: i32,
+    },
+    TileTag {
+        gx: i32,
+        gy: i32,
+    },
+    TileGlyph {
+        gx: i32,
+        gy: i32,
+    },
     NamedSpawn,
     ResizeLevel,
     /// Step 9.5-5: the level's collision layer names, comma-separated.
@@ -57,8 +69,14 @@ pub enum TextInputPurpose {
     PlayerGlyph,
     NewLevelName,
     PaletteName,
-    TileColliderLayer { gx: i32, gy: i32 },
-    TileColliderMask { gx: i32, gy: i32 },
+    TileColliderLayer {
+        gx: i32,
+        gy: i32,
+    },
+    TileColliderMask {
+        gx: i32,
+        gy: i32,
+    },
     PlayerColliderLayer,
     PlayerColliderMask,
     NewScriptName,
@@ -66,7 +84,10 @@ pub enum TextInputPurpose {
     PaletteBgCustom,
     /// Step 9-6 (docs/bristlebit-master-plan.md §5.8): every Inspector field
     /// that step added — see `input/inspector_edit.rs`.
-    Inspector { target: InspTarget, field: ui::InspectorField },
+    Inspector {
+        target: InspTarget,
+        field: ui::InspectorField,
+    },
     /// Step 9-6: File > New Scene's name.
     NewSceneName,
     /// Step 9-6: a Project Settings value row — returns to the dialog.

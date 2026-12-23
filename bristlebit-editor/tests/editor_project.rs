@@ -6,12 +6,12 @@
 
 mod common;
 
-use common::{click_menu_item, open_menu, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit::project::{GameplayLoop, ProjectData};
 use bristlebit_editor::editor::project_settings::ProjectField;
 use bristlebit_editor::editor::ui::{MenuKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::EditorMode;
+use common::{click_menu_item, open_menu, EditorHarness};
 use std::path::PathBuf;
 
 /// A fresh project folder with a `project.ron` and one level, open in the
@@ -20,9 +20,7 @@ fn project(tag: &str) -> (EditorHarness, PathBuf) {
     let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join(tag);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    ProjectData::new("Proj", GameplayLoop::RealTime)
-        .save(&dir.to_string_lossy())
-        .unwrap();
+    ProjectData::new("Proj", GameplayLoop::RealTime).save(&dir.to_string_lossy()).unwrap();
     let level = dir.join("main.level").to_string_lossy().into_owned();
     let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&level));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
@@ -58,7 +56,10 @@ fn project_settings_are_edited_and_saved_from_the_file_menu() {
     }
     h.type_text("16,16");
     h.key(Key::Enter);
-    assert!(matches!(h.state.mode(), EditorMode::ProjectSettings), "a prompt returns to the dialog");
+    assert!(
+        matches!(h.state.mode(), EditorMode::ProjectSettings),
+        "a prompt returns to the dialog"
+    );
     assert_eq!(saved(&dir).world_cell, (16, 16));
 
     h.key(Key::Escape);
@@ -119,6 +120,11 @@ fn collision_layers_are_edited_from_the_level_menu_and_saved() {
     h.frame();
     h.key(Key::S); // save the level
     h.frame();
-    let level = bristlebit_sim::level::LevelData::load(&dir.join("main.level").to_string_lossy()).unwrap();
-    assert_eq!(level.collision_layers, vec!["solid", "enemy", "pbullet"], "trimmed, de-duplicated, in order");
+    let level =
+        bristlebit_sim::level::LevelData::load(&dir.join("main.level").to_string_lossy()).unwrap();
+    assert_eq!(
+        level.collision_layers,
+        vec!["solid", "enemy", "pbullet"],
+        "trimmed, de-duplicated, in order"
+    );
 }

@@ -22,7 +22,7 @@ use super::super::super::ui::{InspectorField, WidgetId};
 use super::super::super::EditorMode;
 use super::super::super::EditorState;
 use super::super::super::TextInputPurpose;
-use super::super::super::{InspTarget, ui};
+use super::super::super::{ui, InspTarget};
 use bristlebit_sim::graph::NodeGraph;
 
 impl EditorState {

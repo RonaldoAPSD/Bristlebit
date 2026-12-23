@@ -70,7 +70,10 @@ pub fn run_editor_app(
                 let mut pending_save: Option<SaveState> = None;
                 loop {
                     engine.reset_world();
-                    let mut loaded_scenes: Option<(Vec<bristlebit::play::SceneFrame>, bristlebit::play::UiModel)> = None;
+                    let mut loaded_scenes: Option<(
+                        Vec<bristlebit::play::SceneFrame>,
+                        bristlebit::play::UiModel,
+                    )> = None;
                     let mut play = if let Some(save) = pending_save.take() {
                         // globals/clips restored directly from the save,
                         // not rebuilt via on_start — defect D17 fix (Step
@@ -202,7 +205,10 @@ pub fn run_play_app(
     let mut pending_save: Option<SaveState> = None;
     loop {
         engine.reset_world();
-        let mut loaded_scenes: Option<(Vec<bristlebit::play::SceneFrame>, bristlebit::play::UiModel)> = None;
+        let mut loaded_scenes: Option<(
+            Vec<bristlebit::play::SceneFrame>,
+            bristlebit::play::UiModel,
+        )> = None;
         let mut play = if let Some(save) = pending_save.take() {
             // globals/clips restored directly from the save, not rebuilt
             // via on_start — defect D17 fix (Step 5c,
@@ -212,7 +218,7 @@ pub fn run_play_app(
             // R7 (7A-3, docs/bristlebit-master-plan.md): see the matching
             // comment in `run_editor_app` above.
             let (turn_number, scheduler) = (save.turn_number, save.scheduler);
-                        loaded_scenes = Some((save.scenes, save.ui)); // Steps 9-1, 9-3
+            loaded_scenes = Some((save.scenes, save.ui)); // Steps 9-1, 9-3
             engine.world = save.world;
             engine.persistent = save.persistent;
             data = LevelData::load(&save.level_path).map_err(|e| {

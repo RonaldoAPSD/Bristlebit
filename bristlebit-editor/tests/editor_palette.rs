@@ -12,7 +12,6 @@
 
 mod common;
 
-use common::{ensure_workspace_root_cwd, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::DisplayScale;
@@ -20,6 +19,7 @@ use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use bristlebit_editor::editor::ui::WidgetId;
 use bristlebit_editor::editor::EditorState;
 use bristlebit_sim::math::Rect;
+use common::{ensure_workspace_root_cwd, EditorHarness};
 
 /// Same shape as `editor_ui_scale.rs`'s own helper: `ui_scale` pinned via an
 /// in-memory preference so the exact points:logical ratio is the one under

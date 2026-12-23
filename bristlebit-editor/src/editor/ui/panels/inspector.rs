@@ -343,7 +343,9 @@ mod tests {
         t.actor = Some(ActorRecord { player: Some(1), ..ActorRecord::default() });
         let rows = inspector_rows(&InspSubject::Tile(&t));
         let row = rows.iter().find_map(|r| match r {
-            InspRow::Field { text, field: InspectorField::ActorController, .. } => Some(text.trim()),
+            InspRow::Field { text, field: InspectorField::ActorController, .. } => {
+                Some(text.trim())
+            }
             _ => None,
         });
         assert_eq!(row, Some("driven by  player 1"));

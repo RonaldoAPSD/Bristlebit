@@ -67,7 +67,11 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
     // not exactly on a step boundary, so the first call leaves it positive
     // and the second reliably carries it negative, with no floating-point
     // near-zero ambiguity.
-    engine.timers.entry(entity).or_default().insert("t".to_string(), TimerState::Running(1.5 / 60.0));
+    engine
+        .timers
+        .entry(entity)
+        .or_default()
+        .insert("t".to_string(), TimerState::Running(1.5 / 60.0));
 
     let mut persistent = BTreeMap::new();
     let snapshot1 = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
@@ -275,7 +279,11 @@ fn timer_done_returns_true_exactly_once_not_forever() {
             .and_then(|d| d.as_bool().ok())
     };
 
-    assert_eq!(run(&mut engine, &mut world, &mut log), Some(true), "must report done on first check");
+    assert_eq!(
+        run(&mut engine, &mut world, &mut log),
+        Some(true),
+        "must report done on first check"
+    );
     assert_eq!(
         run(&mut engine, &mut world, &mut log),
         Some(false),

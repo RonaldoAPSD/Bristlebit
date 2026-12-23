@@ -12,7 +12,8 @@
 /// (before it had any dependency on `ui`), now reaches in for this one
 /// like everything else does (7C-2, master plan §5.3, E2).
 pub fn cells(font: &mut dyn bristlebit::renderer::Font, text: &str) -> usize {
-    (font.measure(text, bristlebit::renderer::CELL_W as f32).0 / bristlebit::renderer::CELL_W as f32)
+    (font.measure(text, bristlebit::renderer::CELL_W as f32).0
+        / bristlebit::renderer::CELL_W as f32)
         .round() as usize
 }
 

@@ -6,9 +6,9 @@
 
 mod common;
 
-use common::{canvas_pixel_for_grid, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit_editor::editor::panel::PanelId;
+use common::{canvas_pixel_for_grid, EditorHarness};
 
 const LAYER: u8 = 1; // the editor's default active layer (Main)
 

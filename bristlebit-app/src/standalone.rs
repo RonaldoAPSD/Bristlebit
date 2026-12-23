@@ -41,7 +41,8 @@ mod tests {
 
     /// A fresh folder per test (tests run in parallel threads).
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join(name);
+        let dir =
+            std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
         dir

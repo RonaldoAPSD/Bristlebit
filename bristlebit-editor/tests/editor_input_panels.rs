@@ -11,12 +11,12 @@
 
 mod common;
 
-use common::{canvas_pixel_for_grid, click_menu_item, open_menu, select_dock_tab, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit_editor::editor::ui::{
     ChromeMetrics, ContextMenuAction, HierarchySelection, MenuKind, ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::{EditorMode, PaletteField};
+use common::{canvas_pixel_for_grid, click_menu_item, open_menu, select_dock_tab, EditorHarness};
 
 /// R64 (§3 in the master plan): `handle_panel_context_menu_trigger` used to
 /// recompute a right-clicked row from `mouse.cell_y` (fixed 16px cells)

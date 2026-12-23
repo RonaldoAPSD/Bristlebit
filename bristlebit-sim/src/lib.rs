@@ -56,7 +56,6 @@
 
 pub mod clip_asset;
 // Step 9-3: engine-owned menus and dialogue — see that file's header.
-pub mod ui;
 pub mod color;
 pub mod command;
 pub mod components;
@@ -73,4 +72,5 @@ pub mod scheduler;
 pub mod scripting;
 pub mod simulation;
 pub mod tileset;
+pub mod ui;
 pub mod world;

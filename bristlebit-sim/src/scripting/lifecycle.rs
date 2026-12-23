@@ -82,4 +82,3 @@ impl ScriptEngine {
         self.apply_ctx(ctx, world, log)
     }
 }
-

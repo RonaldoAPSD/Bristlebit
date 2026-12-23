@@ -6,15 +6,15 @@
 
 mod common;
 
-use common::{
-    click_theme_menu_item, ensure_workspace_root_cwd, open_menu, select_dock_tab, EditorHarness,
-};
 use bristlebit::renderer::DisplayScale;
 use bristlebit::theme::SliceRole;
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use bristlebit_editor::editor::ui::{theme_menu_entries, MenuEntry, MenuKind, WidgetId};
 use bristlebit_editor::editor::EditorState;
+use common::{
+    click_theme_menu_item, ensure_workspace_root_cwd, open_menu, select_dock_tab, EditorHarness,
+};
 
 // ── Regression: a test-constructed EditorState silently got Theme::fallback ─
 
@@ -180,8 +180,10 @@ fn r70_switching_levels_keeps_the_active_theme_fonts_and_prefs() {
         .expect("seed level must save");
 
     let mut store = PrefsStore::File(dir.join("editor_prefs.ron"));
-    store
-        .save(&EditorPrefs { ui_scale: UiScaleChoice::Fixed(3), theme: "bristle-clean".to_string() });
+    store.save(&EditorPrefs {
+        ui_scale: UiScaleChoice::Fixed(3),
+        theme: "bristle-clean".to_string(),
+    });
 
     let current_path = dir.join("current.level").to_string_lossy().into_owned();
     let state = EditorState::new(&current_path).with_prefs(store);

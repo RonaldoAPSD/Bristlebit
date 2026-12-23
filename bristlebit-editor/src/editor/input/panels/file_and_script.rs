@@ -15,7 +15,10 @@ impl EditorState {
     /// 7C-1 (master plan §5.3): reads `UiFrame::hit` (populated by
     /// `draw_file_browser_panel`) instead of recomputing `row_idx` from
     /// the panel's content origin independently here (E5).
-    pub(super) fn handle_file_browser_click(&mut self, mouse: &bristlebit::mouse::MouseState) -> bool {
+    pub(super) fn handle_file_browser_click(
+        &mut self,
+        mouse: &bristlebit::mouse::MouseState,
+    ) -> bool {
         if self.panels.visible(PanelId::FileBrowser) && mouse.in_bounds {
             // 7D-3 checkpoint 7 (master plan §5.4): logical -> points, the
             // input choke point every chrome hit-test in this file goes

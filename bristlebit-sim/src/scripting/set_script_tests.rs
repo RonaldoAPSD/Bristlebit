@@ -138,7 +138,10 @@ fn set_script_on_a_nonexistent_entity_is_a_no_op() {
     let path = write_script("unused", "fn on_update(id, ctx) {}\n");
     let driver_path = write_script(
         "ghost_driver",
-        &format!(r#"fn on_update(id, ctx) {{ ctx.set_script(9999, "{}"); }}"#, path.replace('\\', "\\\\")),
+        &format!(
+            r#"fn on_update(id, ctx) {{ ctx.set_script(9999, "{}"); }}"#,
+            path.replace('\\', "\\\\")
+        ),
     );
 
     let mut engine = ScriptEngine::new(42, test_layers());
@@ -200,8 +203,5 @@ fn set_script_with_a_path_that_fails_to_compile_never_attaches() {
         !world.scripts.contains_key(&target),
         "a script that fails to compile must never be attached"
     );
-    assert!(
-        engine.pending_on_start.is_empty(),
-        "a failed attach must not queue an on_start call"
-    );
+    assert!(engine.pending_on_start.is_empty(), "a failed attach must not queue an on_start call");
 }

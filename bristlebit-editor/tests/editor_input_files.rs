@@ -11,10 +11,12 @@
 
 mod common;
 
-use common::{click_menu_item, ensure_workspace_root_cwd, open_menu, select_dock_tab, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit_editor::editor::ui::{MenuKind, ToolKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, TextInputPurpose};
+use common::{
+    click_menu_item, ensure_workspace_root_cwd, open_menu, select_dock_tab, EditorHarness,
+};
 
 // ── Repro: user report, opening a .rhai file from the File Browser ─────────
 

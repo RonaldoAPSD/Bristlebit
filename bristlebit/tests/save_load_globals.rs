@@ -26,8 +26,10 @@ use common::TurnHarness;
 // own comment on this (Step 5i's workspace split moved this crate below
 // `demos/roguelike/`, and `cargo test` runs each integration test binary with
 // CWD set to the package's own directory).
-const FLOOR1: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor1.level");
-const FLOOR2: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor2.level");
+const FLOOR1: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor1.level");
+const FLOOR2: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor2.level");
 
 #[test]
 fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
@@ -173,10 +175,7 @@ fn on_load_runs_on_a_loaded_save_but_on_start_does_not_re_run() {
         Some(1.0),
         "on_start must run exactly once on a fresh spawn"
     );
-    assert!(
-        sim.globals().get("on_load_ran").is_none(),
-        "on_load must not run on a fresh spawn"
-    );
+    assert!(sim.globals().get("on_load_ran").is_none(), "on_load must not run on a fresh spawn");
 
     // A real RON round trip, same as the D17 test above and the R7 tests
     // below — not just an in-memory clone.

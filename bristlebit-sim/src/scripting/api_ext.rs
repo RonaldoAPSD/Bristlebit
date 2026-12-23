@@ -477,12 +477,9 @@ impl ScriptCtx {
         let current = match pending {
             Some((_, _, PendingWrite::Set(v))) => dynamic_as_f64_or_zero(v),
             Some((_, _, PendingWrite::Remove)) => 0.0,
-            None => s
-                .vars
-                .get(&id)
-                .and_then(|m| m.get(&key))
-                .map(dynamic_as_f64_or_zero)
-                .unwrap_or(0.0),
+            None => {
+                s.vars.get(&id).and_then(|m| m.get(&key)).map(dynamic_as_f64_or_zero).unwrap_or(0.0)
+            }
         };
         let new_value = current + delta;
         s.pending_vars.push((id, key, PendingWrite::Set(Dynamic::from(new_value))));

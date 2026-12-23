@@ -135,7 +135,8 @@ impl SaveState {
 /// it's the data format's own save entry point, run between passes.
 #[allow(clippy::disallowed_methods)]
 pub fn write_data_file(path: &str, value: &rhai::Dynamic) -> Result<(), String> {
-    let text = ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default()).map_err(|e| e.to_string())?;
+    let text = ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default())
+        .map_err(|e| e.to_string())?;
     fs::write(path, text).map_err(|e| e.to_string())
 }
 

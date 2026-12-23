@@ -8,9 +8,9 @@ use bristlebit::engine::RenderContext;
 use bristlebit::renderer::color::Color;
 use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
 
+use super::assets;
 use super::panel::{draw_panel_chrome, DockSide, PanelId};
 use super::ui::{self, HierarchySelection, MenuState, ToolKind};
-use super::assets;
 use super::EditorMode;
 use super::EditorState;
 use super::TextInputPurpose;
@@ -257,17 +257,9 @@ impl EditorState {
                     // above, and the raw `renderer` escape hatch, not
                     // `painter`.
                     ui::draw_void(renderer, &self.grid, &view);
-                    ui::draw_level_boundary(
-                        renderer,
-                        &self.grid,
-                        &view,
-                    );
+                    ui::draw_level_boundary(renderer, &self.grid, &view);
                     if self.show_grid {
-                        ui::draw_grid_overlay(
-                            renderer,
-                            &self.grid,
-                            &view,
-                        );
+                        ui::draw_grid_overlay(renderer, &self.grid, &view);
                     }
                     ui::draw_grid(
                         renderer,
@@ -277,16 +269,8 @@ impl EditorState {
                         self.active_layer,
                         &view,
                     );
-                    ui::draw_spawn_marker(
-                        renderer,
-                        self.grid.spawn_point,
-                        &view,
-                    );
-                    ui::draw_extra_spawns(
-                        renderer,
-                        &self.grid.extra_spawns,
-                        &view,
-                    );
+                    ui::draw_spawn_marker(renderer, self.grid.spawn_point, &view);
+                    ui::draw_extra_spawns(renderer, &self.grid.extra_spawns, &view);
 
                     // ── Mode overlays ─────────────────────────────────────────────
                     let sel_anchor = if let EditorMode::Select { start, .. } = &self.mode {
@@ -308,12 +292,7 @@ impl EditorState {
                         }
                     } else if matches!(self.mode, EditorMode::Select { .. }) {
                         if let (Some(anchor), Some(current)) = (sel_anchor, grid_cursor) {
-                            ui::draw_selection_preview(
-                                renderer,
-                                anchor,
-                                current,
-                                &view,
-                            );
+                            ui::draw_selection_preview(renderer, anchor, current, &view);
                         }
                     } else if let Some(anchor) = self.rect_anchor {
                         let current = grid_cursor.unwrap_or(anchor);
@@ -345,23 +324,13 @@ impl EditorState {
 
                     // Physics overlay — tints solid/trigger tiles.
                     if self.show_physics {
-                        ui::draw_physics_overlay(
-                            renderer,
-                            &self.grid,
-                            self.active_layer,
-                            &view,
-                        );
+                        ui::draw_physics_overlay(renderer, &self.grid, self.active_layer, &view);
                     }
 
                     // Erase brush preview — only when right button held and brush > 1 cell.
                     if mouse.right_held() && self.erase_size > 1 {
                         if let Some(cursor) = grid_cursor {
-                            ui::draw_erase_preview(
-                                renderer,
-                                cursor,
-                                self.erase_size,
-                                &view,
-                            );
+                            ui::draw_erase_preview(renderer, cursor, self.erase_size, &view);
                         }
                     }
 
@@ -459,13 +428,14 @@ impl EditorState {
                         assets::thumbnail(a, &self.sprites, &self.file_thumbs, t)
                     };
                     let thumbs: Vec<_> = rows.iter().map(|a| a.as_ref().and_then(thumb)).collect();
-                    let preview = rows.get(self.file_browser_cursor).and_then(Option::as_ref).map(
-                        |a| ui::FilePreview {
-                            title: a.label(),
-                            info: assets::describe(a, &self.sprites, &self.file_thumbs),
-                            image: thumb(a),
-                        },
-                    );
+                    let preview =
+                        rows.get(self.file_browser_cursor).and_then(Option::as_ref).map(|a| {
+                            ui::FilePreview {
+                                title: a.label(),
+                                info: assets::describe(a, &self.sprites, &self.file_thumbs),
+                                image: thumb(a),
+                            }
+                        });
                     ui::draw_file_browser_panel(
                         &mut painter,
                         self.font.as_mut(),
@@ -533,7 +503,8 @@ impl EditorState {
             // (`input/panels/menu_bar.rs`), so the hover highlight can
             // never disagree with where a click on the same frame would
             // actually land again.
-            let (mouse_x_pt, mouse_y_pt) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+            let (mouse_x_pt, mouse_y_pt) =
+                self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
             self.menu_hover_item = ui::draw_menu_dropdown(
                 &mut painter,
                 self.font.as_mut(),
@@ -631,7 +602,9 @@ impl EditorState {
                 TextInputPurpose::TileGlyph { .. } => "Glyph char",
                 TextInputPurpose::NamedSpawn => "Spawn name",
                 TextInputPurpose::ResizeLevel => resize_hint.as_str(),
-                TextInputPurpose::CollisionLayers => "Collision layers (separated by commas or spaces; up to 32)",
+                TextInputPurpose::CollisionLayers => {
+                    "Collision layers (separated by commas or spaces; up to 32)"
+                }
                 TextInputPurpose::PlayerTag => "Player tag",
                 TextInputPurpose::PlayerScript => "Player script",
                 TextInputPurpose::PlayerGlyph => "Player glyph",

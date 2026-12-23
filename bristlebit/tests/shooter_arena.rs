@@ -188,7 +188,9 @@ fn the_arena_loads_with_a_player_a_director_and_an_intact_wall_ring() {
         .world
         .tilemaps
         .values()
-        .flat_map(|m| m.iter_tiles().filter(|(_, _, _, d)| d.tag == "wall").map(|(_, x, y, _)| (x, y)))
+        .flat_map(|m| {
+            m.iter_tiles().filter(|(_, _, _, d)| d.tag == "wall").map(|(_, x, y, _)| (x, y))
+        })
         .collect();
     assert_eq!(walls.len(), 2 * 80 + 2 * 22 + 6 * 8);
     let map = h.world.tilemaps.values().next().expect("the arena must have a tilemap");
@@ -299,15 +301,15 @@ fn two_bullets_landing_in_one_pass_both_count_against_an_enemy() {
         h.world.add_tag(b, Tag::new("bullet"));
         // Step 9-6: the path `ctx.set_script("scripts/bullet.rhai")`
         // resolved to (and compiled under) — beside the level.
-        let bullet = bristlebit::play::resolve_exit_path(
-            "scripts/bullet.rhai",
-            &h.sim.level().path,
-            &|p| std::path::Path::new(p).exists(),
-        );
+        let bullet =
+            bristlebit::play::resolve_exit_path("scripts/bullet.rhai", &h.sim.level().path, &|p| {
+                std::path::Path::new(p).exists()
+            });
         h.world.add_script(b, Script::new(&bullet));
-        h.world.vars.insert(b, Vars {
-            values: BTreeMap::from([("armed".to_string(), rhai::Dynamic::from(true))]),
-        });
+        h.world.vars.insert(
+            b,
+            Vars { values: BTreeMap::from([("armed".to_string(), rhai::Dynamic::from(true))]) },
+        );
     }
 
     h.step(&[]);

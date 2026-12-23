@@ -6,9 +6,9 @@
 
 mod common;
 
-use common::TurnHarness;
 use bristlebit::prelude::*;
 use bristlebit_sim::scripting::LogLevel;
+use common::TurnHarness;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 

@@ -80,9 +80,7 @@ impl UiScaleChoice {
     /// anyway, so widening the CARRIER type was the whole fix.
     pub fn resolve(self, os_scale_factor: f32) -> f32 {
         match self {
-            UiScaleChoice::Auto => {
-                (((os_scale_factor * 2.0).round()) as i32).clamp(1, 8) as f32
-            }
+            UiScaleChoice::Auto => (((os_scale_factor * 2.0).round()) as i32).clamp(1, 8) as f32,
             UiScaleChoice::Fixed(n) => n.clamp(1, 4) as f32,
             UiScaleChoice::OnePointFive => 1.5,
         }
@@ -275,7 +273,10 @@ mod tests {
         // through to HOME instead of producing a bogus relative path.
         let via_bad_xdg =
             prefs_path_from(env_of(&[("XDG_CONFIG_HOME", ""), ("HOME", "/home/rin")]), false);
-        assert_eq!(via_bad_xdg, Some(PathBuf::from("/home/rin/.config/bristlebit/editor_prefs.ron")));
+        assert_eq!(
+            via_bad_xdg,
+            Some(PathBuf::from("/home/rin/.config/bristlebit/editor_prefs.ron"))
+        );
     }
 
     #[test]
@@ -286,8 +287,8 @@ mod tests {
 
     #[test]
     fn a_missing_prefs_file_loads_defaults() {
-        let dir =
-            std::env::temp_dir().join(format!("bristlebit-prefs-test-missing-{}", std::process::id()));
+        let dir = std::env::temp_dir()
+            .join(format!("bristlebit-prefs-test-missing-{}", std::process::id()));
         let store = PrefsStore::File(dir.join("editor_prefs.ron"));
         assert_eq!(store.load(), EditorPrefs::default());
     }
@@ -326,8 +327,8 @@ mod tests {
         // A regular FILE where a directory component is expected: the
         // subsequent `create_dir_all` must fail, and `save` must swallow
         // that (logging, not panicking) rather than propagating it.
-        let blocker =
-            std::env::temp_dir().join(format!("bristlebit-prefs-test-blocker-{}", std::process::id()));
+        let blocker = std::env::temp_dir()
+            .join(format!("bristlebit-prefs-test-blocker-{}", std::process::id()));
         std::fs::write(&blocker, b"not a directory").expect("write blocker file");
         let bad_path = blocker.join("subdir").join("editor_prefs.ron");
 

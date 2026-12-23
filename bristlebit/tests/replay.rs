@@ -30,8 +30,8 @@
 // (a stray `HashMap` somewhere, OS-entropy leaking in some other way).
 
 mod common;
-use common::TurnHarness;
 use bristlebit::prelude::*;
+use common::TurnHarness;
 
 // `CARGO_MANIFEST_DIR`-relative, not CWD-relative — Step 5i's workspace
 // split (docs/bristlebit-phase5-plan.md) moved this crate into `bristlebit/`,
@@ -40,7 +40,8 @@ use bristlebit::prelude::*;
 // directory rather than wherever the test was invoked from. A bare
 // `"demos/roguelike/..."` literal would only resolve for `cargo run`; this
 // resolves for both.
-const FLOOR2: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor2.level");
+const FLOOR2: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor2.level");
 
 /// Checkpoint interval, in scripted-session actions — not raw sim steps.
 /// `TurnHarness::turn` itself already spans however many follow-up frames

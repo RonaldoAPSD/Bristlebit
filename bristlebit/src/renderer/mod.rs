@@ -35,9 +35,9 @@ pub mod ui_space;
 // headless test needs it to verify physical-pixel snapping without a GPU.
 pub mod draw_log;
 
+mod overlay;
 #[path = "text.rs"]
-mod text;
-mod overlay; // Step 9.6-3: fill_world_cell
+mod text; // Step 9.6-3: fill_world_cell
 
 use std::io;
 use std::sync::Arc;

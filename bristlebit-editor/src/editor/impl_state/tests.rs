@@ -19,8 +19,9 @@ use bristlebit_sim::level::TileRecord;
 fn graph_migrates_to_a_sidecar_script_and_never_appears_in_saved_output() {
     // Scoped by process id (7A-8) so two `cargo test` processes can never
     // collide on the same path.
-    let dir =
-        std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join("graph_sidecar");
+    let dir = std::env::temp_dir()
+        .join(format!("bristlebit-{}", std::process::id()))
+        .join("graph_sidecar");
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
     let level_path = dir.join("test_level.level");
     let sidecar_path = dir.join("test_level_graph_5_5_1.rhai");
@@ -406,8 +407,9 @@ fn loading_a_palette_with_an_out_of_range_selected_index_clamps_it() {
 
     // Scoped by process id (7A-8) so two `cargo test` processes can never
     // collide on the same path.
-    let dir =
-        std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join("palette_clamp");
+    let dir = std::env::temp_dir()
+        .join(format!("bristlebit-{}", std::process::id()))
+        .join("palette_clamp");
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
     let path = dir.join("bad_selected.palette.ron");
     std::fs::write(&path, r#"(tiles: [(name: "Wall", glyph: '#', fg: White, bg: Reset, solid: true, trigger: false, tag: "")], selected: 99, collapsed: [])"#).unwrap();
@@ -443,7 +445,8 @@ fn r109_saving_a_script_keeps_its_crlf_line_endings_and_final_newline() {
 
 #[test]
 fn a_projects_world_cell_reaches_the_canvas() {
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join("cell95");
+    let dir =
+        std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join("cell95");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
     std::fs::write(

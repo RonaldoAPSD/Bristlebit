@@ -7,13 +7,13 @@
 
 mod common;
 
+use bristlebit::input::Key;
+use bristlebit_editor::editor::ui::{MenuKind, ToolKind, ToolbarAction, WidgetId};
+use bristlebit_editor::editor::EditorMode;
 use common::{
     canvas_pixel_for_grid, click_menu_item, ensure_workspace_root_cwd, open_menu, select_dock_tab,
     EditorHarness,
 };
-use bristlebit::input::Key;
-use bristlebit_editor::editor::ui::{MenuKind, ToolKind, ToolbarAction, WidgetId};
-use bristlebit_editor::editor::EditorMode;
 
 // ── 7C-6: LevelGrid determinism and undo batching (D18) ─────────────────────
 
@@ -373,7 +373,8 @@ fn switching_levels_with_nothing_unsaved_does_not_confirm() {
         .expect("seed level must save");
 
     let current_path = dir.join("current.level").to_string_lossy().into_owned();
-    let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
+    let mut h =
+        EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
     assert!(!h.state.unsaved(), "a freshly opened level starts unmodified");
 
@@ -415,7 +416,8 @@ fn switching_levels_with_unsaved_edits_confirms_first() {
         .expect("seed level must save");
 
     let current_path = dir.join("current.level").to_string_lossy().into_owned();
-    let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
+    let mut h =
+        EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
 
     let (cx, cy) = canvas_pixel_for_grid(&h, 5, 5);
@@ -461,7 +463,8 @@ fn r104_clicking_yes_to_switch_levels_does_not_paint_on_the_new_level() {
         .expect("seed level must save");
 
     let current_path = dir.join("current.level").to_string_lossy().into_owned();
-    let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
+    let mut h =
+        EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
     let (cx, cy) = canvas_pixel_for_grid(&h, 5, 5);
     h.click(cx, cy); // an unsaved edit, so switching confirms
@@ -503,7 +506,8 @@ fn switching_levels_with_only_an_unsaved_script_edit_still_confirms_first() {
         .expect("test script file must be writable");
 
     let current_path = dir.join("current.level").to_string_lossy().into_owned();
-    let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
+    let mut h =
+        EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
 
     // The File Browser is visible by default (7D layout default), but

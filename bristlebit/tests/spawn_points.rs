@@ -52,7 +52,11 @@ fn scripted_level(tag: &str, body: &str) -> LevelData {
     data
 }
 
-fn step(sim: &mut Simulation, world: &mut World, persistent: &mut BTreeMap<String, rhai::Dynamic>) -> StepOutcome {
+fn step(
+    sim: &mut Simulation,
+    world: &mut World,
+    persistent: &mut BTreeMap<String, rhai::Dynamic>,
+) -> StepOutcome {
     sim.step(
         world,
         StepInput {
@@ -93,7 +97,8 @@ fn transition_from(level: LevelData) -> LevelData {
 
 #[test]
 fn load_level_with_a_spawn_name_enters_at_that_spawn() {
-    let next = transition_from(scripted_level("named", r#"ctx.load_level("town.level", "inn_door");"#));
+    let next =
+        transition_from(scripted_level("named", r#"ctx.load_level("town.level", "inn_door");"#));
     assert_eq!(next.entry_spawn.as_deref(), Some("inn_door"));
     let (at, logs) = enter(next);
     assert_eq!(at, Vec2::new(15.0, 7.0));
@@ -109,7 +114,8 @@ fn load_level_without_a_spawn_name_enters_at_the_player_spawn() {
 
 #[test]
 fn an_unknown_spawn_name_warns_and_falls_back_to_the_player_spawn() {
-    let next = transition_from(scripted_level("missing", r#"ctx.load_level("town.level", "cellar");"#));
+    let next =
+        transition_from(scripted_level("missing", r#"ctx.load_level("town.level", "cellar");"#));
     let (at, logs) = enter(next);
     assert_eq!(at, Vec2::new(2.0, 2.0));
     assert!(
@@ -135,8 +141,17 @@ fn an_exit_tile_can_name_the_spawn_it_leads_to() {
     let mut events = EventBus::new();
     world.detect_collisions(&mut events);
     let prev = world.snapshot_positions();
-    let out =
-        sim.late_step(&mut world, &events, &prev, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10, &mut persistent);
+    let out = sim.late_step(
+        &mut world,
+        &events,
+        &prev,
+        Vec2::ZERO,
+        1.0 / 60.0,
+        0.0,
+        10,
+        10,
+        &mut persistent,
+    );
     let next = out.pending_level.expect("the exit resolved \"town.level\" without its #suffix");
     assert_eq!(enter(next).0, Vec2::new(15.0, 7.0));
 }
@@ -189,8 +204,17 @@ fn a_nested_party_roster_in_persistent_survives_a_save_file() {
     step(&mut sim, &mut world, &mut persistent);
     assert!(persistent.contains_key("party"), "the script stored its roster");
 
-    let save = SaveState::new(world, persistent.clone(), BTreeMap::new(), BTreeMap::new(), "x.level".into(), 0, vec![]);
-    let file = common::test_temp_dir().join("spawn_points_roster.sav").to_string_lossy().into_owned();
+    let save = SaveState::new(
+        world,
+        persistent.clone(),
+        BTreeMap::new(),
+        BTreeMap::new(),
+        "x.level".into(),
+        0,
+        vec![],
+    );
+    let file =
+        common::test_temp_dir().join("spawn_points_roster.sav").to_string_lossy().into_owned();
     save.save_to_file(&file).unwrap();
     let back = SaveState::load_from_file(&file).unwrap().persistent;
 

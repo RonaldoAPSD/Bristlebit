@@ -7,15 +7,17 @@
 // (see docs/HANDOFF.md's 4h/4i/quaff-amendment write-ups).
 
 mod common;
-use common::{dynamic_as_i64, TurnHarness};
 use bristlebit::prelude::*;
+use common::{dynamic_as_i64, TurnHarness};
 
 // `CARGO_MANIFEST_DIR`-relative, not CWD-relative — see tests/replay.rs's
 // own comment on this (Step 5i's workspace split, docs/bristlebit-phase5-plan.md,
 // moved this crate below `demos/roguelike/`, and `cargo test` runs each
 // integration test binary with CWD set to the package's own directory).
-const FLOOR2: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor2.level");
-const FLOOR3: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor3.level");
+const FLOOR2: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor2.level");
+const FLOOR3: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor3.level");
 
 fn first_id_tagged(h: &TurnHarness, tag: &str) -> EntityId {
     h.world

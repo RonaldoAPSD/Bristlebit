@@ -247,8 +247,12 @@ fn despawn_clears_a_childs_parent_link_and_preserves_its_world_position() {
 
     world.despawn(parent);
 
-    let tf = world.transforms.get(&child).expect("the child itself must survive its parent's despawn");
-    assert_eq!(tf.parent, None, "despawning the parent must clear the child's dangling parent link");
+    let tf =
+        world.transforms.get(&child).expect("the child itself must survive its parent's despawn");
+    assert_eq!(
+        tf.parent, None,
+        "despawning the parent must clear the child's dangling parent link"
+    );
     assert_eq!(
         tf.position, world_pos_before,
         "the child must keep its own world position, not jump once its parent's own \

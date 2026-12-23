@@ -118,8 +118,16 @@ fn diagonal_true_finds_a_shorter_path_than_the_default_four_directional_one() {
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     // Manhattan distance from (0,0) to (2,2) is 4 (4-directional); the
     // diagonal shortcut covers the same displacement in 2 steps.
-    assert_eq!(global_int(&result, "straight_len"), Some(4), "default get_path must stay 4-directional");
-    assert_eq!(global_int(&result, "diag_len"), Some(2), "diagonal: true must find the 2-step diagonal route");
+    assert_eq!(
+        global_int(&result, "straight_len"),
+        Some(4),
+        "default get_path must stay 4-directional"
+    );
+    assert_eq!(
+        global_int(&result, "diag_len"),
+        Some(2),
+        "diagonal: true must find the 2-step diagonal route"
+    );
 }
 
 #[test]
@@ -140,8 +148,12 @@ fn diagonal_movement_cannot_cut_between_two_walls_that_share_only_a_corner() {
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     // A direct corner-cut would be exactly 1 step; the long way around
     // (going around both walls) is necessarily more than 1.
-    let len = global_int(&result, "path_len").expect("path should still exist via the long way around");
-    assert!(len > 1, "a diagonal move must not cut between two walls sharing only a corner, got path_len={len}");
+    let len =
+        global_int(&result, "path_len").expect("path should still exist via the long way around");
+    assert!(
+        len > 1,
+        "a diagonal move must not cut between two walls sharing only a corner, got path_len={len}"
+    );
 }
 
 #[test]

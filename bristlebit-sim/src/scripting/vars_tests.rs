@@ -233,9 +233,12 @@ fn despawn_clears_the_entitys_vars() {
     let mut world = World::new();
     let id = world.spawn();
     world.add_transform(id, crate::components::Transform::new(0.0, 0.0));
-    world.vars.insert(id, crate::components::Vars {
-        values: BTreeMap::from([("hp".to_string(), Dynamic::from(6_i64))]),
-    });
+    world.vars.insert(
+        id,
+        crate::components::Vars {
+            values: BTreeMap::from([("hp".to_string(), Dynamic::from(6_i64))]),
+        },
+    );
     assert!(world.vars.contains_key(&id));
 
     world.despawn(id);
@@ -309,10 +312,8 @@ fn add_var_after_remove_var_in_the_same_pass_starts_over_from_zero() {
 /// create a `Vars` component out of nowhere.
 #[test]
 fn set_var_on_a_nonexistent_entity_is_a_no_op() {
-    let (world, log) = run_source(
-        "ghost_entity",
-        r#"fn on_update(id, ctx) { ctx.set_var(9999, "hp", 6); }"#,
-    );
+    let (world, log) =
+        run_source("ghost_entity", r#"fn on_update(id, ctx) { ctx.set_var(9999, "hp", 6); }"#);
     assert!(log.is_empty(), "unexpected script log: {:?}", log);
     assert!(
         !world.vars.contains_key(&9999),

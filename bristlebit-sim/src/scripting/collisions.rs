@@ -73,7 +73,8 @@ impl ScriptEngine {
             };
         }
 
-        let mut ctx_state = ScriptState::from_world(world, &self.layers, std::mem::take(persistent), args);
+        let mut ctx_state =
+            ScriptState::from_world(world, &self.layers, std::mem::take(persistent), args);
         ctx_state.timers = std::mem::take(&mut self.timers);
         self.fill_pass_context(&mut ctx_state); // Steps 9-1..9-5
         let ctx = ScriptCtx::new(ctx_state, self.rng.clone());

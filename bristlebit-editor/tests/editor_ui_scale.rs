@@ -10,15 +10,15 @@
 
 mod common;
 
-use common::{
-    canvas_pixel_for_grid, click_theme_menu_item, ensure_workspace_root_cwd, open_menu,
-    EditorHarness,
-};
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::DisplayScale;
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use bristlebit_editor::editor::ui::{MenuKind, WidgetId};
 use bristlebit_editor::editor::EditorState;
+use common::{
+    canvas_pixel_for_grid, click_theme_menu_item, ensure_workspace_root_cwd, open_menu,
+    EditorHarness,
+};
 
 /// A harness at a specific `(render_scale, ui_scale)` pair, `ui_scale` forced
 /// via an in-memory `Fixed` preference rather than `Auto` — every test below
@@ -26,8 +26,10 @@ use bristlebit_editor::editor::EditorState;
 /// `os_scale_factor` resolution (that gets its own dedicated test).
 fn harness_at(render_scale: u32, ui_scale: u8) -> EditorHarness {
     ensure_workspace_root_cwd();
-    let prefs =
-        EditorPrefs { ui_scale: UiScaleChoice::Fixed(ui_scale), theme: "bristle-clean".to_string() };
+    let prefs = EditorPrefs {
+        ui_scale: UiScaleChoice::Fixed(ui_scale),
+        theme: "bristle-clean".to_string(),
+    };
     let state = EditorState::new("harness.level").with_prefs(PrefsStore::InMemory(prefs));
     EditorHarness::with_state_and_display(
         state,
@@ -42,7 +44,11 @@ fn setting_ui_scale_via_the_theme_menu_takes_effect_on_the_next_frame_and_persis
     // both persist the preference AND change what `ui_space()` reports on
     // the very next render, without a restart.
     let mut h = EditorHarness::new();
-    assert_eq!(h.state.ui_space().ui_scale(), 2.0, "Auto at 100% OS scale must start at ui_scale 2");
+    assert_eq!(
+        h.state.ui_space().ui_scale(),
+        2.0,
+        "Auto at 100% OS scale must start at ui_scale 2"
+    );
 
     open_menu(&mut h, MenuKind::Theme);
     click_theme_menu_item(&mut h, "UI Scale: 3x");

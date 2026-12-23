@@ -48,7 +48,17 @@ fn step_onto_the_exit(sim: &mut Simulation, world: &mut World) -> StepOutcome {
     let mut events = EventBus::new();
     world.detect_collisions(&mut events);
     let prev_positions = world.snapshot_positions();
-    sim.late_step(world, &events, &prev_positions, Vec2::ZERO, 1.0 / 60.0, 0.0, 10, 10, &mut persistent)
+    sim.late_step(
+        world,
+        &events,
+        &prev_positions,
+        Vec2::ZERO,
+        1.0 / 60.0,
+        0.0,
+        10,
+        10,
+        &mut persistent,
+    )
 }
 
 #[test]

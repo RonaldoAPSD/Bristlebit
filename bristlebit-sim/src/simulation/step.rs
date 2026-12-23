@@ -22,8 +22,7 @@ use crate::scripting::{LogEntry, PassArgs, ScriptUpdateResult, WorldSnapshot};
 use crate::world::{EntityId, World};
 
 use super::{
-    actor_has_physics, drain_diagnostics_into, is_local_player, Simulation,
-    StepInput, StepOutcome,
+    actor_has_physics, drain_diagnostics_into, is_local_player, Simulation, StepInput, StepOutcome,
 };
 
 impl Simulation {
@@ -341,8 +340,7 @@ impl Simulation {
             let model_default = match self.turn_model {
                 TurnModel::Alternating => ALTERNATING_COST as f64,
                 TurnModel::Energy => {
-                    let speed =
-                        world.actors.get(&actor).map(|a| a.speed).unwrap_or(100).max(1);
+                    let speed = world.actors.get(&actor).map(|a| a.speed).unwrap_or(100).max(1);
                     ALTERNATING_COST as f64 * 100.0 / speed as f64
                 }
                 TurnModel::ActionCost => command_cost.unwrap_or(ALTERNATING_COST as f64),

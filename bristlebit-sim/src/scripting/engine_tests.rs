@@ -624,7 +624,8 @@ fn run_source_reporting_is_animating(
     world.add_transform(driver, Transform::new(0.0, 0.0));
     world.add_script(driver, Script::new(&path));
 
-    let animating_ids: Vec<EntityId> = if animating_is_self { vec![driver] } else { vec![driver + 1] };
+    let animating_ids: Vec<EntityId> =
+        if animating_is_self { vec![driver] } else { vec![driver + 1] };
     let mut persistent = BTreeMap::new();
     let snapshot = Rc::new(WorldSnapshot::build(&world, &engine.layers, &Default::default()));
     let result = engine.run_scripts(

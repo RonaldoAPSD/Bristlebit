@@ -139,7 +139,8 @@ fn synth_level(n_tiles: usize, n_actors: usize, seed: u64) -> LevelData {
     if let Some(&(sx, sy)) = floor_cells.first() {
         data.set_player_spawn((sx as f32, sy as f32));
     }
-    data.player.script = Some("bristlebit/tests/fixtures/classic_roguelike/scripts/player.rhai".to_string());
+    data.player.script =
+        Some("bristlebit/tests/fixtures/classic_roguelike/scripts/player.rhai".to_string());
 
     for &(ax, ay) in floor_cells.iter().skip(1).take(n_actors) {
         if let Some(tile) = data.tiles.iter_mut().find(|t| t.x == ax && t.y == ay) {
@@ -147,7 +148,8 @@ fn synth_level(n_tiles: usize, n_actors: usize, seed: u64) -> LevelData {
             tile.solid = true;
             tile.collider_layer = "solid".to_string();
             tile.tag = "enemy".to_string();
-            tile.script = Some("bristlebit/tests/fixtures/classic_roguelike/scripts/enemy.rhai".to_string());
+            tile.script =
+                Some("bristlebit/tests/fixtures/classic_roguelike/scripts/enemy.rhai".to_string());
             // Step 7.5-4: enemy.rhai reads its numbers from `stats`, not
             // hardcoded constants — mirror gen_roguelike.rs's real rat()
             // values so this still exercises a live, undying-on-turn-0
@@ -292,11 +294,25 @@ fn run_realtime(
         world.integrate_physics(BENCH_DT);
         let mut events = EventBus::new();
         world.detect_collisions(&mut events);
-        sim.late_step(world, &events, &prev_positions, Vec2::ZERO, BENCH_DT, elapsed, 80, 24, persistent);
+        sim.late_step(
+            world,
+            &events,
+            &prev_positions,
+            Vec2::ZERO,
+            BENCH_DT,
+            elapsed,
+            80,
+            24,
+            persistent,
+        );
         let duration = start.elapsed();
         let (alloc_after, bytes_after) = alloc_snapshot();
         if i >= warmup {
-            costs.push(StepCost { duration, allocs: alloc_after - alloc_before, bytes: bytes_after - bytes_before });
+            costs.push(StepCost {
+                duration,
+                allocs: alloc_after - alloc_before,
+                bytes: bytes_after - bytes_before,
+            });
         }
     }
     costs
@@ -316,7 +332,10 @@ fn bench_realtime_level(path: &str, n_steps: usize) {
         return;
     }
     let costs = run_realtime(&mut world, &mut sim, &mut persistent, 240, n_steps);
-    report(&format!("{} (real time, {} entities after warm-up)", path, world.transforms.len()), costs);
+    report(
+        &format!("{} (real time, {} entities after warm-up)", path, world.transforms.len()),
+        costs,
+    );
     bench_phases(&world, sim.layers(), 20);
 }
 
@@ -342,11 +361,17 @@ fn bench_tactics_watch(path: &str, n_steps: usize) {
         return;
     }
     let orders = |sim: &Simulation| {
-        sim.globals().get("history").and_then(|h| h.clone().into_array().ok()).map_or(0, |a| a.len())
+        sim.globals()
+            .get("history")
+            .and_then(|h| h.clone().into_array().ok())
+            .map_or(0, |a| a.len())
     };
     let costs = run_realtime(&mut world, &mut sim, &mut persistent, 10, n_steps);
     let units = world.tags.values().filter(|t| t.name == "unit").count();
-    report(&format!("{} (two computers, {} units, {} orders carried out)", path, units, orders(&sim)), costs);
+    report(
+        &format!("{} (two computers, {} units, {} orders carried out)", path, units, orders(&sim)),
+        costs,
+    );
 }
 
 fn percentile(sorted: &[Duration], p: f64) -> Duration {

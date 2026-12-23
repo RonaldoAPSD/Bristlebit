@@ -149,7 +149,9 @@ fn make_actor_ignores_missing_entities_and_existing_actors() {
     .unwrap();
     h.world.scripts.insert(
         player,
-        bristlebit_sim::components::Script::new(dir.join("again.rhai").to_string_lossy().into_owned()),
+        bristlebit_sim::components::Script::new(
+            dir.join("again.rhai").to_string_lossy().into_owned(),
+        ),
     );
     h.step(false);
     h.step(false);

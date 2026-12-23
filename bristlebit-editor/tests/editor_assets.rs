@@ -8,7 +8,6 @@
 
 mod common;
 
-use common::{canvas_pixel_for_grid, ensure_workspace_root_cwd, select_dock_tab, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::assets::AssetRef;
@@ -18,6 +17,7 @@ use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::clip_asset::ClipData;
 use bristlebit_sim::math::Rect;
 use bristlebit_sim::tileset::{SpriteRef, TilesetData, TilesetRegion};
+use common::{canvas_pixel_for_grid, ensure_workspace_root_cwd, select_dock_tab, EditorHarness};
 use std::path::{Path, PathBuf};
 
 fn png(path: &Path, w: u32, h: u32, shade: u8) {

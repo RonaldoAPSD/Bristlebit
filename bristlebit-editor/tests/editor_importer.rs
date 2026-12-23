@@ -8,7 +8,6 @@
 
 mod common;
 
-use common::{canvas_pixel_for_grid, ensure_workspace_root_cwd, EditorHarness};
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::importer::ImportField;
@@ -16,6 +15,7 @@ use bristlebit_editor::editor::ui::WidgetId;
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::math::Rect;
 use bristlebit_sim::tileset::{SpriteRef, TilesetData};
+use common::{canvas_pixel_for_grid, ensure_workspace_root_cwd, EditorHarness};
 use std::path::{Path, PathBuf};
 
 /// A fresh, empty project folder unique to this test process + `tag`, with

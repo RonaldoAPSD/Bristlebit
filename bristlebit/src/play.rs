@@ -18,8 +18,8 @@ mod camera_ctl;
 mod ui_draw;
 // Step 9-1: apply_outcome/flush_audio — see that file's header.
 mod outcome;
-mod render;
-mod overlay_draw; // Step 9.6-3
+mod overlay_draw;
+mod render; // Step 9.6-3
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -38,8 +38,8 @@ use bristlebit_sim::world::{EntityId, World};
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use render::{
-    camera_shake_jitter, clip_frame, draw_debug_overlay, draw_hud_queue, draw_recent_log,
-    cull_slack, flipped_src, in_viewport, sprite_size, ClipFrame,
+    camera_shake_jitter, clip_frame, cull_slack, draw_debug_overlay, draw_hud_queue,
+    draw_recent_log, flipped_src, in_viewport, sprite_size, ClipFrame,
 };
 pub use render::{DrawCommand, DrawList, Space};
 // Step 9-1: what `SaveState::scenes` holds, for `set_saved_scenes` callers.
@@ -558,7 +558,8 @@ impl GameState for PlayState {
         let view_min = render_camera.screen_to_world(Vec2::ZERO);
         let view_max =
             render_camera.screen_to_world(Vec2::new(renderer.width as f32, renderer.height as f32));
-        let view = Rect::new(view_min.x, view_min.y, view_max.x - view_min.x, view_max.y - view_min.y);
+        let view =
+            Rect::new(view_min.x, view_min.y, view_max.x - view_min.x, view_max.y - view_min.y);
         let draw_list = DrawList::from_world_in(world, Some(view));
         let slack = cull_slack(render_camera.cells_per_unit());
         let (w_pad, h_pad) = (slack.0 as usize, slack.1 as usize);
@@ -591,8 +592,12 @@ impl GameState for PlayState {
             // 9-5: a world cell wider than a glyph cell can start off the
             // left/top edge and still show — `slack` (0 on the classic
             // grid) lets those through.
-            if !in_viewport(col + slack.0, row + slack.1, renderer.width + w_pad, renderer.height + h_pad)
-            {
+            if !in_viewport(
+                col + slack.0,
+                row + slack.1,
+                renderer.width + w_pad,
+                renderer.height + h_pad,
+            ) {
                 continue;
             }
 
@@ -641,8 +646,15 @@ impl GameState for PlayState {
                                     self.pixels_per_unit,
                                 );
                                 let r = flipped_src(Some(rect), t.width, t.height, cmd.flip);
-                                renderer
-                                    .draw_texture_world(&render_camera, world_pos, t, size, 0.0, tint, r);
+                                renderer.draw_texture_world(
+                                    &render_camera,
+                                    world_pos,
+                                    t,
+                                    size,
+                                    0.0,
+                                    tint,
+                                    r,
+                                );
                             }
                         }
                         None => {}
@@ -658,8 +670,12 @@ impl GameState for PlayState {
             let world_pos = Vec2::new(p.x, p.y);
             let screen = render_camera.world_to_screen(world_pos);
             let (col, row) = (screen.x.round() as i32, screen.y.round() as i32);
-            if in_viewport(col + slack.0, row + slack.1, renderer.width + w_pad, renderer.height + h_pad)
-            {
+            if in_viewport(
+                col + slack.0,
+                row + slack.1,
+                renderer.width + w_pad,
+                renderer.height + h_pad,
+            ) {
                 renderer.draw_char_world(&render_camera, world_pos, p.glyph, p.fg, Color::Reset);
             }
         }

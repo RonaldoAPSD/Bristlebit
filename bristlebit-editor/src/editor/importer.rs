@@ -337,7 +337,10 @@ mod tests {
         let order: Vec<&str> = t.regions.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(order, vec!["a", "b", "c"]);
         assert_eq!((t.columns, t.rows, t.image.as_str()), (4, 3, "my_sheet.png"));
-        assert_eq!(t.region_rect("c"), Some(bristlebit_sim::math::Rect::new(1.0, 19.0, 16.0, 16.0)));
+        assert_eq!(
+            t.region_rect("c"),
+            Some(bristlebit_sim::math::Rect::new(1.0, 19.0, 16.0, 16.0))
+        );
     }
 
     #[test]

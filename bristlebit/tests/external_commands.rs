@@ -11,16 +11,17 @@
 // plumbing that compiles.
 
 mod common;
-use common::TurnHarness;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::simulation::StepInput;
+use common::TurnHarness;
 
 // `CARGO_MANIFEST_DIR`-relative, not CWD-relative — see tests/replay.rs's
 // own comment on this (Step 5i's workspace split moved this crate below
 // `demos/roguelike/`, and `cargo test` runs each integration test binary with
 // CWD set to the package's own directory).
-const FLOOR1: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor1.level");
+const FLOOR1: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/floor1.level");
 
 #[test]
 fn an_externally_supplied_command_resolves_a_turn_with_no_key_ever_pressed() {
@@ -37,7 +38,12 @@ fn an_externally_supplied_command_resolves_a_turn_with_no_key_ever_pressed() {
     let empty_input = InputSnapshot::default();
     let mouse = MouseSnapshot::default();
     let gamepad = GamepadSnapshot::default();
-    let external = [Command { actor: player, action: "move".to_string(), params: vec![0.0, -1.0], cost: None }];
+    let external = [Command {
+        actor: player,
+        action: "move".to_string(),
+        params: vec![0.0, -1.0],
+        cost: None,
+    }];
 
     let outcome = h.sim.step(
         &mut h.world,
@@ -80,8 +86,12 @@ fn an_external_command_for_an_actor_not_awaiting_input_is_silently_ignored_this_
     let empty_input = InputSnapshot::default();
     let mouse = MouseSnapshot::default();
     let gamepad = GamepadSnapshot::default();
-    let external =
-        [Command { actor: bogus_actor, action: "move".to_string(), params: vec![0.0, -1.0], cost: None }];
+    let external = [Command {
+        actor: bogus_actor,
+        action: "move".to_string(),
+        params: vec![0.0, -1.0],
+        cost: None,
+    }];
 
     let outcome = h.sim.step(
         &mut h.world,

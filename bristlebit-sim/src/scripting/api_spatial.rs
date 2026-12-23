@@ -377,12 +377,7 @@ impl ScriptCtx {
         let mut came_from = HashMap::new();
         let mut g_score = HashMap::new();
 
-        open_set.push(Node {
-            x: start_x,
-            y: start_y,
-            g: 0,
-            f: heuristic(start_x, start_y),
-        });
+        open_set.push(Node { x: start_x, y: start_y, g: 0, f: heuristic(start_x, start_y) });
         g_score.insert((start_x, start_y), 0);
 
         let mut found = false;
@@ -409,7 +404,11 @@ impl ScriptCtx {
                 // No-corner-cutting: a diagonal step is only legal if both
                 // of the orthogonal cells it would otherwise clip past are
                 // also open.
-                if dx != 0 && dy != 0 && (blocked_at(current.x + dx, current.y) || blocked_at(current.x, current.y + dy)) {
+                if dx != 0
+                    && dy != 0
+                    && (blocked_at(current.x + dx, current.y)
+                        || blocked_at(current.x, current.y + dy))
+                {
                     continue;
                 }
 
@@ -523,7 +522,8 @@ impl ScriptCtx {
                     continue;
                 }
                 visited.insert((nx, ny));
-                result.push(Dynamic::from(vec![Dynamic::from(nx as f64), Dynamic::from(ny as f64)]));
+                result
+                    .push(Dynamic::from(vec![Dynamic::from(nx as f64), Dynamic::from(ny as f64)]));
                 frontier.push_back((nx, ny, steps + 1));
             }
         }

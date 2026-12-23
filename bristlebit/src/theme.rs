@@ -308,7 +308,8 @@ mod tests {
 
     #[test]
     fn loading_a_real_theme_file_resolves_its_chrome_texture() {
-        let dir = std::env::temp_dir().join(format!("bristlebit-theme-test-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("bristlebit-theme-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
         std::fs::write(dir.join("theme.ron"), ron::to_string(&sample_data()).unwrap())
