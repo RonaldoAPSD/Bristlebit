@@ -7,8 +7,9 @@ of `842701f`. R121 and R122 are older, fixed defects from Phase 9.6; they and th
 the history are in the [archived plan](archive/bristlebit-master-plan.md), section 3.
 
 **Confirm before fixing.** The review was done at `842701f`, before Phase 9.6 changed the
-code. Check that each defect still happens in today's code before fixing it. File and line
-numbers may have moved too.
+code. Phase 9.6's engine changes were read on 2026-12-23, and none looks like a fix for a
+defect listed here. That was reading, not testing, so still check that each defect happens
+in today's code before fixing it. File and line numbers may have moved too.
 
 **S1** loses work or crashes · **S2** wrong behaviour a player notices ·
 **S3** rarer, or a gap in the contract · **S4** cosmetic or internal

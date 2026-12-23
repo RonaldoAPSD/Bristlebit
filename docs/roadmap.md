@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.11 on `claude`. **Next step:** compare this plan with Phase 9.6, then 1-1. **Written:** 2026-12-22.
+**Now:** v0.5.11 on `claude`. **Next step:** 1-1. Step 1-0 only waits for two renames that Pichu does at home, so do not wait for it. **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -29,7 +29,7 @@ Each phase ends with something playable that proves it worked.
 | **1. Fix the foundation** | 0.6 | Bugs, complete saves, one clock, player slots, a settled script API, a UI kit, smaller exports | Save at any moment, reload, and the game continues identically |
 | **2. Any genre, both looks** | 0.7 | ASCII and sprite looks, platformer movement, controls, effects | One platformer, playable in both looks |
 | **3. Events** | 0.8 | Event pages, commands, switches, a database | The RPG demo's town rebuilt with no scripts |
-| **4. Tactics** | 0.9 | Team turns, terrain costs, move ranges | A small tactics battle, playable start to finish |
+| **4. Tactics** | 0.9 | Ready-made team turns, range picking and enemy decisions, taken from Ember Front | A small tactics battle made with events only |
 | **5. Easy to use** | 0.10 | Templates, the new editor layout, the new node graph | A first-time user finishes a small game |
 | **6. Online** | 0.11 | Two-player turn-based games | That battle, played on two computers |
 | **7. Release** | 1.0 | Frozen formats, export polish, help and samples | A stranger can download it and start |
@@ -71,16 +71,16 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | Step | Change | Done when |
 | --- | --- | --- |
 | `[~]` **1-0** | Rename the engine to Bristlebit everywhere. The code is done; the GitHub repository and the PC folder are still to be renamed (see [log.md](log.md)) | No file, folder or screen shows the old name, and every test still passes |
-| `[ ]` **1-1** | Repository: `main` fast-forwarded to `claude`, Rust version pinned, code formatted once, CI repaired, and the hedgehog icon from `branding/` on the program and the editor window (R40, R53, R150, R151) | CI passes on Windows and Linux, and the taskbar shows the hedgehog |
+| `[ ]` **1-1** | Repository: `main` fast-forwarded to `claude`, Phase 9.6 tagged `v0.5.12` at `982d89c`, Rust version pinned, code formatted once, CI repaired, and the hedgehog icon from `branding/` on the program and the editor window (R40, R53, R150, R151) | CI passes on Windows and Linux, and the taskbar shows the hedgehog |
 | `[ ]` **1-2** | Lost work and crashes: R123, R124, R140, R152, R153, R157, R163, R164, R165 | Each has a named test, and closing with unsaved work asks first |
 | `[ ]` **1-3** | Wrong behaviour: R129 to R136, R138 | Each has a named test |
 | `[ ]` **1-4** | Node graph bugs: R143 to R146 | A counter, a score and a dice roll work as graphs |
-| `[ ]` **1-5** | One `SimState` holding the whole game: R126, R127, R139 | Save, reload, run 500 ticks: identical to never having saved |
+| `[ ]` **1-5** | One `SimState` holding the whole game: R126, R127, R139 | Save, reload, run 500 ticks: identical to never having saved, in the roguelike and in Ember Front |
 | `[ ]` **1-6** | One `tick` at 60 a second in both time modes: R125, R128, R148 | A 5-second timer takes 5 seconds at 30, 60 and 144 Hz |
-| `[ ]` **1-7** | Player slots, with menus per player: R142, R147 | Two simulations with the slots swapped stay identical |
+| `[ ]` **1-7** | Player slots that mean the same on every computer, with menus per player: R142, R147. Phase 9.6 added numbered players at one screen (`set_controller`) and values that belong to one screen (`set_local`); build on both | Two simulations with the slots swapped stay identical |
 | `[ ]` **1-8** | Fixed view size with whole-number scaling | A 640×360 project shows the same area at 720p, 1080p, 1440p and 4K |
 | `[ ]` **1-9** | One `PlaySession`; files handled outside the simulation: R141 | The editor preview and the exported game share the same code |
-| `[ ]` **1-10** | Script API settled: writes in order, errors stop one entity, shared script files: R137, R149 | The three demos run on the new API version |
+| `[ ]` **1-10** | Script API settled: writes in order, errors stop one entity, shared script files: R137, R149 | The four demos run on the new API version |
 | `[ ]` **1-11** | A small UI kit for the editor and for games, with the Inspector rebuilt on it | The Inspector works by mouse and keyboard, and an idle editor draws nothing |
 | `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-13** | The panel system: five places around the work area, two panels stacked on one side, a preview while dragging, panels that shrink to the edge, and a saved layout. Stats is removed. Needs 1-11 (R98, R158, R159, R162) | A dropped panel is always visible, and closing and reopening the editor brings back the same layout |
@@ -122,13 +122,15 @@ Events are not only for RPGs. Triggers include entering an area, a timer, a stat
 
 ## Phase 4: Tactics
 
+Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two players or a computer opponent, terrain costs, fog, capturing and building. Its rules take about 1,200 lines of script. This phase turns the parts that every tactics game needs into ready-made ones, so nobody has to write them again.
+
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **4-1** | Team turns: act with any unit on your side, then end the turn | Works beside the three existing turn models |
-| `[ ]` **4-2** | Terrain costs, shared by pathfinding and movement range | Forest slows a unit in both |
-| `[ ]` **4-3** | Range and target selection with mouse or gamepad | Move, attack and cancel feel right |
-| `[ ]` **4-4** | Enemy decisions: score each move, pick the best | Enemies use terrain and focus weak units |
-| `[ ]` **4-5** | A tactics sample with made-up units: one map, three units a side | The sample plays start to finish with no engine code written just for it |
+| `[ ]` **4-1** | Ready-made team turns: a team on each unit, act with any unit on your side, then end the turn. Ember Front does this in script, with one commander per side and `hold_turn` | Works beside the existing turn models, and Ember Front uses it |
+| `[x]` **4-2** | Terrain costs, shared by pathfinding and movement range. Built in Phase 9.6: `move_range` and `move_path` | Forest slows a unit in both |
+| `[ ]` **4-3** | Ready-made range and target picking: cursor, move and attack range, route, action menu and cancel, by mouse, keyboard or gamepad. Ember Front has a script version without gamepad | Move, attack and cancel feel right on all three |
+| `[ ]` **4-4** | Ready-made enemy decisions: score each move, pick the best, spread over several steps. Start from Ember Front's computer player | Enemies use terrain and focus weak units, and 95% of steps on the Great War map take under 4 ms (8.5 ms at the Phase 9.6 gate) |
+| `[ ]` **4-5** | Ember Front moved onto these parts, and a tactics template made with events only: one map, three units a side | Both play start to finish, and Ember Front's two main scripts are at most half as long |
 
 ## Phase 5: Easy to use
 
@@ -152,7 +154,7 @@ Events are not only for RPGs. Triggers include entering an area, a timer, a stat
 | --- | --- | --- |
 | `[ ]` **6-1** | A pretend network inside one program, with a check that both sides match | A mismatch is caught and reported |
 | `[ ]` **6-2** | Entity IDs that are never reused; compact snapshots | A player can reconnect mid-game |
-| `[ ]` **6-3** | Turn-based play over that network, with host and guest | The battle finishes at 150 ms delay with no mismatch |
+| `[ ]` **6-3** | Turn-based play over that network, with host and guest | An Ember Front match finishes at 150 ms delay with no mismatch |
 | `[ ]` **6-4** | A player hosts: the game runs on their computer, shows up in a list on the same network, and can be joined by address. Addresses are saved, so friends' games show in the same list. Hosting over the internet uses port forwarding, with in-game steps for it. Co-op and versus | Two computers on one network find each other, and two homes play a full battle by address |
 | `[ ]` **6-5** | The developer's own server: a small separate program that passes messages between players. They join with an invite code like FOREST-42 or from a list of open games | Two homes play a full battle by code and from the list with no router changes, and a player who drops out gets back in |
 | `[ ]` **6-6** | Online settings in the project: off, a player hosts, the developer's server, or both. The developer also picks a game list, invite codes, or both. Each has a ready-made lobby | A project changes from one to the other without touching an event or a script |
@@ -203,6 +205,7 @@ name a step such as `7A-5` or a section such as `§5.4` refer to it.
 
 | Old | New |
 | --- | --- |
+| Phase 9.6: the tactics demo | Done. Ember Front is the starting point for Phase 4 and the test game for Phase 6 |
 | Phase 10: networking | Phase 6, with player slots and complete saves moved to Phase 1 |
 | Phase 11: presets, cleanup, prefabs | 5-3, 7-7 and 3-2 |
 | Phase 7E: editor features | Phase 5 |

@@ -22,6 +22,17 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### Plan compared with Phase 9.6, 2026-12-23
+
+- **Changed:** docs only: the roadmap, design notes, defect list and this log.
+- **Decided:** 4-2 (terrain costs) is done, because Phase 9.6 built it. 4-1 and 4-3 to 4-5
+  build on Ember Front. Ember Front is the engine's tactics sample and keeps its name.
+- **Also done:** `.claude/settings.json` has been cleared.
+- **Checked:** `scripts/check.ps1` passes. No code changed, so the tests were not run again.
+- **Not done:** nothing here. The two renames in the 1-0 entry below still wait for Pichu.
+- **Next chat should know:** step 1-1 is next, and does not wait for those renames. It also
+  tags Phase 9.6, which was finished but never tagged.
+
 ### 1-0 Rename to Bristlebit, 2026-12-23, code done, two renames left
 
 - **Changed:** the engine is Bristlebit in every crate, folder, file name, screen and

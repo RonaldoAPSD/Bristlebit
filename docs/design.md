@@ -1,7 +1,7 @@
 # Bristlebit design
 
 How the engine is built, what is changing, and the rules it must keep.
-**Written:** 2026-12-22, against `842701f` (v0.5.11). When a step changes the
+**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6. When a step changes the
 design, update this file in the same commit.
 
 - "Today" sections describe the code as it is.
@@ -15,7 +15,7 @@ It describes the `claude` branch at `842701f` (v0.5.11). R-numbers refer to [def
 
 ## The engine today
 
-Four crates, about 66,000 lines with tests. An arrow means "depends on", and nothing points back up.
+Four crates, about 68,000 lines with tests. An arrow means "depends on", and nothing points back up.
 
 ```mermaid
 flowchart TD
@@ -74,13 +74,14 @@ A running game is spread over five owners, and a save copies some of them by han
 | `ScriptEngine` | Random generator | No (R126) |
 | `ScriptEngine` | Timers, scripts waiting for `on_start`, disabled scripts | No (losing timers is documented) |
 | `ScriptEngine` | Code generated from node graphs | No (R127) |
+| `ScriptEngine` | Values that belong to one screen (`set_local`), such as a cursor | No, on purpose: they never affect the rules |
 | `Engine` | Persistent values shared between levels | Yes |
 | `PlayState` | Animations in progress, buffered key presses | No, and it can delay the rules |
 
 A script call reads and writes in two halves:
 
 - **Reads** come from a `WorldSnapshot`, rebuilt each step and again for each extra AI turn in that step.
-- **Writes** go into 42 separate `pending_…` fields. They are applied one kind at a time: all spawns, then all velocities, then all positions, and so on. The order a script made its calls in is lost between kinds.
+- **Writes** go into 43 separate `pending_…` fields. They are applied one kind at a time: all spawns, then all velocities, then all positions, and so on. The order a script made its calls in is lost between kinds.
 
 ## Where the design strains
 
@@ -90,8 +91,8 @@ Eight weak points explain most of the open defects. Rows marked "new" were found
 | --- | --- |
 | **State has no single owner.** Each new field must be copied into the save by hand. | R126, R127, R139; a desync check would also miss things |
 | **The step is split across crates and has two clocks.** | R125 (turn timers follow the frame rate), R128 (saving mid-turn gives a free turn) |
-| **Rules know who is at this keyboard.** `Local` and `Remote` are different kinds of actor. | R142 (two machines disagree on turn order) |
-| **Menus belong to the whole game (new).** One keyboard drives one set of menus stored in the simulation. | Two online players would share a cursor |
+| **Rules know who is at this keyboard.** `Local` and `Remote` are different kinds of actor. Phase 9.6 numbered the players at one screen, but a player on another computer is still a different kind. | R142 (two machines disagree on turn order) |
+| **Menus belong to the whole game (new).** One keyboard drives one set of menus stored in the simulation. Ember Front avoids it by drawing its own menus from `set_local` values. | Two online players would share a cursor |
 | **The screen leaks into the rules (partly new).** Scripts can read the camera and window size, and an unfinished animation delays the next turn by real time. | Different monitors can give different results |
 | **Two copies of the play loop.** The editor and the standalone game each load levels and saves separately. | R123, R124; each fix is needed twice |
 | **An entity can be described three ways:** `TileRecord`, `PlayerRecord`, and script spawn calls. | No clean home for a large cast of units |
@@ -317,7 +318,7 @@ The first, second and fourth were confirmed by running small graphs through the 
 
 ### Missing
 
-There are 63 kinds of node, which reach about 55 of the 188 differently named script functions. Nothing covers sprites, animation clips, turns, tiles, menus, scenes, gamepads or pathfinding. There are no loops or reusable functions, and actions such as Set Position only affect the graph's own entity.
+There are 63 kinds of node, which reach about 55 of the 206 differently named script functions. Nothing covers sprites, animation clips, turns, tiles, menus, scenes, gamepads or pathfinding. There are no loops or reusable functions, and actions such as Set Position only affect the graph's own entity.
 
 ### Proposed redesign
 
