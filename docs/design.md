@@ -310,7 +310,7 @@ Step 1-4 fixed the bugs that made simple graphs fail. A counter, a score and a d
 
 - **The level file keeps the graph.** When the level starts, the graph becomes a Rhai script, joined with the object's own script file if it has one. They cannot both define the same event function; that is reported by name.
 - **Variables belong to the object.** They are stored with `set_var`, start at 0, last between steps and go into saved games. Globals and persistent values that were never set also count as 0.
-- **An action sees what the actions before it stored,** although the engine applies a script's writes after the script ends. This covers one event of one object. Two objects adding to the same global in the same step still lose one of the two, as `set_global` does in scripts.
+- **An action sees what the actions before it stored,** although the engine applies a script's writes after the script ends. This covers one event of one object. Two objects adding to the same global in the same step still lose one of the two (R178), as `set_global` does in scripts.
 - **Values convert on the way in.** Numbers fit whole-number inputs (the fraction is dropped), text inputs (5 shows as "5") and conditions (0 is false). Text plus a number joins them.
 - **A random node rolls once per event,** however many wires leave it.
 - **Several wires may lead to one action, and several may leave one output.** They run in the order drawn. Drawing the same wire again removes it.

@@ -38,7 +38,8 @@ When this file passes 20 entries, move the oldest into
   with clicks, saves, loads and plays them. On Windows, by screenshot: a saved graph opened, wires
   drawn and refused, and all three playing with F5. **Linux was not tested.**
 - **Try by hand:** the checklist, section 10. Start with the counter, then close and reopen the level.
-- **Not done:** nothing. Ctrl+Z still only works after leaving the graph; 5-4 rebuilds that editor.
+- **Not done:** nothing. Found on the way and left: R177 (Ctrl+Z only works after leaving the graph)
+  and R178 (two objects adding to one global in the same step).
 - **Next chat should know:** 1-5 is next. **R127 now matters more:** graphs in saved levels also stop
   after loading a saved game. A port number is its place in `ports_for`'s whole list. In
   `codegen.rs`, `mem` is why a value can be read back in the event that set it.
