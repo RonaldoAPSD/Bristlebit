@@ -1,7 +1,6 @@
 // editor/input/mod.rs — Input orchestration for EditorState.
 
 use super::commands::Command;
-use super::panel::PanelId;
 use super::ui::ToolKind;
 use super::{EditorMode, EditorState};
 use bristlebit::engine::UpdateContext;
@@ -45,33 +44,6 @@ impl EditorState {
             if self.save_message_timer > 90 {
                 self.save_message = None;
                 self.save_message_timer = 0;
-            }
-        }
-
-        // R14 (7A-2, docs/bristlebit-master-plan.md): the DOCKED script panel
-        // having focus swallows keyboard input the same way fullscreen
-        // `EditorMode::Script` does — but unlike fullscreen, other panels
-        // are still visible and clickable, so a click OUTSIDE the script
-        // panel's own bounds must still fall through to
-        // `handle_panel_input`, which is what reassigns `focused_panel` to
-        // whatever was actually clicked. Checked before the `mode` match
-        // below since it's an orthogonal FOCUS concern, not part of `mode`
-        // itself — see `EditorMode::Script`'s own doc comment.
-        if self.docked_script_has_keyboard() {
-            // 7D-3 checkpoint 7 (master plan §5.4): logical -> points —
-            // `Panel::rect` is points-space now.
-            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            // Only its text counts as the script's own. The tabs, title bar
-            // and edges around it belong to `handle_panel_input`, or no other
-            // tab could be clicked while the script has the keyboard.
-            let metrics = super::ui::ChromeMetrics::from_theme(&self.theme);
-            let text = self.panels.get(PanelId::ScriptEditor).content_rect(&metrics);
-            let on_script = self.panels.panel_at(px, py) == Some(PanelId::ScriptEditor)
-                && text.contains(px, py);
-            let click_outside = mouse.left_just_pressed() && !(mouse.in_bounds && on_script);
-            if !click_outside {
-                self.handle_script_mode_input(input, mouse);
-                return;
             }
         }
 
@@ -179,6 +151,13 @@ impl EditorState {
             | EditorMode::Paste) => {
                 self.mode = mode;
             }
+        }
+
+        // While a panel or a gap is dragged, nothing else reacts: a shortcut
+        // could open a dialog under it.
+        if self.update_moving_panel(input, mouse) {
+            self.move_view();
+            return;
         }
 
         // ── The UI kit: the Inspector, and what it opens ──────────────────────

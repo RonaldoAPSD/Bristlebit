@@ -46,8 +46,7 @@ use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::{DisplayScale, NullRenderer, ScreenMapping, CELL_H, CELL_W};
 use bristlebit::sim::Devices;
 use bristlebit_editor::editor::ui::{
-    menu_entries, theme_menu_entries, ChromeMetrics, InspectorField, MenuEntry, MenuKind,
-    ToolbarAction, WidgetId,
+    menu_entries, theme_menu_entries, InspectorField, MenuEntry, MenuKind, ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::EditorState;
 
@@ -373,6 +372,15 @@ impl EditorHarness {
         self.end_frame();
     }
 
+    /// Lets the left button go in a drawn frame that has no step in it, as
+    /// happens on a screen faster than 60 Hz, and then runs a normal frame.
+    pub fn release_left_between_steps(&mut self) {
+        self.begin_frame();
+        self.mouse.handle_released(MouseButton::Left);
+        self.render();
+        self.frame();
+    }
+
     /// Press `key` and hold it (does not release) — for a modifier that
     /// must stay held across a following `press_key`/`key` call, e.g.
     /// `press_key(LeftShift); press_key(S);` for Shift+S.
@@ -494,9 +502,9 @@ pub fn click_theme_menu_item(h: &mut EditorHarness, name: &str) {
     h.click((rect.x + 1.0) * k, (rect.y + 1.0) * k);
 }
 
-/// Brings `id` to the front of its own dock side by clicking its tab (7D
-/// layout default: Console and FileBrowser share the Bottom dock) — a
-/// panel that's merely `visible` but not the active tab on its side is
+/// Brings `id` to the front of its own dock side by clicking its tab (Files
+/// and Console share the bottom) — a
+/// panel that's merely open but not the active tab on its side is
 /// excluded from `PanelManager::in_draw_order` entirely (see that
 /// method's own filter), so its rows/content never draw, and neither does
 /// its own `WidgetId::Tab` entry unless a render pass has already run
@@ -524,8 +532,7 @@ pub fn select_dock_tab(h: &mut EditorHarness, id: bristlebit_editor::editor::pan
 /// `canvas_pixel_for_grid` when the click needs to actually land on the
 /// level's own tiles.
 pub fn canvas_center(h: &EditorHarness) -> (f32, f32) {
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let vp_pt = h.state.panels().viewport().content_rect(&metrics);
+    let vp_pt = h.state.panels().viewport().content_rect();
     // 7D-3 checkpoint 7 (master plan §5.4): `content_rect` is points-space
     // now, but canvas positions stay LOGICAL forever (7C-9 decision gate)
     // — converted the same way `mouse_to_grid`/`input/canvas.rs` do.
@@ -538,8 +545,7 @@ pub fn canvas_center(h: &EditorHarness) -> (f32, f32) {
 /// `mouse_to_grid` formula, inverted) — a fresh harness's default level is
 /// 32x20 at zoom 1.0/scroll (0,0), so a small `(gx, gy)` lands inside it.
 pub fn canvas_pixel_for_grid(h: &EditorHarness, gx: i32, gy: i32) -> (f32, f32) {
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let vp_pt = h.state.panels().viewport().content_rect(&metrics);
+    let vp_pt = h.state.panels().viewport().content_rect();
     // 7D-3 checkpoint 7: points -> logical, same as `canvas_center` above
     // — `CELL_W`/`CELL_H` below are logical-pixel constants.
     let vp = h.state.ui_space().rect_to_logical(vp_pt.into());

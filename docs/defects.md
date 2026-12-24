@@ -2,11 +2,11 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R195**. Rows R123 to R142 come from the December 2026 review
+number is **R196**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
 R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 to R182 were found in steps 1-5 to 1-7 and fixed in 1-10. R183 was found in step 1-7, and R184 in step 1-8.
 R185 was found in step 1-9, where R186 to R189 were found and fixed. Step 1-10 fixed
-the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there, and R193 and R194 in step 1-11. R121 and
+the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there, and R193 and R194 in step 1-11. R195 was found in 1-13. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -50,6 +50,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 | --- | --- | --- | --- | --- |
 | R77 | S3 | Find, Select All, and multi-line undo or paste can leave the cursor off-screen | `input/script_editor.rs` | 5-6 |
 | R99 | S3 | View > API Docs opens a file that does not exist, and says nothing | `impl_state/mod.rs` | 5-6 |
+| R195 | S2 | On a screen faster than 60 Hz, letting go of the mouse is sometimes not noticed: `left_just_released` is true for one drawn frame, and one without a step loses it. A filled rectangle, a copied area or a moved graph node can then stay unfinished (seen with panels, read in the code for these). Panels no longer use it since 1-13 | `press_buffer.rs`, `clear`; used in `input/canvas.rs` and `input/graph.rs` | 1-16 |
 | R75 | S4 | A new glyph re-uploads the whole font texture (partly fixed) | `renderer/text.rs` | 5-6 |
 | R78 | S4 | No Page Up, Page Down or drag-select in the script editor | `input/script_editor.rs` | 5-6 |
 | R79 | S4 | The node graph ignores the editor's UI scale | `graph_ui.rs` | 5-4 |
@@ -59,18 +60,14 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R154 | S3 | Projects go in `Projects/` under the folder the program was started from, not the user's Documents | `start_screen/logic.rs`, `default_projects_dir` | 1-18 |
 | R155 | S3 | When a project cannot be made or opened, the start screen comes back with no message | `bristlebit-app/src/main.rs`, `run_start_screen` | 1-18 |
 | R156 | S3 | Fast typing in the project name loses capitals and swaps letters; the field polls keys instead of reading typed text | `start_screen/logic.rs`, `NewName`, `NewFolder` | 1-18 |
-| R158 | S3 | A panel dropped on a side that is in use becomes a hidden tab | `panel/mod.rs`, `end_drag` never sets the active tab | 1-13 |
-| R159 | S3 | The panel layout is not saved | `prefs.rs`, `EditorPrefs` holds only the theme and scale | 1-13 |
 | R160 | S3 | The Hierarchy lists only the player and spawns, and stops at the panel's height | `ui/panels/dock.rs`, `draw_hierarchy` | 1-16 |
 | R161 | S4 | The Console cannot scroll back and cuts long messages | `ui/panels/dock.rs`, `draw_console` | 1-16 |
-| R162 | S4 | Palette and Stats open in the same spot, and panel text is not clipped to its panel | `panel/mod.rs`, `PanelManager::new`; `ui/panels/dock.rs` | 1-13 |
 | R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
 | R81 | S4 | Menus can open partly off-screen | `ui/menu.rs`, `ui/panels/chrome.rs` | 5-6 |
 | R83 | S4 | The context menu stores its position in cells, not pixels | `ui/panels/chrome.rs` | 5-6 |
 | R168 | S3 | `bristlebit --editor` with no file opens an unnamed level that saves to `level.level` in the current folder, over any file already there. The help text says it opens the start screen | `bristlebit-app/src/main.rs`; `EditorState::new` | 1-18 |
 | R90 | S4 | The largest undo command is much bigger than the others | `commands.rs` | 1-15 |
 | R97 | S4 | Shortcut help: the closing hint covers a heading | `ui/panels/modals.rs` | 5-6 |
-| R98 | S4 | The stats panel counts by tag, so every tile with no tag shows the same number (or 0). The panel is removed | `ui/panels/dock.rs` | 1-13 |
 | R100 | S4 | The grid is hidden under tiles, and the Files panel gives no hint that it scrolls | `impl_render/mod.rs` | 5-6 |
 | R107 | S4 | Small layout faults in the palette, title bar, Add Node menu and context menus | `ui/` | 5-6 |
 | R193 | S4 | Three tutorial pictures show the Inspector from before 1-11. The words are up to date. They wait until the whole editor has its new look, so they are taken once | `docs/tutorials/img/`: `first/06_inspector.png`, `rpg/05_inspector_script.png`, `tactics/04_red_commander.png` | 1-17 |

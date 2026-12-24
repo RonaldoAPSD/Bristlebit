@@ -236,12 +236,9 @@ fn adding_a_palette_item_via_the_new_button_is_undoable() {
     // all before this step.
     let mut h = EditorHarness::new();
 
-    open_menu(&mut h, MenuKind::View);
-    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::TogglePalette));
-
     assert!(
-        h.state.panels().visible(bristlebit_editor::editor::panel::PanelId::Palette),
-        "the Palette panel must be visible after toggling it on"
+        h.state.panels().is_drawn(bristlebit_editor::editor::panel::PanelId::Palette),
+        "the Palette panel is open from the start"
     );
 
     let before_count = h.state.palette_tile_count();
@@ -279,8 +276,6 @@ fn editing_a_palette_item_in_the_modal_editor_undoes_as_one_session() {
     // migrated modal, instead of the raw cell position the old
     // `mx`/`my`/`cx` cell math (since removed) used to require.
     let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::View);
-    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::TogglePalette));
 
     let edit_btn_rect = h
         .state

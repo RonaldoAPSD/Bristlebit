@@ -22,7 +22,7 @@ use std::collections::VecDeque;
 impl EditorState {
     /// Actually perform a level switch, replacing this whole `EditorState`
     /// with a freshly loaded one while keeping project context (7C-6,
-    /// master plan §5.3) — shared by `file_and_script.rs`'s direct-switch
+    /// master plan §5.3) — shared by `files.rs`'s direct-switch
     /// path (nothing unsaved, so no question needed) and
     /// `questions.rs`'s "Save before switching level?" (there was
     /// something to lose, so the user has already answered). On load
@@ -143,7 +143,6 @@ impl EditorState {
     pub(super) fn open_script(&mut self, name: &str) {
         if self.script_unsaved && self.script_path.as_deref() == Some(name) {
             self.mode = EditorMode::Script;
-            self.focused_panel = Some(PanelId::ScriptEditor);
         } else if !self.ask_to_save(AfterSave::OpenScript { name: name.to_string() }) {
             self.load_script(name);
         }
@@ -467,7 +466,6 @@ impl EditorState {
                 self.script_find_query.clear();
                 self.script_find_origin = (0, 0);
                 self.mode = EditorMode::Script;
-                self.focused_panel = Some(PanelId::ScriptEditor);
                 self.check_script_syntax();
             } else {
                 self.console_log.push(LogEntry::error(format!("Failed to load script: {}", name)));
@@ -601,17 +599,25 @@ impl EditorState {
             ToolbarAction::ToggleHierarchy => {
                 self.panels.toggle(PanelId::Hierarchy);
             }
-            ToolbarAction::ToggleScriptEditor => {
-                self.panels.toggle(PanelId::ScriptEditor);
+            // Scripts open only full screen. There is no script panel beside
+            // the map, by decision.
+            ToolbarAction::ShowScript => {
+                if self.script_path.is_some() {
+                    self.mode = EditorMode::Script;
+                } else {
+                    self.save_message =
+                        Some("No script is open. Click one in the Files panel.".to_string());
+                    self.save_message_timer = 0;
+                }
+            }
+            ToolbarAction::ResetLayout => {
+                self.panels.reset();
             }
             ToolbarAction::ToggleFileBrowser => {
                 self.panels.toggle(PanelId::FileBrowser);
             }
             ToolbarAction::TogglePhysics => {
                 self.show_physics = !self.show_physics;
-            }
-            ToolbarAction::ToggleStats => {
-                self.panels.toggle(PanelId::Stats);
             }
             ToolbarAction::ToggleHelp => {
                 self.show_help = !self.show_help;

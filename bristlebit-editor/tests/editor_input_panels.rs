@@ -13,7 +13,7 @@ mod common;
 
 use bristlebit::input::Key;
 use bristlebit_editor::editor::ui::{
-    ChromeMetrics, ContextMenuAction, HierarchySelection, MenuKind, ToolbarAction, WidgetId,
+    ContextMenuAction, HierarchySelection, MenuKind, ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::{EditorMode, PaletteField};
 use common::{canvas_pixel_for_grid, click_menu_item, open_menu, select_dock_tab, EditorHarness};
@@ -48,8 +48,7 @@ fn r64_right_clicking_a_deep_scrolled_file_browser_row_targets_that_exact_file()
     // panel's real pixel position, its 16px-cell round trip landed one row
     // short of the real target here).
     let panel = h.state.panels().get(bristlebit_editor::editor::panel::PanelId::FileBrowser);
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let content = panel.content_rect(&metrics);
+    let content = panel.content_rect();
     h.wheel(content.x + 1.0, content.y + 1.0, -100.0);
 
     let target_idx = h
@@ -147,8 +146,7 @@ fn r72_the_file_browser_wheel_can_scroll_all_the_way_to_the_last_file() {
     select_dock_tab(&mut h, bristlebit_editor::editor::panel::PanelId::FileBrowser);
 
     let panel = h.state.panels().get(bristlebit_editor::editor::panel::PanelId::FileBrowser);
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let content = panel.content_rect(&metrics);
+    let content = panel.content_rect();
     // Scroll far past the real ceiling — `handle_file_browser_click` must
     // clamp to it, not to a smaller, cell-rounded approximation of it.
     h.wheel(content.x + 1.0, content.y + 1.0, -100.0);
@@ -165,8 +163,6 @@ fn r72_the_file_browser_wheel_can_scroll_all_the_way_to_the_last_file() {
 #[test]
 fn r72_the_palette_wheel_can_scroll_all_the_way_to_the_last_item() {
     let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::View);
-    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::TogglePalette));
 
     let before_count = h.state.palette_tile_count();
     let new_btn_rect = h
@@ -184,8 +180,7 @@ fn r72_the_palette_wheel_can_scroll_all_the_way_to_the_last_item() {
     );
 
     let panel = h.state.panels().get(bristlebit_editor::editor::panel::PanelId::Palette);
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let content = panel.content_rect(&metrics);
+    let content = panel.content_rect();
     h.wheel(content.x + 1.0, content.y + 1.0, -100.0);
 
     let last_row_idx = h.state.palette_layout_len() - 1;
@@ -209,8 +204,6 @@ fn r72_the_palette_wheel_can_scroll_all_the_way_to_the_last_item() {
 #[test]
 fn r65_palette_editor_fields_hit_where_drawn_with_an_odd_cell_remainder() {
     let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::View);
-    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::TogglePalette));
 
     let edit_btn_rect = h
         .state

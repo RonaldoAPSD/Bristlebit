@@ -103,8 +103,8 @@ Click **[ Import ]**. Every named region becomes a palette entry.
 
 ## 3. Terrain
 
-Terrain is plain text characters, the "mix" in the demo's look. Open the
-palette (**B**) and make one entry per terrain with **[ + New ]**. The tag
+Terrain is plain text characters, the "mix" in the demo's look. In the
+palette, make one entry per terrain with **[+New]**. The tag
 is what the rules read:
 
 | Name | Glyph | Tag | Colours (fg / bg) |
@@ -119,7 +119,7 @@ The demo also has `Bridge` (`bridge`) and `Sea` (`sea`), and picks its
 colours with **[ Advanced ]**. Any colours work.
 
 To change an entry later, type its name in the palette's search box,
-press Enter, click the entry, then **[ Edit ]**.
+press Enter, click the entry, then **[Edit]**.
 
 ![A terrain entry](img/tactics/02_terrain_entry.png)
 

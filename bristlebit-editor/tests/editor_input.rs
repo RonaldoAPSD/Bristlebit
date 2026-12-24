@@ -14,7 +14,7 @@
 mod common;
 
 use bristlebit::input::Key;
-use bristlebit_editor::editor::ui::{ChromeMetrics, MenuKind, ToolKind, ToolbarAction, WidgetId};
+use bristlebit_editor::editor::ui::{MenuKind, ToolKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, TextInputPurpose};
 use common::{canvas_center, canvas_pixel_for_grid, click_menu_item, open_menu, EditorHarness};
 
@@ -138,73 +138,43 @@ fn selecting_fill_from_the_tools_menu_then_dismissing_a_dropdown_does_not_flood_
 #[test]
 fn hiding_a_docked_panel_grows_the_viewport_to_fill_the_remainder() {
     let mut h = EditorHarness::new();
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let before = h.state.panels().viewport().content_rect(&metrics);
+    let before = h.state.panels().viewport().content_rect();
     open_menu(&mut h, MenuKind::View);
     click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ToggleHierarchy));
-    let after = h.state.panels().viewport().content_rect(&metrics);
+    let one_left = h.state.panels().viewport().content_rect();
+    assert_eq!(one_left, before, "the Palette takes the Hierarchy's space, on the same side");
+    open_menu(&mut h, MenuKind::View);
+    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::TogglePalette));
+    let after = h.state.panels().viewport().content_rect();
     assert!(
         after.w > before.w,
-        "hiding the (left-docked) Hierarchy panel must widen the viewport into the space it left, got {before:?} -> {after:?}"
+        "hiding both panels on the left must widen the viewport into the space it left, got {before:?} -> {after:?}"
     );
 }
 
 #[test]
-fn r14_pressing_a_shortcut_key_while_the_docked_script_panel_is_focused_does_not_fire_it() {
-    // R14 (7A-2, docs/bristlebit-master-plan.md): the docked script panel
-    // having focus must swallow global shortcuts the same way fullscreen
-    // `EditorMode::Script` does — before the fix, typing while the panel
-    // merely had focus fired shortcuts instead (S saved, G toggled the
-    // physics overlay, etc.).
+fn r14_a_shortcut_key_typed_into_a_script_does_not_fire_it() {
+    // R14 (7A-2, docs/bristlebit-master-plan.md): typing in a script fired
+    // shortcuts instead (S saved, G toggled the physics overlay, etc.). It was
+    // found in the script panel, which is gone since step 1-13: scripts open
+    // only full screen.
+    let dir =
+        std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join("r14_script");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.rhai"), "").unwrap();
     let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::View);
-    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ToggleScriptEditor));
-    assert!(h.state.panels().visible(bristlebit_editor::editor::panel::PanelId::ScriptEditor));
-
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let script_panel_rect = h
-        .state
-        .panels()
-        .get(bristlebit_editor::editor::panel::PanelId::ScriptEditor)
-        .content_rect(&metrics);
-    h.click(script_panel_rect.x + 1.0, script_panel_rect.y + 1.0);
-    assert_eq!(
-        h.state.focused_panel(),
-        Some(bristlebit_editor::editor::panel::PanelId::ScriptEditor),
-        "clicking inside the docked script panel must focus it"
-    );
-    assert!(!h.state.focus_is_canvas(), "focus must have left the canvas");
-    assert!(
-        matches!(h.state.mode(), EditorMode::Paint(_)),
-        "docked focus must not itself change `mode`"
-    );
-
-    let physics_before = h.state.show_physics();
-    h.key(Key::G); // View > Physics's shortcut when focus IS on canvas
-    assert_eq!(
-        h.state.show_physics(),
-        physics_before,
-        "a global shortcut must not fire while the docked script panel has focus"
-    );
-}
-
-#[test]
-fn clicking_outside_the_focused_docked_script_panel_returns_focus_to_the_canvas() {
-    let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::View);
-    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ToggleScriptEditor));
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let script_panel_rect = h
-        .state
-        .panels()
-        .get(bristlebit_editor::editor::panel::PanelId::ScriptEditor)
-        .content_rect(&metrics);
-    h.click(script_panel_rect.x + 1.0, script_panel_rect.y + 1.0);
+    h.state.open_project_folder(dir.to_string_lossy().into_owned());
+    h.frame();
+    let row = h.state.ui_frame().rect_of(WidgetId::FileBrowserRow(0)).expect("a.rhai is listed");
+    h.click(row.x + 2.0, row.y + 2.0);
+    assert!(matches!(h.state.mode(), EditorMode::Script));
     assert!(!h.state.focus_is_canvas());
-
-    let (cx, cy) = canvas_center(&h);
-    h.click(cx, cy);
-    assert!(h.state.focus_is_canvas(), "a click outside the docked panel's own bounds must fall through and return focus to the canvas");
+    let physics_before = h.state.show_physics();
+    h.key(Key::G); // View > Physics's shortcut on the map
+    assert_eq!(h.state.show_physics(), physics_before);
+    h.key(Key::Escape);
+    assert!(h.state.focus_is_canvas(), "Escape gives the keyboard back to the map");
 }
 
 // ── Text capture (R11/R12) ───────────────────────────────────────────────────

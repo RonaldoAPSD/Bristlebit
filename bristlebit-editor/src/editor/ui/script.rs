@@ -46,9 +46,7 @@ pub fn draw_script_editor(
     // 7C-7 (master plan §5.3, R18): `(0-based line, message)` from the
     // last `check_script_syntax` — shown both as a highlighted background
     // on the erroring line and a reserved message row at the bottom of
-    // this panel, so the docked and fullscreen script editors (the two
-    // callers) get identical error display without either needing its own
-    // copy of this logic.
+    // the editor.
     error: Option<(usize, &str)>,
     // 7C-8 (master plan §5.3): the active selection, normalized so
     // `start <= end` in reading order — `EditorState::script_selection`'s

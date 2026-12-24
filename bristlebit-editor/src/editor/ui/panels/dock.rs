@@ -1,5 +1,5 @@
 // editor/ui/panels/dock.rs — Drawing functions for the dockable content
-// panels (Palette, Stats, Console, Inspector, Hierarchy, File Browser).
+// panels (Console, Hierarchy).
 //
 // Split out of the single `ui/panels.rs` in Phase 7 Part 1f
 // (docs/bristlebit-phase7-plan.md) purely to stay under CLAUDE.md's 600-line
@@ -10,70 +10,10 @@ use super::super::frame::{UiFrame, WidgetId};
 use super::super::types::*;
 use super::super::widgets::{draw_row_px, draw_text_row};
 use crate::editor::grid::LevelGrid;
-use crate::editor::palette::TilePalette;
 use bristlebit::renderer::{color::Color, Font, UiPainter};
 use bristlebit::theme::{PaletteRole, Theme};
 use bristlebit_sim::math::Rect;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
-use std::collections::HashMap;
-
-/// The first panel converted off the character-cell grid entirely
-/// (docs/bristlebit-master-plan.md §5.4, the `UiRect::from_cells` removal) —
-/// picked as the proof-of-pattern slice because it has no interactive
-/// hit-rects to re-derive, the smallest possible surface for a first real
-/// conversion. `content` is `Panel::content_rect()` (already pixel-native,
-/// unlike the `content_x/y/w/h` cell-int bridge methods every OTHER
-/// caller in this file still uses) — rows are `theme.metrics.row_h`
-/// pixels tall (20px in `bristle-clean`, not the old fixed 16px `CELL_H`),
-/// and text draws through the theme's own font at `font_sizes.body` via
-/// `draw_text_row`, not the cell-quantized `draw_str`. This is also the
-/// first place the theme's real font (Cascadia Mono TTF) actually renders
-/// anywhere but `draw_panel_chrome`'s title bar — every other panel still
-/// renders through `draw_str`, which ignores the theme's font entirely
-/// (see the master plan's own note on why that's not a quick fix).
-pub fn draw_stats_panel(
-    painter: &mut UiPainter,
-    font: &mut dyn Font,
-    theme: &Theme,
-    grid: &LevelGrid,
-    palette: &TilePalette,
-    content: Rect,
-) {
-    let panel_bg = theme.role_color(PaletteRole::PanelBg);
-    let text_fg = theme.role_color(PaletteRole::TextPrimary);
-    let row_h = theme.metrics.row_h;
-    let text_px = theme.font_sizes.body;
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for (_, tile) in grid.iter() {
-        *counts.entry(tile.tag.clone()).or_insert(0) += 1;
-    }
-    let total = grid.tiles.len();
-    // At least 1, so a panel too short for even one real row still gets
-    // its "Total" line rather than dividing by zero below.
-    let max_rows = ((content.h / row_h).floor() as usize).max(1);
-    for (i, def) in palette.tiles.iter().enumerate() {
-        // Leave the last row for "Total", same reservation the old
-        // cell-based `row >= cy + ch - 1` check made.
-        if i + 1 >= max_rows {
-            break;
-        }
-        let row_rect = Rect::new(content.x, content.y + i as f32 * row_h, content.w, row_h);
-        let count = counts.get(&def.tag).copied().unwrap_or(0);
-        let label = format!(" {}: {:>4}", def.name, count);
-        draw_text_row(painter, font, &label, row_rect, text_px, def.fg, panel_bg);
-    }
-    let total_row =
-        Rect::new(content.x, content.y + (max_rows - 1) as f32 * row_h, content.w, row_h);
-    draw_text_row(
-        painter,
-        font,
-        &format!(" Total:{:>4}", total),
-        total_row,
-        text_px,
-        text_fg,
-        panel_bg,
-    );
-}
 
 pub fn draw_console(
     painter: &mut UiPainter,

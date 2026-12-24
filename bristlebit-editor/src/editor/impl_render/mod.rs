@@ -5,16 +5,19 @@
 // split.
 
 use bristlebit::engine::RenderContext;
+use bristlebit::kit::Style;
 use bristlebit::renderer::color::Color;
 use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
+use bristlebit_sim::math::Rect;
 
-use super::assets;
-use super::panel::{draw_panel_chrome, DockSide, PanelId};
+use super::panel::PanelId;
 use super::ui::{self, MenuState, ToolKind};
 use super::EditorMode;
 use super::EditorState;
 use super::TextInputPurpose;
 
+mod contents;
+mod frames;
 mod inspector;
 mod modes;
 // Step 8-4: the asset drag ghost and the asset/palette modals.
@@ -43,6 +46,7 @@ impl EditorState {
         // pass, unconditionally — see `ui_frame`'s own doc comment and
         // `ui/frame.rs`'s header comment for the one-frame lag this implies
         // and why it's harmless.
+        self.find_hot(mouse);
         self.ui_frame.clear();
         self.sprites.begin_drawing(self.anim_time);
 
@@ -81,7 +85,7 @@ impl EditorState {
         // is the one place that difference would silently misplace every
         // panel if it read the wrong screen size.
         let (screen_pt_w, screen_pt_h) = self.ui_space.screen_pt();
-        self.panels.apply_layout(screen_pt_w, screen_pt_h, &metrics);
+        self.panels.apply_layout(screen_pt_w, screen_pt_h, &metrics, self.kit_unit());
 
         // Script editor mode
         if matches!(self.mode, EditorMode::Script) {
@@ -107,7 +111,7 @@ impl EditorState {
         // the canvas/viewport stays on the engine's own fixed-cell,
         // `render_scale`-only grid forever (7C-9 decision gate, §7.1),
         // never `ui_scale`.
-        let viewport = self.panels.viewport().content_rect(&metrics);
+        let viewport = self.panels.viewport().content_rect();
         let vl = self.ui_space.rect_to_logical(viewport.into());
         let viewport_logical = ui::UiRect::new(vl.x, vl.y, vl.w, vl.h);
         // 7D-3 checkpoint 7: modals (`draw_text_input`/`draw_confirm_modal`/
@@ -158,274 +162,40 @@ impl EditorState {
         };
 
         self.begin_kit(mouse);
-        // ── All panels (back-to-front by z-order) ────────────────────────────
-        for pid in self.panels.in_draw_order() {
-            if pid == PanelId::Inspector {
-                // It has the new look already (step 1-11), title and all.
-                self.draw_inspector_panel(&mut painter);
+        // ── The map and the panels, back to front ────────────────────────────
+        let area = Rect::new(
+            0.0,
+            metrics.chrome_top(),
+            screen_w,
+            (metrics.chrome_bottom(screen_h) - metrics.chrome_top()).max(0.0),
+        );
+        painter.fill(area, Style::from_theme(&self.theme).back);
+        let mut docked = true;
+        for id in self.panels.in_draw_order() {
+            if id == PanelId::Viewport {
+                self.draw_map(&mut painter, mouse, grid_cursor, viewport, viewport_logical);
                 continue;
             }
-            let panel = self.panels.get(pid);
-            draw_panel_chrome(
-                &mut painter,
-                panel,
-                &mut self.ui_frame,
-                &self.theme,
-                &self.theme_chrome_tex,
-                self.font.as_mut(),
-                &metrics,
-            );
-
-            // Draw tabs if docked
-            if panel.dock != DockSide::None {
-                let docked = self.panels.get_docked_panels(panel.dock);
-                if docked.len() > 1 {
-                    let mut tab_info = Vec::new();
-                    for id in docked {
-                        tab_info.push((id, self.panels.get(id).title));
-                    }
-                    let active = match panel.dock {
-                        DockSide::Left => self.panels.active_left,
-                        DockSide::Right => self.panels.active_right,
-                        DockSide::Bottom => self.panels.active_bottom,
-                        DockSide::None => None,
-                    };
-                    // `metrics.bar_h` (7D-3, docs/bristlebit-master-plan.md
-                    // §5.4 — was a hardcoded `CELL_H`) — this strip sits
-                    // exactly where `draw_panel_chrome`'s own title-bar row
-                    // does (`panel/chrome.rs`), through the same
-                    // `ChromeMetrics` value, so the two can't drift.
-                    let strip = bristlebit_sim::math::Rect::new(
-                        panel.rect.x,
-                        panel.rect.y,
-                        panel.rect.w,
-                        metrics.bar_h,
-                    );
-                    ui::draw_dock_tabs(
-                        &mut painter,
-                        self.font.as_mut(),
-                        &self.theme,
-                        strip,
-                        &tab_info,
-                        active,
-                        &mut self.ui_frame,
-                    );
-                }
+            if docked && self.panels.get(id).floats {
+                // Over the docked panels, and under the floating ones.
+                docked = false;
+                self.draw_gaps_and_strips(&mut painter);
             }
-
-            match pid {
-                PanelId::Viewport => {
-                    // ── Set Hardware Scissor ─────────────────────────────────────
-                    // R66-A (§3 in the master plan): was built from the
-                    // CELL-ROUNDED `pcx`/`pcy`/`pcw`/`pch` bridge (`* 8`/
-                    // `* 16`) — an independent re-derivation of the
-                    // viewport rect that could disagree with `viewport`
-                    // (used by every canvas draw call below) by up to a
-                    // cell after a sub-cell panel resize, since drag/resize
-                    // never snapped to whole cells. Built from `viewport`
-                    // directly now (through `painter.clip`, which converts
-                    // the same points rect to logical the same way
-                    // `draw_panel_chrome` did) — the exact same value the
-                    // canvas itself draws from, so scissor and content can
-                    // never clip against a different rect than what's drawn.
-                    painter.clip(Some(viewport.into()));
-                    let renderer = painter.surface();
-                    // Step 9-5: one view (scroll, zoom, viewport, world
-                    // cell) for every canvas draw below.
-                    let view = self.canvas_view(viewport_logical);
-
-                    // Render Viewport content within its panel area — the
-                    // canvas/viewport stays on the engine's own fixed-cell
-                    // grid forever (7C-9 decision gate, §7.1), so this uses
-                    // `viewport_logical`, not the points-space `viewport`
-                    // above, and the raw `renderer` escape hatch, not
-                    // `painter`.
-                    ui::draw_void(renderer, &self.grid, &view);
-                    ui::draw_level_boundary(renderer, &self.grid, &view);
-                    if self.show_grid {
-                        ui::draw_grid_overlay(renderer, &self.grid, &view);
-                    }
-                    ui::draw_grid(
-                        renderer,
-                        &self.grid,
-                        &self.sprites,
-                        self.anim_time,
-                        self.active_layer,
-                        &view,
-                    );
-                    ui::draw_spawn_marker(renderer, self.grid.spawn_point, &view);
-                    ui::draw_extra_spawns(renderer, &self.grid.extra_spawns, &view);
-
-                    // ── Mode overlays ─────────────────────────────────────────────
-                    let sel_anchor = if let EditorMode::Select { start, .. } = &self.mode {
-                        *start
-                    } else {
-                        None
-                    };
-                    if matches!(self.mode, EditorMode::Paste) {
-                        if let Some(cursor) = grid_cursor {
-                            ui::draw_paste_preview(
-                                renderer,
-                                &self.clipboard,
-                                cursor,
-                                self.paste_flip_x,
-                                self.paste_flip_y,
-                                self.paste_rotate,
-                                &view,
-                            );
-                        }
-                    } else if matches!(self.mode, EditorMode::Select { .. }) {
-                        if let (Some(anchor), Some(current)) = (sel_anchor, grid_cursor) {
-                            ui::draw_selection_preview(renderer, anchor, current, &view);
-                        }
-                    } else if let Some(anchor) = self.rect_anchor {
-                        let current = grid_cursor.unwrap_or(anchor);
-                        ui::draw_rect_preview(
-                            renderer,
-                            anchor,
-                            current,
-                            self.palette.current().glyph,
-                            &view,
-                        );
-                    } else if let Some(anchor) = self.line_anchor {
-                        let current = grid_cursor.unwrap_or(anchor);
-                        ui::draw_line_preview(
-                            renderer,
-                            anchor,
-                            current,
-                            self.palette.current().glyph,
-                            &view,
-                        );
-                    } else {
-                        ui::draw_cursor_highlight(
-                            renderer,
-                            mouse,
-                            &self.palette,
-                            matches!(self.mode, EditorMode::Inspect),
-                            &view,
-                        );
-                    }
-
-                    // Physics overlay — tints solid/trigger tiles.
-                    if self.show_physics {
-                        ui::draw_physics_overlay(renderer, &self.grid, self.active_layer, &view);
-                    }
-
-                    // Erase brush preview — only when right button held and brush > 1 cell.
-                    if mouse.right_held() && self.erase_size > 1 {
-                        if let Some(cursor) = grid_cursor {
-                            ui::draw_erase_preview(renderer, cursor, self.erase_size, &view);
-                        }
-                    }
-
-                    // Reset Scissor
-                    painter.clip(None);
-                }
-                PanelId::Hierarchy => {
-                    ui::draw_hierarchy(
-                        &mut painter,
-                        self.font.as_mut(),
-                        &self.theme,
-                        &self.grid,
-                        self.hierarchy_sel,
-                        panel.content_rect(&metrics).into(),
-                        &mut self.ui_frame,
-                    );
-                }
-                PanelId::Palette => {
-                    ui::draw_palette_panel(
-                        &mut painter,
-                        self.font.as_mut(),
-                        &self.theme,
-                        &self.palette,
-                        &self.sprites,
-                        self.anim_time,
-                        mode_label,
-                        self.palette_scroll,
-                        panel.content_rect(&metrics).into(),
-                        &mut self.ui_frame,
-                    );
-                }
-                PanelId::Inspector => {}
-                PanelId::Console => {
-                    ui::draw_console(
-                        &mut painter,
-                        self.font.as_mut(),
-                        &self.theme,
-                        &self.console_log,
-                        panel.content_rect(&metrics).into(),
-                    );
-                }
-                PanelId::Stats => {
-                    ui::draw_stats_panel(
-                        &mut painter,
-                        self.font.as_mut(),
-                        &self.theme,
-                        &self.grid,
-                        &self.palette,
-                        panel.content_rect(&metrics).into(),
-                    );
-                }
-                PanelId::ScriptEditor => {
-                    let script_error =
-                        self.script_error().map(|(line, msg)| (line, msg.to_string()));
-                    let script_selection = self.script_selection();
-                    ui::draw_script_editor(
-                        &mut painter,
-                        self.code_font.as_mut(),
-                        &self.theme,
-                        self.script_path.as_deref(),
-                        &self.script_buffer,
-                        self.script_cursor,
-                        self.script_scroll,
-                        self.script_hscroll,
-                        self.script_unsaved,
-                        panel.content_rect(&metrics).into(),
-                        script_error.as_ref().map(|(line, msg)| (*line, msg.as_str())),
-                        script_selection,
-                        self.script_find_active.then_some(self.script_find_query.as_str()),
-                    );
-                }
-                PanelId::FileBrowser => {
-                    // Step 8-4: each row's thumbnail and the selected
-                    // asset's preview, resolved here (see `editor/assets.rs`)
-                    // so the panel itself only draws.
-                    let t = self.anim_time;
-                    let rows: Vec<_> = self
-                        .file_browser_files
-                        .iter()
-                        .map(|f| assets::classify(&self.current_folder, f))
-                        .collect();
-                    let thumb = |a: &assets::AssetRef| {
-                        assets::thumbnail(a, &self.sprites, &self.file_thumbs, t)
-                    };
-                    let thumbs: Vec<_> = rows.iter().map(|a| a.as_ref().and_then(thumb)).collect();
-                    let preview =
-                        rows.get(self.file_browser_cursor).and_then(Option::as_ref).map(|a| {
-                            ui::FilePreview {
-                                title: a.label(),
-                                info: assets::describe(a, &self.sprites, &self.file_thumbs),
-                                image: thumb(a),
-                            }
-                        });
-                    ui::draw_file_browser_panel(
-                        &mut painter,
-                        self.font.as_mut(),
-                        &self.theme,
-                        &self.file_browser_files,
-                        &thumbs,
-                        preview.as_ref(),
-                        self.file_browser_cursor,
-                        self.file_browser_scroll,
-                        &self.current_folder,
-                        panel.content_rect(&metrics).into(),
-                        &mut self.ui_frame,
-                    );
-                }
+            self.draw_frame(&mut painter, id);
+            if self.panels.dragged() != Some(id) {
+                let inside = self.panels.get(id).content_rect();
+                self.draw_contents(&mut painter, id, inside, mode_label);
             }
+            if self.panels.get(id).floats {
+                self.draw_floating_edge(&mut painter, id);
+            }
+        }
+        if docked {
+            self.draw_gaps_and_strips(&mut painter);
         }
 
         self.finish_kit(&mut painter);
+        self.draw_dragged_panel(&mut painter, mode_label);
 
         // Step 8-4: an asset dragged out of the File Browser — drawn over
         // every panel, under modals and menus. See `overlays.rs`.
@@ -446,14 +216,12 @@ impl EditorState {
                 can_undo: self.undo.can_undo(),
                 can_redo: self.undo.can_redo(),
                 clipboard_full: !self.clipboard.is_empty(),
-                show_palette: self.panels.visible(PanelId::Palette),
+                show_palette: self.panels.is_drawn(PanelId::Palette),
                 show_grid: self.show_grid,
-                show_hierarchy: self.panels.visible(PanelId::Hierarchy),
-                show_inspector: self.panels.visible(PanelId::Inspector),
-                show_console: self.panels.visible(PanelId::Console),
-                show_stats: self.panels.visible(PanelId::Stats),
-                show_script_editor: self.panels.visible(PanelId::ScriptEditor),
-                show_file_browser: self.panels.visible(PanelId::FileBrowser),
+                show_hierarchy: self.panels.is_drawn(PanelId::Hierarchy),
+                show_inspector: self.panels.is_drawn(PanelId::Inspector),
+                show_console: self.panels.is_drawn(PanelId::Console),
+                show_file_browser: self.panels.is_drawn(PanelId::FileBrowser),
                 show_physics: self.show_physics,
                 active_tool: match &self.mode {
                     EditorMode::Paint(t) => *t,
@@ -564,6 +332,9 @@ impl EditorState {
             self.zoom,
         );
 
+        let bar = Rect::new(0.0, metrics.chrome_bottom(screen_h), screen_w, metrics.bar_h);
+        self.draw_drag_hints(&mut painter, bar);
+
         if let EditorMode::Prompt(purpose) = &self.mode {
             let resize_hint =
                 format!("New size WxH (current {}x{})", self.grid.width, self.grid.height);
@@ -606,7 +377,7 @@ impl EditorState {
                 &mut painter,
                 self.font.as_mut(),
                 &self.theme,
-                vp.content_rect(&metrics).into(),
+                vp.content_rect().into(),
             );
         }
 

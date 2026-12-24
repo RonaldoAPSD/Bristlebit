@@ -52,4 +52,5 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 
 ## Still to decide
 
+- **Save Layout (09)** is left out, settled by Pichu in step 1-13: the layout saves itself.
 - **Shortcuts (18)** are a proposal. Try them in 1-16 before settling them.

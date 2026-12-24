@@ -114,32 +114,26 @@ fn r164_save_as_never_overwrites_a_level_without_asking() {
 // ── R157: hidden panels ──────────────────────────────────────────────────────
 
 #[test]
-fn r157_a_script_behind_the_console_does_not_take_the_keyboard() {
-    let (mut h, _dir) = project("r157");
-    click_file(&mut h, "a.rhai");
-    h.key(Key::Escape); // out of the fullscreen editor
-    pick(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ToggleScriptEditor));
+fn r157_a_panel_behind_another_tab_takes_no_clicks_and_no_wheel() {
+    let (mut h, dir) = project("r157");
+    for n in 0..30 {
+        std::fs::write(dir.join(format!("c{n:02}.rhai")), "").unwrap();
+    }
+    h.state.open_project_folder(dir.to_string_lossy().into_owned());
+    // Files and Console share the bottom. With the Console in front, nothing
+    // done to it may reach the list of files behind it.
+    select_dock_tab(&mut h, PanelId::FileBrowser);
+    let before = h.state.file_browser_cursor();
     select_dock_tab(&mut h, PanelId::Console);
     let console = h.state.panels().get(PanelId::Console).rect;
-    h.click(console.x + 60.0, console.y + console.h / 2.0);
-    let before = h.state.script_buffer().to_vec();
-    h.type_text("typed while the console is in front");
-    assert_eq!(h.state.script_buffer(), before, "the hidden script was edited");
-}
-
-#[test]
-fn r157_switching_to_another_tab_takes_the_keyboard_from_the_script() {
-    let (mut h, _dir) = project("r157_tab");
-    click_file(&mut h, "a.rhai");
-    h.key(Key::Escape);
-    pick(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ToggleScriptEditor));
-    let script = h.state.panels().get(PanelId::ScriptEditor).rect;
-    h.click(script.x + 60.0, script.y + script.h / 2.0);
-    assert_eq!(h.state.focused_panel(), Some(PanelId::ScriptEditor));
-    select_dock_tab(&mut h, PanelId::Console);
-    let before = h.state.script_buffer().to_vec();
-    h.type_text("hello");
-    assert_eq!(h.state.script_buffer(), before, "the hidden script was edited");
+    let (x, y) = (console.x + 60.0, console.y + console.h / 2.0);
+    h.wheel(x, y, -5.0);
+    h.click(x, y);
+    assert_eq!(h.state.file_browser_cursor(), before, "a hidden file was picked");
+    assert!(matches!(h.state.mode(), bristlebit_editor::editor::EditorMode::Paint(_)));
+    select_dock_tab(&mut h, PanelId::FileBrowser);
+    let first = h.state.ui_frame().rect_of(WidgetId::FileBrowserRow(0));
+    assert!(first.is_some(), "the hidden list was scrolled");
 }
 
 // ── Found while planning this step ───────────────────────────────────────────
@@ -252,7 +246,6 @@ fn r124_a_failed_save_does_not_close_the_window() {
 #[test]
 fn r124_an_edited_palette_counts_as_unsaved_work() {
     let (mut h, dir) = project("r124_palette");
-    pick(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::TogglePalette));
     click_widget(&mut h, WidgetId::PaletteEditBtn);
     h.frame();
     click_widget(&mut h, WidgetId::PaletteEditorToggle { is_solid: true });

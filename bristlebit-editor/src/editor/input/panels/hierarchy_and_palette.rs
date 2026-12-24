@@ -21,7 +21,7 @@ impl EditorState {
     /// second computation of the same relationship, same as
     /// `handle_palette_click`'s own note about the row math it replaced.
     pub(super) fn handle_hierarchy_click(&mut self, mouse: &bristlebit::mouse::MouseState) -> bool {
-        if self.panels.visible(PanelId::Hierarchy) && mouse.left_just_pressed() && mouse.in_bounds {
+        if mouse.left_just_pressed() && mouse.in_bounds {
             // 7D-3 checkpoint 7 (master plan §5.4): logical -> points, the
             // input choke point every chrome hit-test in this file goes
             // through.
@@ -78,7 +78,7 @@ impl EditorState {
             // uses, from the same pixel `content_rect`, so scrolling can
             // never disagree with what's actually drawn.
             let metrics = ChromeMetrics::from_theme(&self.theme);
-            let content = p.content_rect(&metrics);
+            let content = p.content_rect();
             let max_rows = ((content.h / metrics.row_h).floor() as usize).max(1);
             let visible_rows = max_rows.saturating_sub(3);
 

@@ -22,6 +22,45 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-13 The panel system, 2026-12-23, done
+
+- **Changed:** panels have fixed places: two on the left, two on the right, and tabs at the bottom. Drag one by its
+  title or tab and boxes show where it can land; it is always in front afterwards (R158). A double click shrinks it to
+  the edge. Sizes, places and what is closed are there again after a restart (R159). Everything around the panels has
+  the new look, text is cut at a panel's edge (R162), and Ctrl+0 or View > Reset Layout puts all back.
+- **Removed:** Stats (R98) and the script panel. View > Scripter goes back to the open script, full screen.
+- **Decided (Pichu):** a panel let go away from every box floats there. No Save Layout: the layout saves itself.
+- **Also decided:** the layout belongs to the user and not to the project (`editor_prefs.ron`). It is in the pictures'
+  units, so it fits every interface scale. A key or View line first brings a panel behind another tab forward, and
+  closes it the next time. F4 is the Palette, and B still works, until 1-16 settles the shortcuts.
+- **Found on the way:** a press on an empty part of a panel, moved over the map, painted on it (fixed). Some drops did
+  nothing on a 74 Hz screen: the engine loses "just let go" in frames without a step. Fixed for panels; the map's
+  rectangle, copy and cut, and the graph, still rely on it: R195, for 1-16.
+- **Checked:** 939 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings (86 before and
+  after). Seven parts broken on purpose, one at a time: each makes a test fail. On Windows, by screenshot, on a copy of the RPG:
+  drag, drop, float, shrink, right-click menu, restart, reset, scales 1.5, 2 and 3, F5. An idle editor uses at most 3% of one
+  processor core. **Linux was not tested.**
+- **Differences from the pictures** (01, 29, 30; at scale 1.5 titles, gaps and strips are on the same pixels):
+  1. The letters are 3% narrower, as in 1-11.
+  2. The insides of Hierarchy, Palette, Files and Console, and the bars at the top and bottom, are the old ones until
+     1-16. The bars are 20 units higher at the usual scale, so panels start lower there.
+  3. The bottom is 240 high and not 176: the old Files rows are higher, and only two would fit. Set it to 176 in 1-16
+     (`Sizes::default`, `panel/arrange.rs`).
+  4. All boxes are shown, also "above" and "as a tab"; 30 shows one per side. The panel under them is faded, so that
+     the words can be read. The bottom box is in the middle of the map.
+  5. The dragged panel is not see-through. The panel's own place stays, empty, until it is dropped.
+  6. The right-click menu has the old look and no line between its parts. Lines that would do nothing are left out.
+  7. Not there yet: Watch (5-10), the top tabs and the layer list (1-16).
+- **Try by hand** (also in the checklist, section 9, "Step 1-13"):
+  1. Drag every panel to the left, the right and the bottom, and let one go over the map.
+  2. Double-click a title, then click the name at the edge.
+  3. Change the layout, close the editor and open it again. Then Ctrl+0.
+  4. Press Escape while dragging a panel.
+- **Not done:** nothing. R193's tutorial pictures now differ more (Palette on the left); they wait for 1-17.
+- **Next chat should know:** 1-15 is next. Never ask `left_just_released` in the editor: ask whether the button is
+  still down (R195). Layouts are kept by page, only "map" so far: a new page adds its own name in
+  `theme_loader.rs`. What a panel draws goes in `impl_render/contents.rs`, which already cuts it off.
+
 ### 1-11 The UI kit and the Inspector, 2026-12-23, done
 
 - **Changed:** `bristlebit::kit` has every part that 1-13 to 1-18 need, and the test page `cargo run --example

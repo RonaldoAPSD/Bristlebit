@@ -181,10 +181,7 @@ fn r70_switching_levels_keeps_the_active_theme_fonts_and_prefs() {
         .expect("seed level must save");
 
     let mut store = PrefsStore::File(dir.join("editor_prefs.ron"));
-    store.save(&EditorPrefs {
-        ui_scale: UiScaleChoice::Fixed(3),
-        theme: "bristle-clean".to_string(),
-    });
+    store.save(&EditorPrefs { ui_scale: UiScaleChoice::Fixed(3), ..EditorPrefs::default() });
 
     let current_path = dir.join("current.level").to_string_lossy().into_owned();
     let state = EditorState::new(&current_path).with_prefs(store);

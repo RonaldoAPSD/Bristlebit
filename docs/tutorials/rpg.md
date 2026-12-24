@@ -108,8 +108,8 @@ the names you already gave.
 
 ## 3. Paint the town
 
-Open the palette with **B** (or **View > Palette**). Pick a region's entry,
-then a tool from the **Tools** menu:
+Pick a region's entry in the palette (**F4** shows it if you closed it), then
+a tool from the **Tools** menu:
 
 - **Paint:** click or drag.
 - **Rect:** drag a rectangle.
@@ -127,7 +127,7 @@ There are three layers (the **Layers** menu, or keys 1-3):
 - **Foreground:** drawn over everything, including the hero.
 
 To make something block movement, select its palette entry, click
-**[ Edit ]** and tick **Solid**. The demo makes the trees, roofs, walls,
+**[Edit]** and tick **Solid**. The demo makes the trees, roofs, walls,
 windows, fences, the well, barrels and bushes solid. Paths, grass and the
 house doors stay walkable.
 

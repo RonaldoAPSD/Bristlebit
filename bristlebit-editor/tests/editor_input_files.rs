@@ -34,12 +34,9 @@ fn clicking_a_rhai_file_in_the_file_browser_opens_the_fullscreen_script_editor()
     let mut h = EditorHarness::new();
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
 
-    // The File Browser is visible by default (7D layout default: tabbed
-    // with Console at the bottom) — no toggle needed, but Console is the
-    // initially active bottom tab, so FileBrowser's own tab must still be
-    // selected before its rows render (see `select_dock_tab`'s own doc
-    // comment). Only one file exists at the project root, so it's row 0.
-    assert!(h.state.panels().visible(bristlebit_editor::editor::panel::PanelId::FileBrowser));
+    // Files is open from the start. Only one file exists at the project
+    // root, so it's row 0.
+    assert!(h.state.panels().get(bristlebit_editor::editor::panel::PanelId::FileBrowser).open);
     select_dock_tab(&mut h, bristlebit_editor::editor::panel::PanelId::FileBrowser);
     let row_rect = h
         .state

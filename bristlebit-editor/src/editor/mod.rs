@@ -60,7 +60,7 @@ pub enum PaletteField {
 /// R14 (7A-2, docs/bristlebit-master-plan.md): the seed of the fuller
 /// `EditorMode` enum 7C-4 (master plan §5.3) replaced the boolean-soup
 /// dispatch with. Stayed a *derived* value, computed in `focus()` below
-/// from `mode`/`focused_panel`, rather than becoming a third piece of
+/// from `mode`, rather than becoming a third piece of
 /// stored state to keep in sync — exactly what its own original comment
 /// here predicted 7C-4 could do without touching any `focus()` call site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +68,7 @@ pub(crate) enum EditorFocus {
     /// Nothing has exclusive keyboard focus — panels, canvas tools, and
     /// global shortcuts all apply normally.
     Canvas,
-    /// The script editor (fullscreen or docked) owns the keyboard — global
+    /// The script editor owns the keyboard — global
     /// shortcuts must not fire while it does (R14: typing 's' used to save,
     /// 'f' used to switch tools, etc., instead of being typed).
     ScriptPanel,
@@ -316,6 +316,10 @@ pub struct EditorState {
     pub(super) pan_anchor: Option<(usize, usize, i32, i32)>,
     pub(super) scroll_repeat: u32,
     pub(super) panels: PanelManager,
+    /// The title, tab or gap the mouse is on, which is drawn lit (`find_hot`).
+    pub(super) hot: Option<ui::WidgetId>,
+    /// The title pressed last and when, to know a double click.
+    pub(super) title_pressed: Option<(PanelId, f32)>,
     /// One render pass's worth of interactive-widget hit rects (Phase 7
     /// Part 1d, docs/bristlebit-phase7-plan.md) — see `ui/frame.rs`'s header
     /// comment. Rebuilt every `handle_render` call; read by the FOLLOWING
@@ -333,7 +337,6 @@ pub struct EditorState {
     /// again"): one field, not a second `theme_font` alongside it. Also
     /// reassigned by `switch_theme` (7D-4) when the theme changes at runtime.
     pub(super) font: Box<dyn Font>,
-    pub(super) focused_panel: Option<PanelId>,
     pub(super) show_physics: bool,
     pub(super) show_help: bool,
     pub(super) active_menu: Option<MenuKind>,
@@ -372,10 +375,9 @@ pub struct EditorState {
     /// hit-test goes through `canvas_view`, which carries it.
     pub(super) world_cell: (f32, f32),
     /// The UI kit (step 1-11): the Inspector is made of it. `kit_space` is its
-    /// scale, and `kit_fitted_to` the interface scale that was worked out for.
+    /// scale.
     pub(super) kit: bristlebit::kit::KitState,
     pub(super) kit_space: UiSpace,
-    pub(super) kit_fitted_to: f32,
     pub(super) inspector_memory: ui::Memory,
     /// The field of the Inspector that is typed in, and whose it is.
     pub(super) inspector_typing: Option<(bristlebit::kit::Id, InspTarget, ui::InspectorField)>,
@@ -390,23 +392,6 @@ pub struct EditorState {
 const DEFAULT_LEVEL_W: usize = 32;
 const DEFAULT_LEVEL_H: usize = 20;
 
-/// Placeholder point-space screen size for `PanelManager` at construction
-/// time, before a real window (and so a real `renderer.pixel_width`/
-/// `height`) exists — `EditorState::new` takes only a save path, not a
-/// `&Renderer` (Phase 7 Part 1e, docs/bristlebit-phase7-plan.md, E6). Not a
-/// guess at the actual viewport size: `handle_render`'s very first line
-/// unconditionally calls `self.panels.apply_layout(renderer.pixel_width,
-/// renderer.pixel_height, ...)` before any drawing happens — so whatever
-/// this constant is set to is never itself visible on screen. `640x384`
-/// (7D-3, master plan §5.4 — was `80x24` CELLS, i.e. these exact same
-/// numbers times `CELL_W`/`CELL_H`) carries no meaning beyond "some
-/// placeholder terminal-shaped size," same as before. (7C-3, master plan
-/// §5.3, E4: `Layout`, which this comment used to also cite, no longer
-/// exists — `PanelManager` alone now owns both panel geometry and the
-/// overall screen size, see its own `screen_size_pt`.)
-const PLACEHOLDER_SCREEN_W: f32 = 640.0;
-const PLACEHOLDER_SCREEN_H: f32 = 384.0;
-
 impl EditorState {
     pub fn new(save_path: &str) -> Self {
         // `1.0` (7D-3, master plan §5.4): no real window/`UiSpace` exists yet
@@ -415,7 +400,6 @@ impl EditorState {
         // re-derives these at the real scale on the first actual draw.
         let (theme, theme_chrome_tex, theme_font, theme_code_font) =
             load_editor_theme_named(DEFAULT_THEME, 1.0);
-        let placeholder_metrics = ui::ChromeMetrics::from_theme(&theme);
         let palette = TilePalette::default_palette();
         EditorState {
             theme,
@@ -494,14 +478,11 @@ impl EditorState {
             ignore_drag: false,
             pan_anchor: None,
             scroll_repeat: 0,
-            panels: PanelManager::new(
-                PLACEHOLDER_SCREEN_W,
-                PLACEHOLDER_SCREEN_H,
-                &placeholder_metrics,
-            ),
+            panels: PanelManager::new(),
+            hot: None,
+            title_pressed: None,
             ui_frame: UiFrame::new(),
             font: theme_font,
-            focused_panel: None,
             show_physics: false,
             show_help: false,
             active_menu: None,
@@ -523,7 +504,6 @@ impl EditorState {
             world_cell: bristlebit::project::PlaySettings::default().world_cell_px(),
             kit: Default::default(),
             kit_space: UiSpace::identity((0.0, 0.0)),
-            kit_fitted_to: 0.0,
             inspector_memory: Default::default(),
             inspector_typing: None,
             project_levels: Vec::new(),
@@ -627,26 +607,11 @@ impl EditorState {
     /// R14 (7A-2, docs/bristlebit-master-plan.md) — see `EditorFocus`'s own
     /// doc comment for why this is derived rather than a stored field.
     pub(crate) fn focus(&self) -> EditorFocus {
-        if matches!(self.mode, EditorMode::Script) || self.docked_script_has_keyboard() {
+        if matches!(self.mode, EditorMode::Script) {
             EditorFocus::ScriptPanel
         } else {
             EditorFocus::Canvas
         }
-    }
-
-    /// Whether typing goes to the docked script panel. It has to have been
-    /// clicked, still be on screen rather than closed or behind another tab
-    /// (R157), and have no dialog or prompt open over it.
-    pub(crate) fn docked_script_has_keyboard(&self) -> bool {
-        self.focused_panel == Some(PanelId::ScriptEditor)
-            && self.panels.is_drawn(PanelId::ScriptEditor)
-            && matches!(
-                self.mode,
-                EditorMode::Paint(_)
-                    | EditorMode::Inspect
-                    | EditorMode::Select { .. }
-                    | EditorMode::Paste
-            )
     }
 
     pub fn new_from_result(result: bristlebit::project::StartResult) -> Result<Self, String> {
@@ -694,6 +659,7 @@ impl EditorState {
 impl GameState for EditorState {
     fn update(&mut self, ctx: UpdateContext) {
         self.handle_update(ctx);
+        self.remember_layout();
     }
     fn render(&mut self, ctx: RenderContext) {
         self.handle_render(ctx);
@@ -723,6 +689,9 @@ impl GameState for EditorState {
     /// R124: "Save before closing?" when anything is unsaved.
     fn close_requested(&mut self) -> bool {
         self.enter_typed_text();
+        // A panel being dragged stays where it was: the button will be let go
+        // on the question.
+        self.panels.cancel_drag();
         !self.ask_to_save(questions::AfterSave::CloseWindow)
     }
 

@@ -38,16 +38,27 @@
 
 use super::rect::UiRect;
 use super::types::{HierarchySelection, MenuKind, PanelId};
+use crate::editor::panel::Gap;
 use crate::editor::PaletteField;
 
 /// Identifies one interactive chrome element a frame's draw pass registered
 /// a hit rect for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WidgetId {
+    /// All of a panel, pushed before everything in it. Without it, a click on
+    /// an empty spot of a floating panel would find the panel underneath.
+    PanelBody(PanelId),
     TitleBar(PanelId),
     CloseBtn(PanelId),
+    /// The lower right corner of a floating panel, which makes it bigger.
     ResizeHandle(PanelId),
     Tab(PanelId),
+    /// The name of a panel that is shrunk to the edge.
+    EdgeTab(PanelId),
+    /// The strip those names are in.
+    EdgeStrip,
+    /// The gap between two areas, which moves.
+    Gap(Gap),
     /// The top menu bar's own full-width strip — pushed BEFORE the
     /// individual `MenuLabel`s (7D-3, docs/bristlebit-master-plan.md §5.4),
     /// so `UiFrame::hit`'s reverse search still finds a label first when
@@ -251,16 +262,25 @@ pub struct UiHit {
 #[derive(Default)]
 pub struct UiFrame {
     hits: Vec<UiHit>,
+    /// What is drawn now is cut off outside this, and so are its hit rects.
+    clip: Option<UiRect>,
 }
 
 impl UiFrame {
     pub fn new() -> Self {
-        UiFrame { hits: Vec::new() }
+        UiFrame::default()
     }
 
     /// Call once at the very start of a render pass, before any drawing.
     pub fn clear(&mut self) {
         self.hits.clear();
+        self.clip = None;
+    }
+
+    /// Set together with the painter's own clip: what is not on the screen
+    /// cannot be clicked either (R162).
+    pub fn clip(&mut self, to: Option<UiRect>) {
+        self.clip = to;
     }
 
     /// Register `rect` as `id`'s hit target. Call this at the exact point
@@ -268,13 +288,24 @@ impl UiFrame {
     /// — never a value recomputed independently. That discipline is the
     /// entire point of this type; see this module's header comment.
     pub fn push(&mut self, id: WidgetId, rect: UiRect) {
+        let rect = match self.clip {
+            None => rect,
+            Some(c) => {
+                let (x, y) = (rect.x.max(c.x), rect.y.max(c.y));
+                let (w, h) = (rect.right().min(c.right()) - x, rect.bottom().min(c.bottom()) - y);
+                if w <= 0.0 || h <= 0.0 {
+                    return;
+                }
+                UiRect::new(x, y, w, h)
+            }
+        };
         self.hits.push(UiHit { id, rect });
     }
 
     /// The topmost widget at pixel `(px, py)`, or `None`. Hits are pushed
     /// in draw order (back-to-front — panels are drawn via
     /// `PanelManager::in_draw_order`, lowest z first, and a panel's own
-    /// sub-widgets are pushed in the order `draw_panel_chrome` draws them),
+    /// sub-widgets are pushed in the order they are drawn),
     /// so the LAST push containing the point is the topmost. This is also
     /// how a more specific widget nested inside a broader one (the close
     /// button sitting inside the title bar's own row) wins: as long as the
@@ -335,8 +366,8 @@ mod tests {
         // (higher z, per PanelManager::in_draw_order) must win.
         let mut frame = UiFrame::new();
         frame.push(WidgetId::TitleBar(PanelId::Console), UiRect::new(0.0, 0.0, 50.0, 20.0));
-        frame.push(WidgetId::TitleBar(PanelId::Stats), UiRect::new(0.0, 0.0, 50.0, 20.0));
-        assert_eq!(frame.hit(10.0, 10.0), Some(WidgetId::TitleBar(PanelId::Stats)));
+        frame.push(WidgetId::TitleBar(PanelId::Palette), UiRect::new(0.0, 0.0, 50.0, 20.0));
+        assert_eq!(frame.hit(10.0, 10.0), Some(WidgetId::TitleBar(PanelId::Palette)));
     }
 
     #[test]

@@ -114,8 +114,7 @@ fn imported_entries_draw_as_thumbnails_and_paint_sprite_tiles_onto_the_canvas() 
     name_both_cells(&mut h);
     click_widget(&mut h, WidgetId::ImporterImport);
 
-    // Palette open: every sprite entry's row shows an image, inside its row.
-    h.key(Key::B);
+    // In the Palette, every sprite entry's row shows an image, inside its row.
     h.frame();
     h.start_recording();
     h.frame();
@@ -152,7 +151,6 @@ fn imported_entries_draw_as_thumbnails_and_paint_sprite_tiles_onto_the_canvas() 
         .find(|&i| h.state.ui_frame().rect_of(WidgetId::PaletteRow(i)).is_some())
         .unwrap();
     click_widget(&mut h, WidgetId::PaletteRow(last));
-    h.key(Key::B); // close the palette so it isn't over the canvas
     h.frame();
     let (px, py) = canvas_pixel_for_grid(&h, 3, 3);
     h.click(px, py);

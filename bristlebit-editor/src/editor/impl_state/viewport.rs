@@ -51,8 +51,7 @@ impl EditorState {
         }
 
         // 2. Localize to viewport content space (logical pixels).
-        let metrics = super::super::ui::ChromeMetrics::from_theme(&self.theme);
-        let viewport_pt = self.panels.viewport().content_rect(&metrics);
+        let viewport_pt = self.panels.viewport().content_rect();
         if !viewport_pt.contains(px, py) {
             return None;
         }
@@ -80,8 +79,7 @@ impl EditorState {
         // to logical before dividing by the logical-pixel world cell (Step
         // 9-5: `world_cell`, 8×16 unless the project sets it), same
         // reasoning as `mouse_to_grid` above.
-        let metrics = super::super::ui::ChromeMetrics::from_theme(&self.theme);
-        let viewport_pt = self.panels.viewport().content_rect(&metrics);
+        let viewport_pt = self.panels.viewport().content_rect();
         let viewport = self.ui_space.rect_to_logical(viewport_pt.into());
         (viewport.w / self.world_cell.0, viewport.h / self.world_cell.1)
     }

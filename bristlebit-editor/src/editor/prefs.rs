@@ -12,7 +12,9 @@
 // `EditorState` through that path. A test that wants to exercise the
 // FILE-backed store constructs `PrefsStore::File(some_temp_path)` directly.
 
+use super::panel::SavedLayout;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 /// The editor's UI-scale preference (7D-3, docs/bristlebit-master-plan.md
@@ -109,6 +111,9 @@ impl UiScaleChoice {
 pub struct EditorPrefs {
     pub ui_scale: UiScaleChoice,
     pub theme: String,
+    /// Where the panels are, by the page they belong to. Only "map" so far:
+    /// each other page gets its own with the step that adds it.
+    pub layouts: BTreeMap<String, SavedLayout>,
 }
 
 impl Default for EditorPrefs {
@@ -116,6 +121,7 @@ impl Default for EditorPrefs {
         EditorPrefs {
             ui_scale: UiScaleChoice::default(),
             theme: super::theme_loader::DEFAULT_THEME.to_string(),
+            layouts: BTreeMap::new(),
         }
     }
 }
@@ -315,8 +321,7 @@ mod tests {
         let path = dir.join("editor_prefs.ron");
         let mut store = PrefsStore::File(path.clone());
 
-        let prefs =
-            EditorPrefs { ui_scale: UiScaleChoice::Fixed(3), theme: "bristle-clean".to_string() };
+        let prefs = EditorPrefs { ui_scale: UiScaleChoice::Fixed(3), ..EditorPrefs::default() };
         store.save(&prefs);
         assert_eq!(store.load(), prefs);
 

@@ -331,14 +331,14 @@ fn redo_stack_clears_after_a_new_edit() {
 
 #[test]
 fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
-    use crate::editor::panel::PanelId;
     use crate::editor::ui::{ChromeMetrics, ScriptLayout};
 
     let mut editor = EditorState::new("unused.level");
     editor.script_path = Some("test.rhai".to_string());
     editor.script_buffer = vec!["a\u{e9}".to_string()]; // "aé": 2 chars, 3 bytes
     editor.script_cursor = (0, 0);
-    editor.focused_panel = Some(PanelId::ScriptEditor);
+    editor.mode = EditorMode::Script;
+    editor.ui_space = bristlebit::renderer::UiSpace::identity((640.0, 384.0));
 
     let mut input = bristlebit::input::InputManager::new();
     let mut mouse = bristlebit::mouse::MouseState::new();
@@ -347,10 +347,9 @@ fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
     // the line's BYTE length (3), not its character count (2). Layout
     // coordinates now, not raw cells (7D-3, master plan §5.4, checkpoint
     // 5) — the SAME `ScriptLayout` `handle_script_mode_input` itself
-    // computes from the panel's real content rect.
+    // computes from the window's size.
     let metrics = ChromeMetrics::from_theme(&editor.theme);
-    let content: bristlebit_sim::math::Rect =
-        editor.panels.get(PanelId::ScriptEditor).content_rect(&metrics).into();
+    let content = metrics.script_fullscreen_rect(640.0, 384.0);
     let layout =
         ScriptLayout::compute(&editor.theme, editor.code_font.as_mut(), content, 1, false, false);
     mouse.pixel_x = layout.line_x + 5.0 * layout.char_w;

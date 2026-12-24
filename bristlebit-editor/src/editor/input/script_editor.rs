@@ -1,6 +1,5 @@
 // editor/input/script_editor.rs — Typing logic for the in-engine script editor.
 
-use super::super::panel::PanelId;
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState, ScriptEditGroup};
 use bristlebit::input::Key;
@@ -293,10 +292,6 @@ impl EditorState {
         input: &mut bristlebit::input::InputManager,
         mouse: &bristlebit::mouse::MouseState,
     ) {
-        let fullscreen = matches!(self.mode, EditorMode::Script);
-        if self.focused_panel != Some(PanelId::ScriptEditor) && !fullscreen {
-            return;
-        }
         if self.script_path.is_none() {
             return;
         }
@@ -323,19 +318,12 @@ impl EditorState {
 
         // R67/R68 (§3 in the master plan): the same `ScriptLayout` (and the
         // same `metrics`/content-rect inputs `draw_script_editor` used to
-        // draw the previous frame) both the docked-focused path here and
-        // the first-click path (`input/panels/file_and_script.rs`'s
-        // `handle_script_editor_click`) now compute their hit-test from —
-        // no more independent `gutter_w = 4` literal, no more a hscroll-
-        // blind column formula, no more a wheel step that disagreed
-        // between the two paths.
+        // draw the previous frame) is what the hit-test here is computed from:
+        // no more independent `gutter_w = 4` literal, and no more a
+        // hscroll-blind column formula.
         let metrics = super::super::ui::ChromeMetrics::from_theme(&self.theme);
         let (sw, sh) = self.ui_space.screen_pt();
-        let content: bristlebit_sim::math::Rect = if fullscreen {
-            metrics.script_fullscreen_rect(sw, sh)
-        } else {
-            self.panels.get(PanelId::ScriptEditor).content_rect(&metrics).into()
-        };
+        let content = metrics.script_fullscreen_rect(sw, sh);
         let has_error = self.script_error().is_some();
         let layout = super::super::ui::ScriptLayout::compute(
             &self.theme,
@@ -351,9 +339,7 @@ impl EditorState {
 
         // ── Mouse Interaction (Click & Scroll) ────────────────────────────────
         if mouse.in_bounds {
-            // 1. Mouse Wheel Scroll — a 2-row step, matching the first-click
-            // path's own step now that both read the same `ScriptLayout`
-            // (R67: the two used to disagree, 2 rows here vs 1 there).
+            // 1. Mouse Wheel Scroll — a 2-row step.
             if mouse.wheel_y != 0.0 {
                 let delta = if mouse.wheel_y > 0.0 { -2i32 } else { 2i32 };
                 let max_scroll = self.script_buffer.len().saturating_sub(layout.visible_rows);
@@ -388,15 +374,7 @@ impl EditorState {
 
         // ── Navigation ────────────────────────────────────────────────────────
         if input.just_pressed(Key::Escape) {
-            // Only leave `Script` mode if that's actually what's active —
-            // the docked (non-fullscreen) panel merely having keyboard
-            // focus doesn't touch `mode` at all (see `EditorMode::Script`'s
-            // own doc comment), so Escape there is a no-op here, matching
-            // the original's own harmless `script_mode = false` when it
-            // was already `false`.
-            if fullscreen {
-                self.mode = EditorMode::Paint(ToolKind::Paint);
-            }
+            self.mode = EditorMode::Paint(ToolKind::Paint);
             return;
         }
 

@@ -38,13 +38,17 @@ Press **S** to save. The level is `Projects/CoinGrab/main.level`.
 - **The menu bar** (top): File, Edit, Level, View, Tools, Layers, Theme.
 - **Hierarchy** (left) lists the level's entities. There's one so far:
   the Player.
+- **Palette** (under it) holds the tiles you paint with.
 - **Inspector** (right) shows whatever is under the mouse, or what you
   selected. Hover a wall to see its glyph, colours and the **Solid** box.
   Click a part's name, such as **Look** or **Script**, to fold or unfold it.
-- **Console** and **Files** (bottom): messages and errors, and the
-  project's files.
+- **Files** and **Console** (bottom): the project's files, and messages and
+  errors. Click a tab to see the other one.
 - **The status bar** (bottom line): the mouse position in cells and the
   current layer.
+
+You can drag a panel by its title to another side, and drag the gaps between
+them. **Ctrl+0** puts everything back.
 
 A few keys to know:
 
@@ -52,17 +56,17 @@ A few keys to know:
 |---|---|
 | **S** | save the level |
 | **U** / **R** | undo / redo |
-| **B** | show or hide the palette |
+| **F4** | show or hide the palette |
+| **Ctrl+0** | put the panels back in their places |
 | **1**, **2**, **3** | the Background, Main or Foreground layer |
 | **F5** | play the level |
 
 ## 3. A coin in the palette
 
-The **palette** holds the tiles you paint with. Press **B** to open it.
-It already has Wall, Floor and a few others. Add a coin:
+The **palette** holds the tiles you paint with. It already has Wall, Floor and a few others. Add a coin:
 
-1. Click **[ + New ]**. A `New Item` entry appears at the bottom.
-2. With it selected, click **[ Edit ]**.
+1. Click **[+New]**. A `New Item` entry appears at the bottom.
+2. With it selected, click **[Edit]**.
 3. Click the **Name** field, delete `New Item`, and type `Coin`.
 4. Click the **Glyph** field and type `o`.
 5. Tick **Trigger**. A trigger tile doesn't block movement; it reports
@@ -77,8 +81,7 @@ Click **[ Save & Close ]**. The palette is saved in the project
 
 ## 4. Paint
 
-With **Coin** selected in the palette, press **B** to close the palette.
-Press **3** for the Foreground layer, then click five floor cells to put a
+With **Coin** selected in the palette, press **3** for the Foreground layer, then click five floor cells to put a
 coin on each.
 
 Layers stack: **Background** at the bottom, then **Main**, then

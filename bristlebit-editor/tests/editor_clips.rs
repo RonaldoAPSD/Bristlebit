@@ -145,14 +145,12 @@ fn a_clip_is_built_from_sheet_regions_saved_scrubbed_and_painted_as_an_animated_
     assert!(!matches!(h.state.mode(), EditorMode::ClipEditor));
 
     // Paint with it: select the entry (last palette row), click a cell.
-    h.key(Key::B);
     h.frame();
     let last = (0..h.state.palette_layout_len())
         .rev()
         .find(|&i| h.state.ui_frame().rect_of(WidgetId::PaletteRow(i)).is_some())
         .unwrap();
     click_widget(&mut h, WidgetId::PaletteRow(last));
-    h.key(Key::B);
     h.frame();
     let (px, py) = canvas_pixel_for_grid(&h, 4, 4);
     h.click(px, py);

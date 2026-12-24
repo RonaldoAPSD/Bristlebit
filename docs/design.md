@@ -219,7 +219,7 @@ Three design rules make events dependable:
 
 The engine has its own small set of UI parts, `bristlebit::kit`, shared by the editor and by games (step 1-11). It adds no new libraries: it builds on `UiPainter`, which draws text, images and framed panels in the `bristlebit` crate.
 
-One call places a control, draws it and reports what the user did. The editor's older panels still have three pieces of code in different files for that. The Inspector is the first one rebuilt; steps 1-13 to 1-18 do the rest. `cargo run --example ui_kit` shows every part, and its first page is picture 04.
+One call places a control, draws it and reports what the user did. The insides of the editor's older panels still have three pieces of code in different files for that. The Inspector (1-11) and everything around the panels (1-13) are rebuilt; steps 1-16 to 1-18 do the rest. `cargo run --example ui_kit` shows every part, and its first page is picture 04.
 
 **How it is used.** The host keeps one `KitState`. Every update step it hands over what was pressed (`waiting.gather`). While drawing it calls `begin`, then the parts, then `finish`, which draws lists and windows over everything else. An answer comes while drawing, so a host that keeps an undo history takes the answers in the next update step, as the Inspector does with `Answers`.
 
@@ -258,22 +258,24 @@ Each panel has one job, and each job has one panel. There are six, in fixed plac
 | Bottom | Things to look up | Files, Console, Watch |
 | Right | What you picked | Inspector |
 
-Watch is new: switches, variables, speed and turns while the game runs. The Commands and Nodes lists are the Palette with other contents, not extra panels. In the Data tab, the left side holds the tables and their rows.
+Built in step 1-13 (`bristlebit-editor/src/editor/panel/`), except Watch (5-10). Watch is new: switches, variables, speed and turns while the game runs. The Commands and Nodes lists are the Palette with other contents, not extra panels. In the Data tab, the left side holds the tables and their rows.
 
 What goes away:
 
-- **Stats.** It counts tiles by tag, so tiles with no tag all show the same number.
-- **The Script Editor panel, and the palette, tileset, clip and project dialogs.** They become tabs in the middle, or part of the Inspector. A script opens only in the Script tab, never beside the map.
+- **Stats.** It counted tiles by tag, so tiles with no tag all showed the same number. Gone since 1-13.
+- **The Script Editor panel** (gone since 1-13), **and the palette, tileset, clip and project dialogs.** They become tabs in the middle, or part of the Inspector. A script opens only in the Script tab, never beside the map.
 - **Pop-up text boxes.** Values are typed in the row itself.
 - **The Layers and Theme menus.** Layers move to the tool strip, and themes to Editor Settings.
 
 Rules for the panel system:
 
 1. **Only a panel you can see takes the keyboard, the mouse or the wheel.** One function answers "which panel is here", and it uses the panels that were drawn.
-2. **A side can hold two panels stacked, or several as tabs.** Today it can only hold tabs.
-3. **A dropped panel becomes the visible one.** A preview shows where it will land before you let go.
+2. **A side can hold two panels stacked, or several as tabs.** The bottom holds tabs.
+3. **A dropped panel becomes the visible one.** Boxes show where it can land before you let go. Away from every box, it floats.
 4. **Text is always cut at the panel's edge, and every list scrolls.**
-5. **The layout is saved for each tab.** Reset Layout puts it back.
+5. **The layout is saved for each tab.** Reset Layout puts it back. It is saved by itself after every change, in the user's preferences and not in the project, so there is no Save Layout.
+6. **A panel keeps its place** while it floats, is shrunk to the edge or is closed, so it always has somewhere to go back to.
+7. **A press that starts on a panel never reaches the map**, also when the mouse is moved there.
 
 ## Online play
 
@@ -409,7 +411,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 
 - Anything that destroys work asks first: `ask_to_save` for unsaved changes, `request_level_name` for a name in use.
 - Levels, scripts, palettes, clips, tilesets, settings and saves are written with `files::write_file`, so a crash part-way keeps the old file. Copied images and exported games are not.
-- Clicks, focus and the wheel go to the panel `PanelManager::panel_at` names, which is always one the user can see.
+- Clicks and the wheel go to the panel `PanelManager::panel_at` names, which is always one the user can see.
 - Clicks on menus and panels never reach the canvas.
 - Panels never draw over open menus.
 - Every clickable thing is registered when it is drawn (`UiFrame`).

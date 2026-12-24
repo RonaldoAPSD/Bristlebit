@@ -1,14 +1,10 @@
-// editor/input/panels/file_and_script.rs — File Browser and Script Editor
-// panel clicks (scroll, navigate, open a file/script). Split out of the
-// single `input/panels.rs` in Phase 7 Part 1f (docs/bristlebit-phase7-plan.md)
-// — see `mod.rs`'s header comment for the split's overall shape and the
-// `bool` "did this section consume the input" convention every extracted
-// section follows.
+// editor/input/panels/files.rs — clicks in the Files panel: scroll, navigate,
+// open a file. See `mod.rs`'s header comment for how it fits in, and for the
+// `bool` "did this section consume the input" every section returns.
 
 use super::super::super::panel::PanelId;
 use super::super::super::questions::AfterSave;
 use super::super::super::ui::ChromeMetrics;
-use super::super::super::ui::ScriptLayout;
 use super::super::super::ui::WidgetId;
 use super::super::super::EditorState;
 
@@ -35,7 +31,7 @@ impl EditorState {
                 // here with that exact same formula, from the same pixel
                 // `content_rect`, so the wheel can always reach the last file.
                 let metrics = ChromeMetrics::from_theme(&self.theme);
-                let content = p.content_rect(&metrics);
+                let content = p.content_rect();
                 let max_visible =
                     ((content.h - metrics.row_h) / metrics.row_h).floor().max(0.0) as usize;
 
@@ -129,64 +125,6 @@ impl EditorState {
                         }
                         return true;
                     }
-                }
-            }
-        }
-        false
-    }
-
-    /// R67 (§3 in the master plan): reads the exact same `ScriptLayout`
-    /// (`ui/script_layout.rs`) the docked-focused path
-    /// (`input/script_editor.rs`'s `handle_script_mode_input`) and
-    /// `draw_script_editor` both use — was its own independent formula
-    /// with a fixed `gutter_w = 4` and no `hscroll` term at all, so a
-    /// click on a horizontally-scrolled line landed in the wrong column
-    /// here specifically (the FIRST click, before the panel has focus),
-    /// and the wheel stepped by 1 row instead of the focused path's 2.
-    pub(super) fn handle_script_editor_click(
-        &mut self,
-        mouse: &bristlebit::mouse::MouseState,
-    ) -> bool {
-        if mouse.in_bounds {
-            // 7D-3 checkpoint 7: logical -> points, same input choke point
-            // as `handle_file_browser_click` above — `ScriptLayout` (built
-            // from a points-space `content_rect`) needs a points-space
-            // pixel position too.
-            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            let p = self.panels.get(PanelId::ScriptEditor);
-            if self.panels.panel_at(px, py) == Some(PanelId::ScriptEditor) {
-                let metrics = ChromeMetrics::from_theme(&self.theme);
-                let content = p.content_rect(&metrics);
-                let has_error = self.script_error().is_some();
-                let layout = ScriptLayout::compute(
-                    &self.theme,
-                    self.code_font.as_mut(),
-                    content.into(),
-                    self.script_buffer.len(),
-                    has_error,
-                    false,
-                );
-
-                // Mouse wheel scroll — same 2-row step as the focused path.
-                if mouse.wheel_y != 0.0 {
-                    let delta = if mouse.wheel_y > 0.0 { -2i32 } else { 2i32 };
-                    let max_scroll = self.script_buffer.len().saturating_sub(layout.visible_rows);
-                    self.script_scroll =
-                        (self.script_scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
-                }
-
-                if mouse.left_just_pressed() {
-                    self.ignore_drag = true;
-                    if let Some((col, row)) = layout.hit(
-                        px,
-                        py,
-                        self.script_scroll,
-                        self.script_hscroll,
-                        &self.script_buffer,
-                    ) {
-                        self.script_cursor = (col, row);
-                    }
-                    return true;
                 }
             }
         }

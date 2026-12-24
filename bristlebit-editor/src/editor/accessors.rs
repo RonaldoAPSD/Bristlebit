@@ -8,7 +8,7 @@
 // while most of `EditorState`'s fields stay `pub(super)`.
 
 use super::grid::LevelGrid;
-use super::panel::{PanelId, PanelManager};
+use super::panel::PanelManager;
 use super::ui::{MenuKind, UiFrame};
 use super::{EditorFocus, EditorMode, EditorState};
 use bristlebit::renderer::UiSpace;
@@ -66,12 +66,8 @@ impl EditorState {
         &self.grid
     }
 
-    pub fn focused_panel(&self) -> Option<PanelId> {
-        self.focused_panel
-    }
-
     /// `true` when global shortcuts apply — `false` while the script
-    /// editor (fullscreen or docked-and-focused) owns the keyboard. A
+    /// editor owns the keyboard. A
     /// plain `bool` rather than exposing `EditorFocus` itself, which is
     /// `pub(crate)` (see its own doc comment) — this is the one bit of it
     /// a test actually needs.
@@ -120,6 +116,11 @@ impl EditorState {
 
     pub fn palette_tile_count(&self) -> usize {
         self.palette.tiles.len()
+    }
+
+    /// Which tile the brush paints.
+    pub fn palette_selected(&self) -> usize {
+        self.palette.selected
     }
 
     pub fn palette_tile(&self, idx: usize) -> &super::palette::TileDefinition {
@@ -220,8 +221,7 @@ impl EditorState {
     /// Whether the picture changes by itself right now. While it does not, no
     /// frames are drawn (`GameState::is_still`).
     pub fn is_moving(&self) -> bool {
-        let script_check_due = (matches!(self.mode, EditorMode::Script)
-            || self.docked_script_has_keyboard())
+        let script_check_due = matches!(self.mode, EditorMode::Script)
             && self.script_idle_timer <= super::input::script_editor::SCRIPT_IDLE_CHECK_FRAMES;
         self.save_message.is_some()
             || self.scroll != self.target_scroll

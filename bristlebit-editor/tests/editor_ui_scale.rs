@@ -26,10 +26,7 @@ use common::{
 /// `os_scale_factor` resolution (that gets its own dedicated test).
 fn harness_at(render_scale: u32, ui_scale: u8) -> EditorHarness {
     ensure_workspace_root_cwd();
-    let prefs = EditorPrefs {
-        ui_scale: UiScaleChoice::Fixed(ui_scale),
-        theme: "bristle-clean".to_string(),
-    };
+    let prefs = EditorPrefs { ui_scale: UiScaleChoice::Fixed(ui_scale), ..EditorPrefs::default() };
     let state = EditorState::new("harness.level").with_prefs(PrefsStore::InMemory(prefs));
     EditorHarness::with_state_and_display(
         state,

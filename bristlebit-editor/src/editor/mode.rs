@@ -127,10 +127,8 @@ pub enum EditorMode {
     /// one — was `placing_spawn: bool` and `placing_named_spawn:
     /// Option<String>`, two fields that were never both engaged at once.
     PlaceSpawn(Option<String>),
-    /// Fullscreen script editor. Was `script_mode: bool` — the *docked*
-    /// script panel merely having keyboard focus is a separate, narrower
-    /// concern (`EditorFocus`, below) that doesn't touch `mode` at all,
-    /// since normal editing stays available around it.
+    /// The script editor, which fills the window. Scripts open nowhere else:
+    /// there is no script panel beside the map.
     Script,
     Graph {
         gx: i32,

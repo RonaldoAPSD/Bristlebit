@@ -301,8 +301,8 @@ pub fn draw_palette_editor_modal(
     // Buttons at the bottom — R65: each is now its own `WidgetId`, sized to
     // its own measured label, instead of a fixed cell range
     // (`mx+2..mx+20`/`mx+22..mx+34`) `input/mod.rs` used to recompute
-    // independently. No themed "text-on-accent" role exists (same gap
-    // `chrome.rs`'s `draw_dock_tabs` comments on), so Save & Close stays
+    // independently. No themed "text-on-accent" role exists (see
+    // docs/bristlebit-theming.md, "Known gap"), so Save & Close stays
     // plain black-on-accent. Delete uses the theme's `Danger` role rather
     // than a literal red — this button really is a destructive action, so
     // it gets the semantic-color treatment, not decorative chrome.
@@ -661,9 +661,9 @@ pub fn draw_help_overlay(
     line(c3, 0, "VIEW", accent, painter, font);
     line(c3, 1, " Tab  Grid", fg, painter, font);
     line(c3, 2, " G    Physics", fg, painter, font);
-    line(c3, 3, " B    Palette", fg, painter, font);
+    line(c3, 3, " F4   Palette", fg, painter, font);
     line(c3, 4, " H    Hierarchy", fg, painter, font);
-    line(c3, 5, " `    Stats", fg, painter, font);
+    line(c3, 5, " Ctrl+0  Reset layout", fg, painter, font);
     line(c3, 6, " F1   Console", fg, painter, font);
     line(c3, 7, " F2   Inspector", fg, painter, font);
     line(c3, 9, "FILE", accent, painter, font);

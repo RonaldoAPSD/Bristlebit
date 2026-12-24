@@ -21,7 +21,6 @@ pub fn cells(font: &mut dyn bristlebit::renderer::Font, text: &str) -> usize {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DockSide {
-    None,
     Left,
     Right,
     Bottom,
@@ -36,8 +35,6 @@ pub enum PanelId {
     Palette,
     Inspector,
     Console,
-    Stats,
-    ScriptEditor,
     FileBrowser,
 }
 
@@ -50,10 +47,13 @@ pub enum ContextMenuAction {
     NewScript,
     NewFolder,
     DeleteFile(String),
-    // Tabs
-    CloseTab(PanelId),
-    CloseOthers(PanelId),
+    // A panel's title or tab
+    MoveTo(PanelId, DockSide),
     FloatPanel(PanelId),
+    ShrinkPanel(PanelId),
+    ClosePanel(PanelId),
+    CloseOthers(PanelId),
+    ReopenClosed,
     // Hierarchy
     FocusCamera(HierarchySelection),
     DuplicateEntity(HierarchySelection),
@@ -123,8 +123,6 @@ pub struct MenuState {
     pub show_hierarchy: bool,
     pub show_inspector: bool,
     pub show_console: bool,
-    pub show_stats: bool,
-    pub show_script_editor: bool,
     pub show_file_browser: bool,
     pub show_physics: bool,
     /// Meaningful only when `mode == EditorMode::Paint(_)` — which of the
@@ -165,8 +163,9 @@ pub enum ToolbarAction {
     ToggleInspector,
     ToggleConsole,
     TogglePalette,
-    ToggleStats,
-    ToggleScriptEditor,
+    /// Back to the script that is open, in the full-screen editor.
+    ShowScript,
+    ResetLayout,
     ToggleFileBrowser,
     TogglePhysics,
     ToggleHierarchy,

@@ -30,8 +30,7 @@ use bristlebit_sim::math::{Rect, Vec2};
 /// doesn't define that role (7D-1's own "no fabricated geometry"
 /// contract) — shared by every BOX-shaped modal below
 /// (`draw_text_input`/`draw_confirm_modal`/`draw_context_menu`) so none
-/// of them reimplements `draw_panel_chrome`'s own fallback logic
-/// (`panel/mod.rs`) a third time. `pub(super)` (rather than private) so
+/// of them has a fallback of its own. `pub(super)` (rather than private) so
 /// `modals.rs` — a sibling under `panels/`, theming its own box-shaped
 /// overlays — can reuse it instead of a third copy. Takes a pixel `Rect`
 /// directly now (docs/bristlebit-master-plan.md §5.4, the `UiRect::from_cells`
@@ -209,61 +208,6 @@ pub fn draw_status_bar(
     }
 }
 
-/// Draws the dock's tab strip and registers each tab's hit rect in `frame`
-/// at the exact cell span it was just drawn at (Phase 7 Part 1d,
-/// docs/bristlebit-phase7-plan.md) — see `ui/frame.rs`'s header comment for
-/// why this one function doing both is what closes defect E5 (tab hitboxes
-/// computed independently of tab drawing, in the removed
-/// `PanelManager::tab_at`/`find_tab_in_row`). Callers only invoke this when
-/// a dock actually has more than one panel (`docked.len() > 1`,
-/// `impl_render.rs`), so a single-panel dock registers no tab hit at all —
-/// fixing a real quirk the old independent hit-test had, where a
-/// single-panel dock's title row still claimed an invisible "tab" hitbox
-/// over its first `title.len()+2` cells even though no tab was ever drawn.
-pub fn draw_dock_tabs(
-    painter: &mut UiPainter,
-    font: &mut dyn Font,
-    theme: &Theme,
-    strip: Rect,
-    panels: &[(PanelId, &str)],
-    active: Option<PanelId>,
-    frame: &mut UiFrame,
-) {
-    if panels.is_empty() {
-        return;
-    }
-
-    let panel_bg = theme.role_color(PaletteRole::PanelBg);
-    let text_px = theme.font_sizes.body;
-    // Background for the tab bar
-    painter.fill(strip, panel_bg);
-
-    let gap = painter.measure(font, " ", text_px);
-    let mut cursor_x = strip.x;
-    for (id, title) in panels {
-        let is_active = Some(*id) == active;
-        // No themed "text-on-accent" role exists (7D-1's `PaletteRole` has
-        // no such variant) — plain black reads fine on the bright amber
-        // active-tab fill, matching how the close button/other
-        // bright-background chrome elsewhere already handles this gap.
-        let (fg, bg) = if is_active {
-            (Color::Black, theme.role_color(PaletteRole::Accent))
-        } else {
-            (theme.role_color(PaletteRole::TabInactive), panel_bg)
-        };
-
-        let label = format!(" {} ", title);
-        let label_w = painter.measure(font, &label, text_px);
-        if cursor_x + label_w > strip.x + strip.w {
-            break;
-        }
-
-        let tab_rect = Rect::new(cursor_x, strip.y, label_w, strip.h);
-        draw_row_px(painter, frame, font, WidgetId::Tab(*id), tab_rect, text_px, &label, fg, bg);
-        cursor_x += label_w + gap;
-    }
-}
-
 pub fn draw_text_input(
     painter: &mut UiPainter,
     font: &mut dyn Font,
@@ -416,8 +360,8 @@ pub fn draw_confirm_modal(
     // Buttons — 7C-1 (master plan §5.3): `draw_button_px` registers each
     // rect at the exact point it's drawn, replacing `input/modal.rs`'s
     // own independently-recomputed `yes_x`/`no_x`/`btn_y` (E5). No
-    // themed "text-on-accent" role exists (same gap `draw_dock_tabs`
-    // documents above), so YES stays plain black-on-accent.
+    // themed "text-on-accent" role exists (docs/bristlebit-theming.md,
+    // "Known gap"), so YES stays plain black-on-accent.
     let btn_y = my + 5.0 * row_h;
     let yes_label = " [ YES ] ";
     let no_label = " [ NO ]  ";
@@ -488,8 +432,8 @@ pub fn draw_context_menu(
     for (i, (label, _)) in menu.items.iter().enumerate() {
         let row_rect = Rect::new(mx, my + (i as f32 + 1.0) * row_h, mw, row_h);
         let is_selected = i == menu.selected;
-        // No themed "text-on-accent" role — see `draw_dock_tabs`'s own
-        // comment on this same gap.
+        // No themed "text-on-accent" role — see docs/bristlebit-theming.md,
+        // "Known gap".
         let (fg, bg) = if is_selected { (Color::Black, accent) } else { (text_fg, panel_bg) };
 
         let text = format!(" {} ", label);

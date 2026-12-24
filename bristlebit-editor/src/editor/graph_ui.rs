@@ -83,8 +83,8 @@ pub fn draw_node(
     let accent = theme.role_color(PaletteRole::Accent);
     let dim = theme.role_color(PaletteRole::TextDim);
 
-    // No themed "text-on-accent" role exists (same gap `chrome.rs`'s
-    // `draw_dock_tabs` comments on), so a selected node stays plain
+    // No themed "text-on-accent" role exists (docs/bristlebit-theming.md,
+    // "Known gap"), so a selected node stays plain
     // black-on-accent.
     let (title_fg, title_bg) = if selected {
         (Color::Black, accent)
@@ -314,8 +314,8 @@ pub fn draw_palette(
             break;
         }
         let real_idx = scroll + i;
-        // No themed "text-on-accent" role — same gap `chrome.rs`'s
-        // `draw_dock_tabs` comments on.
+        // No themed "text-on-accent" role — see docs/bristlebit-theming.md,
+        // "Known gap".
         let (fg, bg) = if real_idx == cursor {
             (Color::Black, accent)
         } else if entry.0.is_empty() {

@@ -117,12 +117,9 @@ fn open_folder(h: &mut EditorHarness, path: &[&str]) {
     }
 }
 
-/// Show the palette panel (B toggles it) so it can be a drop target.
+/// The palette panel is open from the start, and can be a drop target.
 fn show_palette(h: &mut EditorHarness) {
-    if h.state.ui_frame().rect_of(WidgetId::PaletteNewBtn).is_none() {
-        h.key(Key::B);
-        h.frame();
-    }
+    h.frame();
     assert!(h.state.ui_frame().rect_of(WidgetId::PaletteNewBtn).is_some(), "palette drawn");
 }
 

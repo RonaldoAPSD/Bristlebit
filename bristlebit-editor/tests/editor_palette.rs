@@ -26,7 +26,7 @@ use common::{ensure_workspace_root_cwd, EditorHarness};
 /// test.
 fn harness_at(render_scale: u32, ui_scale: UiScaleChoice) -> EditorHarness {
     ensure_workspace_root_cwd();
-    let prefs = EditorPrefs { ui_scale, theme: "bristle-clean".to_string() };
+    let prefs = EditorPrefs { ui_scale, ..EditorPrefs::default() };
     let state = EditorState::new("harness.level").with_prefs(PrefsStore::InMemory(prefs));
     EditorHarness::with_state_and_display(
         state,
@@ -50,9 +50,11 @@ fn contains(r: Rect, x: f32, y: f32) -> bool {
     x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
 }
 
+/// The Palette is open from the start. Without the Hierarchy above it, there is
+/// room for every tile at every scale.
 fn open_palette(h: &mut EditorHarness) {
     h.frame();
-    h.key(Key::B);
+    h.key(Key::H);
     h.frame();
 }
 

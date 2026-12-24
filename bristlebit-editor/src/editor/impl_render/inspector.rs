@@ -1,8 +1,8 @@
-// editor/impl_render/inspector.rs — the UI kit inside the editor: its one frame,
-// and the Inspector, which is the first panel made of it (step 1-11).
+// editor/impl_render/inspector.rs — the UI kit inside the editor, and the
+// Inspector, which is made of it (step 1-11).
 //
-// The other panels still have the old look and the old units, until steps 1-16
-// and 1-17. The kit's units are the pixels of the agreed pictures, and at the
+// The insides of the other panels still have the old look and the old units,
+// until steps 1-16 and 1-17. The kit's units are the pixels of the agreed pictures, and at the
 // usual scale two of them make one old unit. `kit_rect` goes from old to new.
 
 use bristlebit::kit::{Style, Ui};
@@ -10,38 +10,27 @@ use bristlebit::mouse::MouseState;
 use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
 use bristlebit_sim::math::Rect;
 
-use super::super::panel::{DockSide, PanelId};
+use super::super::panel::PanelId;
 use super::super::ui::{self, Choices, HierarchySelection, InspectorField, UiRect, WidgetId};
 use super::super::{EditorMode, EditorState, InspTarget};
 
-/// How wide the Inspector is in the pictures, with the gaps beside it.
-const WIDTH: f32 = 360.0;
-/// Between a panel and what is around it.
-const GAP: f32 = 8.0;
-const TITLE: f32 = 28.0;
-
 impl EditorState {
-    /// Sets the kit's scale, and gives the Inspector the width it has in the
-    /// pictures whenever that changes.
+    /// Sets the kit's scale.
     pub(super) fn fit_kit(&mut self, renderer: &dyn DrawSurface, ui_scale: f32) {
         // Never smaller than in the pictures: the letters could not be read.
         let scale = (ui_scale / 2.0).max(1.0);
         self.kit_space = UiSpace::from_surface(renderer, scale);
-        if self.kit_fitted_to != ui_scale {
-            self.kit_fitted_to = ui_scale;
-            self.panels.get_mut(PanelId::Inspector).rect.w = WIDTH * scale / ui_scale;
-        }
     }
 
     /// How many old units one of the kit's is.
-    fn kit_unit(&self) -> f32 {
+    pub(super) fn kit_unit(&self) -> f32 {
         self.kit_space.pt_to_logical() / self.ui_space.pt_to_logical()
     }
-    fn kit_rect(&self, r: UiRect) -> Rect {
+    pub(super) fn kit_rect(&self, r: UiRect) -> Rect {
         let k = self.kit_unit();
         Rect::new(r.x / k, r.y / k, r.w / k, r.h / k)
     }
-    fn to_ui_rect(&self, r: Rect) -> UiRect {
+    pub(super) fn to_ui_rect(&self, r: Rect) -> UiRect {
         let k = self.kit_unit();
         UiRect::new(r.x * k, r.y * k, r.w * k, r.h * k)
     }
@@ -61,7 +50,7 @@ impl EditorState {
 
     pub(super) fn begin_kit(&mut self, mouse: &MouseState) {
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-        let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_dragging();
+        let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_moving();
         let over = self.panels.panel_at(px, py) == Some(PanelId::Inspector);
         self.kit.begin(free && over);
     }
@@ -111,41 +100,11 @@ impl EditorState {
         }
     }
 
-    pub(super) fn draw_inspector_panel(&mut self, painter: &mut UiPainter) {
-        let panel = self.panels.get(PanelId::Inspector);
-        let (dock, mut all) = (panel.dock, self.kit_rect(panel.rect));
-        if dock != DockSide::None && self.panels.get_docked_panels(dock).len() > 1 {
-            // The tabs of the panels that share this side are drawn above it.
-            let bar = self.theme.metrics.row_h / self.kit_unit();
-            all = Rect::new(all.x, all.y + bar, all.w, (all.h - bar).max(0.0));
-        }
-        let gap = if dock == DockSide::None { 2.0 } else { GAP };
-        let area = Rect::new(
-            all.x + gap,
-            all.y + gap,
-            (all.w - 2.0 * gap).max(0.0),
-            (all.h - 2.0 * gap).max(0.0),
-        );
-        if area.w < 2.0 * TITLE || area.h < 2.0 * TITLE {
+    /// The inside of the Inspector, in `area` (points).
+    pub(super) fn draw_inspector_panel(&mut self, painter: &mut UiPainter, area: UiRect) {
+        let area = self.kit_rect(area);
+        if area.w < 40.0 || area.h < 20.0 {
             return;
-        }
-
-        // Its title, X and edge are still the panel system's (until 1-13).
-        let title = Rect::new(area.x, area.y, area.w, TITLE);
-        let close = Rect::new(area.x + area.w - TITLE, area.y, TITLE, TITLE);
-        let edge = match dock {
-            DockSide::Right => Rect::new(all.x, all.y, gap, all.h),
-            DockSide::Left => Rect::new(all.x + all.w - gap, all.y, gap, all.h),
-            DockSide::Bottom => Rect::new(all.x, all.y, all.w, gap),
-            DockSide::None => Rect::new(all.x + all.w - 14.0, all.y + all.h - 14.0, 14.0, 14.0),
-        };
-        for (id, rect) in [
-            (WidgetId::TitleBar(PanelId::Inspector), title),
-            (WidgetId::CloseBtn(PanelId::Inspector), close),
-            (WidgetId::ResizeHandle(PanelId::Inspector), edge),
-        ] {
-            let rect = self.to_ui_rect(rect);
-            self.ui_frame.push(id, rect);
         }
 
         let found = self.inspector_target();
@@ -163,9 +122,9 @@ impl EditorState {
         };
         let memory = &mut self.inspector_memory;
         let mut ui =
-            Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "inspector", all);
-        ui.fill(all, style.back);
-        let (_, answers) = ui.panel(area, "Inspector", true, |ui| {
+            Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "inspector", area);
+        ui.fill(area, style.panel);
+        let answers = ui.named("Inspector", |ui| {
             let (Some(mut subject), Some((target, (x, y)))) = (subject, found) else {
                 memory.colour = None;
                 ui.space(10.0);

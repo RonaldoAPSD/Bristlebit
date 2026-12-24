@@ -108,7 +108,7 @@ impl EditorState {
     /// earlier theming step). `bar_h` matches every other chrome bar
     /// (`metrics.bar_h`, itself `theme.metrics.row_h`), so the fullscreen
     /// script editor's own title/status bars are the same height as the
-    /// docked editor's title/menu/status bars, not an independent size.
+    /// map page's title/menu/status bars, not an independent size.
     pub(super) fn render_script_mode(
         &mut self,
         renderer: &mut dyn DrawSurface,

@@ -53,10 +53,10 @@ fn a_copied_pattern_pastes_unchanged() {
 #[test]
 fn r103_flipping_a_paste_with_h_does_not_hide_the_hierarchy() {
     let mut h = copied_pair();
-    assert!(h.state.panels().visible(PanelId::Hierarchy));
+    assert!(h.state.panels().is_drawn(PanelId::Hierarchy));
     h.key(Key::V);
     h.key(Key::H);
-    assert!(h.state.panels().visible(PanelId::Hierarchy), "H flipped the paste only");
+    assert!(h.state.panels().is_drawn(PanelId::Hierarchy), "H flipped the paste only");
     click_cell(&mut h, 5, 5);
     assert_eq!((glyph(&h, 5, 5), glyph(&h, 6, 5)), (Some('*'), Some('#')), "mirrored");
 }

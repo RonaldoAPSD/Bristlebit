@@ -51,11 +51,10 @@ impl EditorState {
         }
         if mouse.left_just_pressed() && mouse.in_bounds {
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            let on_frame = matches!(
-                self.ui_frame.hit(px, py),
-                Some(WidgetId::CloseBtn(_) | WidgetId::TitleBar(_) | WidgetId::ResizeHandle(_))
-            );
-            let inside = self.panels.panel_at(px, py) == Some(PanelId::Inspector) && !on_frame;
+            let inspector = self.panels.get(PanelId::Inspector);
+            let inside = self.panels.panel_at(px, py) == Some(PanelId::Inspector)
+                && inspector.content_rect().contains(px, py)
+                && !matches!(self.ui_frame.hit(px, py), Some(WidgetId::ResizeHandle(_)));
             if self.kit.popup_is_open() || self.inspector_memory.colour.is_some() {
                 // The press only closes what is open.
                 return true;

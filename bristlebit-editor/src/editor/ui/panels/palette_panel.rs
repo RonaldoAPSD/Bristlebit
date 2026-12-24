@@ -1,6 +1,6 @@
 // editor/ui/panels/palette_panel.rs — the Palette panel: its search bar,
 // category headers, one row per tile definition (glyph preview or, since
-// Step 8-2, sprite thumbnail), and the [+ New] / [ Edit ] buttons.
+// Step 8-2, sprite thumbnail), and the [+New] / [Edit] buttons.
 //
 // Moved out of dock.rs at Step 8-2 (docs/bristlebit-master-plan.md §5.7) —
 // dock.rs was at 744 of CLAUDE.md's 750 lines and 8-2 adds the sprite
@@ -10,6 +10,7 @@
 use super::super::frame::{UiFrame, WidgetId};
 use super::super::rect::UiRect;
 use super::super::widgets::{draw_row_px, draw_text_row, draw_tile_preview_in};
+use super::file_browser::fit_text;
 use crate::editor::palette::TilePalette;
 use crate::editor::sprites::SpriteAssets;
 use bristlebit::renderer::{color::Color, Font, UiPainter};
@@ -123,38 +124,33 @@ pub fn draw_palette_panel(
                 // Step 8-2: a sprite thumbnail when the entry has one.
                 draw_tile_preview_in(painter, slot, tile, sprites, anim_time);
 
-                // Indented name
-                let name_x = gx + painter.measure(font, "[   ] ", text_px);
-                let name_rect = Rect::new(
-                    name_x,
-                    row_rect.y,
-                    (row_rect.x + row_rect.w - name_x).max(0.0),
-                    row_h,
-                );
-                draw_text_row(
-                    painter,
-                    font,
-                    &tile.name,
-                    name_rect,
-                    text_px,
-                    if is_selected { text_fg } else { dim },
-                    row_bg,
-                );
-
-                // Shortcut mapping (4-9, 0)
+                // Shortcut mapping (4-9, 0). R95: one space of padding from the
+                // row's right edge.
                 let shortcut = match *idx {
                     0..=5 => Some(format!("{}", *idx + 4)),
                     6 => Some("0".to_string()),
                     _ => None,
                 };
+                let mut right = row_rect.x + row_rect.w;
                 if let Some(num) = shortcut {
-                    // R95: one space of padding from the row's right edge —
-                    // flush right, the panel border clipped the digit.
-                    let num_x = row_rect.x + row_rect.w
-                        - painter.measure(font, &num, text_px)
-                        - painter.measure(font, " ", text_px);
-                    painter.text(font, &num, Vec2::new(num_x, baseline_y), text_px, accent);
+                    right -=
+                        painter.measure(font, &num, text_px) + painter.measure(font, " ", text_px);
+                    painter.text(font, &num, Vec2::new(right, baseline_y), text_px, accent);
                 }
+
+                // Indented name, up to the number
+                let name_x = gx + painter.measure(font, "[   ] ", text_px);
+                let name_rect = Rect::new(name_x, row_rect.y, (right - name_x).max(0.0), row_h);
+                let name = fit_text(painter, font, &tile.name, text_px, name_rect.w);
+                draw_text_row(
+                    painter,
+                    font,
+                    &name,
+                    name_rect,
+                    text_px,
+                    if is_selected { text_fg } else { dim },
+                    row_bg,
+                );
             }
         }
         frame.push(
@@ -163,10 +159,10 @@ pub fn draw_palette_panel(
         );
     }
 
-    // [+ New] and [ Edit ] buttons at the bottom row
+    // [+New] and [Edit] buttons at the bottom row
     let btn_row_rect =
         Rect::new(content.x, content.y + (max_rows - 1) as f32 * row_h, content.w, row_h);
-    let new_label = " [ + New ] ";
+    let new_label = " [+New] ";
     let new_w = painter.measure(font, new_label, text_px);
     let new_rect = Rect::new(btn_row_rect.x, btn_row_rect.y, new_w, row_h);
     draw_row_px(
@@ -180,7 +176,7 @@ pub fn draw_palette_panel(
         text_fg,
         selection,
     );
-    let edit_label = " [ Edit ] ";
+    let edit_label = " [Edit] ";
     let edit_w = painter.measure(font, edit_label, text_px);
     let edit_rect =
         Rect::new(btn_row_rect.x + btn_row_rect.w - edit_w, btn_row_rect.y, edit_w, row_h);

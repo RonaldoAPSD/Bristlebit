@@ -1,11 +1,9 @@
 // editor/ui/script_layout.rs — ScriptLayout: the one geometry the script
-// editor's draw pass and BOTH of its input paths (the docked panel's
-// first-click handler, `input/panels/file_and_script.rs`, and the
-// focused/fullscreen handler, `input/script_editor.rs`) compute from
+// editor's draw pass and its input (`input/script_editor.rs`) compute from
 // (7D-3, docs/bristlebit-master-plan.md §5.4).
 //
-// THE BUG THIS CLOSES (R67/R68, §3 in the master plan): before this, the
-// docked panel's first click and its own focused-panel click each
+// THE BUG THIS CLOSES (R67/R68, §3 in the master plan): before this, drawing
+// and two kinds of click in the script panel (gone since step 1-13) each
 // recomputed the header height, the gutter width, and the text area
 // bounds independently — a fixed `gutter_w = 4` baked into three separate
 // places, none of which knew the gutter actually needs a 5th column once

@@ -12,13 +12,13 @@
 // section," exactly matching what reaching the end of that `if` block
 // without hitting `return` already meant before the split.
 //
-//   (this file)         — panel drag/resize/close/tabs, and the
-//                          non-exclusive per-frame drag/resize update
+//   (this file)         — titles, tabs, gaps and edges of the panels, and
+//                          what is being dragged
 //   context_menu_trigger — right-click opens a context menu (distinct from
 //                          `input/context_menu.rs`, which drives an
 //                          ALREADY-OPEN one)
 //   menu_bar             — top menu bar label click + open dropdown click
-//   file_and_script      — File Browser and Script Editor panel clicks
+//   files                 — File Browser panel clicks
 //   hierarchy_and_palette — Hierarchy and Palette panel clicks
 //   inspector             — Inspector panel field clicks (the last section;
 //                          nothing follows it, so it needs no bool return)
@@ -29,9 +29,12 @@ use super::super::EditorState;
 use bristlebit::input::Key;
 
 mod context_menu_trigger;
-mod file_and_script;
+mod files;
 mod hierarchy_and_palette;
 mod menu_bar;
+
+/// Two presses on a title this close together shrink the panel to the edge.
+const DOUBLE_CLICK: f32 = 0.4;
 
 impl EditorState {
     pub(super) fn handle_panel_input(
@@ -58,18 +61,21 @@ impl EditorState {
             self.console_log.clear();
         }
 
+        if input.just_pressed(Key::F4) {
+            self.panels.toggle(PanelId::Palette);
+        }
+
         // Step 8-4: a press held on a File Browser asset row owns the mouse
         // until it's released (and dropped) — see `update_asset_drag`.
         if self.update_asset_drag(input, mouse) {
             return;
         }
-        if self.handle_panel_chrome_click(mouse) {
+        if self.handle_panel_frame_press(mouse) {
             return;
         }
         if self.handle_panel_context_menu_trigger(mouse) {
             return;
         }
-        self.update_panel_drag_and_resize(mouse);
         if self.handle_menu_bar_click(mouse) {
             return;
         }
@@ -77,9 +83,6 @@ impl EditorState {
             return;
         }
         if self.handle_file_browser_click(mouse) {
-            return;
-        }
-        if self.handle_script_editor_click(mouse) {
             return;
         }
         if self.handle_hierarchy_click(mouse) {
@@ -90,115 +93,76 @@ impl EditorState {
         }
         if mouse.left_just_pressed() && mouse.in_bounds {
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            // The Inspector's parts are the UI kit's (`kit_input`). A drag that
-            // starts there must not go on as painting.
-            self.ignore_drag |= self.panels.panel_at(px, py) == Some(PanelId::Inspector);
+            // A press that starts anywhere but on the map must not go on as
+            // painting when the mouse is moved over it.
+            self.ignore_drag |= self.panels.panel_at(px, py) != Some(PanelId::Viewport);
         }
     }
 
-    /// Panel drag / resize / close / tabs. `true` if the click landed on
-    /// one of these widgets and no further section should run this frame.
+    /// Presses on what is around the panels: titles, tabs, gaps, and the names
+    /// at the edge. `true` if there was one, and nothing else may react to it.
     ///
-    /// Phase 7 Part 1d (docs/bristlebit-phase7-plan.md): one `UiFrame::hit`
-    /// query replaces the old four separate `tab_at`/`close_btn_at`/
-    /// `resize_handle_at`/`title_bar_at` calls — see `ui/frame.rs`'s
-    /// header comment for why a single hit list, populated by the exact
-    /// code that drew each widget, structurally can't drift from what
-    /// was drawn (defect E5). `panel_at`/`is_point_on_panel` (focus
-    /// tracking) are the one exception, kept as direct pixel queries —
-    /// see `Panel::contains`'s own doc comment for why.
-    fn handle_panel_chrome_click(&mut self, mouse: &bristlebit::mouse::MouseState) -> bool {
-        if mouse.left_just_pressed() && mouse.in_bounds {
-            // 7D-3 checkpoint 7 (master plan §5.4): `UiFrame`/`Panel::rect`
-            // are POINTS-space; `mouse.pixel_x/y` are LOGICAL — the INPUT
-            // choke point (`UiSpace::logical_to_pt`, its own doc comment)
-            // converts once here for every chrome hit-test below. Only
-            // needed once `ui_scale` can actually differ from
-            // `render_scale` (this step's own final checkpoint) — the two
-            // agreed numerically at every earlier checkpoint.
-            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            let hit = self.ui_frame.hit(px, py);
-
-            // Tabs (switch active panel in dock). The keyboard goes with
-            // the tab: it must not stay with the panel now behind it (R157).
-            if let Some(WidgetId::Tab(tid)) = hit {
-                self.panels.set_active(tid);
-                self.focused_panel = Some(tid);
-                self.ignore_drag = true;
-                return true;
-            }
-
-            // Focus tracking
-            if let Some(pid) = self.panels.panel_at(px, py) {
-                self.focused_panel = Some(pid);
-                self.panels.bring_to_front(pid);
-            } else if !self.panels.is_point_on_panel(px, py) {
-                self.focused_panel = None;
-            }
-
-            match hit {
-                Some(WidgetId::CloseBtn(pid)) => {
-                    if pid != PanelId::Viewport {
-                        self.panels.hide(pid);
-                    }
-                    self.ignore_drag = true;
-                    return true;
-                }
-                Some(WidgetId::ResizeHandle(pid)) => {
-                    if pid != PanelId::Viewport {
-                        self.panels.start_resize(pid, px, py);
-                    }
-                    self.ignore_drag = true;
-                    return true;
-                }
-                Some(WidgetId::TitleBar(pid)) => {
-                    // 7C-3 (master plan §5.3, E4): the Viewport's title bar
-                    // is no longer excluded here — it starts a drag like
-                    // any other panel's. `apply_layout` (`panel/mod.rs`)
-                    // still unconditionally recomputes the Viewport's dock
-                    // and rect as "whatever's left over" every frame
-                    // regardless of what dragging it produces, so it always
-                    // snaps back to filling that space on the very next
-                    // frame — "docks/undocks like any panel" describes the
-                    // input mechanics here, not the layout result, which
-                    // deliberately still stays master-fill.
-                    let metrics = super::super::ui::ChromeMetrics::from_theme(&self.theme);
-                    self.panels.start_drag(pid, px, py, &metrics);
-                    self.ignore_drag = true;
-                    return true;
-                }
-                _ => {}
-            }
+    /// Everything that can be clicked was registered while it was drawn
+    /// (`impl_render/frames.rs`), so what is found here is what the user sees.
+    fn handle_panel_frame_press(&mut self, mouse: &bristlebit::mouse::MouseState) -> bool {
+        if !mouse.left_just_pressed() || !mouse.in_bounds || self.active_menu.is_some() {
+            return false;
         }
-        false
+        let at = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        if let Some(id) = self.panels.panel_at(at.0, at.1) {
+            self.panels.bring_to_front(id);
+        }
+        let last_title = self.title_pressed.take();
+        match self.ui_frame.hit(at.0, at.1) {
+            Some(WidgetId::Tab(id) | WidgetId::TitleBar(id)) => {
+                let twice = last_title.is_some_and(|(before, when)| {
+                    before == id && (0.0..DOUBLE_CLICK).contains(&(self.anim_time - when))
+                });
+                if twice {
+                    self.panels.shrink(id);
+                } else {
+                    self.title_pressed = Some((id, self.anim_time));
+                    if !self.panels.is_drawn(id) {
+                        self.panels.show(id);
+                    }
+                    // It only becomes a drag when the mouse goes somewhere.
+                    self.panels.press_title(id, at);
+                }
+            }
+            Some(WidgetId::EdgeTab(id)) => self.panels.show(id),
+            Some(WidgetId::EdgeStrip) => {}
+            Some(WidgetId::CloseBtn(id)) => self.panels.hide(id),
+            Some(WidgetId::ResizeHandle(id)) => self.panels.press_corner(id, at),
+            Some(WidgetId::Gap(gap)) => self.panels.press_gap(gap, at),
+            _ => return false,
+        }
+        self.ignore_drag = true;
+        true
     }
 
-    /// Advances any in-progress drag/resize. Not exclusive with any other
-    /// section — always runs, matching the original's two independent
-    /// `if mouse.left_held()`/`if mouse.left_just_released()` blocks that
-    /// never themselves `return`.
-    fn update_panel_drag_and_resize(&mut self, mouse: &bristlebit::mouse::MouseState) {
-        // Points-space screen bounds (7D-3, docs/bristlebit-master-plan.md
-        // §5.4 — was `screen_size_px`) — read straight from `PanelManager`
-        // (7C-3, master plan §5.3, E4), which already has them; `metrics`
-        // is rebuilt fresh from the current theme, matching every other
-        // `PanelManager` call site this step touched.
-        let metrics = super::super::ui::ChromeMetrics::from_theme(&self.theme);
-        if mouse.left_held() {
-            // 7D-3 checkpoint 7: `mouse.pixel_x/y` (logical) -> points, same
-            // input choke point `handle_panel_chrome_click` uses.
-            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            let (sw_pt, sh_pt) = self.panels.screen_size_pt();
-            if self.panels.is_dragging() {
-                self.panels.update_drag(px, py, sw_pt, sh_pt, &metrics);
-            } else if self.panels.is_resizing() {
-                self.panels.update_resize(px, py, &metrics);
-            }
+    /// What was pressed above follows the mouse until it is let go. `true` while
+    /// it does.
+    pub(in crate::editor::input) fn update_moving_panel(
+        &mut self,
+        input: &bristlebit::input::InputManager,
+        mouse: &bristlebit::mouse::MouseState,
+    ) -> bool {
+        if !self.panels.is_moving() {
+            return false;
         }
-        if mouse.left_just_released() {
-            let (sw_pt, sh_pt) = self.panels.screen_size_pt();
-            self.panels.end_drag(sw_pt, sh_pt, &metrics);
-            self.panels.end_resize();
+        if input.just_pressed(Key::Escape) && self.panels.dragged().is_some() {
+            // `ignore_drag` stays on, so the button that is still down does not
+            // go on to paint.
+            self.panels.cancel_drag();
+            return true;
         }
+        // Asked by "is it still down", and not by `left_just_released`: that one
+        // is only true for one drawn frame, and a frame without a step in it,
+        // as on a 74 Hz screen, would lose it (R195).
+        self.panels.move_to(self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y));
+        if !mouse.left_held() {
+            self.panels.let_go();
+        }
+        true
     }
 }

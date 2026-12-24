@@ -16,8 +16,7 @@ impl EditorState {
     ) {
         // R14 (7A-2, docs/bristlebit-master-plan.md): global shortcuts only
         // apply when nothing else owns the keyboard — see `EditorFocus`'s
-        // own doc comment. Without this, the docked script panel having
-        // focus never stopped this function from running at all.
+        // own doc comment.
         if self.focus() != super::super::EditorFocus::Canvas {
             return;
         }
@@ -27,6 +26,12 @@ impl EditorState {
 
         // ── Ctrl+Z / Ctrl+Y ──────────────────────────────────────────────────
         if ctrl {
+            // Ctrl+0: the standard layout. Before the palette keys, where 0
+            // alone picks a tile.
+            if input.just_pressed(Key::Key0) {
+                self.panels.reset();
+                return;
+            }
             if input.just_pressed(Key::Z) {
                 if let Some(cmd) = self.undo.pop_undo() {
                     self.reverse_command(&cmd);
@@ -164,10 +169,6 @@ impl EditorState {
             } else {
                 self.mode = EditorMode::Inspect;
             }
-        }
-
-        if input.just_pressed(Key::Backquote) {
-            self.panels.toggle(PanelId::Stats);
         }
 
         // U — undo, R — redo.

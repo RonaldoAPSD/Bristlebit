@@ -111,14 +111,15 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuEntry> {
         ],
         MenuKind::View => vec![
             Item { label: "Hierarchy", shortcut: "H   ", action: ToggleHierarchy },
-            Item { label: "Palette", shortcut: "B   ", action: TogglePalette },
+            Item { label: "Palette", shortcut: "F4  ", action: TogglePalette },
             Item { label: "Grid", shortcut: "Tab ", action: ToggleGrid },
             Item { label: "Physics", shortcut: "G   ", action: TogglePhysics },
-            Item { label: "Stats", shortcut: "`   ", action: ToggleStats },
             Item { label: "Inspector", shortcut: "F2  ", action: ToggleInspector },
             Item { label: "Console", shortcut: "F1  ", action: ToggleConsole },
-            Item { label: "Scripter", shortcut: "    ", action: ToggleScriptEditor },
+            Item { label: "Scripter", shortcut: "    ", action: ShowScript },
             Item { label: "Files", shortcut: "    ", action: ToggleFileBrowser },
+            Sep,
+            Item { label: "Reset Layout", shortcut: "^0  ", action: ResetLayout },
             Sep,
             Item { label: "Shortcuts", shortcut: "?   ", action: ToggleHelp },
             Sep,
@@ -229,22 +230,8 @@ fn menu_checkmark(action: &ToolbarAction, ms: &MenuState) -> char {
                 ' '
             }
         }
-        ToolbarAction::ToggleStats => {
-            if ms.show_stats {
-                'x'
-            } else {
-                ' '
-            }
-        }
         ToolbarAction::ToggleHierarchy => {
             if ms.show_hierarchy {
-                'x'
-            } else {
-                ' '
-            }
-        }
-        ToolbarAction::ToggleScriptEditor => {
-            if ms.show_script_editor {
                 'x'
             } else {
                 ' '
@@ -310,8 +297,8 @@ pub fn draw_menu_toolbar(
     let mut draw_x = 0.0;
     for &(label, kind) in menu_label_defs() {
         let open = active_menu == Some(kind);
-        // No themed "text-on-accent" role — see `chrome.rs`'s
-        // `draw_dock_tabs` comment on this same gap.
+        // No themed "text-on-accent" role — see docs/bristlebit-theming.md,
+        // "Known gap".
         let (fg, bg) = if open { (Color::Black, accent) } else { (text_fg, panel_bg) };
         let padded = format!(" {} ", label);
         let label_w = painter.measure(font, &padded, text_px);

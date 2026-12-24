@@ -93,32 +93,12 @@ impl EditorState {
                     purpose: crate::editor::ModalPurpose::ConfirmDeleteFile { path },
                 });
             }
-            ContextMenuAction::CloseTab(id) => {
-                self.panels.hide(id);
-            }
-            ContextMenuAction::CloseOthers(id) => {
-                let p = self.panels.get(id);
-                let side = p.dock;
-                let docked = self.panels.get_docked_panels(side);
-                for other in docked {
-                    if other != id {
-                        self.panels.hide(other);
-                    }
-                }
-            }
-            ContextMenuAction::FloatPanel(id) => {
-                let p = self.panels.get_mut(id);
-                p.dock = crate::editor::ui::DockSide::None;
-                // A fixed top-left offset (7D-3 chrome audit,
-                // docs/bristlebit-master-plan.md §5.4, checkpoint 6) — was
-                // `10.0 * CELL_W`/`10.0 * CELL_H` (Phase 7 Part 1c's own
-                // `p.x = 10; p.y = 10;` multiplied out), the last chrome
-                // panel-positioning site still keyed off the engine's cell
-                // grid. Same numeric position (80, 160) at the old fixed
-                // 8x16 cell size, now a bare point literal.
-                p.rect.x = 80.0;
-                p.rect.y = 160.0;
-            }
+            ContextMenuAction::MoveTo(id, side) => self.panels.move_to_side(id, side),
+            ContextMenuAction::FloatPanel(id) => self.panels.float(id),
+            ContextMenuAction::ShrinkPanel(id) => self.panels.shrink(id),
+            ContextMenuAction::ClosePanel(id) => self.panels.hide(id),
+            ContextMenuAction::CloseOthers(id) => self.panels.hide_others(id),
+            ContextMenuAction::ReopenClosed => self.panels.reopen_closed(),
             ContextMenuAction::FocusCamera(sel) => {
                 let pos = match sel {
                     crate::editor::ui::HierarchySelection::Player => Some(self.grid.spawn_point),

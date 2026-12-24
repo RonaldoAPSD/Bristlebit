@@ -9,7 +9,7 @@
 // file only decides whether a right-click should open one in the first
 // place, and with which items.
 
-use super::super::super::panel::PanelId;
+use super::super::super::panel::{DockSide, PanelId};
 use super::super::super::ui::WidgetId;
 use super::super::super::ui::{self, ChromeMetrics, HierarchySelection};
 use super::super::super::EditorMode;
@@ -31,18 +31,13 @@ impl EditorState {
             // context menu's own on-screen position, unrelated to this).
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
 
-            // 1. Tab Context Menu — pixel-space UiFrame hit (Phase 7 Part 1d).
-            if let Some(WidgetId::Tab(tid)) = self.ui_frame.hit(px, py) {
-                self.mode = EditorMode::ContextMenu(ui::ContextMenu {
-                    x: col,
-                    y: row,
-                    selected: 0,
-                    items: vec![
-                        ("Close Tab", ui::ContextMenuAction::CloseTab(tid)),
-                        ("Close Others", ui::ContextMenuAction::CloseOthers(tid)),
-                        ("Float Panel", ui::ContextMenuAction::FloatPanel(tid)),
-                    ],
-                });
+            // 1. On a panel's title or tab, or its name at the edge.
+            if let Some(WidgetId::Tab(id) | WidgetId::TitleBar(id) | WidgetId::EdgeTab(id)) =
+                self.ui_frame.hit(px, py)
+            {
+                let items = self.panel_menu(id);
+                self.mode =
+                    EditorMode::ContextMenu(ui::ContextMenu { x: col, y: row, selected: 0, items });
                 return true;
             }
 
@@ -76,7 +71,7 @@ impl EditorState {
             // `content_y()` this step replaced) rather than a specific row.
             if let Some(PanelId::FileBrowser) = self.panels.panel_at(px, py) {
                 let metrics = ChromeMetrics::from_theme(&self.theme);
-                let content = self.panels.get(PanelId::FileBrowser).content_rect(&metrics);
+                let content = self.panels.get(PanelId::FileBrowser).content_rect();
                 if py > content.y + metrics.row_h {
                     self.mode = EditorMode::ContextMenu(ui::ContextMenu {
                         x: col,
@@ -108,6 +103,38 @@ impl EditorState {
         false
     }
 
+    /// What can be done with a panel, as in docs/ui/09-menus.png. What would do
+    /// nothing is left out: these menus cannot show a line greyed out yet.
+    fn panel_menu(&self, id: PanelId) -> Vec<(&'static str, ui::ContextMenuAction)> {
+        use ui::ContextMenuAction::*;
+        let panel = self.panels.get(id);
+        let docked = !panel.floats && !panel.shrunk;
+        let mut items = Vec::new();
+        for (name, side) in [
+            ("Move Left", DockSide::Left),
+            ("Move Right", DockSide::Right),
+            ("Move To Bottom", DockSide::Bottom),
+        ] {
+            if !docked || panel.place.side() != side {
+                items.push((name, MoveTo(id, side)));
+            }
+        }
+        if !panel.floats || panel.shrunk {
+            items.push(("Float Panel", FloatPanel(id)));
+        }
+        if !panel.shrunk {
+            items.push(("Shrink To Edge", ShrinkPanel(id)));
+        }
+        items.push(("Close Tab", ClosePanel(id)));
+        if docked && self.panels.tabs(panel.place).len() > 1 {
+            items.push(("Close Others", CloseOthers(id)));
+        }
+        if self.panels.can_reopen() {
+            items.push(("Reopen Closed", ReopenClosed));
+        }
+        items
+    }
+
     /// The three actions always offered when right-clicking the File
     /// Browser panel — shared by the exact-row hit and the empty-tail-space
     /// fallback above so neither can drift from the other's item list.
@@ -130,7 +157,7 @@ impl EditorState {
         // confirm-modal fix — `clean` was ALWAYS a bare filename
         // (untrimmed, at that), never combined with `current_folder`/
         // `project_folder` the way every other file action in this
-        // codebase already does (`file_and_script.rs`'s own
+        // codebase already does (`files.rs`'s own
         // `relative_path`/`path` construction). `std::fs::remove_file`
         // resolves a relative path against the process's CWD, not the
         // open project, so Delete silently did nothing (or, worse, deleted

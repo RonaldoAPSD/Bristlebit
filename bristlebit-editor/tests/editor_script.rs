@@ -12,11 +12,8 @@ use bristlebit_editor::editor::ui::{ChromeMetrics, MenuKind, ScriptLayout, Toolb
 use bristlebit_editor::editor::EditorMode;
 use common::{click_menu_item, open_menu, select_dock_tab, EditorHarness};
 
-/// Opens `content` as `<dir>/script.rhai` through the real File Browser
-/// click path (fullscreen), then leaves fullscreen and docks+selects the
-/// Script Editor panel — the "loaded, visible, but not yet focused" state
-/// `handle_script_editor_click`'s own first-click path (R67) exists for.
-fn open_docked_unfocused_script(h: &mut EditorHarness, dir: &std::path::Path, content: &str) {
+/// Opens `content` as `<dir>/script.rhai` by clicking it in the Files panel.
+fn open_script(h: &mut EditorHarness, dir: &std::path::Path, content: &str) {
     std::fs::write(dir.join("script.rhai"), content).expect("test script file must be writable");
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
     select_dock_tab(h, PanelId::FileBrowser);
@@ -28,23 +25,19 @@ fn open_docked_unfocused_script(h: &mut EditorHarness, dir: &std::path::Path, co
     h.click(row_rect.x + 1.0, row_rect.y + 1.0);
     assert!(
         matches!(h.state.mode(), EditorMode::Script),
-        "opening a .rhai file must enter fullscreen script mode"
+        "opening a .rhai file must open the script editor"
     );
-    h.key(Key::Escape);
-    assert!(
-        matches!(h.state.mode(), EditorMode::Paint(_)),
-        "Escape must leave fullscreen script mode"
-    );
+}
 
-    open_menu(h, MenuKind::View);
-    click_menu_item(h, MenuKind::View, |a| matches!(a, ToolbarAction::ToggleScriptEditor));
-    select_dock_tab(h, PanelId::ScriptEditor);
+/// Where the script editor draws its text.
+fn script_rect(h: &EditorHarness) -> bristlebit_sim::math::Rect {
+    let metrics = ChromeMetrics::from_theme(h.state.theme());
+    let (w, h) = h.state.ui_space().screen_pt();
+    metrics.script_fullscreen_rect(w, h)
 }
 
 fn script_layout(h: &mut EditorHarness) -> ScriptLayout {
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let content: bristlebit_sim::math::Rect =
-        h.state.panels().get(PanelId::ScriptEditor).content_rect(&metrics).into();
+    let content = script_rect(h);
     let line_count = h.state.script_buffer().len();
     let theme = h.state.theme().clone();
     // Mirrors `draw_script_editor`'s own call exactly (same theme, same
@@ -53,17 +46,36 @@ fn script_layout(h: &mut EditorHarness) -> ScriptLayout {
     ScriptLayout::compute(&theme, h.state.code_font(), content, line_count, false, false)
 }
 
-/// R67 (§3 in the master plan): the docked panel's FIRST click (before it
-/// has focus, `handle_script_editor_click` in
-/// `input/panels/file_and_script.rs`) used its own independent formula —
-/// a fixed `gutter_w = 4` (cells) with no `hscroll` term at all — instead
-/// of the real, dynamic gutter `draw_script_editor`/`ScriptLayout` use. A
-/// short (single-digit-line-count) file's real gutter is narrower than
-/// that fixed literal, so the old formula placed the cursor in the wrong
-/// column on the very first click. Both paths now read the same
-/// `ScriptLayout::hit`.
+/// Step 1-13: there is no script panel beside the map. View > Scripter goes back
+/// to the script that is open, and says so when there is none.
 #[test]
-fn r67_the_first_click_on_a_docked_unfocused_script_editor_lands_in_the_exact_column_clicked() {
+fn view_scripter_goes_back_to_the_open_script() {
+    let dir = std::env::temp_dir()
+        .join(format!("bristlebit-{}", std::process::id()))
+        .join("editor_script_view_scripter");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
+    let mut h = EditorHarness::new();
+    open_menu(&mut h, MenuKind::View);
+    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ShowScript));
+    assert!(matches!(h.state.mode(), EditorMode::Paint(_)), "there is nothing to show");
+
+    open_script(&mut h, &dir, "let a = 1;\n");
+    h.key(Key::Escape);
+    assert!(matches!(h.state.mode(), EditorMode::Paint(_)));
+    open_menu(&mut h, MenuKind::View);
+    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ShowScript));
+    assert!(matches!(h.state.mode(), EditorMode::Script));
+    assert_eq!(h.state.script_buffer()[0], "let a = 1;");
+}
+
+/// R67 (§3 in the master plan): the script panel's first click used its own
+/// formula — a fixed `gutter_w = 4` (cells) with no `hscroll` term at all —
+/// instead of the real, dynamic gutter `draw_script_editor`/`ScriptLayout` use.
+/// That panel is gone since step 1-13; the same must hold for the script editor
+/// that fills the window.
+#[test]
+fn r67_the_first_click_in_a_script_lands_in_the_exact_column_clicked() {
     let dir = std::env::temp_dir()
         .join(format!("bristlebit-{}", std::process::id()))
         .join("editor_script_r67_first_click_repro");
@@ -71,7 +83,7 @@ fn r67_the_first_click_on_a_docked_unfocused_script_editor_lands_in_the_exact_co
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
 
     let mut h = EditorHarness::new();
-    open_docked_unfocused_script(&mut h, &dir, "ab\ncd\n");
+    open_script(&mut h, &dir, "ab\ncd\n");
 
     let layout = script_layout(&mut h);
     // Column 1 of line 0 ("ab") — deliberately not column 0, so a gutter-
@@ -84,11 +96,11 @@ fn r67_the_first_click_on_a_docked_unfocused_script_editor_lands_in_the_exact_co
     assert_eq!(
         h.state.script_cursor(),
         (1, 0),
-        "the first click into the docked, unfocused script editor must land exactly where `ScriptLayout` (and the draw side) say column 1 of line 0 is"
+        "the first click into a script must land exactly where `ScriptLayout` (and the draw side) say column 1 of line 0 is"
     );
 }
 
-/// R67: the docked panel's first click also had no lower bound excluding
+/// R67: that click also had no lower bound excluding
 /// the reserved error row — a click there could still resolve to a
 /// (nonexistent) buffer line. `ScriptLayout::hit` returns `None` outside
 /// its own `text` rect, which already excludes the error row.
@@ -103,11 +115,10 @@ fn r67_clicking_the_reserved_error_row_does_not_move_the_cursor() {
     let mut h = EditorHarness::new();
     // A script `rhai::Engine::compile` rejects — guarantees a live error
     // row is reserved at the bottom of the panel.
-    open_docked_unfocused_script(&mut h, &dir, "fn on_update(id, ctx) {\n");
+    open_script(&mut h, &dir, "fn on_update(id, ctx) {\n");
 
     let before = h.state.script_cursor();
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let content_rect = h.state.panels().get(PanelId::ScriptEditor).content_rect(&metrics);
+    let content_rect = script_rect(&h);
     // Just above the panel's own bottom edge — inside the reserved error
     // row once one is showing.
     h.click(content_rect.x + 1.0, content_rect.y + content_rect.h - 1.0);
@@ -141,14 +152,12 @@ fn r68_the_focused_script_editor_wheel_can_scroll_to_the_last_line_of_a_1000_plu
         lines.push_str(&format!("let x{} = {};\n", i, i));
     }
     let mut h = EditorHarness::new();
-    open_docked_unfocused_script(&mut h, &dir, &lines);
+    open_script(&mut h, &dir, &lines);
 
     let layout = script_layout(&mut h);
     assert_eq!(layout.gutter_digits, 4, "1005 lines must get a 4-digit gutter");
 
-    // Focus the panel first (any click inside it), then scroll far past
-    // the end — `handle_script_mode_input`'s own wheel handling, once
-    // focused.
+    // Scroll far past the end.
     h.click(layout.line_x + 1.0, layout.text.y + 1.0);
     // Each wheel notch moves a fixed 2 rows regardless of magnitude
     // (`handle_script_mode_input`'s own step) — enough iterations to
@@ -186,12 +195,10 @@ fn r73_a_selection_starting_mid_token_highlights_only_the_selected_characters() 
     let mut h = EditorHarness::new();
     // "let identifier = 5;" — "identifier" spans chars 4..14; this selects
     // chars 6..10 ("enti"), squarely inside that one token.
-    open_docked_unfocused_script(&mut h, &dir, "let identifier = 5;\n");
+    open_script(&mut h, &dir, "let identifier = 5;\n");
 
     let layout = script_layout(&mut h);
-    // First click (unfocused): places the cursor at char 6, also focuses
-    // the panel so the Shift+Right presses below go through the normal
-    // focused selection path.
+    // A click places the cursor at char 6.
     h.click(layout.line_x + 6.0 * layout.char_w + 1.0, layout.text.y + 1.0);
     assert_eq!(h.state.script_cursor(), (6, 0));
 

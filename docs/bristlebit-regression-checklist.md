@@ -196,10 +196,19 @@ completely separate system — checked in §8 instead.)*
 
 ## 9. Editor — panels, menus, files
 
-- [ ] Panels dock, undock, resize, toggle, focus
+- [ ] Step 1-13: drag each panel by its title or tab to the left, the right and the
+      bottom. Boxes show where it can land, and it is always the one you see after
+- [ ] Step 1-13: let a panel go away from every box: it floats. Its corner makes it
+      bigger. Escape during a drag puts it back
+- [ ] Step 1-13: double-click a title: only its name is left at the edge. A click on
+      the name brings it back
+- [ ] Step 1-13: drag every gap. Right-click a title and try each line of the menu
+- [ ] Step 1-13: change the layout, close the editor and open it: the same. Ctrl+0 and
+      View > Reset Layout give the standard one
+- [ ] Step 1-13: F1, F2, F4 and H show their panel, also one behind another tab
 - [✓] Panels don't swallow canvas clicks (8 gate, 2026-10-01)
 - [✓] Menu bar opens; context menus on file browser, tabs, hierarchy (8 gate, 2026-10-01)
-- [✓] (8 gate, 2026-10-01: 2x applied live and persisted) `Theme > UI Scale` (7D-3, docs/bristlebit-master-plan.md §5.4): `Auto`/`1x`/`2x`/`3x`/`4x` entries listed after a separator, checkmark on the active one; picking one takes effect immediately (no restart) and persists across a restart (`%APPDATA%\Bristlebit\editor_prefs.ron` on Windows). Every panel, bar, dock tab, modal, and the script editor (docked and fullscreen) visibly scales; the level canvas/viewport content does not. A click on any chrome widget still lands correctly at a non-default scale, including one that diverges from the display's own DPI-derived render scale (e.g. `1x` on a 200%-scaled display) — dragging/resizing a panel, opening a dropdown, clicking a file-browser row all still work. A floating (undocked) panel stays fully on-screen after changing scale, even if it was previously positioned near an edge. Chrome text overlapping at an extreme scale on a small window (e.g. `4x` at 1280×720) is expected, not a failure — a mis-click somewhere the overlapping text visually suggests IS one
+- [✓] (8 gate, 2026-10-01: 2x applied live and persisted) `Theme > UI Scale` (7D-3, docs/bristlebit-master-plan.md §5.4): `Auto`/`1x`/`2x`/`3x`/`4x` entries listed after a separator, checkmark on the active one; picking one takes effect immediately (no restart) and persists across a restart (`%APPDATA%\Bristlebit\editor_prefs.ron` on Windows). Every panel, bar, dock tab, modal, and the script editor visibly scales; the level canvas/viewport content does not. A click on any chrome widget still lands correctly at a non-default scale, including one that diverges from the display's own DPI-derived render scale (e.g. `1x` on a 200%-scaled display) — dragging/resizing a panel, opening a dropdown, clicking a file-browser row all still work. A floating (undocked) panel stays fully on-screen after changing scale, even if it was previously positioned near an edge. Chrome text overlapping at an extreme scale on a small window (e.g. `4x` at 1280×720) is expected, not a failure — a mis-click somewhere the overlapping text visually suggests IS one
 - [✓] File browser navigates folders; creates `.level`, `.rhai`, folders (8 gate, 2026-10-01)
 - [ ] Native file dialog (`rfd`) opens where wired
 - [✓] Grid overlay, physics overlay, help screen toggles; Escape closes help — the grid draws under tiles (R100) (8 gate, 2026-10-01)
@@ -212,8 +221,8 @@ completely separate system — checked in §8 instead.)*
       Quit Game in a preview goes back to the editor (R124)
 - [ ] New Level, Rename Level and Save As with a name in use offer a free name,
       Rename and Replace (R164)
-- [ ] With the Console in front of an open script, typing leaves the script
-      alone (R157)
+- [ ] With the Console in front of the Files, the wheel and clicks leave the list
+      of files alone (R157)
 
 ## 10. Editor — node graph
 

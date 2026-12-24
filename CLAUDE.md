@@ -107,7 +107,7 @@ cargo test --workspace
 | Window and program icon | bristlebit/src/engine/icon.rs, bristlebit-app/build.rs |
 | Font system | bristlebit/src/renderer/font/ |
 | Editor core | bristlebit-editor/src/editor/mod.rs, impl_state/mod.rs |
-| Editor docking | bristlebit-editor/src/editor/panel/mod.rs |
+| Panels around the map: places and tabs (`panel/mod.rs`), sizes (`arrange.rs`), dragging and drop boxes (`moving.rs`), the saved layout (`saved.rs`) | bristlebit-editor/src/editor/panel/; drawn by impl_render/frames.rs, their insides by contents.rs; tests: panel/tests.rs, bristlebit-editor/tests/editor_panels.rs |
 | Editor pixel-space UI (`UiRect`, `UiFrame`) | bristlebit-editor/src/editor/ui/rect.rs, ui/frame.rs |
 | Editor panels & UI | bristlebit-editor/src/editor/ui/ |
 | "Save before closing?" and "That name is taken" | bristlebit-editor/src/editor/questions.rs, impl_state/level_files.rs, ui/panels/question.rs |

@@ -30,7 +30,13 @@ const PREVIEW_MIN_PANEL_W: f32 = 360.0;
 
 /// `text` cut (on a character boundary, with a trailing "..") to fit
 /// `max_w` points.
-fn fit_text(painter: &UiPainter, font: &mut dyn Font, text: &str, pt: f32, max_w: f32) -> String {
+pub(super) fn fit_text(
+    painter: &UiPainter,
+    font: &mut dyn Font,
+    text: &str,
+    pt: f32,
+    max_w: f32,
+) -> String {
     if painter.measure(font, text, pt) <= max_w {
         return text.to_string();
     }
@@ -73,7 +79,7 @@ pub fn draw_file_browser_panel(
     painter.fill(content, panel_bg);
 
     // Breadcrumbs / Current Path — no themed "text-on-accent" role exists
-    // (same gap `chrome.rs`'s `draw_dock_tabs` comments on), so this
+    // (docs/bristlebit-theming.md, "Known gap"), so this
     // header stays plain black-on-accent.
     let path_label = format!(" Content > {}", current_folder.replace("./", "").replace("/", " > "));
     let header_rect = Rect::new(content.x, content.y, content.w, row_h);
