@@ -32,6 +32,15 @@ impl EditorState {
             self.type_a_character(input);
         }
         let is_for_preview = self.page == PageId::Clips && self.clip_keys(input);
+        if mouse.right_just_pressed() && !self.kit.popup_is_open() {
+            // The menu of a clip opens also while something is typed. That is entered
+            // first, as by a click elsewhere.
+            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+            if matches!(self.ui_frame.hit(px, py), Some(WidgetId::ClipListRow(_))) {
+                self.enter_typed_text();
+                self.kit.blur();
+            }
+        }
         // Escape closes a list or gives up a field first, and then the page.
         let busy = self.kit.takes_text();
         let is_kits = self.kit_input(input, mouse, step);

@@ -128,6 +128,7 @@ pub static SHORTCUTS: &[Shortcut] = &[
     row(Group::Edit, ToggleSolid, "Solid", &[key(Key::Semicolon)]),
     row(Group::Edit, ToggleTrigger, "Trigger", &[key(Key::Apostrophe)]),
     row(Group::Edit, OpenTilesets, "Tilesets...", &[]),
+    row(Group::Edit, OpenClipEditor, "Animation Clips...", &[]),
     row(Group::Edit, EditorSettings, "Editor Settings...", &[]),
     row(Group::Edit, Cancel, "Cancel", &[key(Key::Escape)]),
     // ── Level ────────────────────────────────────────────────────────────────
@@ -157,7 +158,6 @@ pub static SHORTCUTS: &[Shortcut] = &[
     row(Group::File, SaveAs, "Save As...", &[ctrl_shift(Key::S)]),
     row(Group::File, SaveAll, "Save All", &[]),
     row(Group::File, ImportTileset, "Import Tileset...", &[]),
-    row(Group::File, OpenClipEditor, "Animation Clips...", &[]),
     row(Group::File, ProjectSettings, "Project Settings...", &[]),
     row(Group::File, Export, "Export Game...", &[]),
     row(Group::File, Play, "Play", &[key(Key::F5)]),

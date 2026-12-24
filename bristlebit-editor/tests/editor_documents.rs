@@ -153,9 +153,9 @@ fn close_window(h: &mut EditorHarness) -> bool {
     closes
 }
 
-/// File > Animation Clips..., with the project's `torch` in front.
+/// Edit > Animation Clips..., with the project's `torch` in front.
 fn open_torch(h: &mut EditorHarness) {
-    pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenClipEditor));
+    pick(h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenClipEditor));
     // New ones stand before it.
     let last = (0..6).rev();
     let torch = last.filter(|&i| h.state.ui_frame().rect_of(WidgetId::ClipListRow(i)).is_some());
@@ -309,7 +309,7 @@ fn r196_a_clip_with_changes_is_kept_and_asked_about() {
     h.key(Key::Escape);
 
     // It is still there, also after looking at a new one.
-    pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenClipEditor));
+    pick(&mut h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenClipEditor));
     assert!(h.state.ui_frame().rect_of(WidgetId::ClipFrame(2)).is_some(), "with its new frame");
     click_widget(&mut h, WidgetId::ClipNew);
     assert!(h.state.ui_frame().rect_of(WidgetId::ClipFrame(0)).is_none(), "an empty clip");
@@ -430,7 +430,7 @@ fn r200_a_clip_never_takes_another_ones_name_without_asking() {
     let torch = dir.join("assets/clips/torch.ron");
     let before = read(&torch);
     let new_torch = |h: &mut EditorHarness| {
-        pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenClipEditor));
+        pick(h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenClipEditor));
         click_widget(h, WidgetId::ClipNew);
         click_sheet(h, WidgetId::ClipSheet, 2.0, 4.0);
         click_widget(h, WidgetId::ClipField(ClipField::Name));

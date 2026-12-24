@@ -265,7 +265,9 @@ impl EditorState {
             RemovePicture => self.page == PageId::Tilesets && self.tileset.picked_at().is_some(),
 
             // ── About the clip that is shown ─────────────────────────────────
-            NewClip | ShowOpenClip(_) | AddClipToPalette => self.page == PageId::Clips,
+            NewClip | ShowOpenClip(_) | AddClipToPalette | DuplicateClip { .. } => {
+                self.page == PageId::Clips
+            }
 
             // ── About the panels of this page ────────────────────────────────
             ToggleInspector => self.panels.has(PanelId::Inspector),

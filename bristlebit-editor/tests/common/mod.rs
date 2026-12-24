@@ -38,6 +38,8 @@
 // binary happens to use.
 #![allow(dead_code)]
 
+pub mod clips;
+
 use bristlebit::audio::AudioEngine;
 use bristlebit::gamepad::GamepadState;
 use bristlebit::input::{InputManager, Key};

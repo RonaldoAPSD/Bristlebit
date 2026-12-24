@@ -248,6 +248,7 @@ impl EditorState {
             ShowClip(name) => self.show_clip(&name),
             ShowOpenClip(n) => self.show_open_clip(n),
             AddClipToPalette => self.add_clip_to_palette(),
+            DuplicateClip { open, name } => self.duplicate_clip(open, &name),
             // Step 9-6 — see project_settings.rs.
             ProjectSettings => self.open_project_settings(),
             // The game is copied from the files, so they are saved first.

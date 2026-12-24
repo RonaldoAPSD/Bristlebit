@@ -273,10 +273,9 @@ fn r89_menu_dropdown_hover_highlight_matches_the_real_hovered_row_when_ui_scale_
     h.frame(); // populate ui_frame with this menu's own drawn MenuItem rects
 
     // "Close Project" is index 12 in `MenuKind::File`'s list (ui/menu.rs) —
-    // was 9 until Step 8-2 inserted "Import Tileset..." and Step 8-3
-    // "Animation Clips..." above "Export Game..." (the live repro's own
-    // index 9/5 pair, quoted in the doc comment above, predates both). Step
-    // 1-15 added "Save All".
+    // was 9 until "Import Tileset...", "Project Settings..." and "Save All" came
+    // above it (the live repro's own index 9/5 pair, quoted in the doc comment
+    // above, predates them).
     let rect = h
         .state
         .ui_frame()

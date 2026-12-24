@@ -79,8 +79,8 @@ When this file passes 20 entries, move the oldest into
 - **Checked after part 5:** 1108 tests passed and 1 ignored, and `check.ps1`, on Windows. Linux passed at ee77f9f (1108 tests, 1 ignored, Rust 1.97).
   Each new page was looked at on the screen at 1440 by 900, beside its picture. Not looked at since: the question before a rename, whose long
   lines go on in the next line now (tested). Still to do at the end of the step: replay three times.
-- **Decided (Pichu):** `Import Tileset...` stays in the File menu, and `Tilesets...` is in the Edit menu, though 09 does not have it (2026-12-24, after
-  part 6; it was in File before).
+- **Decided (Pichu):** `Import Tileset...` stays in the File menu. `Tilesets...` and `Animation Clips...` are in the Edit menu, though 09 has no
+  `Tilesets...` and shows the clips under File (2026-12-24, after part 6; both were in File before).
 - **Part 6, done:** the clips are a page (`clip_page.rs`, `clip_inspector.rs`), and the old dialog with all that only it used is gone. A list with Find that
   scrolls (R203), a tab for each tileset, the frames under the sheet, and the preview in the Inspector. A clip that has a file keeps its name. With
   frames in it, another tileset's tab changes nothing and says why. A frame whose picture is gone stays, marked as missing. Of pictures that
@@ -89,22 +89,46 @@ When this file passes 20 entries, move the oldest into
 - **Part 6, still different from 12:** no ASCII clips, `On frame` and `Used by` (5-11), and no `Back and forth` (an idea). The name has no brackets once
   there is a file. Extra: a green frame around every picture that can be clicked, a grey one around the frame that plays, and an X on each panel.
   The number between `[ - ]` and `[ + ]` stands at the left, as in every field.
-- **Part 6, decided without asking:** what `[ + ]` does, because the picture does not say. File > Animation Clips shows the first clip of the project
+- **Part 6, decided without asking, and accepted by Pichu since (2026-12-24):** what `[ + ]` does, because the picture does not say. Animation Clips shows the first clip of the project
   and no empty one. A clip that does not loop stops at its end, and Play begins again. Pause stops at the frame that shows.
-- **Part 6, to know:** a new name was the only way to copy a clip in the editor. There is none now, except copying its file and changing the name inside it as well.
+- **Part 6, added after it (Pichu asked for it):** right-click a clip in the list > Duplicate. It opens a new clip that is not saved, like the other one as
+  it is on the screen, with a free name (`walk_2`) that has the keyboard. The other one and its file stay as they are. This is how a clip is copied:
+  before part 6 a new name typed over a saved one did that. A right click on the list also works while something is typed; that is entered first.
 - **Found, and fixed right after part 6 (Pichu asked for it):** R223, undo after the first save of a tileset brought back its old name, and the next save
   made a second tileset. Its test is in `editor_tilesets.rs`.
-- **Checked after part 6 and R223:** 1132 tests passed and 1 ignored, `check.ps1`, and the replay test three times, on Windows. Linux was not tested.
-- **Try by hand (6):** make a clip from an own sheet, save it, add it to the palette and paint with it; F5 with a clip that is not saved; a long clip
+- **Checked, on Windows:** 1135 tests passed and 1 ignored, `check.ps1`, and the replay test three times, with Duplicate and the menu in it. Linux passed at 1f247a1 (1132 tests,
+  1 ignored, Rust 1.97). Duplicate and the move of `Animation Clips...` came after that and were not tested on Linux.
+- **Try by hand (6):** make a clip from an own sheet, save it, duplicate it, add it to the palette and paint with it; F5 with a clip that is not saved; a long clip
   with more frames than fit in a row; take the name of a used picture away and look at the clip.
-- **Stopped here, after part 6 and R223, with everything pushed.** Left: 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
-- **Parts 7 and 8 should know:**
-  - **7a:** the help comes from one lookup, name to text, out of the reference that is built in (`script_functions.rs`); write in design.md that 3-1
-    replaces it. The Script page has its Console and Files under the text. Scripts get tabs with `tab_strip`. `page_keys` skips an open search.
-  - **7b:** `has_history` in pages.rs says no for the graph, and `PAGES` in editor_pages.rs leaves it out: both change. Its page has no
-    menus and draws in `modes.rs`. `node.x` and `node.y` are text cells in the level file: keep them so, or the format changes.
-  - **8:** the tutorials still say Import adds to the palette, `< Alternating >`, `Start level`, `View size`, and `FPS` of a clip, which is `speed` now. The checklist has the old dialogs
-    in sections 6, 7 and 9 (lines about Step 8-2, 8-3, 9-6, 1-8). R193: the pictures. Then the "Done when" of the step, picture by picture.
+- **Stopped here, after part 6, R223 and Duplicate, with everything pushed.** Left: 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
+- **Parts 7 and 8 should know.** For each: build it like the tilesets and the clips (`clip_page.rs` is the newest), look at it at 1440 by 900 beside its
+  picture, list every difference with its reason, and show Pichu. Stop after each part.
+  - **7a, the Script page (07).** Now: `ui/script.rs` draws the text and `script_layout.rs` says where a letter is, both in the old points and with
+    `code_font`; `input/script_editor.rs` has the keys, the mouse and the search; `documents/script.rs` the undo. Several scripts can be open
+    already (`Open<ScriptDoc>`), but only Files goes from one to the other: they get tabs with `tab_strip`, and Close by a right or middle click that asks, as
+    `close_tileset` does. `page_keys` skips an open search.
+    New in the picture: the list of functions with their lines, the scripts by folder with `[ + New script ]`, the search in a strip with
+    `2 of 5`, the error under its line and in the Console, and the help in the Inspector.
+    Left out: Replace, All files, Ctrl+Space, F12 and Fix (5-12), Watch (5-10), Events and Data (their steps).
+    The help is one lookup, name to text, out of `docs/bristlebit-scripting-api.md`, which is built in (`REFERENCE` in `script_functions.rs`).
+    Write in design.md that 3-1 replaces it. That file has the names in lines with ` · ` between them, `name(id,x)` and sometimes `→ what
+    you get`, and only some have a line of text of their own, which begins with the call. So `Give it` can only name the inputs, without
+    kinds, and `Example` and `Also` have nothing behind them for most: leave out what is not there.
+    The picture has Files twice, at the left and as a tab below. A page can have each `PanelId` once: that needs a new one, or only one place.
+  - **7b, the Graph page (03).** Now: `graph_ui.rs` draws in cells of 8 by 16, which is R79; `impl_render/modes.rs` has the frame around it and
+    `input/graph.rs` the input. `EditorMode::Graph` leaves `draw` and `handle_update` early, so it has no bars, panels or menus. It gets
+    them as the others did: `panels()`, `update_page`, `can_do`. `has_history` in pages.rs says no for the graph, and `PAGES` in
+    editor_pages.rs leaves it out: both change. R177 and the rule for Undo are under Decided. A graph is part of its tile (`apply_graph_edit`),
+    so its steps are in the level's undo.
+    `node.x` and `node.y` are text cells in the level file: keep them so, or the format changes.
+    Left out until 5-4: parts that fold, `As events`, `As script`, and outputs and help in the Inspector. Also Watch (5-10), and the counts
+    like `3 ev` (3-5). `Tidy` is what F does now. The small map at the upper right is in no step yet: ask Pichu.
+  - **8, clean up.** The old code: `ui/widgets.rs` keeps `draw_menu_item` for the start screen (1-18), and `draw_row` goes with 7b. The comments
+    that say "until part 7" or "until step 1-17". The tutorials: rpg.md and tactics.md say Import adds to the palette and has an `[ Import ]`
+    button, `Alternating`, `Start level`, `View size` (roguelike.md too), and `FPS` of a clip, which is `speed` now. The checklist: Project Settings
+    and View size in section 6 and the palette editor in 7 are about the old dialogs, "Naming pictures in Import Tileset and pressing Escape
+    asks" in 9 is not so any more, and nothing is in it yet about the pages of the tilesets and clips. R193: the pictures. Then the "Done when" of
+    the step, picture by picture (03, 07, 11 to 14, 19), three replays, and close 1-17 as the roadmap says.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the

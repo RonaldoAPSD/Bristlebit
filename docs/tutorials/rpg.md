@@ -200,7 +200,7 @@ panel, open the **Script** part of the Inspector, and choose
 Press F5 and walk around.
 
 **Make it a sprite.** The hero is still drawn as an `@` glyph. Open
-**File > Animation Clips...** and make a clip named `hero_walk` from the
+**Edit > Animation Clips...** and make a clip named `hero_walk` from the
 `extras` tileset: click `hero`, then `hero_step` to add them as frames,
 set **FPS** to 8, and leave looping on. Make `mage_idle` too (`mage`,
 `mage_step`, 3 FPS), and `slash` (`slash_a`, `slash_b`, `sparkle`, 10 FPS,

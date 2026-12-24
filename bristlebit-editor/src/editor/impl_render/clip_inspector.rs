@@ -94,6 +94,9 @@ impl Form {
             });
         });
         ui.space(GAP);
+        if clip.wanted.is_some() {
+            ui.unfold("Clip"); // or the field that gets the keyboard would not be there
+        }
         ui.section("Clip", "", true, |ui| self.clip(ui, clip));
 
         let mut gone: Vec<&str> = Vec::new();

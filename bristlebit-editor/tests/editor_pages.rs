@@ -76,7 +76,7 @@ fn project(tag: &str) -> (EditorHarness, PathBuf) {
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
     h.frame();
     // The project's clip is open, so that the page shows that and no new one.
-    pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenClipEditor));
+    pick(&mut h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenClipEditor));
     press(&mut h, WidgetId::ClipListRow(0));
     h.key(Key::Escape);
     // An area to paste, a tile to undo, a spawn that is selected.
@@ -121,7 +121,7 @@ fn go_to(h: &mut EditorHarness, dir: &Path, page: PageId) {
             pick(h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenTilesets))
         }
         PageId::Tilesets => h.state.begin_tileset_import(&dir.join("new.png")).unwrap(),
-        PageId::Clips => pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenClipEditor)),
+        PageId::Clips => pick(h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenClipEditor)),
         PageId::ProjectSettings => {
             pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::ProjectSettings))
         }
@@ -286,6 +286,7 @@ fn what_is_about_the_map_is_grey_on_every_other_page() {
                     Undo | Redo
                         | EditorSettings
                         | OpenTilesets
+                        | OpenClipEditor
                         | ToggleConsole
                         | ToggleFileBrowser
                         | TogglePalette

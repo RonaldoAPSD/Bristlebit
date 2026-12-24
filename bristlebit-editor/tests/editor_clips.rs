@@ -1,147 +1,20 @@
 // tests/editor_clips.rs — the page of the animation clips (step 1-17), headless: a
 // project in a temporary folder, with real sheets. A clip is made by clicking the
 // sheet, named, timed and saved, the map plays it, and nothing that is wrong or
-// missing goes by without a word.
+// missing goes by without a word. What clips are called is in `editor_clip_names.rs`.
 
 mod common;
 
 use bristlebit::engine::{GameState, Transition};
 use bristlebit::input::Key;
-use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::clip_editor::ClipField;
 use bristlebit_editor::editor::pages::PageId;
-use bristlebit_editor::editor::ui::{menu_entries, MenuKind, Page, ToolbarAction, WidgetId};
-use bristlebit_editor::editor::{EditorMode, EditorState};
+use bristlebit_editor::editor::ui::{Page, ToolbarAction, WidgetId};
+use bristlebit_editor::editor::EditorMode;
 use bristlebit_sim::clip_asset::ClipData;
 use bristlebit_sim::math::Rect;
-use common::{canvas_pixel_for_grid, ensure_workspace_root_cwd, middle_of, press, EditorHarness};
-use std::path::{Path, PathBuf};
-
-/// A project with two tilesets of four cells in a row: `fx`, where `a`, `b` and `c`
-/// have names and the last cell has none, and `town`, where a gate covers two cells
-/// that are a post and a lamp as well.
-fn project(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir()
-        .join(format!("bristlebit-{}", std::process::id()))
-        .join(format!("clips_{tag}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    let sheets = dir.join("assets/tilesets");
-    std::fs::create_dir_all(&sheets).unwrap();
-    for (name, shade) in [("fx", 200), ("town", 90)] {
-        let paint = |x: u32, _: u32| image::Rgba([(x / 16 * 60) as u8, 100, shade, 255]);
-        image::RgbaImage::from_fn(64, 16, paint).save(sheets.join(format!("{name}.png"))).unwrap();
-    }
-    let tileset = |name: &str, pictures: &str| {
-        let text = format!(
-            r#"(name: "{name}", image: "{name}.png", cell_w: 16, cell_h: 16, columns: 4, rows: 1,
-                regions: [{pictures}])"#
-        );
-        std::fs::write(sheets.join(format!("{name}.ron")), text).unwrap();
-    };
-    tileset(
-        "fx",
-        r#"(name: "a", col: 0, row: 0), (name: "b", col: 1, row: 0), (name: "c", col: 2, row: 0)"#,
-    );
-    tileset(
-        "town",
-        r#"(name: "gate", col: 0, row: 0, w: 2), (name: "post", col: 0, row: 0),
-           (name: "lamp", col: 1, row: 0)"#,
-    );
-    dir
-}
-/// The same with a clip in it.
-fn with_clip(tag: &str, name: &str, tileset: &str, frames: &str) -> PathBuf {
-    let dir = project(tag);
-    write_clip(&dir, name, tileset, frames);
-    dir
-}
-fn write_clip(dir: &Path, name: &str, tileset: &str, frames: &str) {
-    std::fs::create_dir_all(dir.join("assets/clips")).unwrap();
-    let frames: Vec<&str> = frames.split_whitespace().collect();
-    let text = format!(
-        r#"(name: "{name}", tileset: "{tileset}", frames: {frames:?}, fps: 8.0, looping: true)"#
-    );
-    std::fs::write(dir.join(format!("assets/clips/{name}.ron")), text).unwrap();
-}
-fn on_disk(dir: &Path, name: &str) -> ClipData {
-    let text = std::fs::read_to_string(dir.join(format!("assets/clips/{name}.ron"))).unwrap();
-    ron::de::from_str(&text).unwrap()
-}
-fn clips_on_disk(dir: &Path) -> Vec<String> {
-    let files = std::fs::read_dir(dir.join("assets/clips")).unwrap().flatten();
-    let mut names: Vec<String> =
-        files.map(|f| f.file_name().to_string_lossy().into_owned()).collect();
-    names.sort();
-    names
-}
-
-fn harness_in(dir: &Path) -> EditorHarness {
-    ensure_workspace_root_cwd();
-    let mut state = EditorState::new(dir.join("level.level").to_str().unwrap());
-    state.open_project_folder(dir.to_string_lossy().into_owned());
-    let mut h = EditorHarness::with_state(state);
-    // As big as the pictures: with room for all of the page.
-    h.resize(1440, 900);
-    h.frame();
-    h
-}
-fn pick(h: &mut EditorHarness, action: ToolbarAction) {
-    let has_it = |menu: &MenuKind| menu_entries(*menu).iter().any(|line| line.action == action);
-    let menu = [MenuKind::File, MenuKind::Edit].into_iter().find(has_it).unwrap();
-    common::open_menu(h, menu);
-    common::click_menu_item(h, menu, |a| *a == action);
-    h.frame();
-}
-fn open_clips(dir: &Path) -> EditorHarness {
-    let mut h = harness_in(dir);
-    pick(&mut h, ToolbarAction::OpenClipEditor);
-    assert_eq!(h.state.page(), PageId::Clips);
-    h
-}
-
-/// The middle of a cell of the sheet, in logical pixels.
-fn cell(h: &EditorHarness, col: u32) -> (f32, f32) {
-    let r = h.state.ui_frame().rect_of(WidgetId::ClipSheet).expect("the sheet is drawn");
-    h.state.ui_space().to_logical(r.x + r.w * (col as f32 + 0.5) / 4.0, r.y + r.h * 0.5)
-}
-fn click_cell(h: &mut EditorHarness, col: u32) {
-    let (x, y) = cell(h, col);
-    h.click(x, y);
-    h.frame();
-}
-fn enter(h: &mut EditorHarness, field: ClipField, text: &str) {
-    press(h, WidgetId::ClipField(field));
-    h.type_text(text);
-    h.key(Key::Enter);
-    h.frame();
-}
-fn frames(h: &EditorHarness) -> String {
-    h.state.clip().content.frames.join(" ")
-}
-fn is_shown(h: &EditorHarness, id: WidgetId) -> bool {
-    h.state.ui_frame().rect_of(id).is_some()
-}
-/// Everything that is written on the screen now, as it stands in its lines.
-fn texts(h: &mut EditorHarness) -> String {
-    h.start_recording();
-    h.frame();
-    let text = |op: &DrawOp| match op {
-        DrawOp::Text { text, .. } => Some(text.clone()),
-        _ => None,
-    };
-    h.draw_ops().iter().filter_map(text).collect::<Vec<_>>().join("\n")
-}
-/// The same as one text, for what goes on over several lines.
-fn said(h: &mut EditorHarness) -> String {
-    texts(h).replace('\n', " ")
-}
-fn pictures(h: &EditorHarness) -> Vec<(Rect, Option<Rect>)> {
-    let picture = |op: &DrawOp| match op {
-        DrawOp::Texture { dest, src, .. } => Some((*dest, *src)),
-        _ => None,
-    };
-    h.draw_ops().iter().filter_map(picture).collect()
-}
+use common::clips::*;
+use common::{canvas_pixel_for_grid, middle_of, press, EditorHarness};
 
 // ── Making one ───────────────────────────────────────────────────────────────
 
@@ -284,72 +157,6 @@ fn r203_every_one_of_thirty_clips_can_be_opened() {
     assert!(!is_shown(&h, WidgetId::ClipListRow(6)) && !is_shown(&h, WidgetId::ClipListRow(8)));
     press(&mut h, WidgetId::ClipListRow(7));
     assert_eq!(h.state.clip().content.name, "clip_07");
-}
-
-// ── Its name ─────────────────────────────────────────────────────────────────
-
-/// Under a new name a saved clip became a second one, and what played the first
-/// went on doing so.
-#[test]
-fn a_clip_that_has_a_file_keeps_its_name() {
-    let dir = with_clip("name", "walk", "fx", "a b");
-    let mut h = open_clips(&dir);
-    let name = WidgetId::ClipField(ClipField::Name);
-    assert_eq!(h.state.clip().content.name, "walk", "the first one is shown");
-    assert!(!is_shown(&h, name), "its name is not typed");
-
-    press(&mut h, WidgetId::ClipNew);
-    assert!(is_shown(&h, name));
-    click_cell(&mut h, 2);
-    enter(&mut h, ClipField::Name, "spin");
-    click_cell(&mut h, 0);
-    press(&mut h, WidgetId::ClipSave);
-    assert!(!is_shown(&h, name), "it has a file now");
-    // Undo does not go back to the name it had before, either.
-    for _ in 0..4 {
-        h.ctrl(Key::Z);
-    }
-    assert_eq!((h.state.clip().content.name.as_str(), frames(&h).as_str()), ("spin", ""));
-    h.ctrl(Key::Y);
-    h.ctrl(Key::S);
-    assert_eq!(clips_on_disk(&dir), ["spin.ron", "walk.ron"]);
-    assert_eq!(on_disk(&dir, "spin").frames, ["c"]);
-}
-
-/// "That name is taken", answered with Rename: the next letters go in the name.
-#[test]
-fn a_taken_name_can_be_typed_again_at_once() {
-    let dir = with_clip("taken", "walk", "fx", "a b");
-    let mut h = open_clips(&dir);
-    press(&mut h, WidgetId::ClipNew);
-    click_cell(&mut h, 2);
-    enter(&mut h, ClipField::Name, "walk");
-    press(&mut h, WidgetId::ClipSave);
-    assert!(matches!(h.state.mode(), EditorMode::Question(_)), "it asks");
-    press(&mut h, WidgetId::WindowButton(1));
-    h.frame(); // the window is gone, and the field opens
-    h.type_text("run");
-    h.key(Key::Enter);
-    h.frame();
-    press(&mut h, WidgetId::ClipSave);
-    assert_eq!(clips_on_disk(&dir), ["run.ron", "walk.ron"]);
-    assert_eq!(on_disk(&dir, "walk").frames, ["a", "b"], "the other one is untouched");
-}
-
-#[test]
-fn new_clips_that_are_not_saved_do_not_share_a_name() {
-    let dir = project("new");
-    let mut h = open_clips(&dir);
-    click_cell(&mut h, 0);
-    press(&mut h, WidgetId::ClipNew);
-    click_cell(&mut h, 1);
-    assert_eq!(h.state.unsaved_labels(), ["new_clip clip", "new_clip_2 clip"]);
-    // One that nobody touched is not kept.
-    press(&mut h, WidgetId::ClipNew);
-    assert!(is_shown(&h, WidgetId::ClipListRow(2)));
-    press(&mut h, WidgetId::ClipListRow(0));
-    assert_eq!(frames(&h), "a");
-    assert!(!is_shown(&h, WidgetId::ClipListRow(2)));
 }
 
 // ── Its pictures ─────────────────────────────────────────────────────────────

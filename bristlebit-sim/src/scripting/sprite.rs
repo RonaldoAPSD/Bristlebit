@@ -92,7 +92,7 @@ impl ScriptCtx {
     }
 
     /// Loop the project clip `name` (`assets/clips/<name>.ron`, built in
-    /// File > Animation Clips) on `id`, loading it the first time — unlike
+    /// Edit > Animation Clips) on `id`, loading it the first time — unlike
     /// `play_clip`, which only knows clips registered by a script or used
     /// by a tile.
     pub fn play_project_clip(&mut self, id: i64, name: String) {

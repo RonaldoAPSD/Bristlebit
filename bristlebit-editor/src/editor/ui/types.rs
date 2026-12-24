@@ -261,6 +261,12 @@ pub enum ToolbarAction {
     // On that page: an empty one, and a tile that plays the one that is shown.
     NewClip,
     AddClipToPalette,
+    /// A copy of a clip in the list: one that is open, by its number in `Open`, or
+    /// else the project's of that name.
+    DuplicateClip {
+        open: Option<u32>,
+        name: String,
+    },
     /// Step 9-6.
     ProjectSettings,
     Export,

@@ -1,7 +1,7 @@
 // editor/context.rs — the right-click menus, as in docs/ui/09-menus.png: on a
-// panel's title or tab, on a level's tab, in Files, on a line of the Hierarchy,
-// and on the map with the Select tool. With a tool that draws, the right button
-// erases, as it always did.
+// panel's title or tab, on a level's tab, in Files, on a line of the Hierarchy or
+// of the list of clips, and on the map with the Select tool. With a tool that
+// draws, the right button erases, as it always did.
 //
 // Lines that would do nothing are left out. The kit draws the menu exactly where
 // the button was pressed, and always inside the window (R81, R83).
@@ -60,6 +60,10 @@ impl EditorState {
                 vec![vec![("Close", CloseLevel(n)), ("Close Others", CloseOtherLevels(n))]]
             }
             Some(WidgetId::TilesetTab(n)) => vec![vec![("Close", CloseTileset(n))]],
+            Some(WidgetId::ClipListRow(n)) => {
+                let Some(row) = self.clip_rows().into_iter().nth(n) else { return false };
+                vec![vec![("Duplicate", DuplicateClip { open: row.open, name: row.name })]]
+            }
             Some(WidgetId::FileBrowserRow(n)) => self.files_menu(Some(n)),
             Some(WidgetId::HierarchyRow(what)) => {
                 // The menu says what it is about: that line is marked.

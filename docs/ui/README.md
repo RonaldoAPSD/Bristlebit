@@ -54,4 +54,5 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 
 - **Save Layout (09)** is left out, settled by Pichu in step 1-13: the layout saves itself.
 - **The main screen (01, 09, 10, 18, 30)** still differs in the ways the log lists under 1-16. Pichu accepted them on 2026-12-24.
+- **The menus (09):** `Tilesets...`, which is not in the picture, and `Animation Clips...` are in the Edit menu, settled by Pichu on 2026-12-24.
 - **Shortcuts (18)** are in the editor since 1-16, chosen by Pichu. Changing them comes in 5-11.

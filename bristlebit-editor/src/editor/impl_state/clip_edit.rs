@@ -14,6 +14,7 @@ use bristlebit_sim::tileset::SpriteRef;
 use super::super::clip_editor::ClipEditor;
 use super::super::documents::{clip_text, free_name, DiskCopy, DocId};
 use super::super::palette::TileDefinition;
+use super::super::panel::PanelId;
 use super::super::sprites::SpriteAssets;
 use super::super::{EditorMode, EditorState};
 
@@ -27,7 +28,7 @@ pub(in crate::editor) struct ClipRow {
 }
 
 impl EditorState {
-    /// File > Animation Clips...: the clips as they were left, or else the first one
+    /// Edit > Animation Clips...: the clips as they were left, or else the first one
     /// there is. Without any it begins a new one. `pub` so that headless tests open
     /// it directly.
     pub fn open_clip_editor(&mut self) {
@@ -48,15 +49,41 @@ impl EditorState {
         let now = self.clip.content.tileset.clone().filter(|t| tilesets.contains_key(t));
         let tileset = now.or_else(|| tilesets.keys().next().cloned());
         self.leave_clip();
-        let is_taken = |name: &str| {
-            self.sprites.clips.contains_key(name)
-                || self.clip.find(|c| c.content.name == name).is_some()
-        };
         let mut name = "new_clip".to_string();
-        if is_taken(&name) {
-            name = free_name(&name, is_taken);
+        if self.is_clip_name_taken(&name) {
+            name = free_name(&name, |name| self.is_clip_name_taken(name));
         }
         self.clip.open(ClipEditor::new(&name, tileset));
+    }
+
+    /// Whether a clip has this name, saved or not. Or its file, whatever is in that.
+    fn is_clip_name_taken(&self, name: &str) -> bool {
+        let folder = self.project_folder.as_deref().unwrap_or_default();
+        self.clip.find(|c| c.content.name == name).is_some()
+            || self.sprites.clips.contains_key(name)
+            || std::path::Path::new(&SpriteAssets::clip_path(folder, name)).exists()
+    }
+
+    /// Duplicate, in the menu of a clip in the list: another one like it, as it is on
+    /// the screen now, with a free name that can be typed over at once. The clip it
+    /// is made from stays as it is, and nothing is written.
+    pub(in crate::editor) fn duplicate_clip(&mut self, open: Option<u32>, name: &str) {
+        let folder = self.project_folder.as_deref().unwrap_or_default();
+        let content = match open.and_then(|n| self.clip.get(n)) {
+            Some(clip) => Some(clip.content.clone()),
+            None => self.sprites.clips.get(name).map(|c| ClipEditor::open(c, folder).content),
+        };
+        let Some(content) = content else {
+            return self.say(format!("{name} cannot be read. The Console says why."));
+        };
+        let name = free_name(&content.name, |name| self.is_clip_name_taken(name));
+        if self.clip.front() != open {
+            // Not when it is the one that is copied: an empty new one would go.
+            self.leave_clip();
+        }
+        self.clip.open(ClipEditor::copy_of(content, &name));
+        // Its name is typed there.
+        self.panels.show(PanelId::Inspector);
     }
 
     /// Another clip is about to be shown, or another page. A new one that nobody

@@ -92,6 +92,15 @@ impl ClipEditor {
         Self::with(content, Some(DiskCopy::read(&SpriteAssets::clip_path(folder, &clip.name))))
     }
 
+    /// A copy of `content` called `name`. It is work that is not saved from the
+    /// start, unlike a new clip that is empty.
+    pub fn copy_of(content: ClipContent, name: &str) -> Self {
+        let mut copy = Self::with(ClipContent { name: name.to_string(), ..content }, None);
+        copy.watch.forget_saved();
+        copy.wanted = Some(ClipField::Name);
+        copy
+    }
+
     /// Puts another content in place, for undo and redo.
     pub fn set_content(&mut self, content: ClipContent) {
         self.selected = self.selected.filter(|&i| i < content.frames.len());

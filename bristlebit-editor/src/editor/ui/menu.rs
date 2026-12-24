@@ -75,7 +75,7 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuLine> {
     groups(match kind {
         File => vec![
             all(vec![NewLevel, NewScript, NewScene, OpenLevel, Save, SaveAs, SaveAll]),
-            all(vec![ImportTileset, OpenClipEditor]),
+            all(vec![ImportTileset]),
             all(vec![ProjectSettings, Export]),
             all(vec![Play, PlayFromHere]),
             all(vec![CloseProject]),
@@ -83,7 +83,7 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuLine> {
         Edit => vec![
             all(vec![Undo, Redo]),
             all(vec![EnterCopy, EnterCut, EnterPaste, Duplicate, Delete]),
-            all(vec![OpenTilesets]),
+            all(vec![OpenTilesets, OpenClipEditor]),
             all(vec![EditorSettings]),
         ],
         // Rename, Resize and Collision Layers go to Level Settings with 2-8.
