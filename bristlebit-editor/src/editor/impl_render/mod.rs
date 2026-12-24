@@ -22,6 +22,7 @@ mod frames;
 mod help_page;
 mod inspector;
 mod kit_host;
+mod lists;
 pub(super) use kit_host::zone_name;
 mod map_marks;
 mod map_strips;
@@ -125,15 +126,6 @@ impl EditorState {
         // ── Mode resolution ──────────────────────────────────────────────────
         let grid_cursor = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
 
-        let mode_label = match self.mode {
-            EditorMode::Paste => Some("PASTE"),
-            EditorMode::Select { cutting: true, .. } => Some("CUT"),
-            EditorMode::Select { cutting: false, .. } => Some("COPY"),
-            _ if self.rect_anchor.is_some() => Some("RECT"),
-            _ if self.line_anchor.is_some() => Some("LINE"),
-            _ => None,
-        };
-
         self.begin_kit(mouse);
         // ── The map and the panels, back to front ────────────────────────────
         let bars = TOP_BARS * self.kit_unit();
@@ -154,7 +146,7 @@ impl EditorState {
             self.draw_frame(&mut painter, id);
             if self.panels.dragged() != Some(id) {
                 let inside = self.panels.get(id).content_rect();
-                self.draw_contents(&mut painter, id, inside, mode_label);
+                self.draw_contents(&mut painter, id, inside);
             }
             if self.panels.get(id).floats {
                 self.draw_floating_edge(&mut painter, id);
@@ -170,7 +162,7 @@ impl EditorState {
             self.draw_open_level(&mut painter);
         }
         self.finish_kit(&mut painter);
-        self.draw_dragged_panel(&mut painter, mode_label);
+        self.draw_dragged_panel(&mut painter);
 
         // Step 8-4: an asset dragged out of the File Browser — drawn over
         // every panel, under modals and menus. See `overlays.rs`.

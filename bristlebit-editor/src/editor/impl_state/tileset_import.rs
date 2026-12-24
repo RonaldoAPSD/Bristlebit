@@ -147,6 +147,7 @@ impl EditorState {
 /// still leaves a readable map.
 pub(in crate::editor) fn region_palette_entry(sprite: SpriteRef) -> TileDefinition {
     TileDefinition {
+        group: String::new(),
         name: sprite.region.clone(),
         glyph: sprite.region.chars().next().unwrap_or('#'),
         fg: Color::White,

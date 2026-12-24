@@ -28,7 +28,7 @@
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::level::TileRecord;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 // ── TileDefinition ────────────────────────────────────────────────────────────
 
@@ -75,7 +75,16 @@ pub struct TileDefinition {
     /// clip editor's [ Add to Palette ] creates these.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip: Option<String>,
+
+    /// Step 1-16: where it stands in the Palette, and in the Hierarchy when it is
+    /// an object there, such as "Nature" or "People". Empty for none, and then it
+    /// is not in the file: a palette from before looks the same when it is saved.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
 }
+
+/// What a tile or an object without a group stands under.
+pub const NO_GROUP: &str = "Things";
 
 impl TileDefinition {
     /// Build a TileRecord at position (x, y) using this definition's properties.
@@ -114,6 +123,21 @@ pub fn same_paint(a: &TileRecord, b: &TileRecord) -> bool {
         && a.clip == b.clip
 }
 
+impl TileDefinition {
+    /// Whether this entry paints exactly such a tile: `same_paint`, without
+    /// making a tile first. The Hierarchy asks it for every object there is.
+    pub fn paints(&self, tile: &TileRecord) -> bool {
+        self.glyph == tile.glyph
+            && self.fg == tile.fg
+            && self.bg == tile.bg
+            && self.solid == tile.solid
+            && self.trigger == tile.trigger
+            && self.tag == tile.tag
+            && self.sprite == tile.sprite
+            && self.clip == tile.clip
+    }
+}
+
 // ── TilePalette ───────────────────────────────────────────────────────────────
 
 /// The full palette: a list of tile definitions and a "currently selected" index.
@@ -126,7 +150,7 @@ pub struct TilePalette {
     /// Index into `tiles` for the currently selected entry.
     pub selected: usize,
 
-    /// Set of uppercase category names that are currently hidden.
+    /// The groups that are folded.
     #[serde(default)]
     pub collapsed: HashSet<String>,
 
@@ -137,53 +161,41 @@ pub struct TilePalette {
 
 #[derive(Debug, Clone)]
 pub enum PaletteRow {
-    Header(String),
+    /// A group, and how many tiles are in it.
+    Header(String, usize),
     Item(usize), // Index into `tiles`
 }
 
 impl TilePalette {
-    /// Generate a visual layout of headers and items grouped by tag.
+    /// The rows of the Palette: the groups in the order they first come up, each
+    /// with its tiles, and what has no group last. A palette without any groups
+    /// is one plain list. A search opens every group it finds something in.
     pub fn build_layout(&self) -> Vec<PaletteRow> {
-        let mut grouped: HashMap<String, Vec<usize>> = HashMap::new();
-        let query = self.search.to_uppercase();
-
-        for (i, tile) in self.tiles.iter().enumerate() {
-            // Apply search filter
-            if !query.is_empty() {
-                let name = tile.name.to_uppercase();
-                let tag = tile.tag.to_uppercase();
-                if !name.contains(&query) && !tag.contains(&query) {
-                    continue;
-                }
-            }
-
-            let cat = if tile.tag.is_empty() { String::new() } else { tile.tag.to_uppercase() };
-            grouped.entry(cat).or_default().push(i);
-        }
-
-        let mut sorted_keys: Vec<_> = grouped.keys().cloned().collect();
-        sorted_keys.sort_by(|a, b| {
-            if a.is_empty() {
-                std::cmp::Ordering::Less
-            } else if b.is_empty() {
-                std::cmp::Ordering::Greater
+        let find = self.search.to_lowercase();
+        let has = |text: &str| text.to_lowercase().contains(&find);
+        let found = |t: &TileDefinition| has(&t.name) || has(&t.tag) || has(&t.group);
+        let mut groups: Vec<(&str, Vec<usize>)> = Vec::new();
+        let mut rest = Vec::new();
+        for (n, tile) in self.tiles.iter().enumerate().filter(|(_, t)| found(t)) {
+            if tile.group.is_empty() || tile.group == NO_GROUP {
+                rest.push(n);
+            } else if let Some((_, tiles)) = groups.iter_mut().find(|(g, _)| *g == tile.group) {
+                tiles.push(n);
             } else {
-                a.cmp(b)
+                groups.push((&tile.group, vec![n]));
             }
-        });
-
+        }
+        if self.tiles.iter().all(|t| t.group.is_empty()) {
+            return rest.into_iter().map(PaletteRow::Item).collect();
+        }
+        if !rest.is_empty() {
+            groups.push((NO_GROUP, rest));
+        }
         let mut layout = Vec::new();
-        for key in sorted_keys {
-            if !key.is_empty() {
-                layout.push(PaletteRow::Header(key.clone()));
-            }
-
-            if key.is_empty() || !self.collapsed.contains(&key) {
-                if let Some(indices) = grouped.get(&key) {
-                    for &idx in indices {
-                        layout.push(PaletteRow::Item(idx));
-                    }
-                }
+        for (name, tiles) in groups {
+            layout.push(PaletteRow::Header(name.to_string(), tiles.len()));
+            if !find.is_empty() || !self.collapsed.contains(name) {
+                layout.extend(tiles.into_iter().map(PaletteRow::Item));
             }
         }
         layout
@@ -203,6 +215,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
                 TileDefinition {
                     name: "Floor".into(),
@@ -214,6 +227,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
                 TileDefinition {
                     name: "Item".into(),
@@ -225,6 +239,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
                 TileDefinition {
                     name: "Spawn".into(),
@@ -236,6 +251,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
                 TileDefinition {
                     name: "Water".into(),
@@ -247,6 +263,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
                 TileDefinition {
                     name: "Door".into(),
@@ -258,6 +275,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
                 TileDefinition {
                     name: "Chest".into(),
@@ -269,6 +287,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
                 TileDefinition {
                     name: "Pillar".into(),
@@ -280,6 +299,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
                 TileDefinition {
                     name: "Danger".into(),
@@ -291,6 +311,7 @@ impl TilePalette {
                     tag: "".into(),
                     sprite: None,
                     clip: None,
+                    group: String::new(),
                 },
             ],
             selected: 0,
@@ -356,5 +377,75 @@ impl TilePalette {
     /// Number of tile entries in the palette.
     pub fn len(&self) -> usize {
         self.tiles.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const OLD: &str = r#"(
+    tiles: [
+        (name: "Grass", glyph: '.', fg: White, bg: Reset, solid: false, trigger: false, tag: ""),
+        (name: "Elder", glyph: '&', fg: Rgb(1, 2, 3), bg: Reset, solid: true, trigger: false, tag: "elder"),
+    ],
+    selected: 1,
+    collapsed: [],
+)"#;
+
+    /// A palette from before step 1-16 opens as it is, and saving it adds nothing.
+    #[test]
+    fn a_palette_without_groups_stays_as_it_is() {
+        let palette: TilePalette = ron::from_str(OLD).unwrap();
+        assert!(palette.tiles.iter().all(|t| t.group.is_empty()));
+        assert!(palette.build_layout().iter().all(|r| matches!(r, PaletteRow::Item(_))));
+        let saved = palette.to_ron().unwrap();
+        assert!(!saved.contains("group"), "{saved}");
+        let again: TilePalette = ron::from_str(&saved).unwrap();
+        assert_eq!((again.tiles, again.selected), (palette.tiles, palette.selected));
+    }
+
+    #[test]
+    fn a_group_is_written_only_for_the_tiles_that_have_one() {
+        let mut palette: TilePalette = ron::from_str(OLD).unwrap();
+        palette.tiles[1].group = "People".into();
+        let saved = palette.to_ron().unwrap();
+        assert_eq!(saved.matches("group").count(), 1, "{saved}");
+        let again: TilePalette = ron::from_str(&saved).unwrap();
+        assert_eq!(again.tiles, palette.tiles);
+    }
+
+    #[test]
+    fn groups_come_in_the_order_of_the_palette_and_the_rest_last() {
+        let mut palette = TilePalette::default_palette();
+        for (n, group) in [(1, "Ground"), (3, "Nature"), (4, "Ground")] {
+            palette.tiles[n].group = group.into();
+        }
+        let rows = |p: &TilePalette| {
+            let row = |r: PaletteRow| match r {
+                PaletteRow::Header(name, count) => format!("{name} {count}"),
+                PaletteRow::Item(n) => p.tiles[n].name.clone(),
+            };
+            p.build_layout().into_iter().map(row).collect::<Vec<_>>()
+        };
+        let (a, b, c) = (&palette.tiles[1].name, &palette.tiles[4].name, &palette.tiles[3].name);
+        let start = ["Ground 2", a, b, "Nature 1", c, "Things 6"].map(String::from);
+        assert_eq!(rows(&palette)[..6], start);
+        palette.collapsed.insert("Ground".into());
+        assert_eq!(rows(&palette)[..2], ["Ground 2", "Nature 1"]);
+        // Found, also in a folded group, and by the name of the group.
+        palette.search = "gROUND".into();
+        assert_eq!(rows(&palette), start[..3]);
+    }
+
+    #[test]
+    fn paints_is_the_same_as_same_paint() {
+        let palette = TilePalette::default_palette();
+        for a in &palette.tiles {
+            for b in &palette.tiles {
+                let tile = b.to_tile_record(3, 4);
+                assert_eq!(a.paints(&tile), same_paint(&a.to_tile_record(0, 0), &tile));
+            }
+        }
     }
 }

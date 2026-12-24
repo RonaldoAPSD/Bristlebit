@@ -149,13 +149,14 @@ impl EditorState {
             }
             // Its key first shows it, then gives it the keyboard, then hides it.
             ToggleInspector if by_key => {
-                if self.panels.is_drawn(PanelId::Inspector) && self.kit.has_focus() {
+                let zone = zone_name(PanelId::Inspector);
+                if self.panels.is_drawn(PanelId::Inspector) && self.kit.has_focus_in(zone) {
                     self.enter_typed_text();
                     self.kit.blur();
                     self.panels.hide(PanelId::Inspector);
                 } else {
                     self.panels.show(PanelId::Inspector);
-                    self.kit.focus_first_in(zone_name(PanelId::Inspector));
+                    self.kit.focus_first_in(zone);
                 }
             }
             ToggleInspector => self.panels.toggle(PanelId::Inspector),

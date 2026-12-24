@@ -15,6 +15,7 @@ pub mod clip_editor;
 pub mod documents;
 pub mod graph_ui;
 pub mod helpers;
+mod hierarchy;
 mod impl_render;
 mod impl_state;
 pub mod importer;
@@ -51,6 +52,7 @@ use ui::{MenuKind, UiFrame};
 pub enum PaletteField {
     Name,
     Tag,
+    Group,
     Glyph,
 }
 
@@ -142,7 +144,11 @@ pub struct EditorState {
     pub(super) clicked_in_palette: bool,
     pub(super) show_grid: bool,
     pub(super) active_layer: u8,
-    pub(super) palette_scroll: usize,
+    /// The Palette shows only pictures, and no names.
+    pub(super) palette_pictures: bool,
+    /// What is looked for in the Hierarchy, and the groups that are folded.
+    pub(super) hierarchy_find: String,
+    pub(super) hierarchy_folded: std::collections::BTreeSet<String>,
     pub(super) palette_editing_idx: usize,
     /// Meaningful only while `mode == EditorMode::PaletteEditor`.
     pub(super) palette_editor_focus: Option<PaletteField>,
@@ -353,7 +359,9 @@ impl EditorState {
             clicked_in_palette: false,
             show_grid: false,
             active_layer: 1,
-            palette_scroll: 0,
+            palette_pictures: false,
+            hierarchy_find: String::new(),
+            hierarchy_folded: Default::default(),
             palette_editing_idx: 0,
             palette_editor_focus: None,
             sprites: sprites::SpriteAssets::default(),

@@ -14,7 +14,7 @@ use super::super::panel::PanelId;
 use super::super::ui::{UiRect, STATUS_BAR, TOP_BARS};
 use super::super::{EditorMode, EditorState};
 
-const KIT_PANELS: [PanelId; 1] = [PanelId::Inspector];
+const KIT_PANELS: [PanelId; 3] = [PanelId::Inspector, PanelId::Hierarchy, PanelId::Palette];
 
 /// What the kit calls the inside of a panel (`KitState::zone`).
 pub(in crate::editor) fn zone_name(id: PanelId) -> &'static str {

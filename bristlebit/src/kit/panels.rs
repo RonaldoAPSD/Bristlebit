@@ -152,6 +152,17 @@ impl Ui<'_, '_> {
     /// An area that scrolls when its parts do not fit. A thin bar at the right
     /// shows that they do not.
     pub fn scrolled<R>(&mut self, name: &str, area: Rect, add: impl FnOnce(&mut Self) -> R) -> R {
+        self.scrolled_by(name, area, area, add)
+    }
+    /// The same, with the mouse wheel working in all of `wheel_area`, which may
+    /// hold more than what scrolls: a search above it.
+    pub fn scrolled_by<R>(
+        &mut self,
+        name: &str,
+        area: Rect,
+        wheel_area: Rect,
+        add: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         let id = self.id(name);
         let high = self.state.heights.get(&id).copied().unwrap_or(0.0);
         let most = (high - area.h).max(0.0);
@@ -165,7 +176,7 @@ impl Ui<'_, '_> {
             }
         }
         at = at.clamp(0.0, most);
-        let over = self.mouse().is_some_and(|m| super::ui::contains(area, m));
+        let over = self.mouse().is_some_and(|m| super::ui::contains(wheel_area, m));
         let (result, high) = self.named(name, |ui| ui.measured(area, at, add));
         let most = (high - area.h).max(0.0);
         // After the parts: an area inside this one has had its turn by now.

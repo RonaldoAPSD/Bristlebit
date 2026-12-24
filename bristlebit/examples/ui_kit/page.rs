@@ -435,6 +435,7 @@ impl Page {
                 text: &names[n],
                 detail: "8 x 8",
                 indent: 0.0,
+                ..Row::default()
             });
         });
         ui.panel(at(1088.0, 374.0, right, 200.0), "Files", false, |ui| {

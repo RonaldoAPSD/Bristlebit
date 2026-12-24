@@ -136,6 +136,9 @@ impl EditorState {
                     PaletteField::Tag => {
                         self.palette.tiles[sel].tag.push(ch);
                     }
+                    PaletteField::Group => {
+                        self.palette.tiles[sel].group.push(ch);
+                    }
                     PaletteField::Glyph => {
                         self.palette.tiles[sel].glyph = ch;
                     }
@@ -148,6 +151,9 @@ impl EditorState {
                     }
                     PaletteField::Tag => {
                         self.palette.tiles[sel].tag.pop();
+                    }
+                    PaletteField::Group => {
+                        self.palette.tiles[sel].group.pop();
                     }
                     _ => {}
                 }

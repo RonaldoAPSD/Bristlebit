@@ -82,7 +82,7 @@ pub enum TextInputPurpose {
 /// returns there — it's the only mode that ever opens one) resets `mode` to
 /// `Paint(ToolKind::Paint)`, not whatever was active before the overlay
 /// opened. Every one of `PlaceSpawn`/`Script`/`Graph`/`PaletteEditor`/
-/// `PaletteSearch`/`Prompt`/`ContextMenu` was already reachable
+/// `Prompt`/`ContextMenu` was already reachable
 /// this way (a keyboard shortcut or a panel click that doesn't itself check
 /// `mode`), so in principle one could open a prompt while mid-paste
 /// and, under the old code, resume pasting after dismissing it — an
@@ -112,8 +112,6 @@ pub enum EditorMode {
         gy: i32,
     },
     PaletteEditor,
-    /// The Palette panel's search field. Was `palette_search_focused: bool`.
-    PaletteSearch,
     /// `true` edits the palette's current foreground color, `false` its
     /// background — always entered from, and always returns to,
     /// `PaletteEditor`.

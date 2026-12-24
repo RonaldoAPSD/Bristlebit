@@ -120,12 +120,13 @@ impl EditorState {
             Some(HierarchySelection::Spawn(n)) => {
                 grid.extra_spawns.get(n).map(|(name, x, y)| (cell(*x, *y), name.clone()))
             }
-            None => self.selected_pos.filter(|_| matches!(self.mode, EditorMode::Inspect)).map(
-                |(x, y)| {
+            Some(HierarchySelection::Tile { .. }) | None => self
+                .selected_pos
+                .filter(|_| matches!(self.mode, EditorMode::Inspect))
+                .map(|(x, y)| {
                     let tile = grid.get(x, y, self.active_layer);
                     ((x, y), tile.map(|t| self.tile_name(t)).unwrap_or_default())
-                },
-            ),
+                }),
         };
         if let Some((cell, name)) = selected {
             marks.push(Mark { cell, name, is_spawn: false });

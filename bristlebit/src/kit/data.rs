@@ -9,7 +9,7 @@ use crate::renderer::{Color, Texture};
 use bristlebit_sim::math::Rect;
 
 use super::input::KitKey;
-use super::style::{INDENT, LINE, PAD, ROW};
+use super::style::{FONT, INDENT, LINE, PAD, ROW};
 use super::ui::{Response, Ui};
 
 /// A picture, or part of one.
@@ -25,12 +25,16 @@ pub enum Icon<'t> {
     #[default]
     None,
     Letter(char, Color),
+    /// One character in a dark box, as big as a picture: a tile without one.
+    Boxed(char, Color, Color),
     Picture(Picture<'t>),
 }
 
 /// One row of a list.
 #[derive(Clone, Copy, Default)]
 pub struct Row<'t> {
+    /// Before the icon, such as `[T]`.
+    pub lead: Option<(&'t str, Color)>,
     pub icon: Icon<'t>,
     pub text: &'t str,
     /// In grey, against the right edge.
@@ -104,10 +108,7 @@ impl Ui<'_, '_> {
         let r = self.press(id, rect);
         let open = was != (r.clicked || folds);
         self.state.folded.insert(id, open);
-        let text = if open { format!("[-] {name}") } else { format!("[+] {name} ({count})") };
-        let s = self.style;
-        let inner = Rect::new(rect.x + PAD, rect.y, rect.w - 2.0 * PAD, ROW);
-        self.text(inner, &text, if r.hover { s.text } else { s.accent });
+        self.branch_text(rect, name, count, open, r.hover);
         if r.focused {
             self.ring_inside(rect);
         }
@@ -127,7 +128,7 @@ impl Ui<'_, '_> {
         r
     }
 
-    fn row_in(&mut self, rect: Rect, row: &Row, on: bool, hover: bool) {
+    pub(super) fn row_in(&mut self, rect: Rect, row: &Row, on: bool, hover: bool) {
         let s = self.style;
         if on {
             self.fill(rect, s.accent);
@@ -136,6 +137,12 @@ impl Ui<'_, '_> {
         }
         let (text, dim) = if on { (s.on_accent, s.on_accent) } else { (s.text, s.dim) };
         let mut x = rect.x + PAD + row.indent;
+        if let Some((lead, color)) = row.lead {
+            let w = self.width(lead);
+            let at = Rect::new(x, rect.y, w, rect.h);
+            self.text(at, lead, if on { s.on_accent } else { color });
+            x += w + 13.0;
+        }
         match row.icon {
             Icon::None => {}
             Icon::Letter(ch, color) => {
@@ -146,7 +153,14 @@ impl Ui<'_, '_> {
             Icon::Picture(picture) => {
                 let size = rect.h - 8.0;
                 self.picture_in(Rect::new(x, rect.y + 4.0, size, size), &picture);
-                x += size + PAD;
+                x += size + 12.0;
+            }
+            Icon::Boxed(ch, color, back) => {
+                let size = rect.h - 10.0;
+                let at = Rect::new(x, rect.y + 5.0, size, size);
+                self.fill(at, back);
+                self.big_letter(at, ch, FONT, color);
+                x += size + 12.0;
             }
         }
         let right = rect.x + rect.w - PAD;
@@ -222,12 +236,7 @@ impl Ui<'_, '_> {
                 draw(ui, n, rect, *at == Some(n), over == Some(n));
             }
         });
-        if most > 0.0 {
-            let part = (area.h / high * area.h).max(20.0);
-            let y = area.y + (area.h - part) * scroll / most;
-            let s = self.style;
-            self.fill(Rect::new(area.x + area.w - 5.0, y, 4.0, part), s.back);
-        }
+        self.scroll_mark(area, scroll, high);
         if r.focused {
             self.ring_inside(area);
         }
@@ -348,10 +357,18 @@ impl Ui<'_, '_> {
         self.icon_in(rect, icon);
         rect
     }
+    /// An icon as big as fits in `rect`, for a part of the host's own.
+    pub fn icon_at(&mut self, rect: Rect, icon: Icon) {
+        self.icon_in(rect, icon);
+    }
     pub(super) fn icon_in(&mut self, rect: Rect, icon: Icon) {
         match icon {
             Icon::None => {}
             Icon::Letter(ch, color) => self.big_letter(rect, ch, (rect.h * 0.7).min(72.0), color),
+            Icon::Boxed(ch, color, back) => {
+                self.fill(rect, back);
+                self.big_letter(rect, ch, (rect.h * 0.7).min(72.0), color);
+            }
             Icon::Picture(picture) => self.picture_in(rect, &picture),
         }
     }

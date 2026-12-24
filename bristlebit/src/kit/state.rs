@@ -109,6 +109,8 @@ pub struct KitState {
     pub(super) popup_rows: Vec<Rect>,
     pub(super) folded: BTreeMap<Id, bool>,
     pub(super) scroll: BTreeMap<Id, f32>,
+    /// In a tree: the row the keyboard is on, and the one that was marked.
+    pub(super) tree_at: BTreeMap<Id, (Option<usize>, Option<usize>)>,
     /// Heights of scrolled contents, from the last frame.
     pub(super) heights: BTreeMap<Id, f32>,
     stops: Vec<Stop>,
@@ -257,6 +259,12 @@ impl KitState {
     pub fn blur(&mut self) {
         self.set_focus(None);
         self.popup = None;
+    }
+    /// Whether the part with the keyboard is in this zone.
+    pub fn has_focus_in(&self, zone: &str) -> bool {
+        let zone = Id::ROOT.with(zone);
+        let here = |s: &Stop| Some(s.id) == self.focus && s.zone.name == zone;
+        self.focus.is_some() && self.stops.iter().any(here)
     }
     pub fn focus(&self) -> Option<Id> {
         self.focus

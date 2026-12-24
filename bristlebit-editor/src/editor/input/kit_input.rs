@@ -8,6 +8,7 @@
 use bristlebit::input::{InputManager, Key};
 use bristlebit::mouse::MouseState;
 
+use super::super::impl_render::zone_name;
 use super::super::panel::PanelId;
 use super::super::ui::WidgetId;
 use super::super::{EditorMode, EditorState};
@@ -83,6 +84,7 @@ impl EditorState {
                 return true;
             }
             let on = on.filter(|_| !matches!(self.mode, EditorMode::Script));
+            self.note_what_was_clicked(mouse);
             if on != Some(PanelId::Inspector) {
                 // Before anything else happens: this press may select another
                 // tile.
@@ -93,6 +95,16 @@ impl EditorState {
                 return true;
             }
             return on.is_some() && typing;
+        }
+        if !typing && mouse.in_bounds && self.kit.has_focus() {
+            // A list has the arrow keys while the mouse is on it or beside it.
+            // Over the map they move the map again. The Inspector keeps them: F2
+            // gives it the keyboard wherever the mouse is.
+            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+            let on_map = self.panels.panel_at(px, py) == Some(PanelId::Viewport);
+            if on_map && !self.kit.has_focus_in(zone_name(PanelId::Inspector)) {
+                self.kit.blur();
+            }
         }
         // F2 leaves the Inspector, also from a field.
         typing && !input.just_pressed(Key::F2)

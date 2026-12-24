@@ -180,7 +180,7 @@ impl EditorState {
 
     /// While a panel is dragged: where it can be dropped, the panel itself at
     /// the mouse, and what the keys do.
-    pub(super) fn draw_dragged_panel(&mut self, painter: &mut UiPainter, mode_label: Option<&str>) {
+    pub(super) fn draw_dragged_panel(&mut self, painter: &mut UiPainter) {
         let (Some(id), Some(copy)) = (self.panels.dragged(), self.panels.dragged_copy()) else {
             return;
         };
@@ -216,7 +216,7 @@ impl EditorState {
         let inside =
             Rect::new(all.x + LINE, all.y + BAR, all.w - 2.0 * LINE, (all.h - BAR - LINE).max(0.0));
         let inside = self.to_ui_rect(inside);
-        self.draw_contents(painter, id, inside, mode_label);
+        self.draw_contents(painter, id, inside);
         self.with_kit(painter, all, |ui, s| {
             ui.outline(all, s.accent);
             Vec::new()

@@ -30,6 +30,7 @@
 //   fields.rs      typing: text, numbers, a character, a search
 //   text_edit.rs   a cursor and a selection
 //   data.rs        text, lists, trees, tables, pictures, cards
+//   tree.rs        rows in branches that fold
 //   colour.rs      picking a colour or a character
 //   overlay.rs     dropdowns, menus, windows, help, messages
 
@@ -43,6 +44,7 @@ mod panels;
 mod state;
 pub mod style;
 mod text_edit;
+mod tree;
 mod ui;
 
 pub use colour::Hsv;
@@ -55,6 +57,7 @@ pub use panels::{Side, Title};
 pub use state::{Id, KitState};
 pub use style::Style;
 pub use text_edit::{Edited, TextEdit};
+pub use tree::{TreeAnswer, TreeRow};
 pub use ui::{Response, Ui};
 
 #[cfg(test)]

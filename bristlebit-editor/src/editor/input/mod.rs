@@ -130,8 +130,8 @@ impl EditorState {
                 // Found live by the user (2026-09-12): every other
                 // hard-exclusive arm's own handler restores `self.mode`
                 // as its first action (see `handle_color_picker_input`/
-                // `handle_palette_editor_input`/`handle_place_spawn_input`/
-                // `handle_palette_search_input`'s own first lines) since
+                // `handle_palette_editor_input`/`handle_place_spawn_input`'s
+                // own first lines) since
                 // `std::mem::take` above already emptied it to
                 // `EditorMode::default()`. This arm never did — a unit
                 // variant has no payload to reconstruct the handler side,
@@ -163,10 +163,6 @@ impl EditorState {
             }
             EditorMode::PlaceSpawn(named) => {
                 self.handle_place_spawn_input(named, input, mouse);
-                return;
-            }
-            EditorMode::PaletteSearch => {
-                self.handle_palette_search_input(input);
                 return;
             }
             EditorMode::Prompt(purpose) => {
@@ -212,7 +208,7 @@ impl EditorState {
     /// Undo and Redo are for the map or for the palette, whichever was clicked
     /// in last. The Inspector and the Hierarchy belong to the map; the menus,
     /// Files and the Console belong to neither.
-    fn note_what_was_clicked(&mut self, mouse: &bristlebit::mouse::MouseState) {
+    pub(super) fn note_what_was_clicked(&mut self, mouse: &bristlebit::mouse::MouseState) {
         let pressed = mouse.left_just_pressed() || mouse.right_just_pressed();
         if !pressed || !mouse.in_bounds {
             return;
@@ -310,26 +306,6 @@ impl EditorState {
                 self.save_message_timer = 0;
                 self.mode = EditorMode::Paint(ToolKind::Paint);
             }
-        }
-    }
-
-    fn handle_palette_search_input(&mut self, input: &mut bristlebit::input::InputManager) {
-        self.mode = EditorMode::PaletteSearch;
-        use bristlebit::input::Key;
-        // R12 (7A-2, docs/bristlebit-master-plan.md): see script_editor.rs's
-        // own R12 comment for why take_text() replaces key_to_char here.
-        input.begin_text_capture();
-        for ch in input.take_text().chars() {
-            self.palette.search.push(ch);
-        }
-        if input.just_pressed(Key::Backspace) {
-            self.palette.search.pop();
-        }
-        if input.just_pressed(Key::Enter) || input.just_pressed(Key::Escape) {
-            self.mode = EditorMode::Paint(ToolKind::Paint);
-        }
-        if input.just_pressed(Key::Escape) {
-            self.palette.search.clear();
         }
     }
 }

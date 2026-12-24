@@ -84,6 +84,9 @@ pub enum WidgetId {
     MenuItem(MenuKind, usize),
     /// The palette panel's search field.
     PaletteSearchBar,
+    /// Its two ways to show the tiles.
+    PaletteList,
+    PalettePictures,
     /// The palette's "[+ New]" button.
     PaletteNewBtn,
     /// The palette's "[ Edit ]" button.
@@ -194,6 +197,8 @@ pub enum WidgetId {
     /// 7C-1: one row of the Hierarchy panel — the player, or an extra spawn
     /// by index.
     HierarchyRow(HierarchySelection),
+    /// A group, by its place in the list.
+    HierarchyBranch(usize),
     /// 7C-1: one row of the File Browser panel, by index into
     /// `EditorState::file_browser_files`.
     FileBrowserRow(usize),

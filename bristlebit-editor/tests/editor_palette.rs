@@ -71,12 +71,11 @@ fn r95_every_palette_rows_glyph_preview_is_drawn_inside_that_row_at_every_ui_sca
             .draw_ops()
             .iter()
             .filter_map(|op| match op {
-                // `draw_char_px` at `scale` draws a CELL_W x CELL_H glyph
-                // scaled — its center is half that size in from `pos`.
-                DrawOp::Char { pos, scale, .. } => Some((
-                    pos.x + bristlebit::renderer::CELL_W as f32 * scale * 0.5,
-                    pos.y + bristlebit::renderer::CELL_H as f32 * scale * 0.5,
-                )),
+                // Written by the UI kit since step 1-16: one letter, from its
+                // left edge, standing on `origin`.
+                DrawOp::Text { text, origin, .. } if text.chars().count() == 1 => {
+                    Some((origin.x + 1.0, origin.y - 1.0))
+                }
                 _ => None,
             })
             .collect();

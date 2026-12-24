@@ -86,20 +86,8 @@ impl EditorState {
             ContextMenuAction::CloseOthers(id) => self.panels.hide_others(id),
             ContextMenuAction::ReopenClosed => self.panels.reopen_closed(),
             ContextMenuAction::FocusCamera(sel) => {
-                let pos = match sel {
-                    crate::editor::ui::HierarchySelection::Player => {
-                        Some(self.level.grid.spawn_point)
-                    }
-                    crate::editor::ui::HierarchySelection::Spawn(i) => {
-                        self.level.grid.extra_spawns.get(i).map(|(_, x, y)| (*x, *y))
-                    }
-                };
-                if let Some((gx, gy)) = pos {
-                    // Step 9-5: `center_on` (impl_state/viewport.rs) does
-                    // exactly this in level cells; this used to repeat it
-                    // with the viewport's glyph-cell size, which is wrong
-                    // once a level cell isn't 8×16.
-                    self.center_on(gx.round() as i32, gy.round() as i32);
+                if let Some((x, y)) = self.place_of(sel) {
+                    self.center_on(x, y);
                 }
             }
             ContextMenuAction::DuplicateEntity(sel) => {
@@ -119,7 +107,8 @@ impl EditorState {
             }
             ContextMenuAction::DeleteEntity(sel) => {
                 match sel {
-                    crate::editor::ui::HierarchySelection::Player => {} // Cannot delete player spawn
+                    crate::editor::ui::HierarchySelection::Player
+                    | crate::editor::ui::HierarchySelection::Tile { .. } => {} // part 6
                     crate::editor::ui::HierarchySelection::Spawn(i) => {
                         if i < self.level.grid.extra_spawns.len() {
                             let before = self.level.grid.extra_spawns.clone();

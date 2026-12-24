@@ -113,6 +113,7 @@ cargo test --workspace
 | Title bar, menus, page tabs, status bar | bristlebit-editor/src/editor/impl_render/bars.rs, ui/menu.rs; tests: bristlebit-editor/tests/editor_bars.rs |
 | Level tabs, tool strip, layer list; grid, frames and names over the tiles | bristlebit-editor/src/editor/impl_render/map_strips.rs, map_marks.rs; tests: bristlebit-editor/tests/editor_map.rs |
 | Hidden and locked layers (`may_change_layer`); what a tile is called (`tile_name`) | bristlebit-editor/src/editor/layers.rs, names.rs |
+| Hierarchy (what is listed: `hierarchy.rs`) and Palette panels | bristlebit-editor/src/editor/impl_render/lists.rs, hierarchy.rs, palette.rs (`build_layout`); the kit's tree: bristlebit/src/kit/tree.rs; tests: bristlebit-editor/tests/editor_lists.rs |
 | Panels around the map: places and tabs (`panel/mod.rs`), sizes (`arrange.rs`), dragging and drop boxes (`moving.rs`), the saved layout (`saved.rs`) | bristlebit-editor/src/editor/panel/; drawn by impl_render/frames.rs, their insides by contents.rs; tests: panel/tests.rs, bristlebit-editor/tests/editor_panels.rs |
 | Editor pixel-space UI (`UiRect`, `UiFrame`) | bristlebit-editor/src/editor/ui/rect.rs, ui/frame.rs |
 | Editor panels & UI | bristlebit-editor/src/editor/ui/ |

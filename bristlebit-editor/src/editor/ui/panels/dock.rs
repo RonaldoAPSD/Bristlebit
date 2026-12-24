@@ -6,10 +6,7 @@
 // hard limit — no behavioral change from being grouped this way. See
 // `../panels/mod.rs` for the split's overall shape (`chrome`/`dock`/`modals`).
 
-use super::super::frame::{UiFrame, WidgetId};
-use super::super::types::*;
-use super::super::widgets::{draw_row_px, draw_text_row};
-use crate::editor::grid::LevelGrid;
+use super::super::widgets::draw_text_row;
 use bristlebit::renderer::{color::Color, Font, UiPainter};
 use bristlebit::theme::{PaletteRole, Theme};
 use bristlebit_sim::math::Rect;
@@ -61,82 +58,6 @@ pub fn draw_console(
 
 // `draw_inspector` moved to `inspector.rs` at Step 9-6 (docs/bristlebit-
 // master-plan.md §5.8), rebuilt as a scrolling row list — see that file.
-
-#[allow(clippy::too_many_arguments)]
-pub fn draw_hierarchy(
-    painter: &mut UiPainter,
-    font: &mut dyn Font,
-    theme: &Theme,
-    grid: &LevelGrid,
-    hier_sel: Option<HierarchySelection>,
-    content: Rect,
-    frame: &mut UiFrame,
-) {
-    let panel_bg = theme.role_color(PaletteRole::PanelBg);
-    let dim = theme.role_color(PaletteRole::TextDim);
-    let accent = theme.role_color(PaletteRole::Accent);
-    let row_h = theme.metrics.row_h;
-    let text_px = theme.font_sizes.body;
-    let max_rows = ((content.h / row_h).floor() as usize).max(1);
-    painter.fill(content, panel_bg);
-    let sep_row = Rect::new(content.x, content.y, content.w, row_h);
-    let sep = "-".repeat((content.w / painter.measure(font, "-", text_px).max(1.0)) as usize);
-    draw_text_row(painter, font, &sep, sep_row, text_px, dim, panel_bg);
-    // 7C-1 (master plan §5.3): `draw_row_px` registers each row at the
-    // exact point it's drawn, replacing `handle_hierarchy_click`'s own
-    // independently-recomputed `hier_row` arithmetic (E5). Entity-kind
-    // colors (player green, spawn yellow) are semantic, not chrome — left
-    // literal, same reasoning as `draw_console`'s log-level colors; only
-    // the SELECTED state and background follow the theme. Labels no
-    // longer manually pad to the panel's full width (the old cell-based
-    // `" ".repeat(hw - 9)`) — `draw_row_px`'s own `fill_rect_px` already
-    // covers the whole row rect regardless of the label's length.
-    if max_rows > 1 {
-        let player_sel = hier_sel == Some(HierarchySelection::Player);
-        let label = format!(" {} Player", grid.player.glyph);
-        let (fg, bg) = if player_sel { (Color::Black, accent) } else { (Color::Green, panel_bg) };
-        let row_rect = Rect::new(content.x, content.y + row_h, content.w, row_h);
-        draw_row_px(
-            painter,
-            frame,
-            font,
-            WidgetId::HierarchyRow(HierarchySelection::Player),
-            row_rect,
-            text_px,
-            &label,
-            fg,
-            bg,
-        );
-    }
-    // Rough character budget for a spawn name, sized from the font's own
-    // average advance — not pixel-exact (no scissor clips this panel
-    // either way), just enough to stop an extreme name from drawing far
-    // past the panel's right edge, same reasoning `draw_console` uses.
-    let avg_char_w = (painter.measure(font, "MMMMMMMMMM", text_px) / 10.0).max(1.0);
-    let max_name_chars = ((content.w / avg_char_w) as usize).saturating_sub(3);
-    for (i, (name, _, _)) in grid.extra_spawns.iter().enumerate() {
-        let row_index = 2 + i;
-        if row_index >= max_rows {
-            break;
-        }
-        let spawn_sel = hier_sel == Some(HierarchySelection::Spawn(i));
-        let short: String = name.chars().take(max_name_chars).collect();
-        let label = format!(" ! {}", short);
-        let (fg, bg) = if spawn_sel { (Color::Black, accent) } else { (Color::Yellow, panel_bg) };
-        let row_rect = Rect::new(content.x, content.y + row_index as f32 * row_h, content.w, row_h);
-        draw_row_px(
-            painter,
-            frame,
-            font,
-            WidgetId::HierarchyRow(HierarchySelection::Spawn(i)),
-            row_rect,
-            text_px,
-            &label,
-            fg,
-            bg,
-        );
-    }
-}
 
 // `draw_file_browser_panel` moved to `file_browser.rs` at Step 8-4 (it
 // grew asset thumbnails and a preview pane — see that file's header).

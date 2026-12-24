@@ -92,46 +92,16 @@ impl EditorState {
 
     /// The inside of a panel, in `area`. Nothing it draws, and nothing that can
     /// be clicked in it, reaches outside (R162).
-    pub(super) fn draw_contents(
-        &mut self,
-        painter: &mut UiPainter,
-        id: PanelId,
-        area: UiRect,
-        mode_label: Option<&str>,
-    ) {
-        if id == PanelId::Inspector {
-            self.draw_inspector_panel(painter, area);
-            return;
+    pub(super) fn draw_contents(&mut self, painter: &mut UiPainter, id: PanelId, area: UiRect) {
+        match id {
+            PanelId::Inspector => return self.draw_inspector_panel(painter, area),
+            PanelId::Hierarchy => return self.draw_hierarchy(painter, area),
+            PanelId::Palette => return self.draw_palette(painter, area),
+            _ => {}
         }
         self.cut_to(painter, area);
         self.ui_frame.clip(Some(area));
         match id {
-            PanelId::Viewport | PanelId::Inspector => {}
-            PanelId::Hierarchy => {
-                ui::draw_hierarchy(
-                    painter,
-                    self.font.as_mut(),
-                    &self.theme,
-                    &self.level.grid,
-                    self.hierarchy_sel,
-                    area.into(),
-                    &mut self.ui_frame,
-                );
-            }
-            PanelId::Palette => {
-                ui::draw_palette_panel(
-                    painter,
-                    self.font.as_mut(),
-                    &self.theme,
-                    &self.palette,
-                    &self.sprites,
-                    self.anim_time,
-                    mode_label,
-                    self.palette_scroll,
-                    area.into(),
-                    &mut self.ui_frame,
-                );
-            }
             PanelId::Console => {
                 ui::draw_console(
                     painter,
@@ -180,6 +150,7 @@ impl EditorState {
                     &mut self.ui_frame,
                 );
             }
+            _ => {}
         }
         self.ui_frame.clip(None);
         painter.clip(None);

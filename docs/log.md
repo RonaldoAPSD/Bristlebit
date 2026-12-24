@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-16 The main screen, started 2026-12-24, in progress: 3 of 8 parts done
+### 1-16 The main screen, started 2026-12-24, in progress: 4 of 8 parts done
 
 - **The eight parts,** one commit each: 1 the kit serves every panel; 2 title bar, menus, page tabs, status bar; 3 level
   tabs, tool strip, layer list, map; 4 Hierarchy and Palette with groups; 5 Files and Console; 6 shortcuts, right-click
@@ -53,9 +53,17 @@ When this file passes 20 entries, move the oldest into
   and export are tested with hidden and locked layers. `names.rs` is the one guess of a tile's palette entry. Fixed: R214.
 - **Part 3, decided without asking:** other layers are not dimmed any more, because the pictures show them bright; hide or
   lock them instead. The right button now erases for as long as it is held, at every size. No ASCII/Sprites switch until 2-1.
+- **Part 4, done:** the Hierarchy lists every object (`hierarchy.rs`; the rule is `TileRecord::is_static`, as in the game), and
+  the Palette has groups, List and Pictures. Both use the kit's new `tree`. `group` is an optional field of the palette file, typed in
+  the tile editor and written only when set. The RPG and tactics palettes have groups, and the RPG one has the Elder and the Shopkeeper.
+  The arrow keys belong to a list until the mouse is over the map again. 10,000 objects: 6 ms for a step and a frame.
+  Fixed: R160, and R219, found on the way: a black line between two rows of tiles while scrolling.
+- **Part 4, still different from 01:** exits are called after the file they lead to, `inn` and not `Inn`, because the name of a level is only in
+  its own file. The player is a character on the map, not a picture: the RPG's script gives it its sprite.
 - **Old tests that needed more than another key or row:** in `panel/tests.rs` five numbers, because the bars are 20 units
   lower now (68 and 862, as in the picture); `the_theme_menu_lists_one_entry_per_available_theme`, because the line between two groups is no
-  entry of its own any more; `r88_…`, because the status bar shows whole cells. `click_menu_item` runs one more frame. Part 3: none.
+  entry of its own any more; `r88_…`, because the status bar shows whole cells. `click_menu_item` runs one more frame. Part 3: none. Part 4: only
+  `r95_every_palette_rows_…`, which looks for letters the kit wrote, because the old drawing of characters is gone.
 
 ### R210 A collider that hits nothing, 2026-12-24, done
 

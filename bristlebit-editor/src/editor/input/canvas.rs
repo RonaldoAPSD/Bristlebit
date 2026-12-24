@@ -1,5 +1,7 @@
 // editor/input/canvas.rs — Canvas interaction, painting, tools, and scrolling.
 
+use super::super::impl_render::zone_name;
+use super::super::panel::PanelId;
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
 use bristlebit::input::Key;
@@ -108,7 +110,8 @@ impl EditorState {
 
         // While something is typed in the Inspector, the mouse passing over the
         // map must not change what it is about.
-        if on_canvas && (click || !self.kit.has_focus()) {
+        let in_inspector = self.kit.has_focus_in(zone_name(PanelId::Inspector));
+        if on_canvas && (click || !in_inspector) {
             self.inspected_pos = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
             if click || mouse.right_just_pressed() {
                 self.hierarchy_sel = None;

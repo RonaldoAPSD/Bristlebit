@@ -24,6 +24,8 @@ use super::style::{self, Style};
 /// What the player is doing to a part.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Response {
+    /// The mouse went down on it in this frame.
+    pub pressed: bool,
     pub rect: Rect,
     /// The mouse is over it.
     pub hover: bool,
@@ -41,6 +43,7 @@ impl Default for Response {
     fn default() -> Self {
         Response {
             rect: Rect::new(0.0, 0.0, 0.0, 0.0),
+            pressed: false,
             hover: false,
             held: false,
             clicked: false,
@@ -371,6 +374,7 @@ impl<'a, 'p> Ui<'a, 'p> {
             // Used up: a part under this one must not react as well.
             self.state.input.pressed = false;
             self.state.active = Some(id);
+            r.pressed = true;
             r.double = self.state.input.double;
             if takes_keys {
                 self.state.set_focus(Some(id));

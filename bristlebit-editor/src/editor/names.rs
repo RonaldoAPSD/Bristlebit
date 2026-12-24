@@ -7,14 +7,14 @@
 // the guess with a real link, and only this file has to change for that: the
 // Inspector, the Hierarchy and the labels on the map all ask here.
 
-use super::palette::{same_paint, TileDefinition};
+use super::palette::TileDefinition;
 use super::EditorState;
 use bristlebit_sim::level::TileRecord;
 
 impl EditorState {
     /// The palette entry `tile` was painted with, as far as can be told.
     pub(super) fn palette_entry(&self, tile: &TileRecord) -> Option<&TileDefinition> {
-        self.palette.tiles.iter().find(|entry| same_paint(&entry.to_tile_record(0, 0), tile))
+        self.palette.tiles.iter().find(|entry| entry.paints(tile))
     }
 
     /// Its name there, or else its tag, or else its character.

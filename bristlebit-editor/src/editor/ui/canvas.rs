@@ -57,8 +57,11 @@ impl CanvasView {
     /// position of that tile's top-left corner.
     pub fn grid_to_pixel(&self, gx: i32, gy: i32) -> (i32, i32) {
         let (cw, ch) = self.cell_px();
-        let px = ((gx as f32 - self.scroll.0) * cw).round() as i32;
-        let py = ((gy as f32 - self.scroll.1) * ch).round() as i32;
+        // Not `round`, which goes away from zero on both sides of it, and would
+        // leave a line between the two cells there (R219).
+        let whole = |v: f32| (v + 0.5).floor() as i32;
+        let px = whole((gx as f32 - self.scroll.0) * cw);
+        let py = whole((gy as f32 - self.scroll.1) * ch);
         (px + self.viewport.x.round() as i32, py + self.viewport.y.round() as i32)
     }
 
@@ -442,6 +445,20 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    /// A black line stood between two rows of tiles while the map was scrolled by
+    /// half a pixel: -0.5 and 0.5 were rounded away from each other.
+    #[test]
+    fn r219_tiles_touch_at_every_scroll_position() {
+        for step in 0..320 {
+            let scroll = step as f32 / 32.0;
+            let view = CanvasView::new((scroll, scroll), 1.0, UiRect::new(7.0, 9.0, 640.0, 336.0));
+            for n in -2..14 {
+                let (a, b) = (view.grid_to_pixel(n, n), view.grid_to_pixel(n + 1, n + 1));
+                assert_eq!((b.0 - a.0, b.1 - a.1), (8, 16), "cell {n} at scroll {scroll}");
             }
         }
     }

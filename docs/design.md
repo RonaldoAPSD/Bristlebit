@@ -289,6 +289,7 @@ Everything open in the editor that has a file is a document (`bristlebit-editor/
 
 - **Several at once.** `Open<D>` holds the open levels, scripts and clips, one of them in front. It stands for the front one, so `self.level.grid` is the grid on the screen. Going to another asks nothing, because nothing is lost. Levels have tabs above the map; scripts and clips get theirs in 1-17.
 - **What a tile was painted with is a guess.** A level does not say which palette entry a tile came from. `palette_entry` (`editor/names.rs`) takes the first entry that would paint the same tile. The Inspector, the Hierarchy and the names on the map all ask that one function, and step 3-2 replaces the guess with a real link to a definition.
+- **Groups** such as Ground and People are a word on each palette entry (`group` in `project.palette.ron`). The Palette and the Hierarchy use the same ones. What has none stands under Things.
 - **Hidden and locked layers** belong to the open level in the editor, like its scroll position, and never to its file (`editor/layers.rs`).
 - **The mark is never set.** Each state of a level has a number, and the saved one is remembered (`History`). The small documents are compared with what their file holds (`Watched`). Undoing back to the saved state therefore clears the mark by itself.
 - **Noting changes.** A level's changes are `Command`s, noted with `level.record` or made with `level.change`. The palette, settings, clips and tilesets are looked at once after every update step, so no code can forget to say that it changed something.

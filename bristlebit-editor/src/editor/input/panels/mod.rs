@@ -30,7 +30,6 @@ use bristlebit::input::Key;
 
 mod context_menu_trigger;
 mod files;
-mod hierarchy_and_palette;
 
 /// Two presses on a title this close together shrink the panel to the edge.
 const DOUBLE_CLICK: f32 = 0.4;
@@ -53,12 +52,6 @@ impl EditorState {
             return;
         }
         if self.handle_file_browser_click(mouse) {
-            return;
-        }
-        if self.handle_hierarchy_click(mouse) {
-            return;
-        }
-        if self.handle_palette_click(mouse) {
             return;
         }
         if mouse.left_just_pressed() && mouse.in_bounds {

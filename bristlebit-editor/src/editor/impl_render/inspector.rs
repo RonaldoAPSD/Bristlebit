@@ -21,7 +21,8 @@ impl EditorState {
                 let (_, x, y) = self.level.grid.extra_spawns.get(n)?;
                 Some((InspTarget::Spawn(n), (*x as i32, *y as i32)))
             }
-            None => {
+            // A tile is never kept there: it is selected on the map.
+            Some(HierarchySelection::Tile { .. }) | None => {
                 let selecting = matches!(self.mode, EditorMode::Inspect);
                 let (gx, gy) = if selecting { self.selected_pos } else { self.inspected_pos }?;
                 Some((InspTarget::Tile { gx, gy }, (gx, gy)))

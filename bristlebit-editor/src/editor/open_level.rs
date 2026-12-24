@@ -2,7 +2,7 @@
 // project, and a field to find one by its name.
 
 use bristlebit::kit::style::{BAR, GAP, ROW};
-use bristlebit::kit::{Icon, Row, Style, Ui};
+use bristlebit::kit::{Row, Style, Ui};
 use bristlebit::renderer::UiPainter;
 
 use super::ui::{ToolKind, ToolbarAction, WidgetId};
@@ -90,9 +90,7 @@ impl EditorState {
             } else {
                 opened = ui.list("levels", high, ROW, found.len(), &mut state.at, |n| Row {
                     text: &found[n],
-                    detail: "",
-                    icon: Icon::None,
-                    indent: 0.0,
+                    ..Row::default()
                 });
             }
             ui.space(GAP);

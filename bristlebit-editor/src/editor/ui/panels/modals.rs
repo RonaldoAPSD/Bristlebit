@@ -227,6 +227,25 @@ pub fn draw_palette_editor_modal(
     let r = row_rect(5);
     frame.push(WidgetId::PaletteEditorField(PaletteField::Tag), UiRect::new(r.x, r.y, r.w, r.h));
 
+    // Group: where it stands in the Palette and the Hierarchy (step 1-16).
+    let is_group_focused = matches!(focus, Some(PaletteField::Group));
+    let group_val = if is_group_focused { format!("{}█", pal.group) } else { pal.group.clone() };
+    draw_text_row(painter, font, "Group:", row_rect(6), text_px, text_fg, panel_bg);
+    let group_x = cx + painter.measure(font, "Group:", text_px);
+    let group_field = format!("[{:<20}]", group_val);
+    let group_field_w = painter.measure(font, &group_field, text_px);
+    draw_text_row(
+        painter,
+        font,
+        &group_field,
+        Rect::new(group_x, row_rect(6).y, group_field_w, row_h),
+        text_px,
+        if is_group_focused { accent } else { text_fg },
+        input_bg,
+    );
+    let r = row_rect(6);
+    frame.push(WidgetId::PaletteEditorField(PaletteField::Group), UiRect::new(r.x, r.y, r.w, r.h));
+
     // Color Grids — 7C-1 (master plan §5.3): `draw_swatch_px` registers
     // each cell's own rect, and `PALETTE_COLORS` replaces this function's,
     // `draw_color_picker`'s, and both of `input/mod.rs`'s independent

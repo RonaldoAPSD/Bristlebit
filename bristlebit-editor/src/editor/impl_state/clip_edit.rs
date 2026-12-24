@@ -205,6 +205,7 @@ impl EditorState {
         }
         let clip = self.sprites.clips.get(name)?.clone();
         self.palette.tiles.push(TileDefinition {
+            group: String::new(),
             name: name.to_string(),
             glyph: name.chars().next().unwrap_or('*'),
             fg: Color::White,

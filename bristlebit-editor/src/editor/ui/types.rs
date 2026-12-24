@@ -77,6 +77,12 @@ pub struct ContextMenu {
 pub enum HierarchySelection {
     Player,
     Spawn(usize),
+    /// An object: a tile that does something.
+    Tile {
+        x: i32,
+        y: i32,
+        layer: u8,
+    },
 }
 
 // ── Tool / toolbar types ──────────────────────────────────────────────────────
