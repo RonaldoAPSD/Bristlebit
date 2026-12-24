@@ -79,7 +79,7 @@ When this file passes 20 entries, move the oldest into
 - **Checked after part 5:** 1108 tests passed and 1 ignored, and `check.ps1`, on Windows. Linux passed at ee77f9f (1108 tests, 1 ignored, Rust 1.97).
   Each new page was looked at on the screen at 1440 by 900, beside its picture. Not looked at since: the question before a rename, whose long
   lines go on in the next line now (tested). Still to do at the end of the step: replay three times.
-- **Pichu should still say:** whether `Tilesets...` may stay in the File menu, which 09 does not have. It was named beside the three accepted things.
+- **Decided (Pichu):** `Tilesets...` stays in the File menu, under `Import Tileset...`, though 09 does not have it (2026-12-24).
 - **Stopped here, after part 5, with everything pushed.** Left: 6 clips (12), 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
 - **Parts 6 to 8 should know:**
   - **6:** do it like part 5: `Open<ClipEditor>` is there, `Grid` and `sheet` of the kit draw the sheet (`grid_of`, `sheet_size`). R203 goes with the old list.
