@@ -11,6 +11,7 @@
 // When to ask, and what the answers do to the files, is decided in
 // documents/saving.rs.
 
+use super::clip_editor::ClipField;
 use super::documents::{short_name, DocId, Pending};
 use super::tileset_doc::NewName;
 use super::ui::ToolbarAction;
@@ -384,7 +385,12 @@ impl EditorState {
                 self.rename_asset(id, free);
                 self.go_on_saving(pending, false);
             }
-            1 => self.show_doc(id),
+            1 => {
+                self.show_doc(id);
+                if let DocId::Clip(_) = id {
+                    self.clip.wanted = Some(ClipField::Name);
+                }
+            }
             _ => {
                 if let Some(path) = self.asset_path(action, &typed) {
                     self.close_others_at(&path, id);

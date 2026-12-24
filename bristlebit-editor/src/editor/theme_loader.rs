@@ -17,7 +17,7 @@
 use super::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use super::EditorState;
 use bristlebit::renderer::{
-    glyph_atlas_side_for, AssetManager, BitmapFont, DisplayScale, Font, Texture, TtfFont,
+    glyph_atlas_side_for, AssetManager, BitmapFont, DisplayScale, Font, TtfFont,
 };
 use bristlebit::theme::{FontChoice, FontSizes, Theme};
 
@@ -76,18 +76,10 @@ pub(super) fn load_theme_fonts(theme: &Theme, ui_scale: f32) -> (Box<dyn Font>, 
     (font, code_font)
 }
 
-/// The editor's chrome theme is loaded and resolved ONCE per switch, rather
-/// than lazily on the first real render: `AssetManager` needs no live
-/// GPU/window (`AssetManager::new()` is two empty `HashMap`s) — only the
-/// eventual GPU *upload* of a texture does, which happens on demand inside
-/// `Renderer::draw_texture_px` itself, not here — so there's no reason to
-/// defer this until a real `Renderer` exists. The resolved `Texture` is
-/// cloned out and the loading `AssetManager` is dropped immediately:
-/// keeping it alive just to re-resolve the same `TextureId` every frame
-/// would be pure overhead for a texture that never changes between
-/// switches. This also means `EditorHarness` (headless tests) gets the
-/// exact same real theme-loading path the live app does — no separate
-/// test-only code path.
+/// The editor's theme, loaded once per switch: its colours and its fonts. The
+/// pictures a theme can have for the edges of boxes are not used here since step
+/// 1-17, when the last dialog that was drawn with them went: the UI kit draws with
+/// colours alone. So the `AssetManager` that loads them is dropped at once.
 ///
 /// `ui_scale` (7D-3, master plan §5.4; `f32` since the 7D-4 follow-up added
 /// a `1.5x` menu entry) — the physical raster scale to build `font`/
@@ -95,32 +87,14 @@ pub(super) fn load_theme_fonts(theme: &Theme, ui_scale: f32) -> (Box<dyn Font>, 
 /// before a real `UiSpace` exists (`EditorState::new`, before any window)
 /// pass `1.0`; `EditorState::rebuild_fonts_if_scale_changed` re-derives fonts
 /// ALONE (via `load_theme_fonts`, not this whole function) once the real
-/// scale is known, without re-reading the theme file or re-decoding the
-/// chrome PNG.
-///
-/// 7D-2's own doc comment on this reserved `Renderer.ui_assets` (7D-1) as
-/// what runtime switching "DOES need... the way this one-shot load
-/// doesn't," expecting a leak otherwise — investigated before writing
-/// 7D-4: `Texture::id` (renderer/texture.rs) comes from a process-wide
-/// `AtomicU64`, not anything scoped to one `AssetManager` instance, so a
-/// throwaway `AssetManager` on every switch still hands out a genuinely
-/// unique id every time — no collision, no stale-texture bug. The old
-/// theme's GPU-resident texture does become unreferenced until
-/// `WgpuBackend`'s own LRU `texture_budget` (R26, master plan §5.2)
-/// evicts it, rather than being freed immediately — acceptable for a
-/// rarely-used, user-initiated dev-tool action switching between a
-/// handful of small chrome atlases, not worth a second `AssetManager`
-/// wired through `EditorState` just to avoid.
+/// scale is known, without re-reading the theme file.
 pub(super) fn load_editor_theme_named(
     name: &str,
     ui_scale: f32,
-) -> (Theme, Texture, Box<dyn Font>, Box<dyn Font>) {
-    let mut assets = AssetManager::new();
-    let theme = Theme::load(&mut assets, &format!("themes/{name}"));
-    let chrome_tex =
-        assets.get(theme.chrome).cloned().unwrap_or_else(|| Texture::solid(0xFFFF00FF));
+) -> (Theme, Box<dyn Font>, Box<dyn Font>) {
+    let theme = Theme::load(&mut AssetManager::new(), &format!("themes/{name}"));
     let (font, code_font) = load_theme_fonts(&theme, ui_scale);
-    (theme, chrome_tex, font, code_font)
+    (theme, font, code_font)
 }
 
 /// Every subdirectory of `themes/` that actually has a `theme.ron` in it —
@@ -150,16 +124,14 @@ pub(super) fn list_available_themes() -> Vec<String> {
 }
 
 impl EditorState {
-    /// Reloads `theme`/`theme_chrome_tex`/`font`/`code_font` from
+    /// Reloads `theme`/`font`/`code_font` from
     /// `themes/<name>/` without restarting the editor (7D-4, master plan
     /// §5.4), at whatever raster scale this state's fonts are already
     /// built at. Does NOT persist the choice — see `switch_theme` below,
     /// the real entry point for a user-initiated switch.
     fn apply_theme(&mut self, name: &str) {
-        let (theme, theme_chrome_tex, font, code_font) =
-            load_editor_theme_named(name, self.font_raster_scale);
+        let (theme, font, code_font) = load_editor_theme_named(name, self.font_raster_scale);
         self.theme = theme;
-        self.theme_chrome_tex = theme_chrome_tex;
         self.font = font;
         self.code_font = code_font;
     }

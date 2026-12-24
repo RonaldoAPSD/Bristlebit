@@ -117,6 +117,11 @@ impl PageId {
                 (PanelId::Palette, "Pictures", Place::LeftBottom),
                 (PanelId::Inspector, "Inspector", Place::RightTop),
             ],
+            PageId::Clips => &[
+                (PanelId::Hierarchy, "Clips", Place::LeftTop),
+                (PanelId::Palette, "Frames", Place::Bottom),
+                (PanelId::Inspector, "Inspector", Place::RightTop),
+            ],
             PageId::ProjectSettings => &[(PanelId::Hierarchy, "Project settings", Place::LeftTop)],
             _ => &[],
         }
@@ -130,11 +135,19 @@ impl PageId {
         }
     }
 
+    /// How high the panels under its work area are at first.
+    pub fn bottom_high(self) -> f32 {
+        match self {
+            PageId::Clips => 200.0,
+            _ => 176.0,
+        }
+    }
+
     /// How much of the work area its own tabs and tools take, at the top.
     pub fn strips(self) -> f32 {
         match self {
             PageId::Map => MAP_STRIPS,
-            PageId::Tilesets => BAR,
+            PageId::Tilesets | PageId::Clips => BAR,
             _ => 0.0,
         }
     }
@@ -142,10 +155,7 @@ impl PageId {
     /// Whether the work area is made of the UI kit. The map and the text of a
     /// script are not, and take the mouse and the keyboard themselves.
     pub fn is_kit(self) -> bool {
-        matches!(
-            self,
-            PageId::EditorSettings | PageId::ProjectSettings | PageId::Tiles | PageId::Tilesets
-        )
+        !matches!(self, PageId::Map | PageId::Script | PageId::Graph)
     }
 }
 
@@ -164,9 +174,10 @@ impl EditorState {
         self.context = None;
         self.layers_open = false;
         self.tile_colour = Default::default();
-        self.clip.focus = None;
-        if self.page == PageId::Tilesets {
-            self.leave_tileset();
+        match self.page {
+            PageId::Tilesets => self.leave_tileset(),
+            PageId::Clips => self.leave_clip(),
+            _ => {}
         }
         self.panels.cancel_drag();
         self.remember_layout();
@@ -253,6 +264,9 @@ impl EditorState {
             }
             RemovePicture => self.page == PageId::Tilesets && self.tileset.picked_at().is_some(),
 
+            // ── About the clip that is shown ─────────────────────────────────
+            NewClip | ShowOpenClip(_) | AddClipToPalette => self.page == PageId::Clips,
+
             // ── About the panels of this page ────────────────────────────────
             ToggleInspector => self.panels.has(PanelId::Inspector),
             ToggleConsole | ClearConsole => self.panels.has(PanelId::Console),
@@ -268,11 +282,10 @@ impl EditorState {
 
             // ── These go to what they are about, or ask in a window ──────────
             ShowMap | ShowGraph | ShowScript | EditorSettings | ProjectSettings | ImportTileset
-            | OpenTilesets | ShowTileset(_) | OpenClipEditor | OpenLevel | OpenFile(_)
-            | ShowLevel(_) | ShowOpenLevel(_) | NewLevel | NewScript | NewScene | NewFolder
-            | DeleteFile(_) | SaveAll | Export | Play | CloseProject | OpenDocs | ToggleHelp => {
-                true
-            }
+            | OpenTilesets | ShowTileset(_) | OpenClipEditor | ShowClip(_) | OpenLevel
+            | OpenFile(_) | ShowLevel(_) | ShowOpenLevel(_) | NewLevel | NewScript | NewScene
+            | NewFolder | DeleteFile(_) | SaveAll | Export | Play | CloseProject | OpenDocs
+            | ToggleHelp => true,
 
             // ── The page they are on is the only place that asks for them ────
             SetTheme(_) | SetUiScale(_) => self.page == PageId::EditorSettings,

@@ -6,6 +6,7 @@
 // differs: a tile through `Command::Batch`, the same record of before and after
 // that painting makes, and the player through `Command::UpdatePlayer`.
 
+use super::super::clip_editor::ClipField;
 use super::super::commands::Command;
 use super::super::impl_render::{set_tile_text, set_tileset_name, set_tileset_number};
 use super::super::project_settings::set_project_field;
@@ -106,6 +107,18 @@ impl EditorState {
                 }
             }
             Typed::Tileset(n, field) => self.enter_tileset_text(n, field, &text),
+            Typed::Clip(n, field) => {
+                let Some(clip) = self.clip.get_mut(n) else { return };
+                match (field, text.trim().replace(',', ".").parse::<f32>()) {
+                    (ClipField::Name, _) => {
+                        if let Err(why) = clip.set_name(&text) {
+                            self.say(why);
+                        }
+                    }
+                    (ClipField::Speed, Ok(fps)) => clip.set_fps(fps),
+                    (ClipField::Speed, Err(_)) => {} // as in the field itself
+                }
+            }
             Typed::Setting(field) => {
                 let Some(settings) = self.settings.as_mut() else { return };
                 match set_project_field(&mut settings.data, field, &text) {

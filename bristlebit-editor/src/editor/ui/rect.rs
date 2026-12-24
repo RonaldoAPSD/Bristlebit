@@ -107,7 +107,7 @@ impl UiRect {
 
 /// `UiRect` is this crate's own pixel-rect type; `bristlebit_sim::math::Rect`
 /// is what `DrawSurface`'s pixel-native methods (`fill_rect_px`,
-/// `draw_nine_slice_px`, `draw_text_row`) take, since they're defined at
+/// `draw_nine_slice_px`) take, since they're defined at
 /// the `bristlebit`/`bristlebit_sim` level and know nothing about `ui::UiRect`.
 /// Identical `{x, y, w, h}` shape — this is the one place that fact is
 /// load-bearing, so a panel's own `content_rect()` (`UiRect`) can feed

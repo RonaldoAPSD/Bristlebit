@@ -16,6 +16,8 @@ use super::EditorState;
 mod bars;
 mod bottom;
 pub use bottom::ConsoleFilter;
+mod clip_inspector;
+mod clip_page;
 mod contents;
 mod frames;
 mod help_page;
@@ -37,7 +39,6 @@ pub(super) use tile_page::ColourMemory;
 mod tileset_inspector;
 mod tileset_page;
 pub(super) use tileset_inspector::{set_tileset_name, set_tileset_number};
-// Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;
 
 // ── Main render ───────────────────────────────────────────────────────────────

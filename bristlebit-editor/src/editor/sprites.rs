@@ -12,9 +12,8 @@
 // sim doesn't have) and re-reads them the moment the importer writes one,
 // without reloading the level.
 //
-// Textures are owned here, one per sheet image, the same way
-// `EditorState::theme_chrome_tex` owns the chrome atlas: `Texture` is a CPU
-// pixel buffer with a stable `id`, and the renderer uploads it to the GPU on
+// Textures are owned here, one per sheet image: `Texture` is a CPU pixel
+// buffer with a stable `id`, and the renderer uploads it to the GPU on
 // first draw — no `AssetManager` needed.
 
 use std::cell::Cell;

@@ -58,6 +58,8 @@ A theme lives at `themes/<name>/`, with two files:
 
 ## 4. Slice roles and authoring a chrome atlas
 
+*Since step 1-17 the editor draws none of these: the UI kit uses the colours alone. A theme may still have them.*
+
 `SliceRole` names which 9-slice region of the chrome atlas draws a given widget kind: `Panel`, `TitleBar`, `Button`, `ButtonHover`, `ButtonPressed`, `ButtonDisabled`, `Input`, `TabActive`, `TabInactive`, `Scrollbar`, `Checkbox`, `ResizeGrip`.
 
 Each `NineSlice { src: Rect, border: (f32, f32, f32, f32) }` names a source rectangle in the atlas texture and how many of its edge pixels are the fixed, unstretched border (left, top, right, bottom) — the rest of the rect stretches to fill whatever destination size a draw call asks for. This is exactly the shape `Renderer::draw_nine_slice`/`nine_slice_quads` already take.

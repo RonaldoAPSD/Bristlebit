@@ -34,7 +34,7 @@ impl EditorState {
         }
         match assets::classify(&self.current_folder, &raw) {
             Some(AssetRef::Tileset(name)) => return self.show_tileset(&name),
-            Some(AssetRef::Clip(name)) => return self.show_clip_called(&name),
+            Some(AssetRef::Clip(name)) => return self.show_clip(&name),
             _ => {}
         }
         let name = raw.get(3..).unwrap_or_default().trim();

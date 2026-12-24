@@ -253,8 +253,14 @@ pub enum ToolbarAction {
     AddPictures {
         all: bool,
     },
-    /// Step 8-3: the clip editor.
+    /// Step 8-3: the page of the animation clips, a clip of the project by its name,
+    /// and one that is open already.
     OpenClipEditor,
+    ShowClip(String),
+    ShowOpenClip(u32),
+    // On that page: an empty one, and a tile that plays the one that is shown.
+    NewClip,
+    AddClipToPalette,
     /// Step 9-6.
     ProjectSettings,
     Export,

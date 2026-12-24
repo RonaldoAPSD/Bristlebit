@@ -148,25 +148,28 @@ pub enum WidgetId {
     ProjectSettingsRow(crate::editor::project_settings::ProjectField),
     /// A line of the list beside them.
     SettingsBox(crate::editor::project_settings::SettingsBox),
-    /// Step 8-3: the clip editor's widgets — a saved clip in its list (by
-    /// index into the project's clips, name order), its text fields, the
-    /// loop toggle, the tileset switcher, the sheet (one continuous area;
-    /// the input side maps a click back to a region), one frame of the
-    /// strip (by index), and its buttons.
+    /// The page of the clips: the search, a line of the list by its place in
+    /// `clip_rows`, a tileset's tab by its place among their names, the sheet, a
+    /// frame, the place after the last one, and the fields and buttons.
+    ClipFind,
     ClipListRow(usize),
     ClipNew,
-    ClipField(crate::editor::clip_editor::ClipField),
-    ClipLoop,
-    ClipTilesetCycle,
+    ClipTileset(u32),
     ClipSheet,
     ClipFrame(usize),
+    ClipAddFrame,
     ClipMoveLeft,
     ClipMoveRight,
+    ClipCopyFrame,
     ClipDeleteFrame,
     ClipPlay,
+    ClipStep,
+    ClipField(crate::editor::clip_editor::ClipField),
+    ClipSlower,
+    ClipFaster,
+    ClipLoop,
     ClipSave,
     ClipAddToPalette,
-    ClipClose,
     /// 7C-1: one row of an open right-click context menu, by index into
     /// `ContextMenu::items` — same "index, not the resolved value"
     /// reasoning as `MenuItem`.

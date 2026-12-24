@@ -130,7 +130,7 @@ impl EditorState {
             DocId::Level(n) => self.level.get(n).map(LevelDoc::label).unwrap_or_default(),
             DocId::Script(n) => self.script.get(n).and_then(|s| s.name.clone()).unwrap_or_default(),
             DocId::Clip(n) => {
-                self.clip.get(n).map(|c| format!("{} clip", c.name)).unwrap_or_default()
+                self.clip.get(n).map(|c| format!("{} clip", c.content.name)).unwrap_or_default()
             }
             DocId::Tileset(n) => {
                 let doc = self.tileset.get(n);
@@ -230,9 +230,9 @@ impl EditorState {
                 done
             }
             DocId::Clip(_) => {
-                let now = self.clip.content();
-                let other = step(&mut self.clip.watch, &now, forward);
-                other.map(|c| self.clip.set_content(c)).is_some()
+                let doc = &mut *self.clip;
+                let other = step(&mut doc.watch, &doc.content, forward);
+                other.map(|c| doc.set_content(c)).is_some()
             }
             DocId::Tileset(_) => {
                 let doc = &mut *self.tileset;

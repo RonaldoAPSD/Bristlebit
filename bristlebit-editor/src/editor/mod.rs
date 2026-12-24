@@ -34,14 +34,13 @@ mod uses;
 pub mod windows;
 
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
-use bristlebit::renderer::{Font, Texture, UiSpace};
+use bristlebit::renderer::{Font, UiSpace};
 use bristlebit::theme::Theme;
 use bristlebit_sim::level::TileRecord;
 use bristlebit_sim::scripting::LogEntry;
 use documents::{DiskCopy, LevelDoc, Open, PaletteDoc, ScriptDoc, SettingsDoc, Watched};
 use grid::LevelGrid;
 pub use impl_render::ConsoleFilter;
-pub use impl_state::ClipRow;
 pub use mode::{EditorMode, InspTarget, TextInputPurpose, Typed};
 use pages::PageId;
 use palette::TilePalette;
@@ -96,10 +95,6 @@ pub struct EditorState {
     /// leaving this field unusable (7D-1, §5.4). Reloaded in place by
     /// `switch_theme` (7D-4) when the user picks a `View > Theme` entry.
     pub(super) theme: Theme,
-    /// `self.theme.chrome` (a `TextureId`), already resolved to real
-    /// pixel data — see `load_editor_theme_named`'s own doc comment for why
-    /// this is a plain owned `Texture`, not a kept-alive `AssetManager`.
-    pub(super) theme_chrome_tex: Texture,
     /// Every `themes/*` subdirectory with a real `theme.ron` in it, scanned
     /// ONCE at startup (`list_available_themes`) — what `View > Theme`
     /// lists (7D-4, §5.4). Not re-scanned while running, so a theme
@@ -172,11 +167,13 @@ pub struct EditorState {
     /// What is looked for in the list of its pictures.
     pub(super) picture_find: String,
     /// Step 8-3: seconds of real (presentation) time since the editor
-    /// started — the clock animated tiles, palette thumbnails and the clip
-    /// editor's preview play against. Editor-only; never reaches the sim.
+    /// started — the clock animated tiles and palette thumbnails play against.
+    /// Editor-only; never reaches the sim.
     pub(super) anim_time: f32,
-    /// The open animation clips. They stay open when the clip editor is left.
+    /// The open animation clips. They stay open when the page is left.
     pub(super) clip: Open<clip_editor::ClipEditor>,
+    /// What is looked for in the list of clips.
+    pub(super) clip_find: String,
     /// Step 8-4: a drag started on a File Browser asset row (an image, a
     /// tileset, a clip) — `Some` from the press until the release, when it
     /// drops onto the palette or a canvas tile (`impl_state/asset_drop.rs`).
@@ -355,14 +352,12 @@ impl EditorState {
         // at construction (same reasoning as `PLACEHOLDER_SCREEN_W/H`
         // below) — `rebuild_fonts_if_scale_changed` (`theme_loader.rs`)
         // re-derives these at the real scale on the first actual draw.
-        let (theme, theme_chrome_tex, theme_font, theme_code_font) =
-            load_editor_theme_named(DEFAULT_THEME, 1.0);
+        let (theme, theme_font, theme_code_font) = load_editor_theme_named(DEFAULT_THEME, 1.0);
         let palette = TilePalette::default_palette();
         let mut level = Open::new(LevelDoc::new("", LevelGrid::new(0, 0)));
         level.open(doc);
         EditorState {
             theme,
-            theme_chrome_tex,
             available_themes: list_available_themes(),
             code_font: theme_code_font,
             prefs: EditorPrefs::default(),
@@ -383,7 +378,8 @@ impl EditorState {
             tileset: Open::new(tileset_doc::TilesetDoc::blank()),
             picture_find: String::new(),
             anim_time: 0.0,
-            clip: Open::new(clip_editor::ClipEditor::new(None)),
+            clip: Open::new(clip_editor::ClipEditor::new("", None)),
+            clip_find: String::new(),
             asset_drag: None,
             file_thumbs: std::collections::BTreeMap::new(),
             save_message: None,

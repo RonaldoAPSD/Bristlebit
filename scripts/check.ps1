@@ -145,11 +145,7 @@ try {
 # (`input/palette_editor.rs`, `ui/panels/modals.rs` - same "literal
 # content, not chrome" reasoning as `PALETTE_COLORS`); `ui/widgets.rs`'s
 # `draw_row`/`draw_menu_item` (still called only by `graph_ui.rs`/
-# `start_screen/`); and `ui/panels/chrome.rs`'s own fixed-pixel-budget
-# modal/button-width literals (`40.0 * CELL_W`, etc. - a footprint
-# constant, not a live dependency on the engine's cell grid) alongside
-# R83's own logged, not-yet-converted `ContextMenu.x/y` cell-to-pixel
-# conversion. `graph_ui.rs`/`start_screen/` themselves need no entry here -
+# `start_screen/`). `graph_ui.rs`/`start_screen/` themselves need no entry here -
 # neither references CELL_W/CELL_H directly (they draw in raw cell
 # coordinates via `draw_str`/`draw_char`, needing no named constant) - but
 # `start_screen/` is still excluded from `$chromeFiles` below on principle,
@@ -163,7 +159,6 @@ $chromeCellAllowlist = @(
     "ui\types.rs",
     "ui\panels\dock.rs",
     "ui\panels\modals.rs",
-    "ui\panels\chrome.rs",
     "ui\widgets.rs"
 )
 $editorRoot = Join-Path $root "bristlebit-editor\src\editor"

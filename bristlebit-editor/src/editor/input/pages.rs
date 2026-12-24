@@ -8,6 +8,7 @@ use super::super::panel::PanelId;
 use super::super::ui::{ToolKind, WidgetId};
 use super::super::{shortcuts, EditorMode, EditorState};
 use bristlebit::input::{InputManager, Key};
+use bristlebit::kit::KitKey;
 use bristlebit::mouse::MouseState;
 
 impl EditorState {
@@ -30,9 +31,13 @@ impl EditorState {
         if self.page == PageId::Tiles && !self.kit.takes_text() {
             self.type_a_character(input);
         }
+        let is_for_preview = self.page == PageId::Clips && self.clip_keys(input);
         // Escape closes a list or gives up a field first, and then the page.
         let busy = self.kit.takes_text();
         let is_kits = self.kit_input(input, mouse, step);
+        if is_for_preview {
+            self.kit.waiting.take_key(KitKey::Space);
+        }
         if escape && !busy && self.page.is_kit() {
             return self.leave_page();
         }
@@ -46,7 +51,6 @@ impl EditorState {
         match self.mode {
             EditorMode::Script => self.handle_script_mode_input(input, mouse),
             EditorMode::Tilesets => self.handle_tileset_input(input, mouse),
-            EditorMode::ClipEditor => self.handle_clip_editor_input(input, mouse),
             _ => {}
         }
     }
@@ -89,6 +93,33 @@ impl EditorState {
         if let Some(WidgetId::TilesetTab(n)) = hit {
             self.close_tileset(n);
         }
+    }
+
+    /// The keys of the page of the clips. While something is typed they are the
+    /// field's, and do nothing to the clip. `true` when Space was for the preview.
+    ///
+    /// Space presses the part of the kit that has the keyboard, if a key brought it
+    /// there. After a click it does not: whoever clicked `[ Save ]` and then presses
+    /// Space wants to see the clip, and not to save it again.
+    fn clip_keys(&mut self, input: &InputManager) -> bool {
+        let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
+        if self.kit.takes_text() || self.show_help || ctrl {
+            return false;
+        }
+        let plays = input.just_pressed(Key::Space) && !self.kit.shows_focus();
+        let clip = &mut *self.clip;
+        for (key, by) in [(Key::Comma, -1), (Key::Period, 1)] {
+            if input.just_pressed(key) || input.is_repeating(key) {
+                clip.step(by);
+            }
+        }
+        if input.just_pressed(Key::Delete) {
+            clip.remove_selected();
+        }
+        if plays {
+            clip.toggle_play();
+        }
+        plays
     }
 
     /// "Type: pick a character", on the page of the tile editor while no field is

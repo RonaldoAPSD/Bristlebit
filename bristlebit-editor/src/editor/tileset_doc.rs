@@ -55,6 +55,15 @@ impl Block {
     }
 }
 
+/// The pictures that cover a cell, by their places in the list, the smallest first:
+/// a trunk before its tree. That one is meant by a click.
+pub fn pictures_at(pictures: &[TilesetRegion], cell: (u32, u32)) -> Vec<usize> {
+    let mut here: Vec<usize> =
+        (0..pictures.len()).filter(|n| Block::of(&pictures[*n]).has(cell)).collect();
+    here.sort_by_key(|n| u64::from(pictures[*n].w) * u64::from(pictures[*n].h));
+    here
+}
+
 /// What is picked on the sheet: some cells, and the picture they are, if any.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Picked {
@@ -233,13 +242,7 @@ impl TilesetDoc {
     /// One cell was clicked. Of several pictures there, the smallest is meant, and
     /// another click goes on to the next. A cell without one can be given a name.
     pub fn click(&mut self, cell: (u32, u32)) {
-        let mut here: Vec<usize> = (0..self.content.pictures.len())
-            .filter(|n| Block::of(&self.content.pictures[*n]).has(cell))
-            .collect();
-        here.sort_by_key(|n| {
-            let p = &self.content.pictures[*n];
-            u64::from(p.w) * u64::from(p.h)
-        });
+        let here = pictures_at(&self.content.pictures, cell);
         let now = self.picked_at().and_then(|now| here.iter().position(|n| *n == now));
         match here.get(now.map_or(0, |now| (now + 1) % here.len())) {
             Some(&at) => self.pick(at),

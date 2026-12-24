@@ -6,7 +6,7 @@ use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
 use super::super::pages::PageId;
-use super::super::ui::{self, UiRect, STATUS_BAR, TOP_BARS};
+use super::super::ui::{self, UiRect};
 use super::super::EditorState;
 
 impl EditorState {
@@ -23,8 +23,7 @@ impl EditorState {
             PageId::Script => self.draw_script_text(painter),
             PageId::EditorSettings => self.draw_editor_settings(painter),
             PageId::ProjectSettings => self.draw_settings_boxes(painter),
-            // These still have the old look, until their parts of step 1-17.
-            PageId::Clips => self.draw_old_page(painter),
+            PageId::Clips => self.draw_clip_page(painter),
             PageId::Tilesets => self.draw_tileset_page(painter),
             PageId::Tiles => self.draw_tile_page(painter),
             PageId::Graph => {} // has the whole window to itself, until 7b
@@ -58,13 +57,5 @@ impl EditorState {
     /// Where a script is drawn: the work area. In points.
     pub fn script_rect(&self) -> Rect {
         self.panels.viewport().content_rect().into()
-    }
-
-    /// The clip editor, in the middle of the window, between the bars.
-    fn draw_old_page(&mut self, painter: &mut UiPainter) {
-        let unit = self.kit_unit();
-        let (w, h) = self.ui_space.screen_pt();
-        let top = TOP_BARS * unit;
-        self.draw_asset_modals(painter, w, top, (h - top - STATUS_BAR * unit).max(0.0));
     }
 }

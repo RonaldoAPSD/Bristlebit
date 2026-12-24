@@ -165,6 +165,35 @@ impl<T: Clone + PartialEq> Watched<T> {
     pub fn forget_saved(&mut self) {
         self.saved = None;
     }
+
+    /// Changes every state it remembers, for something undo may not touch any more:
+    /// the name of a clip that has a file now. A step that was only about that comes
+    /// to nothing, and is dropped. Call `look` first.
+    pub fn rewrite(&mut self, change: impl Fn(&mut T)) {
+        change(&mut self.seen);
+        if let Some(saved) = &mut self.saved {
+            change(saved);
+        }
+        // Both ways outwards from now, so that each is compared with its neighbour.
+        let mut beside = self.seen.clone();
+        for at in (0..self.history.undo.len()).rev() {
+            change(&mut self.history.undo[at].change);
+            if self.history.undo[at].change == beside {
+                self.history.undo.remove(at);
+            } else {
+                beside = self.history.undo[at].change.clone();
+            }
+        }
+        let mut beside = self.seen.clone();
+        for at in (0..self.history.redo.len()).rev() {
+            change(&mut self.history.redo[at].change);
+            if self.history.redo[at].change == beside {
+                self.history.redo.remove(at);
+            } else {
+                beside = self.history.redo[at].change.clone();
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -237,5 +266,23 @@ mod tests {
         w.look(&1, None);
         w.look(&2, Some((1, 0)));
         assert_eq!(w.steps().0, 2);
+    }
+
+    #[test]
+    fn what_undo_may_not_touch_any_more_is_changed_in_every_step() {
+        let mut w = Watched::new(("old", 0));
+        for now in [("old", 1), ("new", 1), ("new", 2), ("new", 3)] {
+            w.look(&now, None);
+        }
+        assert_eq!(w.undo(&("new", 3)), Some(("new", 2)));
+        assert_eq!(w.steps(), (3, 1));
+        w.rewrite(|state| state.0 = "new");
+        assert_eq!(w.steps(), (2, 1), "the step from one name to the other is gone");
+        assert_eq!(w.redo(&("new", 2)), Some(("new", 3)));
+        for n in [2, 1, 0] {
+            assert_eq!(w.undo(&("new", n + 1)), Some(("new", n)));
+        }
+        assert_eq!(w.undo(&("new", 0)), None);
+        assert!(!w.is_unsaved(&("new", 0)));
     }
 }

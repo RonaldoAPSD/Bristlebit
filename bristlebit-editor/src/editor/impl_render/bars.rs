@@ -229,7 +229,7 @@ impl EditorState {
                 1 => "1 picture".to_string(),
                 n => format!("{n} pictures"),
             },
-            PageId::Clips => match self.clip.frames.len() {
+            PageId::Clips => match self.clip.content.frames.len() {
                 1 => "1 frame".to_string(),
                 n => format!("{n} frames"),
             },
@@ -329,9 +329,9 @@ fn page_keys(page: PageId) -> Vec<(String, String)> {
         ],
         PageId::Clips => &[
             ("Space", "play or pause"),
+            (", .", "step"),
             ("Click", "add a frame"),
             ("Del", "remove"),
-            ("Ctrl+S", "save"),
         ],
         PageId::Map | PageId::Graph | PageId::EditorSettings => &[],
     };

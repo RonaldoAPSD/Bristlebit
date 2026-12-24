@@ -80,16 +80,28 @@ When this file passes 20 entries, move the oldest into
   Each new page was looked at on the screen at 1440 by 900, beside its picture. Not looked at since: the question before a rename, whose long
   lines go on in the next line now (tested). Still to do at the end of the step: replay three times.
 - **Decided (Pichu):** `Tilesets...` stays in the File menu, under `Import Tileset...`, though 09 does not have it (2026-12-24).
-- **Stopped here, after part 5, with everything pushed.** Left: 6 clips (12), 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
-- **Parts 6 to 8 should know:**
-  - **6:** do it like part 5: `Open<ClipEditor>` is there, `Grid` and `sheet` of the kit draw the sheet (`grid_of`, `sheet_size`). R203 goes with the old list.
-    The page needs the tabs of the tilesets, the frames in the bottom panel, and `Typed` for name and speed. Then `draw_old_page`,
-    `overlays.rs`' dialogs, `ui/panels/clip_editor_panel.rs` and `chrome.rs` can go. A sheet's picture without a name cannot be a frame: say so.
+- **Part 6, done:** the clips are a page (`clip_page.rs`, `clip_inspector.rs`), and the old dialog with all that only it used is gone. A list with Find that
+  scrolls (R203), a tab for each tileset, the frames under the sheet, and the preview in the Inspector. A clip that has a file keeps its name. With
+  frames in it, another tileset's tab changes nothing and says why. A frame whose picture is gone stays, marked as missing. Of pictures that
+  overlap a click takes the smallest; `[ + ]` lists all of them by name, so the bigger one can be added too. A tileset with unsaved changes is named
+  on the page. The keys are the field's while one is typed in; after a click on a button, Space still plays.
+- **Part 6, still different from 12:** no ASCII clips, `On frame` and `Used by` (5-11), and no `Back and forth` (an idea). The name has no brackets once
+  there is a file. Extra: a green frame around every picture that can be clicked, a grey one around the frame that plays, and an X on each panel.
+  The number between `[ - ]` and `[ + ]` stands at the left, as in every field.
+- **Part 6, decided without asking:** what `[ + ]` does, because the picture does not say. File > Animation Clips shows the first clip of the project
+  and no empty one. A clip that does not loop stops at its end, and Play begins again. Pause stops at the frame that shows.
+- **Part 6, to know:** a new name was the only way to copy a clip in the editor. There is none now, except copying its file and changing the name inside it as well.
+- **Found and left:** R223, undo after the first save of a tileset brings back its old name. Part 8, or before.
+- **Checked after part 6:** 1131 tests passed and 1 ignored, `check.ps1`, and the replay test three times, on Windows. Linux was not tested.
+- **Try by hand (6):** make a clip from an own sheet, save it, add it to the palette and paint with it; F5 with a clip that is not saved; a long clip
+  with more frames than fit in a row; take the name of a used picture away and look at the clip.
+- **Stopped here, after part 6, with everything pushed.** Left: 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
+- **Parts 7 and 8 should know:**
   - **7a:** the help comes from one lookup, name to text, out of the reference that is built in (`script_functions.rs`); write in design.md that 3-1
     replaces it. The Script page has its Console and Files under the text. Scripts get tabs with `tab_strip`. `page_keys` skips an open search.
   - **7b:** `has_history` in pages.rs says no for the graph, and `PAGES` in editor_pages.rs leaves it out: both change. Its page has no
     menus and draws in `modes.rs`. `node.x` and `node.y` are text cells in the level file: keep them so, or the format changes.
-  - **8:** the tutorials still say Import adds to the palette, and `< Alternating >`, `Start level` and `View size`. The checklist has the old dialogs
+  - **8:** the tutorials still say Import adds to the palette, `< Alternating >`, `Start level`, `View size`, and `FPS` of a clip, which is `speed` now. The checklist has the old dialogs
     in sections 6, 7 and 9 (lines about Step 8-2, 8-3, 9-6, 1-8). R193: the pictures. Then the "Done when" of the step, picture by picture.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and

@@ -157,7 +157,7 @@ fn everything(h: &EditorHarness, dir: &Path) -> BTreeMap<String, String> {
         ("level", s.grid().to_level_data().to_ron().unwrap()),
         ("script", format!("{:?}", s.script_buffer())),
         ("palette", format!("{palette:?}")),
-        ("clip", format!("{:?}", s.clip().content())),
+        ("clip", format!("{:?}", s.clip().content)),
         ("tileset", import.unwrap_or_default()),
         ("settings", format!("{:?}", s.settings())),
         ("how the map is drawn", format!("{} {}", s.show_grid(), s.show_physics())),

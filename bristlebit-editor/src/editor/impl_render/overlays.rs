@@ -1,17 +1,10 @@
-// editor/impl_render/overlays.rs — what draws over the docked panels: the
-// asset drag ghost (Step 8-4) and the asset/palette modals (the palette
-// editor, Step 8-2's tileset importer, Step 8-3's clip editor, the color
-// picker).
-//
-// The modal block moved here unchanged from `impl_render/mod.rs` at Step
-// 8-4 (docs/bristlebit-master-plan.md §5.7), whose own File Browser additions
-// would otherwise have pushed that file past CLAUDE.md's 750-line limit.
+// editor/impl_render/overlays.rs — what is drawn over the panels while a file is
+// dragged out of the Files panel (Step 8-4).
 
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Vec2;
 
 use super::super::assets;
-use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::ui;
 use super::super::EditorState;
@@ -55,33 +48,5 @@ impl EditorState {
             &hint,
             Vec2::new(px, py),
         );
-    }
-
-    /// The clip editor, also under a question. It stands in the middle of a space
-    /// that is `screen_h` high and starts at `top`.
-    pub(super) fn draw_asset_modals(
-        &mut self,
-        painter: &mut UiPainter,
-        screen_w: f32,
-        top: f32,
-        screen_h: f32,
-    ) {
-        // Step 8-3: the clip editor — see ui/panels/clip_editor_panel.rs.
-        if self.page == PageId::Clips {
-            let rows = self.clip_rows();
-            ui::draw_clip_editor_modal(
-                painter,
-                self.font.as_mut(),
-                &self.theme,
-                &self.theme_chrome_tex,
-                &self.clip,
-                &rows,
-                &self.sprites,
-                screen_w,
-                top,
-                screen_h,
-                &mut self.ui_frame,
-            );
-        }
     }
 }

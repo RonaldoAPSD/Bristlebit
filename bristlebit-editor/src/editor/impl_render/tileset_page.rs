@@ -18,7 +18,7 @@ use super::lists::find_room;
 use super::map_strips::tab_strip;
 
 /// Around the sheet, as in the picture.
-const SHEET_SIDE: f32 = 12.0;
+pub(super) const SHEET_SIDE: f32 = 12.0;
 /// The most one cell is enlarged to. A small sheet does not fill the page.
 const BIGGEST_CELL: f32 = 64.0;
 
@@ -184,7 +184,7 @@ impl EditorState {
         let mut ui = Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "sheet", all);
         ui.fill(all, style.panel);
         let strip = Rect::new(all.x, all.y, all.w, BAR.min(all.h));
-        let (shown, plus, tab_places) = tab_strip(&mut ui, strip, &tabs, "Import a picture");
+        let (shown, plus, tab_places) = tab_strip(&mut ui, strip, &tabs, Some("Import a picture"));
         let mut asked = shown.map(ToolbarAction::ShowOpenTileset);
         if plus.clicked {
             asked = Some(ToolbarAction::ImportTileset);

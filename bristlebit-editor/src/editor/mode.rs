@@ -59,6 +59,8 @@ pub enum Typed {
     Tile(usize, super::PaletteField),
     /// Of an open tileset, by its number, or of the picture that is picked in it.
     Tileset(u32, super::tileset_doc::TilesetField),
+    /// Of an open clip, by its number.
+    Clip(u32, super::clip_editor::ClipField),
 }
 
 /// Replaces ~15 mutually-exclusive `bool`/`Option` fields that used to live
@@ -112,8 +114,7 @@ pub enum EditorMode {
     Question(super::questions::Question),
     /// Step 8-2: the tilesets, which are in `EditorState::tileset`.
     Tilesets,
-    /// Step 8-3: the animation clip editor dialog. State lives in
-    /// `EditorState::clip`.
+    /// Step 8-3: the animation clips, which are in `EditorState::clip`.
     ClipEditor,
     /// Step 9-6: File > Project Settings. State lives in
     /// `EditorState::settings`.

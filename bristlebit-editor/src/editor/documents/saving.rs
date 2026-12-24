@@ -13,7 +13,7 @@ use bristlebit::renderer::Texture;
 use bristlebit_sim::scripting::LogEntry;
 use bristlebit_sim::tileset::TilesetData;
 
-use super::super::clip_editor::{ClipEditor, ClipField};
+use super::super::clip_editor::ClipEditor;
 use super::super::impl_state::tileset_text;
 use super::super::palette::TilePalette;
 use super::super::questions::{AfterSave, NameAction, Outside, QuestionKind};
@@ -226,7 +226,7 @@ impl EditorState {
         match id {
             DocId::Clip(n) => {
                 if let Some(clip) = self.clip.get_mut(n) {
-                    clip.name = name;
+                    clip.content.name = name;
                 }
             }
             DocId::Tileset(n) => {
@@ -240,12 +240,12 @@ impl EditorState {
         }
     }
 
-    /// Goes to a document, with the keyboard on its name if it can be typed.
+    /// Goes to a document. A tileset gets the keyboard on its name, if that can be
+    /// typed.
     pub(in crate::editor) fn show_doc(&mut self, id: DocId) {
         match id {
             DocId::Clip(n) => {
                 self.clip.show(n);
-                self.clip.focus = Some(ClipField::Name);
                 self.mode = EditorMode::ClipEditor;
             }
             DocId::Tileset(n) => {

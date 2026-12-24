@@ -331,10 +331,8 @@ mod viewport;
 mod tileset_edit;
 pub(super) use tileset_edit::tileset_text;
 
-// Step 8-3: the clip editor's file side (save a clip, add it to the
-// palette) — see `clip_edit.rs`'s own header comment.
+// Step 8-3: opening and saving clips, and adding one to the palette.
 mod clip_edit;
-pub use clip_edit::ClipRow;
 // Step 8-4: the File Browser's listing (moved out of this file, which 8-4
 // would have pushed to the 750-line limit) and asset drag-and-drop.
 mod asset_drop;

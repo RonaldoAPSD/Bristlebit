@@ -169,6 +169,7 @@ impl PanelManager {
             // How big it is when it floats: about as big as it is docked.
             let size = match id {
                 PanelId::Viewport => continue,
+                _ if place == Place::Bottom => (480.0, 240.0),
                 PanelId::Hierarchy => (272.0, 320.0),
                 PanelId::Palette => (272.0, 420.0),
                 PanelId::Inspector => (344.0, 520.0),
@@ -180,7 +181,11 @@ impl PanelManager {
             page,
             panels,
             fronts: [None; 5],
-            sizes: Sizes { left_split: page.left_split(), ..Sizes::default() },
+            sizes: Sizes {
+                left_split: page.left_split(),
+                bottom: page.bottom_high(),
+                ..Sizes::default()
+            },
             closed: Vec::new(),
             next_z: 1,
             arranged: Default::default(),

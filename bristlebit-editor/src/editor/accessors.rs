@@ -248,7 +248,7 @@ impl EditorState {
             || self.asked.is_some()
             || self.pending_transition.is_some()
             || self.level.scroll != self.level.target_scroll
-            || matches!(self.mode, EditorMode::ClipEditor)
+            || matches!(self.mode, EditorMode::ClipEditor) && self.clip.is_playing()
             || self.asset_drag.is_some()
             || self.kit.wakes_in().is_some()
             || script_check_due

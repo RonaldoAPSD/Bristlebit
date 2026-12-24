@@ -67,6 +67,7 @@ impl EditorState {
         uses.extend(entries.map(|t| format!("Palette: {}", t.name)));
 
         for (_, clip) in self.clip.iter() {
+            let clip = &clip.content;
             if clip.tileset.as_deref() == Some(tileset) && clip.frames.iter().any(|f| f == picture)
             {
                 uses.push(format!("{} clip", clip.name));

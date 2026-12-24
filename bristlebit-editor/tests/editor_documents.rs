@@ -156,8 +156,11 @@ fn close_window(h: &mut EditorHarness) -> bool {
 /// File > Animation Clips..., with the project's `torch` in front.
 fn open_torch(h: &mut EditorHarness) {
     pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenClipEditor));
-    let torch = (0..6).find(|&i| h.state.ui_frame().rect_of(WidgetId::ClipListRow(i)).is_some());
-    click_widget(h, WidgetId::ClipListRow(torch.expect("the list has a clip")));
+    // New ones stand before it.
+    let last = (0..6).rev();
+    let torch = last.filter(|&i| h.state.ui_frame().rect_of(WidgetId::ClipListRow(i)).is_some());
+    click_widget(h, WidgetId::ClipListRow(torch.max().expect("the list has a clip")));
+    assert_eq!(h.state.clip().content.name, "torch");
 }
 
 fn click_sheet(h: &mut EditorHarness, sheet: WidgetId, column: f32, of: f32) {
@@ -310,7 +313,7 @@ fn r196_a_clip_with_changes_is_kept_and_asked_about() {
     assert!(h.state.ui_frame().rect_of(WidgetId::ClipFrame(2)).is_some(), "with its new frame");
     click_widget(&mut h, WidgetId::ClipNew);
     assert!(h.state.ui_frame().rect_of(WidgetId::ClipFrame(0)).is_none(), "an empty clip");
-    click_widget(&mut h, WidgetId::ClipListRow(0));
+    click_widget(&mut h, WidgetId::ClipListRow(1)); // under the new one
     assert!(h.state.ui_frame().rect_of(WidgetId::ClipFrame(2)).is_some());
 
     close_window(&mut h);

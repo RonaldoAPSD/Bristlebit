@@ -66,7 +66,7 @@ impl EditorState {
         let mut places = Vec::new();
 
         // ── A tab for each level ──────────────────────────────────────────────
-        let (shown, plus, tab_places) = tab_strip(&mut ui, tabs, &levels, "New level");
+        let (shown, plus, tab_places) = tab_strip(&mut ui, tabs, &levels, Some("New level"));
         asked = shown.map(ToolbarAction::ShowOpenLevel);
         if plus.clicked {
             asked = Some(ToolbarAction::NewLevel);
@@ -135,14 +135,14 @@ impl EditorState {
     }
 }
 
-/// A tab for each open document, and a `+`. `tabs`: its number, its name, and
-/// whether it is in front. Returns the one that was chosen, what was done to the
+/// A tab for each open document, and a `+` if there is help for one. `tabs`: its
+/// number, its name, and whether it is in front. Returns the one that was chosen, what was done to the
 /// `+`, and where each tab is.
 pub(super) fn tab_strip(
     ui: &mut Ui,
     area: Rect,
     tabs: &[(u32, String, bool)],
-    plus_help: &str,
+    plus_help: Option<&str>,
 ) -> (Option<u32>, Response, Vec<(u32, Rect)>) {
     let (mut chosen, mut plus, mut places) = (None, Response::default(), Vec::new());
     ui.inside(area, |ui| {
@@ -163,8 +163,10 @@ pub(super) fn tab_strip(
                 }
                 places.push((*n, r.rect));
             }
-            plus = ui.tab("+", false);
-            ui.help(plus, plus_help);
+            if let Some(help) = plus_help {
+                plus = ui.tab("+", false);
+                ui.help(plus, help);
+            }
         });
     });
     (chosen, plus, places)

@@ -343,6 +343,26 @@ impl Ui<'_, '_> {
         self.popup(id, rect, items, DROPDOWN, false).filter(|n| Some(*n) != at)
     }
 
+    /// A place of the host's own that opens a list, such as a `[ + ]` in a box. It
+    /// draws only `words`, in the middle, and the line around it. Returns the row
+    /// that was chosen.
+    pub fn list_in(&mut self, rect: Rect, words: &str, items: &[Item]) -> Option<usize> {
+        let id = self.id(words);
+        let r = self.opens(id, rect, 0);
+        let s = self.style;
+        let is_open = self.popup_open(id);
+        let color = match (self.is_enabled(), r.hover || is_open) {
+            (false, _) => s.dim,
+            (_, true) => s.text,
+            _ => s.accent,
+        };
+        self.text_middle(rect, words, color);
+        if r.focused && !is_open {
+            self.ring_inside(rect);
+        }
+        self.popup(id, rect, items, MENU, false)
+    }
+
     /// The same with several ticks: `[player, wall  v]`. Returns the row whose
     /// tick was pressed. Stays open.
     pub fn several(

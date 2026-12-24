@@ -2,11 +2,11 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R223**. Rows R123 to R142 come from the December 2026 review
+number is **R224**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
 R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 to R182 were found in steps 1-5 to 1-7 and fixed in 1-10. R183 was found in step 1-7, and R184 in step 1-8.
 R185 was found in step 1-9, where R186 to R189 were found and fixed. Step 1-10 fixed
-the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there, and R193 and R194 in step 1-11. R195 was found in 1-13. R196 to R201, R204 and R205 were found and fixed in step 1-15, and R202 and R203 were found there. R206 to R212 come from a review of 1-15 on 2026-12-24. They were fixed the same day, with R195, and R213 to R217 were found there. R218 to R222 were found and fixed in step 1-16. R213 and R216 were fixed in step 1-17. R121 and
+the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there, and R193 and R194 in step 1-11. R195 was found in 1-13. R196 to R201, R204 and R205 were found and fixed in step 1-15, and R202 and R203 were found there. R206 to R212 come from a review of 1-15 on 2026-12-24. They were fixed the same day, with R195, and R213 to R217 were found there. R218 to R222 were found and fixed in step 1-16. R203, R213 and R216 were fixed in step 1-17, and R223 was found there. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -63,7 +63,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R168 | S3 | `bristlebit --editor` with no file opens an unnamed level that saves to `level.level` in the current folder. Since 1-15 it asks before it replaces a file that is there. The help text says it opens the start screen | `bristlebit-app/src/main.rs`; `EditorState::new` | 1-18 |
 | R97 | S4 | Shortcut help: the closing hint covers a heading | `ui/panels/modals.rs` | 5-6 |
 | R107 | S4 | Small layout faults in the palette, title bar, Add Node menu and context menus | `ui/` | 5-6 |
-| R203 | S3 | The clip editor lists six clips at most and does not scroll, so the others cannot be opened | `ui/panels/clip_editor_panel.rs`, `max_rows` | 1-17 |
+| R223 | S3 | A new tileset is given a name and saved, and Ctrl+Z then brings back the name it had before. The next save makes a second tileset under that name. Clips had the same until part 6 of 1-17: `Watched::rewrite` in `mark_saved` is the answer here too | `tileset_doc.rs`, `mark_saved` | 1-17 |
 | R193 | S4 | Three tutorial pictures show the Inspector from before 1-11, and `rpg/01_project_settings.png` the settings from before 1-15. The words are up to date. They wait until the whole editor has its new look, so they are taken once | `docs/tutorials/img/`: `first/06_inspector.png`, `rpg/05_inspector_script.png`, `tactics/04_red_commander.png` | 1-17 |
 
 ## Exported games

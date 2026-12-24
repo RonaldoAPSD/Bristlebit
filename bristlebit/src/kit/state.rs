@@ -220,6 +220,11 @@ impl KitState {
     pub fn has_focus(&self) -> bool {
         self.focus.is_some()
     }
+    /// Whether a key brought the keyboard to the part that has it, and the line
+    /// around that part shows. After a click it does not.
+    pub fn shows_focus(&self) -> bool {
+        self.focus.is_some() && self.ring
+    }
     /// Whether a popup or window of the kit lies at this place, in the frame
     /// drawn last.
     pub fn is_covering(&self, x: f32, y: f32) -> bool {

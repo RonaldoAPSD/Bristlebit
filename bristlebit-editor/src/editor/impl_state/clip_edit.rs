@@ -1,10 +1,10 @@
-// editor/impl_state/clip_edit.rs — opening and closing the clip editor,
-// saving a clip to `assets/clips/<name>.ron`, and adding a palette entry
-// that paints it.
+// editor/impl_state/clip_edit.rs — opening and saving animation clips, and the
+// palette entry that plays one.
 //
-// Step 8-3 (docs/bristlebit-master-plan.md §5.7). Another `impl EditorState`
-// sibling (see tileset_import.rs, the 8-2 twin this follows); the dialog's
-// pure state is `editor/clip_editor.rs`.
+// A clip is `assets/clips/<name>.ron`. Several can be open at once, and the page
+// shows the one in front. The name can only be typed until it has a file, as with
+// tilesets: under a new name it would be a second clip, and every tile and script
+// would go on playing the old one. Renaming them all is step 5-11.
 
 use bristlebit::files::file_key;
 use bristlebit::renderer::color::Color;
@@ -12,166 +12,130 @@ use bristlebit_sim::scripting::LogEntry;
 use bristlebit_sim::tileset::SpriteRef;
 
 use super::super::clip_editor::ClipEditor;
-use super::super::documents::{clip_text, DiskCopy, DocId};
+use super::super::documents::{clip_text, free_name, DiskCopy, DocId};
 use super::super::palette::TileDefinition;
 use super::super::sprites::SpriteAssets;
-use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
 
-/// One row of the clip editor's list.
-pub struct ClipRow {
+/// One line of the list of clips.
+pub(in crate::editor) struct ClipRow {
     pub name: String,
     /// Its number in `EditorState::clip`, when it is open.
     pub open: Option<u32>,
-    /// It is the one in the dialog.
     pub is_front: bool,
     pub is_unsaved: bool,
 }
 
 impl EditorState {
-    /// File > Animation Clips...: the clips as they were left, or a new, empty
-    /// one drawing from the project's first tileset. `pub` so headless tests
-    /// open it directly.
+    /// File > Animation Clips...: the clips as they were left, or else the first one
+    /// there is. Without any it begins a new one. `pub` so that headless tests open
+    /// it directly.
     pub fn open_clip_editor(&mut self) {
         if self.project_folder.is_none() {
-            self.console_log.push(LogEntry::error(
-                "Animation Clips needs an open project (clips live in <project>/assets/clips/)",
-            ));
-            return;
+            return self.say("Open a project first. Animation clips belong to one.");
         }
-        match self.clip.front() {
-            Some(n) => self.refresh_doc(DocId::Clip(n)),
-            None => self.new_clip(),
+        match (self.clip.front(), self.sprites.clips.keys().next().cloned()) {
+            (Some(n), _) => self.refresh_doc(DocId::Clip(n)),
+            (None, Some(first)) => self.show_clip(&first),
+            (None, None) => self.new_clip(),
         }
         self.mode = EditorMode::ClipEditor;
     }
 
-    /// Back to the map. The clips stay open, with their changes.
-    pub(in crate::editor) fn close_clip_editor(&mut self) {
-        self.clip.focus = None;
-        self.mode = EditorMode::Paint(ToolKind::Paint);
-    }
-
+    /// `[ + New clip ]`: an empty one, with pictures from the tileset that is shown.
     pub(in crate::editor) fn new_clip(&mut self) {
+        let tilesets = &self.sprites.tilesets;
+        let now = self.clip.content.tileset.clone().filter(|t| tilesets.contains_key(t));
+        let tileset = now.or_else(|| tilesets.keys().next().cloned());
         self.leave_clip();
-        let first = self.sprites.tilesets.keys().next().cloned();
-        self.clip.open(ClipEditor::new(first));
+        let is_taken = |name: &str| {
+            self.sprites.clips.contains_key(name)
+                || self.clip.find(|c| c.content.name == name).is_some()
+        };
+        let mut name = "new_clip".to_string();
+        if is_taken(&name) {
+            name = free_name(&name, is_taken);
+        }
+        self.clip.open(ClipEditor::new(&name, tileset));
     }
 
-    /// Another clip is about to be shown. A new one that nobody touched is not
-    /// worth keeping.
-    fn leave_clip(&mut self) {
+    /// Another clip is about to be shown, or another page. A new one that nobody
+    /// touched is not worth keeping.
+    pub(in crate::editor) fn leave_clip(&mut self) {
         self.clip.look();
-        self.clip.focus = None;
+        self.clip.refused = None;
         let untouched = self.clip.disk.is_none() && !self.clip.is_unsaved();
         if let Some(n) = self.clip.front().filter(|_| untouched) {
             self.clip.close(n);
         }
     }
 
-    /// The list of clips in the dialog: open ones that have never been saved,
-    /// then the project's own. Drawing and clicking both go by this.
-    pub(in crate::editor) fn clip_rows(&self) -> Vec<ClipRow> {
+    fn open_clip_called(&self, name: &str) -> Option<u32> {
         let folder = self.project_folder.as_deref().unwrap_or_default();
+        let key = file_key(SpriteAssets::clip_path(folder, name));
+        self.clip.find(|c| c.disk.as_ref().is_some_and(|d| d.is_at(&key)))
+    }
+
+    /// The list at the left: new ones first, then the project's own.
+    pub(in crate::editor) fn clip_rows(&self) -> Vec<ClipRow> {
         let front = self.clip.front();
-        let mut rows = Vec::new();
-        for (n, clip) in self.clip.iter() {
-            if clip.disk.is_none() && clip.is_unsaved() {
-                rows.push(ClipRow {
-                    name: clip.name.clone(),
-                    open: Some(n),
-                    is_front: front == Some(n),
-                    is_unsaved: true,
-                });
-            }
-        }
-        for name in self.sprites.clips.keys() {
-            let key = file_key(SpriteAssets::clip_path(folder, name));
-            let open = self.clip.find(|c| c.disk.as_ref().is_some_and(|d| d.is_at(&key)));
-            rows.push(ClipRow {
-                name: name.clone(),
-                open,
-                is_front: open.is_some() && open == front,
-                is_unsaved: open.is_some_and(|n| self.is_unsaved(DocId::Clip(n))),
-            });
-        }
+        let row = |name: &str, open: Option<u32>| ClipRow {
+            name: name.to_string(),
+            open,
+            is_front: open.is_some() && open == front,
+            is_unsaved: open.is_some_and(|n| self.is_unsaved(DocId::Clip(n))),
+        };
+        let new = self.clip.iter().filter(|(_, c)| c.disk.is_none());
+        let mut rows: Vec<ClipRow> = new.map(|(n, c)| row(&c.content.name, Some(n))).collect();
+        rows.extend(self.sprites.clips.keys().map(|name| row(name, self.open_clip_called(name))));
         rows
     }
 
-    /// The page of the clips with the project's clip `name`.
-    pub(in crate::editor) fn show_clip_called(&mut self, name: &str) {
-        self.open_clip_editor();
-        let row = self.clip_rows().into_iter().find(|row| row.name == name);
-        if let Some(row) = row {
-            self.show_clip(&row);
-        }
-    }
-
-    /// Shows the clip of a row, opening it if it is not open yet.
-    pub(in crate::editor) fn show_clip(&mut self, row: &ClipRow) {
-        if row.is_front {
-            return;
-        }
-        self.leave_clip();
-        if let Some(n) = row.open {
-            self.clip.show(n);
-            self.refresh_doc(DocId::Clip(n));
-        } else if let Some(clip) = self.sprites.clips.get(&row.name) {
+    /// Shows the project's clip `name`, opening it if it is not open yet.
+    pub(in crate::editor) fn show_clip(&mut self, name: &str) {
+        if let Some(n) = self.open_clip_called(name) {
+            self.show_open_clip(n);
+        } else if let Some(clip) = self.sprites.clips.get(name) {
             let folder = self.project_folder.as_deref().unwrap_or_default();
-            self.clip.open(ClipEditor::open(clip, folder));
+            let doc = ClipEditor::open(clip, folder);
+            self.leave_clip();
+            self.clip.open(doc);
+        } else {
+            return self.say(format!("{name} cannot be read. The Console says why."));
         }
+        self.mode = EditorMode::ClipEditor;
     }
 
-    /// The next tileset (by name, wrapping) for frames to come from — only
-    /// while the clip has no frames yet: every frame names a region of ONE
-    /// tileset, so switching under existing frames would silently point
-    /// them at regions that may not exist.
-    pub(in crate::editor) fn cycle_clip_tileset(&mut self) {
-        let names: Vec<String> = self.sprites.tilesets.keys().cloned().collect();
-        let ce = &mut *self.clip;
-        if !ce.frames.is_empty() {
-            ce.status =
-                Some((false, "remove this clip's frames before switching tileset".to_string()));
-            return;
+    pub(in crate::editor) fn show_open_clip(&mut self, n: u32) {
+        if self.clip.front() != Some(n) {
+            self.leave_clip();
+            self.clip.show(n);
         }
-        if names.is_empty() {
-            return;
-        }
-        let next = match &ce.tileset {
-            Some(cur) => {
-                names.iter().position(|n| n == cur).map(|i| (i + 1) % names.len()).unwrap_or(0)
-            }
-            None => 0,
-        };
-        ce.tileset = Some(names[next].clone());
+        self.refresh_doc(DocId::Clip(n));
     }
 
-    /// Writes an open clip to its file, and shows the result in the dialog. The
-    /// canvas and the palette pick up the change at once.
+    /// Writes an open clip to its file. The map and the palette pick up the change
+    /// at once. On failure the page says why, and nothing is written.
     pub(in crate::editor) fn write_clip(&mut self, n: u32) -> Result<(), String> {
         let folder = self.project_folder.clone().ok_or("no project is open")?;
-        let ce = self.clip.get_mut(n).ok_or("it is not open")?;
-        let mut write = || -> Result<String, String> {
-            let clip = ce.to_clip()?;
+        let clip = self.clip.get_mut(n).ok_or("it is not open")?;
+        let write = |clip: &ClipEditor| -> Result<DiskCopy, String> {
+            let data = clip.to_clip()?;
             let dir = SpriteAssets::clip_dir(&folder);
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            // Under a new name it becomes a new file, and the old one stays.
-            let mut disk = DiskCopy::unread(&SpriteAssets::clip_path(&folder, &clip.name));
-            disk.write(&clip_text(&clip)?)?;
-            ce.disk = Some(disk);
-            let content = ce.content();
-            ce.watch.mark_saved(&content);
-            Ok(clip.name)
+            let mut disk = DiskCopy::unread(&SpriteAssets::clip_path(&folder, &data.name));
+            disk.write(&clip_text(&data)?)?;
+            Ok(disk)
         };
-        match write() {
-            Ok(name) => {
-                ce.status = Some((true, format!("Saved assets/clips/{name}.ron")));
+        match write(clip) {
+            Ok(disk) => {
+                clip.mark_saved(disk);
                 self.reload_sprites();
                 Ok(())
             }
-            Err(e) => {
-                ce.status = Some((false, e.clone()));
-                Err(e)
+            Err(why) => {
+                clip.set_error(why.clone());
+                Err(why)
             }
         }
     }
@@ -183,20 +147,24 @@ impl EditorState {
         }
     }
 
-    /// [ Add to Palette ]: save, then add a palette entry that paints this
-    /// clip (one undoable palette change; skipped if an entry for this clip
-    /// already exists).
+    /// `[ Add to palette ]`: a tile that plays this clip. The clip is saved first,
+    /// because the palette names its file.
     pub(in crate::editor) fn add_clip_to_palette(&mut self) {
-        if !self.save_docs(vec![self.working_on()], None) {
+        let Some(n) = self.clip.front() else { return };
+        let id = DocId::Clip(n);
+        let is_saved = self.clip.disk.is_some() && !self.is_unsaved(id);
+        if !is_saved && !self.save_docs(vec![id], None) {
             return;
         }
-        let name = self.clip.name.clone();
-        let status = match self.ensure_clip_in_palette(&name) {
-            Some((_, true)) => format!("Saved and added '{name}' to the palette"),
-            Some((_, false)) => format!("Saved; '{name}' is already in the palette"),
-            None => return,
-        };
-        self.clip.status = Some((true, status));
+        let name = self.clip.content.name.clone();
+        let added = self.ensure_clip_in_palette(&name);
+        if !matches!(self.mode, EditorMode::Question(_)) {
+            self.say(match added {
+                Some((_, true)) => format!("{name} is in the palette now."),
+                Some((_, false)) => "The palette has that already.".to_string(),
+                None => format!("{name} cannot be read. The Console says why."),
+            });
+        }
     }
 
     /// The index of a palette entry that paints project clip `name`, adding

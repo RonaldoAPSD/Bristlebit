@@ -93,7 +93,7 @@ cargo test --workspace
 | Scene stack | bristlebit-sim/src/scripting/scene.rs (+ builtin_pause.rhai), bristlebit-sim/src/simulation/scenes.rs |
 | World / ECS | bristlebit-sim/src/world.rs |
 | Tilemap (static tiles, Step 8-1) | bristlebit-sim/src/components/tilemap.rs, bristlebit-sim/src/level/bake.rs |
-| Animation clips | bristlebit-sim/src/clip_asset.rs, bristlebit-sim/src/simulation/tilesets.rs, bristlebit-editor/src/editor/clip_editor.rs, ui/panels/clip_editor_panel.rs |
+| Animation clips | bristlebit-sim/src/clip_asset.rs, bristlebit-sim/src/simulation/tilesets.rs; the editor's: bristlebit-editor/src/editor/clip_editor.rs, impl_state/clip_edit.rs, impl_render/clip_page.rs, clip_inspector.rs; tests: bristlebit-editor/tests/editor_clips.rs |
 | Asset browser + drag-and-drop | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs, ui/panels/file_browser.rs |
 | Tile and colour editor | bristlebit-editor/src/editor/impl_render/tile_page.rs, tile_inspector.rs; tests: bristlebit-editor/tests/editor_tiles.rs |
 | Tilesets | bristlebit-sim/src/tileset.rs, bristlebit-sim/src/simulation/tilesets.rs (load-time resolution); the editor's: bristlebit-editor/src/editor/{sprites,tileset_doc}.rs, impl_state/tileset_edit.rs, impl_render/tileset_page.rs, tileset_inspector.rs; tests: bristlebit-editor/tests/editor_tilesets.rs |

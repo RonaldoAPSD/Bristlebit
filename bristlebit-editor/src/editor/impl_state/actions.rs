@@ -244,6 +244,10 @@ impl EditorState {
             AddPictures { all } => self.add_pictures(all),
             // Step 8-3 — see impl_state/clip_edit.rs.
             OpenClipEditor => self.open_clip_editor(),
+            NewClip => self.new_clip(),
+            ShowClip(name) => self.show_clip(&name),
+            ShowOpenClip(n) => self.show_open_clip(n),
+            AddClipToPalette => self.add_clip_to_palette(),
             // Step 9-6 — see project_settings.rs.
             ProjectSettings => self.open_project_settings(),
             // The game is copied from the files, so they are saved first.

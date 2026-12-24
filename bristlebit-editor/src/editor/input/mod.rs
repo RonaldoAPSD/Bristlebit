@@ -13,8 +13,6 @@ mod graph;
 mod inspector_edit;
 pub(in crate::editor) use inspector_edit::{parse_colour_input, parse_stat_input};
 mod kit_input;
-// Step 8-3: the clip editor dialog — see that file's header comment.
-mod clip_editor;
 mod pages;
 mod panels;
 pub(in crate::editor) mod script_editor;

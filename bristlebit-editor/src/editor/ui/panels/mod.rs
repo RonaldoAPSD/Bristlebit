@@ -1,13 +1,9 @@
-// editor/ui/panels/mod.rs — the parts of the editor that still have the old look,
-// in points, until step 1-17: text boxes, questions, and the big dialogs. The
-// Inspector is here too, made of the UI kit. The other panels are drawn in
-// impl_render/ (lists.rs, bottom.rs).
+// editor/ui/panels/mod.rs — the Inspector of the map, made of the UI kit, and the
+// picture that follows the mouse while a file is dragged. The other panels are
+// drawn in impl_render/ (lists.rs, bottom.rs).
 
-mod chrome;
-mod clip_editor_panel;
 mod file_browser;
 mod inspector;
 
-pub use clip_editor_panel::*;
 pub use file_browser::*;
 pub use inspector::*;
