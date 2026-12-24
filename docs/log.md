@@ -112,17 +112,22 @@ When this file passes 20 entries, move the oldest into
   stays when another script is shown. The script reference got the inputs of the State functions, and seven sentences that name what they are about, because the help shows them.
   A layout of this page saved before 7a is not used: it had only Console and Files, at the bottom.
 - **Checked after part 7a, on Windows:** 1153 tests passed and 1 ignored, and `check.ps1`. Looked at 1440 by 900 beside its picture.
-- **Parts 7b and 8 should know.** For each: build it like the tilesets and the clips (`clip_page.rs` is the newest), look at it at 1440 by 900 beside its
-  picture, and list every difference with its reason. Pichu asked for 7a, 7b and 8 without a stop between them (2026-12-24), and sees all of it at the end.
-  - **7b, the Graph page (03).** Now: `graph_ui.rs` draws in cells of 8 by 16, which is R79; `impl_render/modes.rs` has the frame around it and
-    `input/graph.rs` the input. `EditorMode::Graph` leaves `draw` and `handle_update` early, so it has no bars, panels or menus. It gets
-    them as the others did: `panels()`, `update_page`, `can_do`. `has_history` in pages.rs says no for the graph, and `PAGES` in
-    editor_pages.rs leaves it out: both change. R177 and the rule for Undo are under Decided. A graph is part of its tile (`apply_graph_edit`),
-    so its steps are in the level's undo.
-    `node.x` and `node.y` are text cells in the level file: keep them so, or the format changes.
-    Left out until 5-4: parts that fold, `As events`, `As script`, and outputs and help in the Inspector. Also Watch (5-10), and the counts
-    like `3 ev` (3-5). `Tidy` is what F does now. The small map at the upper right is in no step yet: ask Pichu.
-  - **8, clean up.** The old code: `ui/widgets.rs` keeps `draw_menu_item` for the start screen (1-18), and `draw_row` goes with 7b. The comments
+- **Part 7b, done:** the node graph is a page (`graph_page.rs`, `graph_layout.rs`, `graph_nodes.rs`, drawn by `impl_render/graph_page.rs` and `graph_lists.rs`), with
+  the bars, the panels and the size of the rest. It belongs to one tile in one level (`GraphAt`). A click only selects a node; its value is typed in the Inspector and
+  starts with what it has. Wires are dragged, or clicked at both ends as before. A click in the list Nodes, a right click or Space adds a node.
+  Undo and Redo take only steps that changed this graph and nothing else; for any other they change nothing and say so, the step that made the graph included.
+  When the tile or its graph is gone, the page goes to the map and says why, also in the Console. Save, F5, Escape, another page and closing the window all keep a node
+  that is being dragged and a value that is being typed: Escape enters the value here. Fixed: R79 and R177.
+- **Old graphs:** no node had to move. A node in the file has its place in cells, as before. A cell is 10 by 24 units on the page now, and a new node always fits where the old one was: narrower
+  than 20 cells, and never higher. `a_node_fits_where_the_old_one_was` checks it for every kind. The view starts at the upper left node, which can be left of nothing.
+- **Part 7b, still different from 03:** no parts that fold, `As events`, `As script`, outputs and help (5-4), Watch (5-10), counts like `3 ev` (3-5) and no small map (5-4, decided by Pichu). The nodes are
+  the 65 there are, with their names and groups, and show their value inputs, because values come by wires until 5-4. So each port has a small square to take hold of, and wires that carry a value are blue.
+  Extra: X on each panel, the filters of the Console, and what is wrong with a wire in the strip at the top.
+- **Part 7b, decided without asking:** signs of Math and Compare are picked from a list, so a wrong one cannot be typed. A number that is no number changes nothing; it became 0. `T` tidies, as in the picture; it was `F`.
+  The Hierarchy goes to the graph of what is clicked, and makes none. From another page the Graph tab leads back to the graph that was shown last. The wheel with Shift moves the view sideways.
+- **Checked after part 7b, on Windows:** 1176 tests passed and 1 ignored, and `check.ps1`. The page is tested at all sizes of the interface (1x, 1.5x, 2x, 3x, 4x). Looked at 1440 by 900 beside its picture.
+- **Part 8 should know.** Pichu asked for 7a, 7b and 8 without a stop between them (2026-12-24), and sees all of it at the end.
+  - **8, clean up.** The old code: `ui/widgets.rs` keeps `draw_menu_item` for the start screen (1-18), and `draw_row` has no user any more. The comments
     that say "until part 7" or "until step 1-17". The tutorials: rpg.md and tactics.md say Import adds to the palette and has an `[ Import ]`
     button, `Alternating`, `Start level`, `View size` (roguelike.md too), and `FPS` of a clip, which is `speed` now. The checklist: Project Settings
     and View size in section 6 and the palette editor in 7 are about the old dialogs, "Naming pictures in Import Tileset and pressing Escape

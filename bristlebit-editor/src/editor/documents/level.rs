@@ -31,6 +31,8 @@ pub struct LevelDoc {
     pub zoom: f32,
     /// Hidden and locked layers. Not in the file, like the view.
     pub layers: LayerLocks,
+    /// How often it was read again from its file since it was opened.
+    pub reads: u32,
 }
 
 impl LevelDoc {
@@ -45,6 +47,7 @@ impl LevelDoc {
             target_scroll: (0.0, 0.0),
             zoom: 1.0,
             layers: LayerLocks::default(),
+            reads: 0,
         }
     }
 
@@ -63,6 +66,7 @@ impl LevelDoc {
         self.disk = DiskCopy::read(&path);
         self.history = History::default();
         self.stroke = None;
+        self.reads += 1;
         Ok(())
     }
 

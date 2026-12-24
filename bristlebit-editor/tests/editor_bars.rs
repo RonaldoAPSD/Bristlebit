@@ -181,13 +181,13 @@ fn the_graph_tab_opens_the_graph_of_the_selected_tile() {
     assert!(matches!(h.state.mode(), EditorMode::Paint(_)), "the tile has no graph");
     common::click_field(&mut h, InspectorField::GraphBtn);
     h.frame();
-    assert!(matches!(h.state.mode(), EditorMode::Graph { gx: 5, gy: 5 }), "made in the Inspector");
+    assert!(matches!(h.state.mode(), EditorMode::Graph), "made in the Inspector");
     h.key(Key::Escape);
     h.frame();
     h.move_mouse(x, y);
     h.frame();
     click_page(&mut h, Page::Graph);
-    assert!(matches!(h.state.mode(), EditorMode::Graph { gx: 5, gy: 5 }));
+    assert!(matches!(h.state.mode(), EditorMode::Graph));
 }
 
 #[test]

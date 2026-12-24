@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-17, part 7b (the Graph page): parts 1 to 7a of 8 are done, see the log. Skip 1-14, which waits for Pichu (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-17, part 8 (clean up): parts 1 to 7 of 8 are done, see the log. Skip 1-14, which waits for Pichu (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -146,7 +146,7 @@ Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two 
 | Step | Change | Done when |
 | --- | --- | --- |
 | `[ ]` **5-3** | Templates per genre and look. `start as` in New Level (19) | New Project gives something playable at once |
-| `[ ]` **5-4** | The node graph rebuilt on the action catalogue, with typed wires and errors on the node. Of picture 03: parts of a graph that fold and have names, `As events`, `As script`, and the outputs and help of a node in the Inspector | It can do everything scripts can call |
+| `[ ]` **5-4** | The node graph rebuilt on the action catalogue, with typed wires and errors on the node. Of picture 03: parts of a graph that fold and have names, `As events`, `As script`, the small map at the upper right, and the outputs and help of a node in the Inspector | It can do everything scripts can call |
 | `[ ]` **5-5** | Autotiling | Walls and grass edges draw themselves |
 | `[ ]` **5-6** | Messages, tooltips, command search, and the leftover editor defects | The defect register has no open editor rows |
 | `[ ]` **5-7** | A test with someone who has never used it | They finish the first tutorial without help |

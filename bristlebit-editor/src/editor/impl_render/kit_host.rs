@@ -56,6 +56,7 @@ impl EditorState {
                 | EditorMode::Select { .. }
                 | EditorMode::Paste
                 | EditorMode::Script
+                | EditorMode::Graph
                 | EditorMode::PaletteEditor
                 | EditorMode::Tilesets
                 | EditorMode::ClipEditor

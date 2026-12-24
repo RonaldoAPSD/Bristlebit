@@ -63,6 +63,8 @@ impl EditorState {
         docs: Vec<DocId>,
         then: Option<AfterSave>,
     ) -> bool {
+        // A node that is still being dragged belongs in the file where it is now.
+        self.end_node_drag();
         self.go_on_saving(Pending { docs, saved: 0, then }, false)
     }
 

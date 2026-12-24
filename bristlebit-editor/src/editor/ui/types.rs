@@ -244,6 +244,13 @@ pub enum ToolbarAction {
     ShowOpenScript(u32),
     ShowScriptFile(String),
     CloseScript(u32),
+    /// Step 1-17: on the page of the graph, a new node of the kind called `key`, in a
+    /// cell or in the middle of what is shown, and everything in columns.
+    AddNode {
+        key: &'static str,
+        at: Option<(i32, i32)>,
+    },
+    TidyGraph,
     /// Step 8-2: a picture, and then the page of the tilesets with it.
     ImportTileset,
     /// Step 1-17: that page, a tileset of the project by its name, one that is open

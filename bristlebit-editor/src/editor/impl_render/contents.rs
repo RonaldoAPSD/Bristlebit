@@ -99,6 +99,8 @@ impl EditorState {
             (PageId::Clips, PanelId::Palette) => self.draw_clip_frames(painter, area),
             (PageId::Clips, PanelId::Inspector) => self.draw_clip_inspector(painter, area),
             (PageId::Tiles, PanelId::Inspector) => self.draw_tile_inspector(painter, area),
+            (PageId::Graph, PanelId::Palette) => self.draw_node_list(painter, area),
+            (PageId::Graph, PanelId::Inspector) => self.draw_graph_inspector(painter, area),
             (PageId::Script, PanelId::Hierarchy) => self.draw_script_functions(painter, area),
             (PageId::Script, PanelId::FileBrowser) => self.draw_script_files(painter, area),
             (PageId::Script, PanelId::Inspector) => self.draw_script_help(painter, area),

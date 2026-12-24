@@ -121,7 +121,7 @@ fn a_line_of_the_hierarchy_has_the_same_menu() {
     h.right_click(x, y);
     assert_eq!(names(&h), ["Edit Graph", "Focus Camera", "Duplicate", "Delete"]);
     choose(&mut h, "Edit Graph");
-    assert!(matches!(h.state.mode(), EditorMode::Graph { gx: 5, gy: 5 }));
+    assert!(matches!(h.state.mode(), EditorMode::Graph));
 }
 
 // ── Where menus open ─────────────────────────────────────────────────────────

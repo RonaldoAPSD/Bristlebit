@@ -61,6 +61,7 @@ impl EditorState {
     /// Takes the mode away, for a window that will give it back.
     pub(super) fn interrupt(&mut self) -> Box<EditorMode> {
         self.enter_typed_text();
+        self.end_node_drag();
         self.kit.blur();
         // The press that led here is used up. The window may have a button right
         // under the mouse, and that one was not meant.

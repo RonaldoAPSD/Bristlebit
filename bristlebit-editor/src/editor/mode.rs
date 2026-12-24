@@ -61,6 +61,8 @@ pub enum Typed {
     Tileset(u32, super::tileset_doc::TilesetField),
     /// Of an open clip, by its number.
     Clip(u32, super::clip_editor::ClipField),
+    /// The value of a node, in the graph of this tile.
+    Node(super::graph_page::GraphAt, bristlebit_sim::graph::NodeId),
 }
 
 /// Replaces ~15 mutually-exclusive `bool`/`Option` fields that used to live
@@ -102,10 +104,8 @@ pub enum EditorMode {
     /// The script editor, which fills the window. Scripts open nowhere else:
     /// there is no script panel beside the map.
     Script,
-    Graph {
-        gx: i32,
-        gy: i32,
-    },
+    /// The node graph of the tile in `EditorState::graph_page`.
+    Graph,
     PaletteEditor,
     /// A window that asks for a name or a size: see editor/windows/. Like a
     /// question it goes back to the mode it interrupted.

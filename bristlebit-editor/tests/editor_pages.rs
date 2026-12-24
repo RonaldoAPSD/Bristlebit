@@ -19,7 +19,8 @@ use bristlebit_editor::editor::prefs::PrefsStore;
 use bristlebit_editor::editor::project_settings::ProjectField;
 use bristlebit_editor::editor::shortcuts::{Chord, SHORTCUTS};
 use bristlebit_editor::editor::ui::{menu_entries, MenuKind, Page, ToolbarAction, WidgetId, MENUS};
-use bristlebit_editor::editor::{EditorMode, EditorState, PaletteField};
+use bristlebit_editor::editor::{EditorMode, EditorState, HierarchySelection, PaletteField};
+use bristlebit_sim::graph::{NodeGraph, NodeKind};
 use bristlebit_sim::level::TileRecord;
 use common::{
     canvas_pixel_for_grid, click_menu_item, click_page, middle_of, open_menu, press, EditorHarness,
@@ -27,9 +28,10 @@ use common::{
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// Every page but the map, and the graph, which has no menus until part 7b.
-const PAGES: [PageId; 6] = [
+/// Every page but the map.
+const PAGES: [PageId; 7] = [
     PageId::Script,
+    PageId::Graph,
     PageId::Tiles,
     PageId::Tilesets,
     PageId::Clips,
@@ -66,7 +68,10 @@ fn project(tag: &str) -> (EditorHarness, PathBuf) {
         r#"(name: "blink", tileset: "sheet", frames: ["red", "too"], fps: 4.0)"#,
     );
     let mut grid = LevelGrid::new(12, 8);
-    let gem = TileRecord::new(5, 5, 1, 's', Color::White, Color::Reset, false, false, "gem");
+    let mut gem = TileRecord::new(5, 5, 1, 's', Color::White, Color::Reset, false, false, "gem");
+    let mut graph = NodeGraph::default();
+    graph.add_node(NodeKind::OnStart, 0, 0);
+    gem.graph = Some(graph);
     grid.place(5, 5, 1, gem);
     grid.extra_spawns.push(("gate".into(), 9.0, 5.0));
     let path = dir.join("m.level").to_string_lossy().into_owned();
@@ -86,7 +91,7 @@ fn project(tag: &str) -> (EditorHarness, PathBuf) {
     h.key(Key::Escape);
     let (x, y) = canvas_pixel_for_grid(&h, 3, 3);
     h.click(x, y);
-    press(&mut h, WidgetId::HierarchyRow(bristlebit_editor::editor::HierarchySelection::Spawn(0)));
+    press(&mut h, WidgetId::HierarchyRow(HierarchySelection::Spawn(0)));
     assert_eq!(h.state.undo_len(), 1);
     (h, dir)
 }
@@ -128,7 +133,12 @@ fn go_to(h: &mut EditorHarness, dir: &Path, page: PageId) {
         PageId::EditorSettings => {
             pick(h, MenuKind::Edit, |a| matches!(a, ToolbarAction::EditorSettings))
         }
-        PageId::Map | PageId::Graph => unreachable!(),
+        PageId::Graph => {
+            let gem = HierarchySelection::Tile { x: 5, y: 5, layer: 1 };
+            press(h, WidgetId::HierarchyRow(gem));
+            click_page(h, Page::Graph);
+        }
+        PageId::Map => unreachable!(),
     }
     h.frame();
     assert_eq!(h.state.page(), page);
@@ -151,10 +161,15 @@ fn everything(h: &EditorHarness, dir: &Path) -> BTreeMap<String, String> {
     let s = &h.state;
     let mut all = BTreeMap::new();
     files(dir, &mut all);
+    // The graphs are a part of the level, but only their own page may change them.
+    let mut level = s.grid().to_level_data();
+    let graphs: Vec<_> = level.tiles.iter_mut().map(|t| t.graph.take()).collect();
+    let graphs = format!("{:?}", graphs.iter().flatten().collect::<Vec<_>>());
     let palette: Vec<_> = (0..s.palette_tile_count()).map(|n| s.palette_tile(n)).collect();
     let import = s.tileset().map(|t| format!("{:?}", t.content));
     for (name, value) in [
-        ("level", s.grid().to_level_data().to_ron().unwrap()),
+        ("level", level.to_ron().unwrap()),
+        ("graph", graphs),
         ("script", format!("{:?}", s.script_buffer())),
         ("palette", format!("{palette:?}")),
         ("clip", format!("{:?}", s.clip().content)),
@@ -176,7 +191,8 @@ fn own(page: PageId) -> &'static [&'static str] {
         PageId::Tilesets => &["tileset", "file new.ron", "file new.png"],
         PageId::Clips => &["clip", "file blink.ron"],
         PageId::ProjectSettings => &["settings", "file project.ron"],
-        PageId::Map | PageId::Graph | PageId::EditorSettings => &[],
+        PageId::Graph => &["graph", "file m.level"],
+        PageId::Map | PageId::EditorSettings => &[],
     }
 }
 
@@ -322,7 +338,8 @@ fn change(h: &mut EditorHarness, page: PageId) {
         }
         PageId::Clips => press(h, WidgetId::ClipLoop),
         PageId::ProjectSettings => press(h, WidgetId::ProjectSettingsRow(ProjectField::TurnBased)),
-        PageId::Map | PageId::Graph | PageId::EditorSettings => unreachable!(),
+        PageId::Graph => press(h, WidgetId::GraphKind(5)), // Branch
+        PageId::Map | PageId::EditorSettings => unreachable!(),
     }
     h.frame();
 }
@@ -369,7 +386,9 @@ fn leaving_a_page_never_saves_and_never_loses_anything() {
             assert_ne!(h.state.page(), page, "{case}: still there");
             assert!(!matches!(h.state.mode(), EditorMode::Question(_)), "{case}: it asked");
             assert_eq!(on_disk(&h), files, "{case}: a file was written");
-            assert_eq!(h.state.unsaved_labels().len(), unsaved + 1, "{case}: no unsaved mark");
+            // The level has changes from before, and the graph is a part of it.
+            let more = usize::from(page != PageId::Graph);
+            assert_eq!(h.state.unsaved_labels().len(), unsaved + more, "{case}: no unsaved mark");
 
             go_to(&mut h, &dir, page);
             assert_eq!(everything(&h, &dir)[mine], changed, "{case}: the change is gone");
@@ -383,9 +402,7 @@ fn leaving_a_page_never_saves_and_never_loses_anything() {
 /// Undo, Redo and Save on a page are for what it shows.
 #[test]
 fn save_in_the_menu_saves_what_the_page_shows() {
-    let pages =
-        [PageId::Script, PageId::Tiles, PageId::Tilesets, PageId::Clips, PageId::ProjectSettings];
-    for page in pages {
+    for page in PAGES.into_iter().filter(|p| *p != PageId::EditorSettings) {
         let (mut h, dir) = project(&format!("save_{page:?}"));
         go_to(&mut h, &dir, page);
         change(&mut h, page);
@@ -393,7 +410,9 @@ fn save_in_the_menu_saves_what_the_page_shows() {
         pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::Save));
         let after = everything(&h, &dir);
         assert_ne!(after.get(own(page)[1]), before.get(own(page)[1]), "{page:?} is not saved");
-        assert_eq!(after["file m.level"], before["file m.level"], "{page:?} saved the level");
+        if page != PageId::Graph {
+            assert_eq!(after["file m.level"], before["file m.level"], "{page:?} saved the level");
+        }
         assert_eq!(h.state.page(), page);
     }
 }

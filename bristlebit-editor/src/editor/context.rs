@@ -10,6 +10,7 @@ use bristlebit::kit::{Item, Style, Ui};
 use bristlebit::mouse::MouseState;
 use bristlebit::renderer::UiPainter;
 
+use super::graph_nodes::{Group, NODES};
 use super::pages::PageId;
 use super::panel::{DockSide, PanelId};
 use super::ui::{HierarchySelection, ToolbarAction, WidgetId};
@@ -70,12 +71,17 @@ impl EditorState {
                 vec![vec![("Duplicate", DuplicateClip { open: row.open, name: row.name })]]
             }
             Some(WidgetId::FileBrowserRow(n)) => self.files_menu(Some(n)),
+            // On the page of the graph a line only leads to its graph.
+            Some(WidgetId::HierarchyRow(_)) if self.page == PageId::Graph => return false,
             Some(WidgetId::HierarchyRow(what)) => {
                 // The menu says what it is about: that line is marked.
                 self.select_in_hierarchy(what);
                 self.object_menu(what)
             }
             _ if in_files => self.files_menu(None),
+            _ if self.graph_cell_under(mouse).is_some() && self.page == PageId::Graph => {
+                node_menu(self.graph_cell_under(mouse))
+            }
             _ if matches!(self.mode, EditorMode::Inspect) => {
                 let cell = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
                 let cell = cell.filter(|(x, y)| self.level.grid.in_bounds(*x, *y));
@@ -84,16 +90,26 @@ impl EditorState {
             }
             _ => return false,
         };
+        self.open_menu_of(groups, self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y));
+        true
+    }
+
+    fn open_menu_of(&mut self, groups: Vec<Lines>, at: (f32, f32)) {
         self.enter_typed_text();
         let groups: Vec<Lines> = groups.into_iter().filter(|g| !g.is_empty()).collect();
         self.context = Some(ContextMenu {
             groups: groups.iter().map(Vec::len).collect(),
             items: groups.into_iter().flatten().collect(),
-            at: self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y),
+            at,
             is_new: true,
         });
         self.ignore_drag = true;
-        true
+    }
+
+    /// The nodes there are, at a place in the kit's units. The one that is chosen goes
+    /// in `cell`, or in the middle of the graph.
+    pub(super) fn open_node_menu(&mut self, at: (f32, f32), cell: Option<(i32, i32)>) {
+        self.open_menu_of(node_menu(cell), at);
     }
 
     fn panel_menu(&self, id: PanelId) -> Vec<Lines> {
@@ -219,8 +235,14 @@ impl EditorState {
             .items
             .iter()
             .enumerate()
-            .map(|(n, (name, _))| {
-                let item = Item::new(*name);
+            .map(|(n, (name, action))| {
+                // A long list says what each part of it is.
+                let is_first = n == 0 || ends.contains(&n);
+                let group = match action {
+                    AddNode { key, .. } if is_first => group_of(key),
+                    _ => "",
+                };
+                let item = Item::new(*name).key(group);
                 if n + 1 < last && ends.contains(&(n + 1)) {
                     item.then_line()
                 } else {
@@ -250,4 +272,17 @@ impl EditorState {
             self.ui_frame.push(WidgetId::ContextMenuRow(n), self.to_ui_rect(r));
         }
     }
+}
+
+/// Every kind of node, in its groups.
+fn node_menu(at: Option<(i32, i32)>) -> Vec<Lines> {
+    let of = |group: Group| {
+        let nodes = NODES.iter().filter(|(g, _, _)| *g == group);
+        nodes.map(|(_, key, name)| (*name, AddNode { key, at })).collect()
+    };
+    Group::ALL.into_iter().map(of).collect()
+}
+
+fn group_of(key: &str) -> &'static str {
+    NODES.iter().find(|(_, k, _)| *k == key).map_or("", |(group, _, _)| group.name())
 }

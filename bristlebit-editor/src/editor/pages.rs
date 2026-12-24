@@ -58,7 +58,7 @@ impl PageId {
             | EditorMode::Paste
             | EditorMode::PlaceSpawn(_) => PageId::Map,
             EditorMode::Script => PageId::Script,
-            EditorMode::Graph { .. } => PageId::Graph,
+            EditorMode::Graph => PageId::Graph,
             EditorMode::PaletteEditor => PageId::Tiles,
             EditorMode::Tilesets => PageId::Tilesets,
             EditorMode::ClipEditor => PageId::Clips,
@@ -110,6 +110,13 @@ impl PageId {
                 (PanelId::Inspector, "Inspector", Place::RightTop),
                 (PanelId::Console, "Console", Place::Bottom),
             ],
+            PageId::Graph => &[
+                (PanelId::Hierarchy, "Hierarchy", Place::LeftTop),
+                (PanelId::Palette, "Nodes", Place::LeftBottom),
+                (PanelId::Inspector, "Inspector", Place::RightTop),
+                (PanelId::Console, "Console", Place::Bottom),
+                (PanelId::FileBrowser, "Files", Place::Bottom),
+            ],
             PageId::Tiles => &[
                 (PanelId::Palette, "Palette", Place::LeftTop),
                 (PanelId::Inspector, "Inspector", Place::RightTop),
@@ -143,6 +150,7 @@ impl PageId {
         match self {
             PageId::Clips => 200.0,
             PageId::Script => 118.0,
+            PageId::Graph => 146.0,
             _ => 176.0,
         }
     }
@@ -151,13 +159,13 @@ impl PageId {
     pub fn strips(self) -> f32 {
         match self {
             PageId::Map | PageId::Script => MAP_STRIPS,
-            PageId::Tilesets | PageId::Clips => BAR,
+            PageId::Tilesets | PageId::Clips | PageId::Graph => BAR,
             _ => 0.0,
         }
     }
 
-    /// Whether the work area is made of the UI kit. The map and the text of a
-    /// script are not, and take the mouse and the keyboard themselves.
+    /// Whether the work area is made of the UI kit. The map, the text of a script
+    /// and the nodes of a graph are not, and take the mouse and the keyboard themselves.
     pub fn is_kit(self) -> bool {
         !matches!(self, PageId::Map | PageId::Script | PageId::Graph)
     }
@@ -181,6 +189,7 @@ impl EditorState {
         match self.page {
             PageId::Tilesets => self.leave_tileset(),
             PageId::Clips => self.leave_clip(),
+            PageId::Graph => self.leave_graph(),
             _ => {}
         }
         self.panels.cancel_drag();
@@ -281,6 +290,9 @@ impl EditorState {
             // ── About the scripts that are open ──────────────────────────────
             ShowOpenScript(_) | ShowScriptFile(_) | CloseScript(_) => self.page == PageId::Script,
 
+            // ── About the graph on the page ──────────────────────────────────
+            AddNode { .. } | TidyGraph => matches!(self.mode, EditorMode::Graph),
+
             // ── About the panels of this page ────────────────────────────────
             ToggleInspector => self.panels.has(PanelId::Inspector),
             ToggleConsole | ClearConsole => self.panels.has(PanelId::Console),
@@ -310,10 +322,12 @@ impl EditorState {
     fn has_history(&self) -> bool {
         match self.page {
             PageId::Map => self.is_on_map(),
-            // The graph is a part of the level, and gets its own undo in 1-17's
-            // part 7b. Editor Settings has none.
-            PageId::Graph | PageId::EditorSettings => false,
-            PageId::Script
+            // Those are saved as soon as they are changed.
+            PageId::EditorSettings => false,
+            // For the graph they are the level's steps, and `step_graph` looks
+            // whether the next one is about it.
+            PageId::Graph
+            | PageId::Script
             | PageId::Tiles
             | PageId::Tilesets
             | PageId::Clips

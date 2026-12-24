@@ -49,7 +49,9 @@ impl EditorState {
         // The tiles, the tilesets and the clips light the Map's tab, which leads
         // back to the map from there.
         let is_there = self.page == PageId::Map;
-        let has_graph = page == Some(Page::Graph) || self.graph_target().is_some();
+        let has_graph = page == Some(Page::Graph)
+            || self.graph_target().is_some()
+            || self.can_go_back_to_graph();
         let open_first = std::mem::take(&mut self.open_menus);
 
         self.kit.zone("Bars", self.kit_mouse_on_bars, false);
@@ -219,7 +221,11 @@ impl EditorState {
     /// What the status bar starts with on a page that is not the map.
     fn page_lead(&self) -> String {
         match self.page {
-            PageId::Map | PageId::Graph => String::new(),
+            PageId::Map => String::new(),
+            PageId::Graph => match self.graph().map_or(0, |g| g.nodes.len()) {
+                1 => "1 node".to_string(),
+                n => format!("{n} nodes"),
+            },
             PageId::Script => format!("line {}", self.script.cursor.1 + 1),
             PageId::Tiles => {
                 let tile = self.palette.current();
@@ -333,7 +339,10 @@ fn page_keys(page: PageId) -> Vec<(String, String)> {
             ("Click", "add a frame"),
             ("Del", "remove"),
         ],
-        PageId::Map | PageId::Graph | PageId::EditorSettings => &[],
+        PageId::Graph => {
+            &[("Space", "add node"), ("Drag", "connect"), ("Del", "remove"), ("T", "tidy")]
+        }
+        PageId::Map | PageId::EditorSettings => &[],
     };
     // Each as its picture says it.
     let back = match page {

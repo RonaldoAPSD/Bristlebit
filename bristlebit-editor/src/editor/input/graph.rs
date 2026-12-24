@@ -1,392 +1,153 @@
-// editor/input/graph.rs — Node graph editor input handling.
+// editor/input/graph.rs — the mouse and the keys in the node graph. The bars, the
+// panels and the UI kit had their turn before this (input/pages.rs). What is changed
+// goes through `graph_page.rs`, where every change is one step to undo.
 
-use super::super::commands::Command;
-use super::super::graph_ui::{node_at, palette_entries, palette_make, port_at};
-use super::super::helpers::{apply_param_edit, param_default_for};
-use super::super::ui::{ToolKind, WidgetId};
-use super::super::{EditorMode, EditorState};
-use bristlebit::input::Key;
-use bristlebit_sim::graph::{Edge, NodeGraph, PortDir};
+use super::super::graph_layout::{cell_at, node_at, place_of, port_at, LINE_H};
+use super::super::EditorState;
+use bristlebit::input::{InputManager, Key};
+use bristlebit::mouse::MouseState;
+use bristlebit_sim::graph::{Edge, PortDir};
+
+/// How far the arrow keys move the view, and one notch of the wheel.
+const STEP: (f32, f32) = (80.0, 2.0 * LINE_H);
+/// A press that moves further than this is a drag.
+const DRAG: f32 = 8.0;
 
 impl EditorState {
-    /// Apply one mutation to the node graph at `(gx, gy, layer)` as one
-    /// undoable edit (7C-6, master plan §5.3, D18 — graph edits had no
-    /// undo support at all before this step). Every call site below
-    /// already followed the same "clone the tile, mutate `.graph`, place
-    /// it back" shape with no undo push; this factors that out and adds
-    /// the push. Does nothing (and returns `None`, not calling `mutate`)
-    /// if the tile doesn't exist or has no graph — every caller already
-    /// only reaches these sites from a state that guarantees both, so
-    /// this is defensive, not a real path.
-    fn apply_graph_edit<R>(
-        &mut self,
-        gx: i32,
-        gy: i32,
-        layer: u8,
-        mutate: impl FnOnce(&mut NodeGraph) -> R,
-    ) -> Option<R> {
-        // A node still being dragged was moved before this, and so comes first
-        // in the undo list, as a stroke does on the map (R206).
-        self.end_node_drag();
-        let tile = self.level.grid.get(gx, gy, layer).cloned()?;
-        tile.graph.as_ref()?;
-        let before = tile.clone();
-        let mut after = tile;
-        let result = mutate(after.graph.as_mut().unwrap());
-        self.level.grid.place(gx, gy, layer, after.clone());
-        self.level.record(Command::cell(gx, gy, layer, Some(before), Some(after)));
-        Some(result)
+    /// Where the mouse is in the graph's part of the screen, from its corner.
+    fn mouse_in_graph(&self, mouse: &MouseState) -> (f32, f32) {
+        let (x, y) = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        let area = self.graph_area();
+        (x - area.x, y - area.y)
+    }
+    /// Whether it is on the graph, and not on the strip above it or on a panel.
+    fn is_on_graph(&self, mouse: &MouseState) -> bool {
+        self.is_on_work(mouse) && self.mouse_in_graph(mouse).1 >= 0.0
+    }
+    /// The cell the mouse is on. `None` when it is not on the graph.
+    pub(in crate::editor) fn graph_cell_under(&self, mouse: &MouseState) -> Option<(i32, i32)> {
+        let ((x, y), view) = (self.mouse_in_graph(mouse), self.graph_page.view);
+        self.is_on_graph(mouse).then(|| cell_at(x + view.0, y + view.1))
     }
 
-    /// The node being dragged stays where it is now, and the whole drag is one
-    /// step to undo. A click that moved nothing is none.
-    pub(in crate::editor) fn end_node_drag(&mut self) {
-        self.graph_dragging_node = None;
-        let Some(before) = self.graph_drag_before.take() else { return };
-        let (x, y, layer) = (before.x, before.y, before.layer);
-        let Some(after) = self.level.grid.get(x, y, layer).cloned() else { return };
-        if format!("{:?}", before.graph) != format!("{:?}", after.graph) {
-            self.level.record(Command::cell(x, y, layer, Some(before), Some(after)));
-        }
-    }
-
-    /// Draws a wire, or removes it when it is already there: an exec input
-    /// keeps every wire it is given (R145), so there has to be a way to take
-    /// one back. A wire that cannot work changes nothing and says why.
-    fn toggle_wire(&mut self, gx: i32, gy: i32, wire: Edge) {
-        let layer = self.active_layer;
-        let Some(graph) = self.level.grid.get(gx, gy, layer).and_then(|t| t.graph.as_ref()) else {
-            return;
-        };
-        let mut changed = graph.clone();
-        if changed.remove_edge(&wire)
-            || changed.add_edge(wire.from_node, wire.from_port, wire.to_node, wire.to_port)
-        {
-            self.apply_graph_edit(gx, gy, layer, |graph| *graph = changed);
-        } else {
-            self.graph_notice =
-                Some("Can't connect those: join > to > or o to *, and don't make a loop");
-        }
-    }
-
-    /// 7C-4 (master plan §5.3): `gx`/`gy` come in from `mode` (moved out by
-    /// `handle_update`'s `mem::take`) instead of the deleted `graph_mode:
-    /// Option<(i32, i32)>` — restored at the top so every path below that
-    /// doesn't explicitly transition away (the vast majority) stays in
-    /// `Graph` mode without having to say so itself.
-    pub(super) fn update_graph_mode(
-        &mut self,
-        gx: i32,
-        gy: i32,
-        input: &mut bristlebit::input::InputManager,
-        mouse: &bristlebit::mouse::MouseState,
-    ) {
-        self.mode = EditorMode::Graph { gx, gy };
-
-        let click = mouse.left_just_pressed();
-        let rclick = mouse.right_just_pressed();
-        let col = mouse.cell_x as i32;
-        let row = mouse.cell_y as i32;
-
-        // ── Inline param editing (text input) ─────────────────────────────────
-        if let Some((nid, ref mut buf)) = self.graph_editing_param {
-            // R12 (7A-2, docs/bristlebit-master-plan.md): see script_editor.rs's
-            // own R12 comment for why take_text() replaces key_to_char here.
-            input.begin_text_capture();
-            for ch in input.take_text().chars() {
-                buf.push(ch);
-            }
-            if input.just_pressed(Key::Backspace) {
-                buf.pop();
-            }
-            if input.just_pressed(Key::Enter) {
-                let buf_clone = buf.clone();
-                let nid_copy = nid;
-                self.graph_editing_param = None;
-                self.apply_graph_edit(gx, gy, self.active_layer, |graph| {
-                    if let Some(node) = graph.get_mut(nid_copy) {
-                        apply_param_edit(&mut node.kind, &buf_clone);
-                    }
-                });
-            }
-            if input.just_pressed(Key::Escape) {
-                self.graph_editing_param = None;
-            }
-            return;
-        }
-
-        // ── Palette open ──────────────────────────────────────────────────────
-        if let Some((px, py)) = self.graph_palette_open {
-            let entries = palette_entries();
-            // R69 (§3 in the master plan): reads `self.ui_space` (captured
-            // at the last real draw, `impl_render.rs`) instead of the
-            // removed `PanelManager::screen_size_cells` — graph mode is a
-            // fullscreen cell-grid surface that stays outside 7D-3's own
-            // points conversion (§7.1 decision gate), but its own screen
-            // size must still track the CURRENT window, not go stale the
-            // way it used to (a resize while in graph mode didn't take
-            // effect until the user left and re-entered it).
-            let (_, screen_h) = self.ui_space.screen_cells();
-            let visible_h = (screen_h.saturating_sub(py + 1)).min(18);
-            let selectable: Vec<usize> = entries
-                .iter()
-                .enumerate()
-                .filter(|(_, e)| !e.0.is_empty())
-                .map(|(i, _)| i)
-                .collect();
-
-            if input.just_pressed(Key::Escape) || rclick {
-                self.graph_palette_open = None;
-                return;
-            }
-
-            // Scroll wheel for palette
-            if mouse.wheel_y != 0.0 {
-                let delta = -(mouse.wheel_y as i32);
-                self.graph_palette_scroll = (self.graph_palette_scroll as i32 + delta)
-                    .clamp(0, (entries.len() as i32 - visible_h as i32).max(0))
-                    as usize;
-            }
-
-            // 7C-1 (master plan §5.3): reads the row's own
-            // `WidgetId::GraphPaletteRow` back from `UiFrame` (populated by
-            // `draw_palette`) instead of recomputing `px + 22`/`py + 1`
-            // independently here (E5).
-            let mut clicked_entry = false;
-            let mut clicked_outside = false;
-            if mouse.in_bounds {
-                if let Some(WidgetId::GraphPaletteRow(idx)) =
-                    self.ui_frame.hit(mouse.pixel_x, mouse.pixel_y)
-                {
-                    if idx < entries.len() && !entries[idx].0.is_empty() {
-                        self.graph_palette_cursor = idx;
-                        if click {
-                            clicked_entry = true;
-                        }
-                    }
-                } else if click {
-                    clicked_outside = true;
-                }
-            }
-            if clicked_outside {
-                self.graph_palette_open = None;
-                return;
-            }
-
-            if input.just_pressed(Key::Up) {
-                let cur = self.graph_palette_cursor;
-                if let Some(pos) = selectable.iter().position(|&i| i == cur) {
-                    if pos > 0 {
-                        self.graph_palette_cursor = selectable[pos - 1];
-                    }
-                }
-            }
-            if input.just_pressed(Key::Down) {
-                let cur = self.graph_palette_cursor;
-                if let Some(pos) = selectable.iter().position(|&i| i == cur) {
-                    if pos + 1 < selectable.len() {
-                        self.graph_palette_cursor = selectable[pos + 1];
-                    }
-                } else if !selectable.is_empty() {
-                    self.graph_palette_cursor = selectable[0];
-                }
-            }
-
-            // Ensure cursor is in view
-            if self.graph_palette_cursor < self.graph_palette_scroll {
-                self.graph_palette_scroll = self.graph_palette_cursor;
-            } else if self.graph_palette_cursor >= self.graph_palette_scroll + visible_h {
-                self.graph_palette_scroll = self.graph_palette_cursor - visible_h + 1;
-            }
-
-            if input.just_pressed(Key::Enter) || clicked_entry {
-                let key = entries.get(self.graph_palette_cursor).map(|e| e.0).unwrap_or("");
-                if let Some(kind) = palette_make(key) {
-                    let graph_x = (px as i32) - self.graph_view_ox;
-                    let graph_y = (py as i32) - self.graph_view_oy;
-                    self.apply_graph_edit(gx, gy, self.active_layer, |graph| {
-                        graph.add_node(kind, graph_x, graph_y);
-                    });
-                }
-                self.graph_palette_open = None;
-            }
-            return;
-        }
-
-        // ── Keyboard shortcuts ────────────────────────────────────────────────
+    pub(super) fn handle_graph_input(&mut self, input: &InputManager, mouse: &MouseState) {
         let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
-
+        let shift = input.is_held(Key::LeftShift) || input.is_held(Key::RightShift);
         if input.just_pressed(Key::Escape) {
-            if self.graph_connecting.is_some() {
-                self.graph_connecting = None;
-                return;
-            }
-            self.end_node_drag();
-            self.mode = EditorMode::Paint(ToolKind::Paint);
-            return;
-        }
-
-        // Copy node
-        if ctrl && input.just_pressed(Key::C) {
-            if let Some(nid) = self.graph_selected_node {
-                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer) {
-                    if let Some(graph) = &tile.graph {
-                        if let Some(node) = graph.get(nid) {
-                            self.graph_clipboard = Some(node.clone());
-                        }
-                    }
-                }
-            }
-        }
-
-        // Paste node
-        if ctrl && input.just_pressed(Key::V) {
-            if let Some(proto) = self.graph_clipboard.clone() {
-                let ox = self.graph_view_ox;
-                let oy = self.graph_view_oy;
-                let nid = self.apply_graph_edit(gx, gy, self.active_layer, |graph| {
-                    graph.add_node(proto.kind, col - ox, row - oy)
-                });
-                if let Some(nid) = nid {
-                    self.graph_selected_node = Some(nid);
-                }
-            }
-        }
-
-        // Pan with arrow keys
-        let pan = 2i32;
-        if input.just_pressed(Key::Left) {
-            self.graph_view_ox += pan;
-        }
-        if input.just_pressed(Key::Right) {
-            self.graph_view_ox -= pan;
-        }
-        if input.just_pressed(Key::Up) {
-            self.graph_view_oy += pan;
-        }
-        if input.just_pressed(Key::Down) {
-            self.graph_view_oy -= pan;
-        }
-
-        // Auto-layout
-        if input.just_pressed(Key::F) {
-            self.apply_graph_edit(gx, gy, self.active_layer, |graph| graph.auto_layout());
-        }
-
-        // Delete selected node
-        if input.just_pressed(Key::Delete) || input.just_pressed(Key::Backspace) {
-            if let Some(sel) = self.graph_selected_node {
-                if self
-                    .apply_graph_edit(gx, gy, self.active_layer, |graph| graph.remove_node(sel))
-                    .is_some()
-                {
-                    self.graph_selected_node = None;
-                }
-            }
-        }
-
-        // Scroll wheel pan
-        if mouse.wheel_y != 0.0 {
-            self.graph_view_oy += mouse.wheel_y as i32;
-        }
-
-        // ── Mouse drag in progress ────────────────────────────────────────────
-        if mouse.left_held() {
-            if let Some((nid, ox, oy)) = self.graph_dragging_node {
-                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer).cloned() {
-                    let mut new_tile = tile.clone();
-                    if let Some(graph) = &mut new_tile.graph {
-                        if let Some(node) = graph.get_mut(nid) {
-                            node.x = col - self.graph_view_ox - ox;
-                            node.y = row - self.graph_view_oy - oy;
-                        }
-                    }
-                    self.level.grid.place(gx, gy, self.active_layer, new_tile);
-                }
-            }
-        }
-        // "Is it still down", and not "was it just let go": see canvas.rs (R195).
-        if !mouse.left_held() && self.graph_dragging_node.is_some() {
-            self.end_node_drag();
-        }
-
-        // ── Right click → open palette ────────────────────────────────────────
-        if rclick {
-            if mouse.cell_y > 1 {
-                self.graph_palette_open = Some((mouse.cell_x, mouse.cell_y));
-                self.graph_palette_cursor = 1; // first selectable (OnStart)
-            }
-            return;
-        }
-
-        // ── Left click ────────────────────────────────────────────────────────
-        if click && mouse.cell_y > 1 {
-            self.graph_notice = None;
-            let graph_snap = self
-                .level
-                .grid
-                .get(gx, gy, self.active_layer)
-                .and_then(|t| t.graph.as_ref())
-                .is_some();
-            if !graph_snap {
-                return;
-            }
-
-            // Check port first
-            let font = self.font.as_mut();
-            let hit_port = self
-                .level
-                .grid
-                .get(gx, gy, self.active_layer)
-                .and_then(|t| t.graph.as_ref())
-                .and_then(|g| port_at(font, g, col, row, self.graph_view_ox, self.graph_view_oy));
-
-            if let Some((nid, port, dir)) = hit_port {
-                if dir == PortDir::Out {
-                    self.graph_connecting = Some((nid, port));
-                } else if let Some((from_node, from_port)) = self.graph_connecting.take() {
-                    let wire = Edge { from_node, from_port, to_node: nid, to_port: port };
-                    self.toggle_wire(gx, gy, wire);
-                }
-                self.graph_selected_node = Some(nid);
-                return;
-            }
-
-            // Check node
-            let font = self.font.as_mut();
-            let hit_node = self
-                .level
-                .grid
-                .get(gx, gy, self.active_layer)
-                .and_then(|t| t.graph.as_ref())
-                .and_then(|g| node_at(font, g, col, row, self.graph_view_ox, self.graph_view_oy));
-
-            if let Some(nid) = hit_node {
-                self.graph_selected_node = Some(nid);
-                self.graph_connecting = None;
-                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer) {
-                    if let Some(graph) = &tile.graph {
-                        if let Some(node) = graph.get(nid) {
-                            let nx = node.x + self.graph_view_ox;
-                            let ny = node.y + self.graph_view_oy;
-                            let row_in_node = row - ny;
-                            if row_in_node == 0 {
-                                self.graph_dragging_node = Some((nid, col - nx, row - ny));
-                                // 7C-6 (master plan §5.3, D18): snapshot
-                                // now, before any position change — see
-                                // `graph_drag_before`'s own doc comment.
-                                self.graph_drag_before =
-                                    self.level.grid.get(gx, gy, self.active_layer).cloned();
-                            } else {
-                                self.graph_editing_param =
-                                    Some((nid, param_default_for(&node.kind)));
-                            }
-                        }
-                    }
-                }
+            if self.graph_page.connecting.is_some() {
+                self.stop_wire();
             } else {
-                self.graph_selected_node = None;
-                self.graph_connecting = None;
+                self.leave_page();
+            }
+            return;
+        }
+        if ctrl {
+            if input.just_pressed(Key::C) {
+                self.copy_graph_node();
+            } else if input.just_pressed(Key::V) {
+                self.paste_graph_node(self.graph_cell_under(mouse));
+            }
+        } else {
+            if input.just_pressed(Key::T) {
+                self.tidy_graph();
+            }
+            if input.just_pressed(Key::Delete) || input.just_pressed(Key::Backspace) {
+                self.delete_graph_node();
+            }
+            if input.just_pressed(Key::Space) {
+                let at = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+                match self.graph_cell_under(mouse) {
+                    Some(cell) => self.open_node_menu(at, Some(cell)),
+                    None => {
+                        let area = self.graph_area();
+                        self.open_node_menu((area.x + 40.0, area.y + 40.0), None);
+                    }
+                }
+                return;
+            }
+        }
+        for (key, x, y) in [
+            (Key::Left, -1.0, 0.0),
+            (Key::Right, 1.0, 0.0),
+            (Key::Up, 0.0, -1.0),
+            (Key::Down, 0.0, 1.0),
+        ] {
+            if input.just_pressed(key) || input.is_repeating(key) {
+                self.graph_page.view.0 += x * STEP.0;
+                self.graph_page.view.1 += y * STEP.1;
+            }
+        }
+        if mouse.wheel_y != 0.0 && self.is_on_graph(mouse) {
+            if shift {
+                self.graph_page.view.0 -= mouse.wheel_y * STEP.0;
+            } else {
+                self.graph_page.view.1 -= mouse.wheel_y * STEP.1;
+            }
+        }
+        if mouse.left_just_pressed() && self.is_on_graph(mouse) {
+            self.press_in_graph(mouse);
+        }
+        self.drag_in_graph(mouse);
+    }
+
+    /// A press picks a node, and takes hold of it or of a wire.
+    fn press_in_graph(&mut self, mouse: &MouseState) {
+        let (x, y) = self.mouse_in_graph(mouse);
+        let view = self.graph_page.view;
+        let Some(graph) = self.graph() else { return };
+        let port = port_at(graph, view, x, y);
+        let node = node_at(graph, view, x, y);
+        let held = node.and_then(|id| graph.get(id)).map(|n| {
+            let r = place_of(n, view);
+            (x - r.x, y - r.y)
+        });
+        let from = self.graph_page.connecting;
+        self.stop_wire();
+        if let Some((id, port)) = port {
+            self.graph_page.selected = Some(id);
+            match (port.dir, from) {
+                (PortDir::Out, _) => {
+                    self.graph_page.connecting = Some((id, port.n));
+                    self.graph_page.pressed_at = Some((x, y));
+                }
+                (PortDir::In, Some((from_node, from_port))) => {
+                    self.toggle_wire(Edge { from_node, from_port, to_node: id, to_port: port.n })
+                }
+                (PortDir::In, None) => {}
+            }
+            return;
+        }
+        self.graph_page.selected = node;
+        if let (Some(id), Some(held)) = (node, held) {
+            self.start_node_drag(id, held);
+        }
+    }
+
+    /// A node follows the mouse. A wire that is dragged to an input is drawn, and
+    /// one that is let go on nothing is dropped. After a click on an output, without a
+    /// drag, it waits for a click on an input.
+    fn drag_in_graph(&mut self, mouse: &MouseState) {
+        let ((x, y), view) = (self.mouse_in_graph(mouse), self.graph_page.view);
+        // Asked by "is it still down", and not by "was it just let go": that one is
+        // only true for one drawn frame, and a frame without a step in it would lose
+        // it (R195).
+        let is_down = mouse.left_held();
+        if self.graph_page.drag.is_some() {
+            if is_down {
+                self.move_dragged_node((x + view.0, y + view.1));
+            } else {
+                self.end_node_drag();
+            }
+        }
+        if let (Some(from), false) = (self.graph_page.pressed_at, is_down) {
+            self.graph_page.pressed_at = None;
+            if (x - from.0).abs() + (y - from.1).abs() <= DRAG {
+                return;
+            }
+            let to = self.graph().and_then(|graph| port_at(graph, view, x, y));
+            let wire = self.graph_page.connecting.take();
+            if let (Some((from_node, from_port)), Some((to_node, port))) = (wire, to) {
+                self.toggle_wire(Edge { from_node, from_port, to_node, to_port: port.n });
             }
         }
     }

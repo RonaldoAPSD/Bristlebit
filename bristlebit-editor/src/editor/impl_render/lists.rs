@@ -37,7 +37,8 @@ impl EditorState {
     pub(super) fn draw_hierarchy(&mut self, painter: &mut UiPainter, area: UiRect) {
         let area = self.kit_rect(area);
         let branches = self.hierarchy();
-        let marked = self.hierarchy_at();
+        let is_graph = self.page == PageId::Graph;
+        let marked = if is_graph { self.graph_in_hierarchy() } else { self.hierarchy_at() };
         let finding = !self.hierarchy_find.is_empty();
         self.enter_zone(PanelId::Hierarchy);
         let style = Style::from_theme(&self.theme);
@@ -90,8 +91,10 @@ impl EditorState {
                 self.hierarchy_folded.insert(name);
             }
         }
-        if let Some(what) = picked {
-            self.select_in_hierarchy(what);
+        match picked {
+            Some(what) if is_graph => self.show_graph_of(what),
+            Some(what) => self.select_in_hierarchy(what),
+            None => {}
         }
     }
 

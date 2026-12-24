@@ -72,13 +72,10 @@ impl EditorState {
                 self.update_window(input, mouse, delta_time);
                 return;
             }
-            EditorMode::Graph { gx, gy } => {
-                self.update_graph_mode(gx, gy, input, mouse);
-                return;
-            }
             // `take` above left the map's mode in its place, so it is put back
             // first: everything asks `mode` which page this is.
             mode @ (EditorMode::Script
+            | EditorMode::Graph
             | EditorMode::PaletteEditor
             | EditorMode::Tilesets
             | EditorMode::ClipEditor

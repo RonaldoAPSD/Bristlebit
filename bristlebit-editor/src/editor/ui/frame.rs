@@ -186,12 +186,15 @@ pub enum WidgetId {
     /// `ContextMenu::items` — same "index, not the resolved value"
     /// reasoning as `MenuItem`.
     ContextMenuRow(usize),
-    /// 7C-1: one row of the node graph's "Add Node" palette, by index into
-    /// `graph_ui::palette_entries()` — covers header rows too (they're
-    /// pushed but never selectable, so a click on one still resolves to
-    /// "inside the palette, no-op" rather than "outside the palette,
-    /// close"), matching what the removed manual arithmetic did.
-    GraphPaletteRow(usize),
+    /// The page of the graph: a node, the button in the strip, the search in the list
+    /// of nodes, a group, a kind by its place in `graph_nodes::NODES`, and the value in
+    /// the Inspector.
+    GraphNode(bristlebit_sim::graph::NodeId),
+    GraphTidy,
+    GraphFind,
+    GraphGroup(usize),
+    GraphKind(usize),
+    GraphValue,
     /// 7C-1: one row of the Hierarchy panel — the player, or an extra spawn
     /// by index.
     HierarchyRow(HierarchySelection),

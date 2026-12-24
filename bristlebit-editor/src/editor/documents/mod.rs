@@ -159,7 +159,7 @@ impl EditorState {
             EditorMode::Tilesets => DocId::Tileset(self.tileset.front().unwrap_or_default()),
             EditorMode::ProjectSettings => DocId::Settings,
             EditorMode::PaletteEditor => DocId::Palette,
-            EditorMode::Graph { .. } => level,
+            EditorMode::Graph => level,
             _ if self.clicked_in_palette => DocId::Palette,
             _ => level,
         }
@@ -220,6 +220,8 @@ impl EditorState {
 
         let id = self.next_step_in(forward);
         let done = match id {
+            // There it is only about the graph that is shown (R177).
+            DocId::Level(_) if matches!(self.mode, EditorMode::Graph) => self.step_graph(forward),
             DocId::Level(_) if forward => self.level.redo(),
             DocId::Level(_) => self.level.undo(),
             DocId::Script(_) => {

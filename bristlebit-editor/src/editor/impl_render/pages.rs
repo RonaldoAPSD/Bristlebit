@@ -25,7 +25,7 @@ impl EditorState {
             PageId::Clips => self.draw_clip_page(painter),
             PageId::Tilesets => self.draw_tileset_page(painter),
             PageId::Tiles => self.draw_tile_page(painter),
-            PageId::Graph => {} // has the whole window to itself, until 7b
+            PageId::Graph => self.draw_graph_page(painter, mouse),
         }
     }
 }

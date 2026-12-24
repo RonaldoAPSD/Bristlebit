@@ -12,7 +12,7 @@ use super::super::impl_render::{set_tile_text, set_tileset_name, set_tileset_num
 use super::super::project_settings::set_project_field;
 use super::super::tileset_doc::{NewName, TilesetField};
 use super::super::ui::{set_text, Answers, Ask, Subject, ToolbarAction};
-use super::super::{EditorMode, EditorState, InspTarget, Typed};
+use super::super::{EditorState, InspTarget, Typed};
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::level::{PlayerRecord, TileRecord};
 use bristlebit_sim::scripting::{parse_color, LogEntry};
@@ -119,6 +119,7 @@ impl EditorState {
                     (ClipField::Speed, Err(_)) => {} // as in the field itself
                 }
             }
+            Typed::Node(at, id) => self.set_node_value(at, id, &text),
             Typed::Setting(field) => {
                 let Some(settings) = self.settings.as_mut() else { return };
                 match set_project_field(&mut settings.data, field, &text) {
@@ -161,26 +162,14 @@ impl EditorState {
         })
     }
 
-    /// Opens the node graph of a tile, making an empty one if it has none.
-    pub(in crate::editor) fn open_graph(&mut self, gx: i32, gy: i32) {
-        if !self.may_change_layer() {
-            return;
-        }
-        self.edit_tile(gx, gy, |t| {
-            t.graph.get_or_insert_with(Default::default);
-        });
-        self.mode = EditorMode::Graph { gx, gy };
-        self.graph_view_ox = 4;
-        self.graph_view_oy = 3;
-        self.graph_selected_node = None;
-        self.graph_connecting = None;
-        self.graph_notice = None;
-        self.graph_palette_open = None;
-    }
-
     /// One undoable change to the tile at `(gx, gy)` on the active layer.
     /// A change that changes nothing records nothing.
-    fn edit_tile(&mut self, gx: i32, gy: i32, change: impl FnOnce(&mut TileRecord)) {
+    pub(in crate::editor) fn edit_tile(
+        &mut self,
+        gx: i32,
+        gy: i32,
+        change: impl FnOnce(&mut TileRecord),
+    ) {
         let layer = self.active_layer;
         let Some(before) = self.level.grid.get(gx, gy, layer).cloned() else { return };
         let mut after = before.clone();

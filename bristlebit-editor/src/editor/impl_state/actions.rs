@@ -137,9 +137,13 @@ impl EditorState {
                     self.mode = EditorMode::Paint(ToolKind::Paint);
                 }
             }
+            AddNode { key, at } => self.add_graph_node(key, at),
+            TidyGraph => self.tidy_graph(),
             ShowGraph => {
                 if let Some((x, y)) = self.graph_target() {
                     self.open_graph(x, y);
+                } else if self.can_go_back_to_graph() {
+                    self.go_back_to_graph();
                 } else {
                     self.say("Select a tile with a graph first. The Inspector makes one.");
                 }

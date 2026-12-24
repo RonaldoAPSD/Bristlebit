@@ -72,6 +72,13 @@ impl<T> History<T> {
     pub fn steps(&self) -> (usize, usize) {
         (self.undo.len(), self.redo.len())
     }
+    /// What `undo` and `redo` would go through next, to look at it first.
+    pub fn next_undo(&self) -> Option<&T> {
+        self.undo.back().map(|step| &step.change)
+    }
+    pub fn next_redo(&self) -> Option<&T> {
+        self.redo.last().map(|step| &step.change)
+    }
 
     pub fn is_saved(&self) -> bool {
         self.saved == Some(self.now)

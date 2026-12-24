@@ -108,8 +108,9 @@ fn adding_a_graph_node_then_undoing_removes_it() {
     assert!(matches!(h.state.mode(), EditorMode::Inspect));
 
     common::click_field(&mut h, InspectorField::GraphBtn);
+    h.frame();
     assert!(
-        matches!(h.state.mode(), EditorMode::Graph { .. }),
+        matches!(h.state.mode(), EditorMode::Graph),
         "clicking GraphBtn must open the graph editor"
     );
 
@@ -121,12 +122,12 @@ fn adding_a_graph_node_then_undoing_removes_it() {
     let undo_before = h.state.undo_len();
     h.right_click(cx, cy); // open the node palette (cursor defaults to the first selectable entry, "OnStart")
     h.key(Key::Enter); // commit it
+    h.frame();
     assert_eq!(node_count(&h), Some(1), "adding a node from the palette must add exactly one node");
     assert_eq!(h.state.undo_len(), undo_before + 1, "adding a node must be exactly one undo step");
 
-    // Ctrl+Z is a global shortcut — like every other hard-exclusive mode,
-    // `EditorMode::Graph` owns the keyboard while open (`handle_update`
-    // never reaches `handle_shortcuts` for it), so it must be closed first.
+    // On the map, where it is a step of the level like any other. On the page of the
+    // graph: `r177_…` in `editor_graph_page.rs`.
     h.key(Key::Escape);
     assert!(matches!(h.state.mode(), EditorMode::Paint(ToolKind::Paint)));
 

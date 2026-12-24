@@ -8,20 +8,17 @@ mod common;
 
 use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
-use bristlebit_editor::editor::graph_ui::{palette_entries, NODE_MIN_W};
-use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolbarAction};
+use bristlebit_editor::editor::graph_nodes::{COMPARE, MATH, NODES};
+use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::graph::{ports_for, split_ports, NodeGraph, NodeId, PortDir};
+use bristlebit_sim::graph::{ports_for, NodeGraph, NodeId, NodeKind, PortDir};
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::simulation::{Simulation, TickInput};
 use common::{
-    canvas_pixel_for_grid, click_menu_item, ensure_workspace_root_cwd, open_menu, EditorHarness,
+    canvas_pixel_for_grid, click_menu_item, ensure_workspace_root_cwd, open_menu, press,
+    EditorHarness,
 };
-
-/// Where the graph view starts, and so how far a node's cell on screen is
-/// from its own position.
-const VIEW: (i32, i32) = (4, 3);
 
 struct GraphEditor {
     h: EditorHarness,
@@ -44,7 +41,8 @@ impl GraphEditor {
         click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
         h.click(x, y);
         common::click_field(&mut h, InspectorField::GraphBtn);
-        assert!(matches!(h.state.mode(), EditorMode::Graph { .. }));
+        h.frame();
+        assert!(matches!(h.state.mode(), EditorMode::Graph));
         GraphEditor { h, level_path }
     }
 
@@ -52,52 +50,54 @@ impl GraphEditor {
         self.h.state.grid().get(5, 5, 1).and_then(|t| t.graph.as_ref()).expect("the graph")
     }
 
-    fn click_cell(&mut self, col: i32, row: i32) {
-        self.h.click(col as f32 * 8.0 + 4.0, row as f32 * 16.0 + 8.0);
-    }
-
     /// Adds a node from the right-click menu, its corner at this cell.
     fn add(&mut self, name: &str, col: i32, row: i32) -> NodeId {
-        self.h.right_click(col as f32 * 8.0 + 4.0, row as f32 * 16.0 + 8.0);
-        let mut nodes = palette_entries().into_iter().filter(|(key, _)| !key.is_empty());
-        let steps = nodes.position(|(_, label)| label == name).expect(name);
+        let (x, y) = self.h.state.graph_cell_place((col, row));
+        self.h.right_click(x, y);
+        let steps = NODES.iter().position(|(_, _, label)| *label == name).expect(name);
         for _ in 0..steps {
             self.h.key(Key::Down);
         }
         self.h.key(Key::Enter);
-        self.graph().nodes.last().unwrap().id
+        self.h.frame();
+        let node = self.graph().nodes.last().unwrap();
+        assert_eq!((node.x, node.y), (col, row), "{name}");
+        node.id
     }
 
-    /// Clicks a node's body and types its setting.
+    /// Clicks a node, which only selects it, and types its value in the Inspector. A
+    /// sign is picked from its list.
     fn set(&mut self, node: NodeId, text: &str) {
-        let n = self.graph().get(node).unwrap();
-        let (col, row) = (n.x + VIEW.0 + 10, n.y + VIEW.1 + 1);
-        self.click_cell(col, row);
-        for _ in 0..12 {
-            self.h.key(Key::Backspace);
-        }
-        self.h.type_text(text);
-        self.h.key(Key::Enter);
+        let r = self.h.state.graph_node_place(node).unwrap();
+        self.h.click(r.x + r.w / 2.0, r.y + r.h - 4.0);
+        self.h.frame();
+        assert_eq!(self.h.state.graph_selected(), Some(node));
+        press(&mut self.h, WidgetId::GraphValue);
+        let signs: Vec<&str> = match self.graph().get(node).unwrap().kind {
+            NodeKind::MathOp { .. } => MATH.iter().map(|op| op.as_str()).collect(),
+            NodeKind::CompareFloat { .. } => COMPARE.iter().map(|op| op.as_str()).collect(),
+            _ => {
+                self.h.type_text(text);
+                return self.h.key(Key::Enter);
+            }
+        };
+        let n = signs.iter().position(|sign| *sign == text).expect("a sign");
+        let (r, k) = (self.h.state.kit().popup_rows()[n], self.h.state.kit_pixels());
+        self.h.click((r.x + 20.0) * k, (r.y + r.h / 2.0) * k);
+        self.h.frame();
     }
 
-    /// The cell a port is drawn in: inputs down the left side, outputs down
-    /// the right.
-    fn port_cell(&self, node: NodeId, label: &str, dir: PortDir) -> (i32, i32) {
-        let n = self.graph().get(node).unwrap();
-        let ports = ports_for(&n.kind);
-        let (ins, outs) = split_ports(&ports);
-        let side = if dir == PortDir::In { ins } else { outs };
-        let row = side.iter().position(|(_, p)| p.label == label).expect(label) as i32;
-        // Every node used here has a title short enough for the least width.
-        let col = if dir == PortDir::In { 0 } else { NODE_MIN_W as i32 - 1 };
-        (n.x + VIEW.0 + col, n.y + VIEW.1 + 1 + row)
+    fn port(&self, node: NodeId, label: &str, dir: PortDir) -> (f32, f32) {
+        let ports = ports_for(&self.graph().get(node).unwrap().kind);
+        let n = ports.iter().position(|p| p.label == label && p.dir == dir).expect(label);
+        self.h.state.graph_port_place(node, n).unwrap()
     }
 
     fn wire(&mut self, from: NodeId, out: &str, to: NodeId, input: &str) {
-        let (col, row) = self.port_cell(from, out, PortDir::Out);
-        self.click_cell(col, row);
-        let (col, row) = self.port_cell(to, input, PortDir::In);
-        self.click_cell(col, row);
+        let (x, y) = self.port(from, out, PortDir::Out);
+        self.h.click(x, y);
+        let (x, y) = self.port(to, input, PortDir::In);
+        self.h.click(x, y);
     }
 
     /// Leaves the graph, saves with Ctrl+S, loads the file and plays it,
@@ -202,12 +202,6 @@ fn r175_the_sign_of_a_math_or_compare_node_can_be_changed() {
     g.set(compare, "<=");
     assert_eq!(g.graph().get(math).unwrap().kind.title(), "Sub");
     assert_eq!(g.graph().get(compare).unwrap().kind.title(), "Compare LE");
-    g.set(math, "nonsense");
-    assert_eq!(
-        g.graph().get(math).unwrap().kind.title(),
-        "Sub",
-        "a typing mistake changes nothing"
-    );
 }
 
 #[test]
@@ -232,16 +226,14 @@ fn r201_clicking_a_node_without_moving_it_changes_nothing() {
     let mut g = GraphEditor::open("r201");
     let node = g.add("On Start", 20, 10);
     let steps = g.h.state.undo_len();
-    let n = g.graph().get(node).unwrap();
-    let (col, row) = (n.x + VIEW.0 + 3, n.y + VIEW.1);
-    let at = |col: i32, row: i32| (col as f32 * 8.0 + 4.0, row as f32 * 16.0 + 8.0);
-    g.click_cell(col, row);
+    let r = g.h.state.graph_node_place(node).unwrap();
+    let from = (r.x + 30.0, r.y + 6.0);
+    g.h.click(from.0, from.1);
     assert_eq!(g.h.state.undo_len(), steps);
 
     // Still held when the window closes: the drag counts as finished.
-    let (from, to) = (at(col, row), at(col + 5, row + 2));
     g.h.press_left_at(from.0, from.1);
-    g.h.move_held(to.0, to.1);
+    g.h.move_held(from.0 + 25.0, from.1 + 24.0);
     let _ = bristlebit::engine::GameState::close_requested(&mut g.h.state);
     assert_eq!(g.h.state.undo_len(), steps + 1, "it is a change before the question is answered");
     g.h.key(Key::Escape);
@@ -257,11 +249,12 @@ fn r195_a_node_let_go_between_two_steps_has_been_moved() {
     let mut g = GraphEditor::open("r195");
     let node = g.add("On Start", 20, 10);
     let steps = g.h.state.undo_len();
+    // Five cells to the right and two down.
     let begin = |g: &mut GraphEditor| {
-        let n = g.graph().get(node).unwrap();
-        let (x, y) = ((n.x + VIEW.0 + 3) as f32 * 8.0 + 4.0, (n.y + VIEW.1) as f32 * 16.0 + 8.0);
-        g.h.press_left_at(x, y);
-        g.h.move_held(x + 40.0, y + 32.0);
+        let r = g.h.state.graph_node_place(node).unwrap();
+        let k = g.h.state.kit_pixels();
+        g.h.press_left_at(r.x + 30.0, r.y + 6.0);
+        g.h.move_held(r.x + 30.0 + 50.0 * k, r.y + 6.0 + 48.0 * k);
     };
     begin(&mut g);
     g.h.release_left_between_steps();

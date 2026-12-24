@@ -14,7 +14,9 @@ pub mod ui;
 pub mod clip_editor;
 pub mod context;
 pub mod documents;
-pub mod graph_ui;
+mod graph_layout;
+pub mod graph_nodes;
+pub mod graph_page;
 pub mod helpers;
 mod hierarchy;
 mod impl_render;
@@ -245,7 +247,7 @@ pub struct EditorState {
     /// frame's `handle_update`/`handle_panel_input`.
     pub(super) ui_frame: UiFrame,
     /// The editor's active text-metrics AND (as of 7D-2, master plan
-    /// §5.4) drawing source — every `ui::draw_*`/`graph_ui::*` call that
+    /// §5.4) drawing source — every `ui::draw_*` call that
     /// used to compute a position from a string's raw `.len()` goes
     /// through `Font::measure`/`glyph` on this (Phase 7 Part 2c), and a
     /// growing set of chrome call sites now draw through it directly via
@@ -259,25 +261,8 @@ pub struct EditorState {
     pub(super) show_physics: bool,
     pub(super) show_help: bool,
     pub(super) active_menu: Option<MenuKind>,
-    pub(super) graph_view_ox: i32,
-    pub(super) graph_view_oy: i32,
-    pub(super) graph_selected_node: Option<bristlebit_sim::graph::NodeId>,
-    pub(super) graph_connecting: Option<(bristlebit_sim::graph::NodeId, usize)>,
-    pub(super) graph_dragging_node: Option<(bristlebit_sim::graph::NodeId, i32, i32)>,
-    /// The dragged node's tile snapshot from the instant the drag started
-    /// (7C-6, master plan §5.3, D18) — dragging used to have no undo
-    /// tracking at all; this makes the WHOLE drag one `Command`,
-    /// made when it ends (`end_node_drag`), not a push per frame. `None` when no drag is in
-    /// progress, same lifetime as `graph_dragging_node`.
-    pub(super) graph_drag_before: Option<TileRecord>,
-    pub(super) graph_palette_open: Option<(usize, usize)>,
-    pub(super) graph_palette_scroll: usize,
-    pub(super) graph_palette_cursor: usize,
-    pub(super) graph_editing_param: Option<(bristlebit_sim::graph::NodeId, String)>,
-    /// Why the last wire could not be drawn, for the graph's status bar.
-    /// Cleared by the next click.
-    pub(super) graph_notice: Option<&'static str>,
-    pub(super) graph_clipboard: Option<bristlebit_sim::graph::Node>,
+    /// The page of the node graph: whose it is, and what is selected in it.
+    pub(super) graph_page: graph_page::GraphPage,
     /// 7C-4 (master plan §5.3): the one field that replaces
     /// `palette_editor_open`/`palette_search_focused`/`text_input`/
     /// `modal`/`selecting`/`cutting`/`sel_anchor`/`pasting`/`active_tool`/
@@ -413,18 +398,7 @@ impl EditorState {
             show_physics: false,
             show_help: false,
             active_menu: None,
-            graph_view_ox: 0,
-            graph_view_oy: 0,
-            graph_selected_node: None,
-            graph_connecting: None,
-            graph_dragging_node: None,
-            graph_drag_before: None,
-            graph_palette_open: None,
-            graph_palette_scroll: 0,
-            graph_palette_cursor: 0,
-            graph_editing_param: None,
-            graph_notice: None,
-            graph_clipboard: None,
+            graph_page: Default::default(),
             mode: EditorMode::default(),
             world_cell: bristlebit::project::PlaySettings::default().world_cell_px(),
             kit: Default::default(),
@@ -608,6 +582,7 @@ impl EditorState {
 impl GameState for EditorState {
     fn update(&mut self, ctx: UpdateContext) {
         self.handle_update(ctx);
+        self.check_graph();
         self.settle_page();
         self.look_at_documents();
         self.trim_console();

@@ -49,6 +49,13 @@ impl EditorState {
                 self.kit.blur();
             }
         }
+        if escape && self.page == PageId::Graph && self.typing.is_some() && self.kit.takes_text() {
+            // Here nothing that was begun is lost, not by Escape either: the value is
+            // entered, and undo takes it back.
+            self.enter_typed_text();
+            self.kit.blur();
+            return;
+        }
         // Escape closes a list or gives up a field first, and then the page.
         let busy = self.kit.takes_text();
         let is_kits = self.kit_input(input, mouse, step);
@@ -78,6 +85,7 @@ impl EditorState {
                 }
             }
             EditorMode::Tilesets => self.handle_tileset_input(input, mouse),
+            EditorMode::Graph => self.handle_graph_input(input, mouse),
             _ => {}
         }
     }

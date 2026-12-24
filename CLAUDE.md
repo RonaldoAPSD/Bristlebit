@@ -131,7 +131,7 @@ cargo test --workspace
 | One run of a game, level after level (`PlaySession`, `Launch`) | bristlebit/src/session.rs, bristlebit/tests/play_session.rs; changed scripts: bristlebit/src/play/script_watch.rs |
 | Editor input | bristlebit-editor/src/editor/input/ |
 | Node graph (data + codegen) | bristlebit-sim/src/graph/; running one, new or from a save: bristlebit-sim/src/simulation/graph_scripts.rs |
-| Node graph editor UI | bristlebit-editor/src/editor/graph_ui.rs |
+| The page of the graph: whose it is, every change to it and its undo (`graph_page.rs`), how big a node is and where wires run (`graph_layout.rs`), the kinds of node (`graph_nodes.rs`) | bristlebit-editor/src/editor/, drawn by impl_render/graph_page.rs and graph_lists.rs; input/graph.rs; tests: bristlebit-editor/tests/editor_graph_page.rs, editor_graph.rs |
 | Start screen | bristlebit-editor/src/editor/start_screen/ |
 | Level serialization | bristlebit-sim/src/level.rs |
 | Project settings | bristlebit/src/project.rs |

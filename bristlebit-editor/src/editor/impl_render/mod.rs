@@ -10,7 +10,6 @@ use bristlebit_sim::math::Rect;
 
 use super::panel::PanelId;
 use super::ui::TOP_BARS;
-use super::EditorMode;
 use super::EditorState;
 
 mod bars;
@@ -20,6 +19,8 @@ mod clip_inspector;
 mod clip_page;
 mod contents;
 mod frames;
+mod graph_lists;
+mod graph_page;
 mod help_page;
 mod inspector;
 mod kit_host;
@@ -28,7 +29,6 @@ pub(super) use kit_host::zone_name;
 mod map_marks;
 mod map_strips;
 pub(super) use map_strips::BIGGEST_BRUSH;
-mod modes;
 mod pages;
 mod project_settings;
 mod script_lists;
@@ -71,8 +71,7 @@ impl EditorState {
         self.sprites.begin_drawing(self.anim_time);
 
         // 7D-3 (docs/bristlebit-master-plan.md §5.4): captured before ANY mode
-        // dispatch (including the early-return script/graph paths just
-        // below) — every mode needs its own `UiSpace` snapshot ready for
+        // dispatch — every mode needs its own `UiSpace` snapshot ready for
         // the FOLLOWING frame's chrome hit-testing (`ui_space`'s own doc
         // comment, same one-frame-lag contract `ui_frame` already keeps),
         // not just Paint mode. Chrome doesn't actually draw through
@@ -93,13 +92,6 @@ impl EditorState {
         self.panels.apply_layout(screen_w, screen_h, unit);
         for panels in self.other_panels.values_mut() {
             panels.apply_layout(screen_w, screen_h, unit);
-        }
-
-        // Graph editor mode renders its own full screen.
-        if let EditorMode::Graph { gx, gy } = &self.mode {
-            let (gx, gy) = (*gx, *gy);
-            self.render_graph_mode(renderer, mouse, gx, gy);
-            return;
         }
 
         renderer.draw_rect_filled(

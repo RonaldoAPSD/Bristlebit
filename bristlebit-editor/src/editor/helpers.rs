@@ -3,7 +3,6 @@
 use crate::editor::grid::LevelGrid;
 use bristlebit::input::Key;
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::graph::{CmpOp, MathOp, NodeKind};
 use bristlebit_sim::level::TileRecord;
 
 pub fn key_to_char(key: Key, shift: bool) -> Option<char> {
@@ -138,95 +137,4 @@ pub fn apply_basic_room(grid: &mut LevelGrid) {
         }
     }
     grid.spawn_point = (w as f32 / 2.0, h as f32 / 2.0);
-}
-
-pub fn apply_param_edit(kind: &mut NodeKind, buf: &str) {
-    match kind {
-        NodeKind::OnKeyHeld { key } => *key = buf.to_string(),
-        NodeKind::OnKeyPress { key } => *key = buf.to_string(),
-        NodeKind::OnCollide { tag_filter } => *tag_filter = buf.to_string(),
-        NodeKind::LoadLevel { path } => *path = buf.to_string(),
-        NodeKind::PlaySound { path } => *path = buf.to_string(),
-        NodeKind::FloatLit { value } => *value = buf.parse().unwrap_or(0.0),
-        NodeKind::StringLit { value } => *value = buf.to_string(),
-        NodeKind::GetVar { name } => *name = buf.to_string(),
-        NodeKind::SetVar { name } => *name = buf.to_string(),
-        NodeKind::Sequence { outputs } => *outputs = buf.parse().unwrap_or(3).clamp(2, 8),
-        // Anything that is not a sign leaves the node as it was.
-        NodeKind::MathOp { op } => *op = MathOp::parse(buf).unwrap_or(*op),
-        NodeKind::CompareFloat { op } => *op = CmpOp::parse(buf).unwrap_or(*op),
-
-        NodeKind::GetGlobal { name } => *name = buf.to_string(),
-        NodeKind::SetGlobal { name } => *name = buf.to_string(),
-        NodeKind::AddGlobal { name } => *name = buf.to_string(),
-        NodeKind::GetPersistent { name } => *name = buf.to_string(),
-        NodeKind::SetPersistent { name } => *name = buf.to_string(),
-        NodeKind::AddPersistent { name } => *name = buf.to_string(),
-        NodeKind::StartTimer { name } => *name = buf.to_string(),
-        NodeKind::TimerDone { name } => *name = buf.to_string(),
-        NodeKind::CancelTimer { name } => *name = buf.to_string(),
-        NodeKind::PlayMusic { path } => *path = buf.to_string(),
-        _ => {}
-    }
-}
-
-/// What the status bar asks for while a node's setting is being typed.
-pub fn param_prompt_for(kind: &NodeKind) -> &'static str {
-    match kind {
-        NodeKind::MathOp { .. } => "Type + - * or / then Enter",
-        NodeKind::CompareFloat { .. } => "Type > < = != >= or <= then Enter",
-        _ => "Editing param",
-    }
-}
-
-/// The text a node's setting starts from. Math and Compare start empty, so
-/// one key and Enter changes the sign.
-pub fn param_default_for(kind: &NodeKind) -> String {
-    match kind {
-        NodeKind::OnKeyHeld { key } => key.clone(),
-        NodeKind::OnKeyPress { key } => key.clone(),
-        NodeKind::OnCollide { tag_filter } => tag_filter.clone(),
-        NodeKind::LoadLevel { path } => path.clone(),
-        NodeKind::PlaySound { path } => path.clone(),
-        NodeKind::FloatLit { value } => format!("{}", value),
-        NodeKind::StringLit { value } => value.clone(),
-        NodeKind::GetVar { name } => name.clone(),
-        NodeKind::SetVar { name } => name.clone(),
-        NodeKind::Sequence { outputs } => format!("{}", outputs),
-
-        NodeKind::GetGlobal { name } => name.clone(),
-        NodeKind::SetGlobal { name } => name.clone(),
-        NodeKind::AddGlobal { name } => name.clone(),
-        NodeKind::GetPersistent { name } => name.clone(),
-        NodeKind::SetPersistent { name } => name.clone(),
-        NodeKind::AddPersistent { name } => name.clone(),
-        NodeKind::StartTimer { name } => name.clone(),
-        NodeKind::TimerDone { name } => name.clone(),
-        NodeKind::CancelTimer { name } => name.clone(),
-        NodeKind::PlayMusic { path } => path.clone(),
-        _ => String::new(),
-    }
-}
-
-pub fn next_color(c: Color) -> Color {
-    match c {
-        Color::Black => Color::White,
-        Color::White => Color::Red,
-        Color::Red => Color::Green,
-        Color::Green => Color::Yellow,
-        Color::Yellow => Color::Blue,
-        Color::Blue => Color::Cyan,
-        Color::Cyan => Color::Magenta,
-        Color::Magenta => Color::DarkGrey,
-        Color::DarkGrey => Color::Grey,
-        Color::Grey => Color::DarkRed,
-        Color::DarkRed => Color::DarkGreen,
-        Color::DarkGreen => Color::DarkBlue,
-        Color::DarkBlue => Color::DarkYellow,
-        Color::DarkYellow => Color::DarkCyan,
-        Color::DarkCyan => Color::DarkMagenta,
-        Color::DarkMagenta => Color::Reset,
-        Color::Reset => Color::Black,
-        Color::Rgb(_, _, _) => Color::Reset,
-    }
 }
