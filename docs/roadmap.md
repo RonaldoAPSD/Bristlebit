@@ -26,11 +26,11 @@ Each phase ends with something playable that proves it worked.
 
 | Phase | Version | What it adds | Proof |
 | --- | --- | --- | --- |
-| **1. Fix the foundation** | 0.6 | Bugs, complete saves, one clock, player slots, a settled script API, a UI kit, smaller exports | Save at any moment, reload, and the game continues identically |
+| **1. Fix the foundation** | 0.6 | Bugs, complete saves, one clock, player slots, a settled script API, a UI kit, the editor's new look, smaller exports | Save at any moment, reload, and the game continues identically. Every editor screen matches its picture |
 | **2. Any genre, both looks** | 0.7 | ASCII and sprite looks, platformer movement, controls, effects | One platformer, playable in both looks |
 | **3. Events** | 0.8 | Event pages, commands, switches, a database | The RPG demo's town rebuilt with no scripts |
 | **4. Tactics** | 0.9 | Ready-made team turns, range picking and enemy decisions, taken from Ember Front | A small tactics battle made with events only |
-| **5. Easy to use** | 0.10 | Templates, the new editor layout, the new node graph | A first-time user finishes a small game |
+| **5. Easy to use** | 0.10 | Templates, autotiling, the new node graph, a safety net | A first-time user finishes a small game |
 | **6. Online** | 0.11 | Two-player turn-based games | That battle, played on two computers |
 | **7. Release** | 1.0 | Frozen formats, export polish, help and samples | A stranger can download it and start |
 
@@ -38,7 +38,7 @@ Phase 2 comes before Phase 3, so events are built once, with both looks and name
 
 ## One chat per step
 
-Use a new chat for each step, not each phase. Phase 1 alone has 15 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
+Use a new chat for each step, not each phase. Phase 1 alone has 19 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
 
 **To start a step:**
 
@@ -66,7 +66,7 @@ The phase is done. Bump the version, add a log entry, commit and tag it, then fa
 
 ## Phase 1: Fix the foundation
 
-This phase adds almost nothing a player would notice. It makes everything after it cheaper, because events, saves and online play all rest on the same state and the same clock.
+This phase adds almost nothing a player would notice. It makes everything after it cheaper, because events, saves and online play all rest on the same state and the same clock. Someone making a game does notice the end of it: from 1-11 on, the editor takes on the look of the pictures in [ui](ui/README.md).
 
 | Step | Change | Done when |
 | --- | --- | --- |
@@ -82,11 +82,17 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-9** | One `PlaySession`; files handled outside the simulation: R141, and four more: R186 to R189. Saves go in the project's folder | The editor preview and the exported game share the same code |
 | `[x]` **1-10** | Script API settled (`API_VERSION` 10, save format 3, level format 9): writes in order, errors stop one entity, shared script files, and keys that read the same on every computer: R137, R149, R178 to R182 | The four demos run on the new API version |
 | `[ ]` **1-11** | A small UI kit for the editor and for games, with the Inspector rebuilt on it | The Inspector works by mouse and keyboard, and an idle editor draws nothing |
-| `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-13** | The panel system: five places around the work area, two panels stacked on one side, a preview while dragging, panels that shrink to the edge, and a saved layout. Stats is removed. Needs 1-11 (R98, R158, R159, R162) | A dropped panel is always visible, and closing and reopening the editor brings back the same layout |
+| `[ ]` **1-15** | Every open file is a document with its own undo, save and unsaved mark | One place decides what happens on close, rename and overwrite |
+| `[ ]` **1-16** | The main screen on the UI kit: title bar, menus, tabs, map, Palette, Hierarchy, Files, Console and status bar. The Hierarchy lists every object, and the Console scrolls and filters (R160, R161) | It matches its agreed pictures |
+| `[ ]` **1-17** | Every other screen that exists today, on the UI kit: Script tab, node graph, tilesets, animation clips, tile and colour editor, project settings, dialogs and text boxes. The big dialogs become tabs, and values are typed in place. The node graph gets the new look here; its rebuild stays in 5-4 | Each matches its agreed picture, and nothing in the editor is drawn the old way |
+| `[ ]` **1-18** | The start screen and New Project rebuilt on the UI kit in the editor's own look: recent projects and samples; one New Project page with name and folder. Until 5-3 adds templates it offers an empty project and copies of the demos. The look choice comes with 2-1, unsaved-work notices with 5-9 and update notices with 7-6 (R80, R105, R154 to R156, R168) | The last project opens in one click, and a new one is made without leaving the page |
+| `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). On Linux, CI also starts the engine on a virtual screen with the Vulkan drivers hidden and confirms it is still running after a few seconds. That is R163's test. **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
 
-Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. Each step is its own commit, and the engine runs after every one.
+Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. The rows from 1-11 on are in the order they are done, which is not the order of their numbers: the pictures come first, and 1-13 to 1-18 all need 1-11. Each step is its own commit, and the engine runs after every one.
+
+Tabs, menu items and fields for features that do not exist yet stay out until the step that adds the feature adds them too.
 
 Step 1-14 can be done at any time once billing is fixed. It does not block the end of Phase 1, but it must be done before the 1.0 release.
 
@@ -139,15 +145,12 @@ Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **5-1** | Every open file is a document with its own undo, save and unsaved mark | One place decides what happens on close, rename and overwrite |
-| `[ ]` **5-2** | The whole editor moved to the UI kit and the new layout, with Map, Events, Graph, Script and Data tabs. The Hierarchy lists every object, the Console scrolls and filters, and the four big dialogs and the pop-up text boxes are gone (R160, R161) | It matches the agreed screens, and common edits need no typed commands |
 | `[ ]` **5-3** | Templates per genre and look | New Project gives something playable at once |
 | `[ ]` **5-4** | The node graph rebuilt on the action catalogue, with typed wires and errors on the node | It can do everything scripts can call |
 | `[ ]` **5-5** | Autotiling | Walls and grass edges draw themselves |
 | `[ ]` **5-6** | Messages, tooltips, command search, and the leftover editor defects | The defect register has no open editor rows |
 | `[ ]` **5-7** | A test with someone who has never used it | They finish the first tutorial without help |
-| `[ ]` **5-8** | The start screen and New Project rebuilt on the UI kit in the editor's own look: recent projects, samples, unsaved work and update notices; one New Project page with template, look, name and folder (R80, R105, R154 to R156) | The last project opens in one click, and a new one is made without leaving the page |
-| `[ ]` **5-9** | A safety net: autosave, crash recovery, an error log, and projects that record their engine version and are backed up before an upgrade | Ending the program mid-edit loses at most a minute of work |
+| `[ ]` **5-9** | A safety net: autosave, crash recovery, an error log, and projects that record their engine version and are backed up before an upgrade. The start screen shows unsaved work | Ending the program mid-edit loses at most a minute of work |
 | `[ ]` **5-10** | Better testing inside the editor: pause, step, speed, a watch panel, and play from any spot | A stuck event can be found without reading a script |
 | `[ ]` **5-11** | Files and editor settings: sound import and preview, art credits, ASCII animation clips, themes and changeable shortcuts | A sound goes from the desktop to an event without leaving the editor |
 
@@ -173,7 +176,7 @@ The developer chooses how players connect, for each game. If Phase 6 has to shri
 | `[ ]` **7-3** | Help inside the editor, plus the five sample games | Every action has a help entry |
 | `[ ]` **7-4** | README, website or store page, licences for bundled art and sound | A stranger can download and start |
 | `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |
-| `[ ]` **7-6** | An updater for people who download directly. It is a separate small program, asks first, and is never part of an exported game | An older version updates itself in one click, and a failed update leaves the old one working |
+| `[ ]` **7-6** | An updater for people who download directly. It is a separate small program, shows a notice on the start screen, asks first, and is never part of an exported game | An older version updates itself in one click, and a failed update leaves the old one working |
 | `[ ]` **7-7** | Cleanup: dead code, stale comments, a final speed check. Try the engine on a real old computer without Vulkan | The ASCII demo holds 60 frames a second on a 2-core computer, and a release candidate is tagged |
 | `[ ]` **7-8** | Public test: the release candidate goes on itch.io, and what people report gets fixed | Two weeks pass with no open S1 or S2 defect, then 1.0 is tagged |
 
@@ -198,7 +201,7 @@ Settled by Pichu on 22 December 2026. Do not ask about these again. If one has t
 | The developer picks how players connect. Bristlebit does not run a shared server | 6-4 to 6-6 |
 | Bristlebit is released on itch.io and GitHub. Steam can come later | 7-4, 7-5 |
 | Exported games show a "Made with Bristlebit" screen by default, and the developer can turn it off | 7-2 |
-| Scripts open only in the Script tab, never beside the map. There is no script panel | 1-13, 5-2 |
+| Scripts open only in the Script tab, never beside the map. There is no script panel | 1-13, 1-17 |
 | The engine is called Bristlebit. RonaldoAPSD owns it, and NanoMoose Network (NMN) publishes it | 1-0, 7-4 |
 
 ## Where the old phases went
@@ -211,7 +214,7 @@ name a step such as `7A-5` or a section such as `§5.4` refer to it.
 | Phase 9.6: the tactics demo | Done. Ember Front is the starting point for Phase 4 and the test game for Phase 6 |
 | Phase 10: networking | Phase 6, with player slots and complete saves moved to Phase 1 |
 | Phase 11: presets, cleanup, prefabs | 5-3, 7-7 and 3-2 |
-| Phase 7E: editor features | Phase 5 |
+| Phase 7E: editor features | Phases 1 and 5 |
 
 ## Phase gate
 

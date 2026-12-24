@@ -169,7 +169,7 @@ flowchart TD
 - **Snapshot reads.** They cost 0.29 ms in the same test and keep scripts predictable.
 - **The tilemap, scene stack, own editor chrome and own renderer.** All are working and tested.
 
-The order of work is in [roadmap.md](roadmap.md). Changes 1 to 5 and 7 are its Phase 1, change 6 is part of Phase 3, and change 8 is part of Phase 5.
+The order of work is in [roadmap.md](roadmap.md). Changes 1 to 5, 7 and 8 are its Phase 1, and change 6 is part of Phase 3.
 
 ## Making games: three ways in, two looks out
 

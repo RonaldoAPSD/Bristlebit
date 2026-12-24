@@ -53,21 +53,21 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R78 | S4 | No Page Up, Page Down or drag-select in the script editor | `input/script_editor.rs` | 5-6 |
 | R79 | S4 | The node graph ignores the editor's UI scale | `graph_ui.rs` | 5-4 |
 | R177 | S3 | Ctrl+Z and Ctrl+Y do nothing in the node graph editor; its edits can only be undone after leaving it | `input/graph.rs`, `update_graph_mode` | 5-4 |
-| R80 | S4 | The start screen ignores the theme and UI scale | `start_screen/` | 5-8 |
-| R105 | S4 | Start screen: text overruns its box, and a resting mouse blocks the arrow keys | `start_screen/` | 5-8 |
-| R154 | S3 | Projects go in `Projects/` under the folder the program was started from, not the user's Documents | `start_screen/logic.rs`, `default_projects_dir` | 5-8 |
-| R155 | S3 | When a project cannot be made or opened, the start screen comes back with no message | `bristlebit-app/src/main.rs`, `run_start_screen` | 5-8 |
-| R156 | S3 | Fast typing in the project name loses capitals and swaps letters; the field polls keys instead of reading typed text | `start_screen/logic.rs`, `NewName`, `NewFolder` | 5-8 |
+| R80 | S4 | The start screen ignores the theme and UI scale | `start_screen/` | 1-18 |
+| R105 | S4 | Start screen: text overruns its box, and a resting mouse blocks the arrow keys | `start_screen/` | 1-18 |
+| R154 | S3 | Projects go in `Projects/` under the folder the program was started from, not the user's Documents | `start_screen/logic.rs`, `default_projects_dir` | 1-18 |
+| R155 | S3 | When a project cannot be made or opened, the start screen comes back with no message | `bristlebit-app/src/main.rs`, `run_start_screen` | 1-18 |
+| R156 | S3 | Fast typing in the project name loses capitals and swaps letters; the field polls keys instead of reading typed text | `start_screen/logic.rs`, `NewName`, `NewFolder` | 1-18 |
 | R158 | S3 | A panel dropped on a side that is in use becomes a hidden tab | `panel/mod.rs`, `end_drag` never sets the active tab | 1-13 |
 | R159 | S3 | The panel layout is not saved | `prefs.rs`, `EditorPrefs` holds only the theme and scale | 1-13 |
-| R160 | S3 | The Hierarchy lists only the player and spawns, and stops at the panel's height | `ui/panels/dock.rs`, `draw_hierarchy` | 5-2 |
-| R161 | S4 | The Console cannot scroll back and cuts long messages | `ui/panels/dock.rs`, `draw_console` | 5-2 |
+| R160 | S3 | The Hierarchy lists only the player and spawns, and stops at the panel's height | `ui/panels/dock.rs`, `draw_hierarchy` | 1-16 |
+| R161 | S4 | The Console cannot scroll back and cuts long messages | `ui/panels/dock.rs`, `draw_console` | 1-16 |
 | R162 | S4 | Palette and Stats open in the same spot, and panel text is not clipped to its panel | `panel/mod.rs`, `PanelManager::new`; `ui/panels/dock.rs` | 1-13 |
 | R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
 | R81 | S4 | Menus can open partly off-screen | `ui/menu.rs`, `ui/panels/chrome.rs` | 5-6 |
 | R83 | S4 | The context menu stores its position in cells, not pixels | `ui/panels/chrome.rs` | 5-6 |
-| R168 | S3 | `bristlebit --editor` with no file opens an unnamed level that saves to `level.level` in the current folder, over any file already there. The help text says it opens the start screen | `bristlebit-app/src/main.rs`; `EditorState::new` | 5-8 |
-| R90 | S4 | The largest undo command is much bigger than the others | `commands.rs` | 5-1 |
+| R168 | S3 | `bristlebit --editor` with no file opens an unnamed level that saves to `level.level` in the current folder, over any file already there. The help text says it opens the start screen | `bristlebit-app/src/main.rs`; `EditorState::new` | 1-18 |
+| R90 | S4 | The largest undo command is much bigger than the others | `commands.rs` | 1-15 |
 | R97 | S4 | Shortcut help: the closing hint covers a heading | `ui/panels/modals.rs` | 5-6 |
 | R98 | S4 | The stats panel counts by tag, so every tile with no tag shows the same number (or 0). The panel is removed | `ui/panels/dock.rs` | 1-13 |
 | R100 | S4 | The grid is hidden under tiles, and the Files panel gives no hint that it scrolls | `impl_render/mod.rs` | 5-6 |
