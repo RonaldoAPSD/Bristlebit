@@ -33,7 +33,7 @@ pub struct TilesetRow {
 }
 
 impl EditorState {
-    /// File > Tilesets...: the ones that are open, or else the first one there is.
+    /// Edit > Tilesets...: the ones that are open, or else the first one there is.
     pub(in crate::editor) fn open_tilesets(&mut self) {
         if self.project_folder.is_none() {
             return self.say("Open a project first. Tilesets belong to one.");

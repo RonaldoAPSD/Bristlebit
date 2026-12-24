@@ -118,7 +118,7 @@ fn go_to(h: &mut EditorHarness, dir: &Path, page: PageId) {
         PageId::Tiles => press(h, WidgetId::PaletteEditBtn),
         // The picture is not asked for again when the import was not finished.
         PageId::Tilesets if h.state.tileset().is_some() => {
-            pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenTilesets))
+            pick(h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenTilesets))
         }
         PageId::Tilesets => h.state.begin_tileset_import(&dir.join("new.png")).unwrap(),
         PageId::Clips => pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenClipEditor)),
@@ -285,6 +285,7 @@ fn what_is_about_the_map_is_grey_on_every_other_page() {
                     line.action,
                     Undo | Redo
                         | EditorSettings
+                        | OpenTilesets
                         | ToggleConsole
                         | ToggleFileBrowser
                         | TogglePalette

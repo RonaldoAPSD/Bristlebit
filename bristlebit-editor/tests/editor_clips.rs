@@ -10,7 +10,7 @@ use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::clip_editor::ClipField;
 use bristlebit_editor::editor::pages::PageId;
-use bristlebit_editor::editor::ui::{MenuKind, Page, ToolbarAction, WidgetId};
+use bristlebit_editor::editor::ui::{menu_entries, MenuKind, Page, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::clip_asset::ClipData;
 use bristlebit_sim::math::Rect;
@@ -86,8 +86,10 @@ fn harness_in(dir: &Path) -> EditorHarness {
     h
 }
 fn pick(h: &mut EditorHarness, action: ToolbarAction) {
-    common::open_menu(h, MenuKind::File);
-    common::click_menu_item(h, MenuKind::File, |a| *a == action);
+    let has_it = |menu: &MenuKind| menu_entries(*menu).iter().any(|line| line.action == action);
+    let menu = [MenuKind::File, MenuKind::Edit].into_iter().find(has_it).unwrap();
+    common::open_menu(h, menu);
+    common::click_menu_item(h, menu, |a| *a == action);
     h.frame();
 }
 fn open_clips(dir: &Path) -> EditorHarness {
@@ -380,7 +382,7 @@ fn a_cell_without_a_name_adds_nothing_and_says_why() {
     let mut h = open_clips(&dir);
     click_cell(&mut h, 3);
     assert_eq!(frames(&h), "");
-    assert!(texts(&mut h).contains("This has no name yet. File > Tilesets"));
+    assert!(texts(&mut h).contains("This has no name yet. Edit > Tilesets"));
 }
 
 /// The first in the list was always taken: the gate, wherever its post or its lamp

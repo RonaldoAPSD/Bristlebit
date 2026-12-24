@@ -308,7 +308,7 @@ fn sheet(
         match here.first() {
             Some(n) => clip.add_frame(name(n)),
             None => {
-                let why = "This has no name yet. File > Tilesets is where it gets one.";
+                let why = "This has no name yet. Edit > Tilesets is where it gets one.";
                 clip.refused = Some(why.to_string());
             }
         }

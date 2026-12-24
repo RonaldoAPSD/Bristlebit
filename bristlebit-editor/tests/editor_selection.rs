@@ -188,8 +188,8 @@ fn r221_edit_and_level_are_grey_where_there_is_no_map() {
         assert!(in_page(&h), "{page}");
         for kind in [MenuKind::Edit, MenuKind::Level] {
             for line in menu_entries(kind) {
-                if line.label == "Editor Settings..." {
-                    continue;
+                if ["Editor Settings...", "Tilesets..."].contains(&line.label.as_str()) {
+                    continue; // pages of their own
                 }
                 assert!(!choose(&mut h, kind, &line.label), "{page}: {} is not grey", line.label);
                 assert!(in_page(&h), "{page}: {} left the page", line.label);

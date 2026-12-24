@@ -90,8 +90,8 @@ fn harness_in(dir: &Path) -> EditorHarness {
 }
 fn open_town(dir: &Path) -> EditorHarness {
     let mut h = harness_in(dir);
-    common::open_menu(&mut h, MenuKind::File);
-    common::click_menu_item(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenTilesets));
+    common::open_menu(&mut h, MenuKind::Edit);
+    common::click_menu_item(&mut h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenTilesets));
     h.frame();
     assert_eq!(h.state.tileset().unwrap().content.name, "town");
     h
@@ -233,8 +233,8 @@ fn r196_an_import_with_names_asks_before_it_is_dropped() {
     }
     assert!(question(&h).is_none() && matches!(h.state.mode(), EditorMode::Paint(_)));
     assert_eq!(h.state.unsaved_labels(), ["sheet tileset"]);
-    common::open_menu(&mut h, MenuKind::File);
-    common::click_menu_item(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenTilesets));
+    common::open_menu(&mut h, MenuKind::Edit);
+    common::click_menu_item(&mut h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenTilesets));
     assert_eq!(names(&h), ["rock"]);
 
     // Closing its tab does ask.
@@ -406,8 +406,8 @@ fn renaming_a_picture_that_is_used_asks_and_names_every_place() {
     assert_eq!(on_disk(&dir, "town").regions[0].name, "wall", "not saved by that");
     h.key(Key::Escape);
     if h.state.page() != PageId::Tilesets {
-        common::open_menu(&mut h, MenuKind::File);
-        common::click_menu_item(&mut h, MenuKind::File, |a| {
+        common::open_menu(&mut h, MenuKind::Edit);
+        common::click_menu_item(&mut h, MenuKind::Edit, |a| {
             matches!(a, ToolbarAction::OpenTilesets)
         });
     }
@@ -433,8 +433,8 @@ fn uses_in_open_files_count_as_they_are_on_the_screen() {
     // One of the three tiles goes away, and is not saved either.
     let (x, y) = canvas_pixel_for_grid(&h, 2, 3);
     h.right_click(x, y);
-    common::open_menu(&mut h, MenuKind::File);
-    common::click_menu_item(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenTilesets));
+    common::open_menu(&mut h, MenuKind::Edit);
+    common::click_menu_item(&mut h, MenuKind::Edit, |a| matches!(a, ToolbarAction::OpenTilesets));
     press(&mut h, WidgetId::PictureRow(0));
     h.key(Key::Delete);
     h.frame();
