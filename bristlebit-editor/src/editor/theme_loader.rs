@@ -126,7 +126,7 @@ pub(super) fn load_editor_theme_named(
 }
 
 /// Every subdirectory of `themes/` that actually has a `theme.ron` in it —
-/// what the View > Theme menu lists (`ui::theme_menu_entries`). Sorted for
+/// what the Theme menu lists (`ui::menu_entries`). Sorted for
 /// a stable menu order across runs (directory read order isn't guaranteed).
 /// Never empty: a missing/unreadable `themes/` directory, or one with no
 /// valid theme subdirectory, still returns `[DEFAULT_THEME]` — the editor
@@ -168,8 +168,8 @@ impl EditorState {
 
     /// `apply_theme` plus persisting the choice to `self.prefs`/
     /// `self.prefs_store` (7D-3, master plan §5.4 — was a bare
-    /// `apply_theme` call before preferences existed) — the `View > Theme`
-    /// menu's `ToolbarAction::SetTheme` handler (`input/panels/menu_bar.rs`)
+    /// `apply_theme` call before preferences existed) — the Theme
+    /// menu's `ToolbarAction::SetTheme` (`impl_state/actions.rs`)
     /// is the one caller.
     pub(super) fn switch_theme(&mut self, name: &str) {
         self.apply_theme(name);
@@ -211,7 +211,7 @@ impl EditorState {
 
     /// Sets and persists a new UI-scale preference (7D-3, master plan §5.4)
     /// — called live by the `Theme > UI Scale` menu entries
-    /// (`input/panels/menu_bar.rs`'s `ToolbarAction::SetUiScale` handler).
+    /// (`ToolbarAction::SetUiScale`, `impl_state/actions.rs`).
     /// Sanitizes (`UiScaleChoice::sanitized`) before storing, so a corrupt/
     /// hand-edited prefs file can never persist an out-of-range `Fixed`
     /// value forward.

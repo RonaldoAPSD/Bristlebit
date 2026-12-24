@@ -16,14 +16,11 @@
 // size would measure/position against the wrong rasterization entirely.
 
 use super::super::frame::{UiFrame, WidgetId};
-use super::super::metrics::ChromeMetrics;
 use super::super::types::*;
 use super::super::widgets::{draw_row_px, draw_text_row};
-use crate::editor::palette::TilePalette;
 use bristlebit::renderer::{color::Color, Font, Texture, UiPainter, CELL_H, CELL_W};
 use bristlebit::theme::{PaletteRole, SliceRole, Theme};
-use bristlebit_sim::level::TileRecord;
-use bristlebit_sim::math::{Rect, Vec2};
+use bristlebit_sim::math::Rect;
 
 /// A themed box's frame — one `SliceRole::Panel` 9-slice for the whole
 /// pixel `rect`, falling back to a flat `PanelBg` fill when the theme
@@ -61,150 +58,6 @@ pub(super) fn draw_themed_title_strip(
     match theme.slice(SliceRole::TitleBar) {
         Some(slice) => painter.nine_slice(rect, chrome_tex, slice.src, slice.border, Color::White),
         None => painter.fill(rect, theme.role_color(PaletteRole::TitleBg)),
-    }
-}
-
-/// The title bar, status bar, and dock tab strip stay flat, theme-colored
-/// fills rather than 9-slice (7D-2, master plan §5.4) — each is one cell
-/// tall, and this theme's own 6px border (`themes/bristle-clean/chrome.png`)
-/// would consume most of that height as border with almost no visible
-/// center, looking disproportionate. 9-slice is reserved for genuinely
-/// box-shaped chrome below (`draw_text_input`/
-/// `draw_context_menu`), where a border reads as a border rather than
-/// swallowing the whole element.
-pub fn draw_title_bar(
-    painter: &mut UiPainter,
-    font: &mut dyn Font,
-    theme: &Theme,
-    metrics: &ChromeMetrics,
-    level_name: &str,
-    unsaved: bool,
-    undo_count: usize,
-    redo_count: usize,
-    scroll: (f32, f32),
-    level_size: (usize, usize),
-) {
-    let bg = theme.role_color(PaletteRole::TitleBg);
-    let fg = theme.role_color(PaletteRole::TitleText);
-    let accent = theme.role_color(PaletteRole::Accent);
-    // `metrics.bar_h` (7D-3, docs/bristlebit-master-plan.md §5.4 — was a
-    // hardcoded `CELL_H`) — the menu bar drawn right below this
-    // (`draw_menu_toolbar`, `ui/menu.rs`) now starts at exactly
-    // `metrics.bar_h` too, so the two stay in sync through the same
-    // `ChromeMetrics` value rather than a shared magic constant.
-    let row_h = metrics.bar_h;
-    let text_px = theme.font_sizes.body;
-    let (pixel_w, _) = painter.space().screen_pt();
-    let pad = painter.measure(font, " ", text_px);
-
-    painter.fill(Rect::new(0.0, 0.0, pixel_w, row_h), bg);
-    let baseline_y = row_h_baseline(painter, 0.0, font, text_px);
-    painter.text(font, "BRISTLEBIT EDITOR", Vec2::new(pad, baseline_y), text_px, fg);
-
-    let saved_marker = if unsaved { "*" } else { " " };
-    let scroll_str = if scroll.0.abs() > 0.001 || scroll.1.abs() > 0.001 {
-        format!(" @{:.1},{:.1}", scroll.0, scroll.1)
-    } else {
-        String::new()
-    };
-    let info = format!(
-        "{}{}  {}×{}{}  U:{} R:{}",
-        saved_marker, level_name, level_size.0, level_size.1, scroll_str, undo_count, redo_count
-    );
-    let info_x = (pixel_w - painter.measure(font, &info, text_px) - pad).max(0.0);
-    painter.text(font, &info, Vec2::new(info_x, baseline_y), text_px, accent);
-}
-
-/// A row's baseline `y`, given its own top `y=0`-relative top — shared by
-/// every chrome function in this file that draws more than one text run
-/// on the same row (so each `text` call agrees on the exact same baseline
-/// instead of each re-deriving it).
-fn row_h_baseline(painter: &UiPainter, row_top: f32, font: &mut dyn Font, px: f32) -> f32 {
-    row_top + painter.ascent(font, px)
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn draw_status_bar(
-    painter: &mut UiPainter,
-    font: &mut dyn Font,
-    theme: &Theme,
-    metrics: &ChromeMetrics,
-    mouse: &bristlebit::mouse::MouseState,
-    _palette: &TilePalette,
-    grid_overlay: bool,
-    _save_path: &str,
-    tile_under: Option<&TileRecord>,
-    mode_hint: &str,
-    scroll: (f32, f32),
-    active_layer: u8,
-    erase_size: usize,
-    canvas_origin_px: (f32, f32),
-    zoom: f32,
-) {
-    let bg = theme.role_color(PaletteRole::PanelBg);
-    let fg = theme.role_color(PaletteRole::TextPrimary);
-    let accent = theme.role_color(PaletteRole::Accent);
-    // `metrics.bar_h` (7D-3, docs/bristlebit-master-plan.md §5.4 — was a
-    // hardcoded `CELL_H`) — `PanelManager::apply_layout` reserves exactly
-    // one `metrics.bar_h`-tall row at the bottom of the screen for this
-    // bar, through the same `ChromeMetrics` value, so the two can't drift.
-    let row_h = metrics.bar_h;
-    let text_px = theme.font_sizes.body;
-    let (pixel_w, pixel_h) = painter.space().screen_pt();
-    let status_y = pixel_h - row_h;
-    painter.fill(Rect::new(0.0, status_y, pixel_w, row_h), bg);
-    let baseline_y = row_h_baseline(painter, status_y, font, text_px);
-
-    // R66-D (§3 in the master plan): was `mouse.cell_x/cell_y` (viewport
-    // cells) minus a CELL-ROUNDED `canvas_x`/`canvas_y` (the viewport
-    // panel's own `content_x()`/`content_y()` bridge, which rounds to the
-    // nearest engine cell — no longer exact once the viewport's real pixel
-    // origin isn't a whole-cell multiple, e.g. after the chrome bars above
-    // it grew to `metrics.bar_h`). Recomputed here from the EXACT pixel
-    // origin instead, matching `mouse_to_grid`'s own formula
-    // (`impl_state/viewport.rs`) — `canvas_origin_px` MUST already be in
-    // LOGICAL pixels (same space as `mouse.pixel_x/y` below), same as
-    // `mouse_to_grid`'s own `viewport` local (its `rect_to_logical`
-    // result), never the raw POINTS-space `Panel::content_rect` — R88 (§3
-    // in the master plan) was this call site's own caller passing the
-    // latter, which agreed with this formula only by coincidence whenever
-    // `ui_scale == render_scale`.
-    let cx = (mouse.pixel_x - canvas_origin_px.0) / CELL_W as f32 / zoom + scroll.0;
-    let cy = (mouse.pixel_y - canvas_origin_px.1) / CELL_H as f32 / zoom + scroll.1;
-    let pos_str = format!(" ({:3.1},{:3.1})", cx, cy);
-    painter.text(font, &pos_str, Vec2::new(0.0, baseline_y), text_px, accent);
-
-    let lyr_name = match active_layer {
-        0 => "Background",
-        1 => "Main",
-        2 => "Foreground",
-        _ => "Unknown",
-    };
-    let lyr_str = format!("[LAYER: {}]", lyr_name);
-    // Measured from `pos_str`'s own real width rather than a fixed pixel
-    // literal (was `10.0 * CELL_W` — a fixed-width-bitmap-glyph column
-    // that a real, proportionally-advancing Cascadia `font` (7D-3) can run
-    // past, overlapping this label). A small gap keeps the old rhythm at
-    // the common case while never colliding when the readout is wide.
-    let gap = metrics.padding;
-    let col10 = painter.measure(font, &pos_str, text_px) + gap;
-    let col30 = col10 + painter.measure(font, &lyr_str, text_px) + gap;
-    painter.text(font, &lyr_str, Vec2::new(col10, baseline_y), text_px, fg);
-
-    if !mode_hint.is_empty() {
-        painter.text(font, &format!("| {}", mode_hint), Vec2::new(col30, baseline_y), text_px, fg);
-    } else if let Some(tile) = tile_under {
-        let script_mark = if tile.script.is_some() { "[S]" } else { "   " };
-        let props = format!(
-            "| [{}] s:{} t:{} {} T=script",
-            tile.tag, tile.solid as u8, tile.trigger as u8, script_mark
-        );
-        painter.text(font, &props, Vec2::new(col30, baseline_y), text_px, accent);
-    } else {
-        let grid_hint = if grid_overlay { "Tab:off" } else { "Tab:grd" };
-        let erase_hint = format!("E:{}px", erase_size);
-        let hints = format!("| {} S:save U:undo R:redo {}", erase_hint, grid_hint);
-        painter.text(font, &hints, Vec2::new(col30, baseline_y), text_px, fg);
     }
 }
 

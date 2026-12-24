@@ -20,7 +20,9 @@ mod impl_state;
 pub mod importer;
 mod input;
 mod mode;
+mod open_level;
 pub mod questions;
+pub mod shortcuts;
 pub mod sprites;
 mod theme_loader;
 
@@ -120,7 +122,6 @@ pub struct EditorState {
     /// `UiSpace::identity` (points == logical pixels) before the first
     /// frame ever renders, harmless since `ui_frame` is equally empty then.
     pub(super) ui_space: UiSpace,
-    pub(super) menu_hover_item: Option<usize>, // R89 §3 — see hovered_menu_item()
     /// The `ui_scale` (physical pixels per point) `font`/`code_font` are
     /// CURRENTLY built at (7D-3, master plan §5.4) — compared against
     /// `effective_ui_scale`'s result once per draw
@@ -288,6 +289,15 @@ pub struct EditorState {
     pub(super) kit_space: UiSpace,
     /// The panel made of the kit that the mouse is on, in the frame being drawn.
     pub(super) kit_mouse_in: Option<PanelId>,
+    /// The mouse is on the bars at the top and may use them.
+    pub(super) kit_mouse_on_bars: bool,
+    /// What was chosen in a menu or on a tab while drawing. The next step does it.
+    pub(super) asked: Option<ui::ToolbarAction>,
+    /// Alt is down, and nothing else has been pressed since. Letting go of it
+    /// opens the menus.
+    pub(super) alt_alone: bool,
+    pub(super) open_menus: bool,
+    pub(super) open_level_box: open_level::OpenLevelBox,
     pub(super) inspector_memory: ui::Memory,
     /// The field of the Inspector that is typed in, and whose it is.
     pub(super) inspector_typing: Option<(bristlebit::kit::Id, InspTarget, ui::InspectorField)>,
@@ -328,7 +338,6 @@ impl EditorState {
             prefs: EditorPrefs::default(),
             prefs_store: PrefsStore::InMemory(EditorPrefs::default()),
             ui_space: UiSpace::identity((0.0, 0.0)),
-            menu_hover_item: None,
             font_raster_scale: 1.0,
             level,
             palette_doc: PaletteDoc { disk: None, watch: Watched::new(palette.tiles.clone()) },
@@ -401,6 +410,11 @@ impl EditorState {
             kit: Default::default(),
             kit_space: UiSpace::identity((0.0, 0.0)),
             kit_mouse_in: None,
+            kit_mouse_on_bars: false,
+            asked: None,
+            alt_alone: false,
+            open_menus: false,
+            open_level_box: Default::default(),
             inspector_memory: Default::default(),
             inspector_typing: None,
             project_levels: Vec::new(),

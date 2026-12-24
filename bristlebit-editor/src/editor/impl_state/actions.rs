@@ -1,0 +1,295 @@
+// editor/impl_state/actions.rs — carrying out what was chosen in a menu, on a
+// tab or with a key. The one place that does: a key and the menu line it is
+// shown beside cannot do different things.
+
+use super::super::commands::Command;
+use super::super::impl_render::zone_name;
+use super::super::panel::PanelId;
+use super::super::questions::AfterSave;
+use super::super::shortcuts;
+use super::super::ui::{ToolKind, ToolbarAction};
+use super::super::{EditorMode, EditorState, TextInputPurpose};
+use bristlebit::engine::Transition;
+use bristlebit_sim::level::TileRecord;
+
+/// How an action was asked for. Some keys are about the cell the mouse is on,
+/// which means nothing when a menu was clicked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::editor) enum By {
+    Click,
+    Key { cell: Option<(i32, i32)> },
+}
+
+impl EditorState {
+    pub(in crate::editor) fn run_action(&mut self, action: ToolbarAction, by: By) {
+        use ToolbarAction::*;
+        let by_key = by != By::Click;
+        let cell = match by {
+            By::Click => None,
+            By::Key { cell } => cell,
+        };
+        match action {
+            // ── Tools ────────────────────────────────────────────────────────
+            SetTool(tool) => self.enter(EditorMode::Paint(tool)),
+            // Its key also leaves it.
+            EnterInspect if by_key && matches!(self.mode, EditorMode::Inspect) => {
+                self.selected_pos = None;
+                self.enter(EditorMode::Paint(ToolKind::Paint));
+            }
+            EnterInspect => self.enter(EditorMode::Inspect),
+            EnterCopy => self.enter(EditorMode::Select { start: None, cutting: false }),
+            EnterCut => self.enter(EditorMode::Select { start: None, cutting: true }),
+            EnterPaste => {
+                if !self.clipboard.is_empty() {
+                    self.enter(EditorMode::Paste);
+                }
+            }
+            PasteFlipX => self.paste_flip_x = !self.paste_flip_x,
+            PasteFlipY => self.paste_flip_y = !self.paste_flip_y,
+            PasteTurnLeft => self.paste_rotate = (self.paste_rotate + 3) % 4,
+            PasteTurnRight => self.paste_rotate = (self.paste_rotate + 1) % 4,
+            Cancel => self.cancel(),
+            PickTile(n) => self.palette.select(n),
+            SetLayer(layer) => {
+                self.active_layer = layer;
+                self.ignore_drag = true;
+                let name = shortcuts::of(&action).map_or("?", |row| row.name);
+                self.say(format!("LAYER: {name}"));
+            }
+            EraserSize => {
+                self.erase_size = match self.erase_size {
+                    1 => 3,
+                    3 => 5,
+                    _ => 1,
+                }
+            }
+            FillHere => {
+                if let Some((x, y)) = cell {
+                    self.flood_fill(x, y);
+                }
+            }
+            // The first press starts the line, the second ends it.
+            LineHere => match (self.line_anchor.take(), cell) {
+                (None, Some(at)) => {
+                    self.line_anchor = Some(at);
+                    self.mode = EditorMode::Paint(ToolKind::Line);
+                }
+                (None, None) => {}
+                (Some(from), to) => {
+                    if let Some(to) = to {
+                        self.stamp_line(from, to);
+                    }
+                    self.mode = EditorMode::Paint(ToolKind::Paint);
+                }
+            },
+
+            // ── Edit ─────────────────────────────────────────────────────────
+            Undo => self.undo(),
+            Redo => self.redo(),
+            Delete => match (self.selected_tile(), cell) {
+                (Some((x, y)), _) => self.edit_cell((x, y), |_| None),
+                (None, Some((x, y))) => self.erase_brush(x, y),
+                (None, None) => {}
+            },
+            ToggleSolid => self.edit_cell_at(cell, |t| t.solid = !t.solid),
+            ToggleTrigger => self.edit_cell_at(cell, |t| t.trigger = !t.trigger),
+            EditTag => self.prompt_about(cell, |t, gx, gy| {
+                (t.tag.clone(), TextInputPurpose::TileTag { gx, gy })
+            }),
+            AttachScript => self.prompt_about(cell, |t, gx, gy| {
+                (t.script.clone().unwrap_or_default(), TextInputPurpose::ScriptPath { gx, gy })
+            }),
+            EditExit => self.prompt_about(cell, |t, gx, gy| {
+                let exit = t.next_level.clone().unwrap_or_default();
+                (exit, TextInputPurpose::TileNextLevel { gx, gy })
+            }),
+
+            // ── Level ────────────────────────────────────────────────────────
+            SetSpawn => {
+                self.enter(EditorMode::PlaceSpawn(None));
+                self.say("Click on grid to place spawn. Esc to cancel.");
+            }
+            AddNamedSpawn => self.start_text_input(TextInputPurpose::NamedSpawn),
+            RenameLevel => self.start_text_input(TextInputPurpose::LevelName),
+            ResizeLevel => self.start_text_input(TextInputPurpose::ResizeLevel),
+            // Step 9.5-5: the names collider layers and masks resolve against,
+            // starting with the level's current list.
+            CollisionLayers => {
+                self.start_text_input(TextInputPurpose::CollisionLayers);
+                self.prompt_buffer = self.level.grid.collision_layers.join(", ");
+            }
+
+            // ── View ─────────────────────────────────────────────────────────
+            ShowMap => {
+                let elsewhere = matches!(
+                    self.mode,
+                    EditorMode::Script | EditorMode::Graph { .. } | EditorMode::OpenLevel
+                );
+                if elsewhere {
+                    self.mode = EditorMode::Paint(ToolKind::Paint);
+                }
+            }
+            ShowGraph => {
+                if let Some((x, y)) = self.graph_target() {
+                    self.open_graph(x, y);
+                }
+            }
+            // Scripts open only full screen. There is no script panel beside the
+            // map, by decision.
+            ShowScript => {
+                if self.script.is_empty() {
+                    self.say("No script is open. Click one in the Files panel.");
+                } else {
+                    self.mode = EditorMode::Script;
+                }
+            }
+            // Its key first shows it, then gives it the keyboard, then hides it.
+            ToggleInspector if by_key => {
+                if self.panels.is_drawn(PanelId::Inspector) && self.kit.has_focus() {
+                    self.enter_typed_text();
+                    self.kit.blur();
+                    self.panels.hide(PanelId::Inspector);
+                } else {
+                    self.panels.show(PanelId::Inspector);
+                    self.kit.focus_first_in(zone_name(PanelId::Inspector));
+                }
+            }
+            ToggleInspector => self.panels.toggle(PanelId::Inspector),
+            ToggleConsole => self.panels.toggle(PanelId::Console),
+            TogglePalette => self.panels.toggle(PanelId::Palette),
+            ToggleHierarchy => self.panels.toggle(PanelId::Hierarchy),
+            ToggleFileBrowser => self.panels.toggle(PanelId::FileBrowser),
+            ClearConsole => self.console_log.clear(),
+            ResetLayout => self.panels.reset(),
+            ToggleGrid => self.show_grid = !self.show_grid,
+            TogglePhysics => self.show_physics = !self.show_physics,
+            ResetView => {
+                let (x, y) = self.level.grid.spawn_point;
+                self.center_on(x as i32, y as i32);
+                self.level.zoom = 1.0;
+            }
+            ToggleHelp => self.show_help = !self.show_help,
+            OpenDocs => self.open_script_functions(),
+            // 7D-4 (old master plan §5.4): loads the theme again in place.
+            SetTheme(name) => self.switch_theme(&name),
+            // Takes effect with the next frame, which makes the letters again.
+            SetUiScale(choice) => self.set_ui_scale(choice),
+
+            // ── File ─────────────────────────────────────────────────────────
+            Save => {
+                self.save();
+            }
+            SaveAll => self.save_all(),
+            SaveAs => self.start_text_input(TextInputPurpose::SaveAs),
+            OpenLevel => self.start_open_level(),
+            ShowLevel(path) => {
+                self.mode = EditorMode::Paint(ToolKind::Paint);
+                self.open_level(&path);
+            }
+            NewLevel => self.start_text_input(TextInputPurpose::NewLevelName),
+            NewScript => self.start_text_input(TextInputPurpose::NewScriptName),
+            NewScene => self.start_text_input(TextInputPurpose::NewSceneName),
+            // Step 8-2 — see impl_state/tileset_import.rs.
+            ImportTileset => self.pick_and_begin_tileset_import(),
+            // Step 8-3 — see impl_state/clip_edit.rs.
+            OpenClipEditor => self.open_clip_editor(),
+            // Step 9-6 — see project_settings.rs.
+            ProjectSettings => self.open_project_settings(),
+            // The game is copied from the files, so they are saved first.
+            Export => {
+                if !self.ask_to_save(AfterSave::Export) {
+                    self.export_game();
+                }
+            }
+            Play => self.play(None),
+            // From a menu, "here" is the tile that is selected, or else the
+            // middle of what the map shows.
+            PlayFromHere => {
+                let here = if by_key { cell } else { self.selected_pos.or(self.middle_of_view()) };
+                self.play(here.map(|(x, y)| (x as f32, y as f32)));
+            }
+            CloseProject => {
+                if !self.ask_to_save(AfterSave::CloseProject) {
+                    self.pending_transition = Some(Transition::ToStart);
+                }
+            }
+        }
+    }
+
+    /// Another tool or mode. What was half done with the one before is dropped.
+    fn enter(&mut self, mode: EditorMode) {
+        self.rect_anchor = None;
+        self.line_anchor = None;
+        self.mode = mode;
+    }
+
+    /// Escape: closes the "?" page, or else drops what is half done.
+    fn cancel(&mut self) {
+        if std::mem::take(&mut self.show_help) {
+            return;
+        }
+        let busy = self.rect_anchor.is_some()
+            || self.line_anchor.is_some()
+            || matches!(self.mode, EditorMode::Select { .. } | EditorMode::Paste);
+        if busy {
+            self.enter(EditorMode::Paint(ToolKind::Paint));
+            // The button may still be down, and must not go on to paint (R215).
+            self.ignore_drag = true;
+        }
+    }
+
+    /// The tile that is selected, if there is one on this layer.
+    pub(in crate::editor) fn selected_tile(&self) -> Option<(i32, i32)> {
+        let at = self.selected_pos.filter(|_| matches!(self.mode, EditorMode::Inspect))?;
+        self.level.grid.get(at.0, at.1, self.active_layer).map(|_| at)
+    }
+
+    /// The tile whose graph the Graph tab would show: the one the Inspector is
+    /// about, if it has one.
+    pub(in crate::editor) fn graph_target(&self) -> Option<(i32, i32)> {
+        let selecting = matches!(self.mode, EditorMode::Inspect);
+        let (x, y) = if selecting { self.selected_pos } else { self.inspected_pos }?;
+        self.level.grid.get(x, y, self.active_layer)?.graph.as_ref().map(|_| (x, y))
+    }
+
+    /// The cell in the middle of what the map shows, if the level goes that far.
+    fn middle_of_view(&self) -> Option<(i32, i32)> {
+        let r = self.ui_space.rect_to_logical(self.panels.viewport().content_rect().into());
+        self.mouse_to_grid(r.x + r.w / 2.0, r.y + r.h / 2.0)
+            .filter(|(x, y)| self.level.grid.in_bounds(*x, *y))
+    }
+
+    /// Changes the tile at a cell, as one step to undo. `None` takes it away.
+    fn edit_cell(
+        &mut self,
+        (x, y): (i32, i32),
+        change: impl FnOnce(&TileRecord) -> Option<TileRecord>,
+    ) {
+        let layer = self.active_layer;
+        let Some(before) = self.level.grid.get(x, y, layer).cloned() else { return };
+        let after = change(&before);
+        self.level.change(Command::cell(x, y, layer, Some(before), after));
+    }
+    fn edit_cell_at(&mut self, cell: Option<(i32, i32)>, change: impl FnOnce(&mut TileRecord)) {
+        let Some(at) = cell else { return };
+        self.edit_cell(at, |tile| {
+            let mut tile = tile.clone();
+            change(&mut tile);
+            Some(tile)
+        });
+    }
+
+    /// Asks for a text about the tile the mouse is on, starting with what it is
+    /// now.
+    fn prompt_about(
+        &mut self,
+        cell: Option<(i32, i32)>,
+        ask: impl FnOnce(&TileRecord, i32, i32) -> (String, TextInputPurpose),
+    ) {
+        let Some((x, y)) = cell else { return };
+        let Some(tile) = self.level.grid.get(x, y, self.active_layer) else { return };
+        let (text, purpose) = ask(tile, x, y);
+        self.prompt_buffer = text;
+        self.mode = EditorMode::Prompt(purpose);
+    }
+}

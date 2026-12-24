@@ -14,7 +14,7 @@ use bristlebit_sim::math::Rect;
 
 use super::super::documents::DocId;
 use super::super::panel::{DockSide, PanelId, EDGE};
-use super::super::ui::WidgetId;
+use super::super::ui::{WidgetId, STATUS_BAR};
 use super::super::EditorState;
 
 /// Beside the name on a tab.
@@ -224,10 +224,11 @@ impl EditorState {
     }
 
     /// The status bar while a panel is dragged.
-    pub(super) fn draw_drag_hints(&mut self, painter: &mut UiPainter, bar: Rect) {
+    pub(super) fn draw_drag_hints(&mut self, painter: &mut UiPainter) {
         let Some(id) = self.panels.dragged() else { return };
         let lead = format!("Moving {}", self.panels.get(id).title);
-        let bar = self.kit_rect(super::super::ui::UiRect::new(bar.x, bar.y, bar.w, bar.h));
+        let screen = UiPainter::new(painter.surface(), self.kit_space).screen();
+        let bar = Rect::new(0.0, screen.h - STATUS_BAR, screen.w, STATUS_BAR);
         self.with_kit(painter, bar, |ui, s| {
             ui.fill(bar, s.panel);
             ui.row(bar.h, |ui| {

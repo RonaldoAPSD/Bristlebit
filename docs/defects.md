@@ -50,7 +50,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
 | R77 | S3 | Find, Select All, and multi-line undo or paste can leave the cursor off-screen | `input/script_editor.rs` | 5-6 |
-| R99 | S3 | View > API Docs opens a file that does not exist, and says nothing | `impl_state/mod.rs` | 5-6 |
 | R75 | S4 | A new glyph re-uploads the whole font texture (partly fixed) | `renderer/text.rs` | 5-6 |
 | R78 | S4 | No Page Up, Page Down or drag-select in the script editor | `input/script_editor.rs` | 5-6 |
 | R79 | S4 | The node graph ignores the editor's UI scale | `graph_ui.rs` | 5-4 |
@@ -73,7 +72,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R203 | S3 | The clip editor lists six clips at most and does not scroll, so the others cannot be opened | `ui/panels/clip_editor_panel.rs`, `max_rows` | 1-17 |
 | R213 | S4 | Importing a sheet again keeps only one of two regions that start in the same cell, such as a tree and its trunk. The importer cannot make those, only a tileset file edited by hand has them (read in the code) | `importer.rs`, `names` | 1-17 |
 | R214 | S3 | A click on the map that goes down and up within one step, as a tap on a touchpad can, paints nothing: painting only asks whether the button is still down (confirmed 2026-12-24) | `input/canvas.rs` | 1-16 |
-| R215 | S3 | Escape while drawing a rectangle drops it, but the button is still down, so moving the mouse goes on to paint single tiles (confirmed 2026-12-24) | `input/shortcuts.rs`, Escape: `ignore_drag` is not set | 1-16 |
 | R216 | S4 | Saving over a `project.palette.ron` that cannot be read asks "That name is taken ... it was not made here", which is not what is wrong. "Take theirs" then only says that it cannot be read | `questions.rs`, `ChangedOutside`; `DiskCopy::unread` | 1-17 |
 | R193 | S4 | Three tutorial pictures show the Inspector from before 1-11, and `rpg/01_project_settings.png` the settings from before 1-15. The words are up to date. They wait until the whole editor has its new look, so they are taken once | `docs/tutorials/img/`: `first/06_inspector.png`, `rpg/05_inspector_script.png`, `tactics/04_red_commander.png` | 1-17 |
 

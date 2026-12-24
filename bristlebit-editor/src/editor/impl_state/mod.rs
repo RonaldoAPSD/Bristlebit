@@ -9,9 +9,7 @@
 
 use super::commands::Command;
 use super::palette::same_paint;
-use super::panel::PanelId;
-use super::questions::AfterSave;
-use super::ui::{bresenham, transform_offset, ToolbarAction};
+use super::ui::{bresenham, transform_offset};
 use super::EditorMode;
 use super::EditorState;
 use bristlebit::engine::Transition;
@@ -238,149 +236,6 @@ impl EditorState {
         self.mode = EditorMode::Prompt(purpose);
     }
 
-    /// A fresh `Paint`/`Inspect`/`Select`/`Paste` mode transition clears
-    /// `rect_anchor`/`line_anchor` (7C-4, master plan §5.3: the rest of
-    /// what this used to reset — `select_mode`/`selecting`/`cutting`/
-    /// `pasting`/`sel_anchor` — is `EditorMode`'s job now, since replacing
-    /// the enum IS the reset). Cross-tool state (shift+drag rect works
-    /// under any `Paint` tool, not just the sticky `Rect` one), so it
-    /// can't fold into the enum itself — see `rect_anchor`'s own doc
-    /// comment on `EditorState`.
-    fn reset_paint_anchors(&mut self) {
-        self.rect_anchor = None;
-        self.line_anchor = None;
-    }
-
-    pub(super) fn dispatch_toolbar_action(&mut self, action: ToolbarAction) {
-        use super::TextInputPurpose;
-        match action {
-            ToolbarAction::SetTool(tool) => {
-                self.reset_paint_anchors();
-                self.mode = EditorMode::Paint(tool);
-            }
-            ToolbarAction::EnterInspect => {
-                self.reset_paint_anchors();
-                self.mode = EditorMode::Inspect;
-            }
-            ToolbarAction::EnterCopy => {
-                self.reset_paint_anchors();
-                self.mode = EditorMode::Select { start: None, cutting: false };
-            }
-            ToolbarAction::EnterCut => {
-                self.reset_paint_anchors();
-                self.mode = EditorMode::Select { start: None, cutting: true };
-            }
-            ToolbarAction::EnterPaste => {
-                if !self.clipboard.is_empty() {
-                    self.reset_paint_anchors();
-                    self.mode = EditorMode::Paste;
-                }
-            }
-            ToolbarAction::Undo => self.undo(),
-            ToolbarAction::Redo => self.redo(),
-            ToolbarAction::ToggleGrid => {
-                self.show_grid = !self.show_grid;
-            }
-            ToolbarAction::ToggleInspector => {
-                self.panels.toggle(PanelId::Inspector);
-            }
-            ToolbarAction::ToggleConsole => {
-                self.panels.toggle(PanelId::Console);
-            }
-            ToolbarAction::TogglePalette => {
-                self.panels.toggle(PanelId::Palette);
-            }
-            ToolbarAction::ToggleHierarchy => {
-                self.panels.toggle(PanelId::Hierarchy);
-            }
-            // Scripts open only full screen. There is no script panel beside
-            // the map, by decision.
-            ToolbarAction::ShowScript => {
-                if !self.script.is_empty() {
-                    self.mode = EditorMode::Script;
-                } else {
-                    self.save_message =
-                        Some("No script is open. Click one in the Files panel.".to_string());
-                    self.save_message_timer = 0;
-                }
-            }
-            ToolbarAction::ResetLayout => {
-                self.panels.reset();
-            }
-            ToolbarAction::ToggleFileBrowser => {
-                self.panels.toggle(PanelId::FileBrowser);
-            }
-            ToolbarAction::TogglePhysics => {
-                self.show_physics = !self.show_physics;
-            }
-            ToolbarAction::ToggleHelp => {
-                self.show_help = !self.show_help;
-            }
-            ToolbarAction::Save => {
-                self.save();
-            }
-            ToolbarAction::SaveAll => self.save_all(),
-            ToolbarAction::SaveAs => self.start_text_input(TextInputPurpose::SaveAs),
-            // The game is copied from the files, so they are saved first.
-            ToolbarAction::Export => {
-                if !self.ask_to_save(AfterSave::Export) {
-                    self.export_game();
-                }
-            }
-            // Step 8-2 — see impl_state/tileset_import.rs.
-            ToolbarAction::ImportTileset => {
-                self.pick_and_begin_tileset_import();
-            }
-            // Step 8-3 — see impl_state/clip_edit.rs.
-            ToolbarAction::OpenClipEditor => {
-                self.open_clip_editor();
-            }
-            // Step 9-6 — see project_settings.rs.
-            ToolbarAction::ProjectSettings => {
-                self.open_project_settings();
-            }
-            ToolbarAction::NewScript => {
-                self.prompt_buffer.clear();
-                self.mode = EditorMode::Prompt(TextInputPurpose::NewScriptName);
-            }
-            ToolbarAction::NewScene => {
-                self.prompt_buffer.clear();
-                self.mode = EditorMode::Prompt(TextInputPurpose::NewSceneName);
-            }
-            ToolbarAction::Play => self.play(None),
-            ToolbarAction::OpenDocs => {
-                #[cfg(target_os = "windows")]
-                {
-                    let _ = std::process::Command::new("cmd")
-                        .args(["/C", "start", "index.html"])
-                        .spawn();
-                }
-                #[cfg(target_os = "macos")]
-                {
-                    let _ = std::process::Command::new("open").arg("index.html").spawn();
-                }
-                #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-                {
-                    let _ = std::process::Command::new("xdg-open").arg("index.html").spawn();
-                }
-                self.save_message = Some("Opening documentation...".to_string());
-                self.save_message_timer = 0;
-            }
-            ToolbarAction::SetLayer(l) => {
-                self.active_layer = l;
-                let name = match l {
-                    0 => "Background",
-                    1 => "Main",
-                    2 => "Foreground",
-                    _ => "Unknown",
-                };
-                self.save_message = Some(format!("LAYER: {}", name));
-                self.save_message_timer = 0;
-            }
-            _ => {}
-        }
-    }
-
     /// Plays the level in front, as it is on the screen, from `start` or from
     /// the player's own spawn. The other open files go along when the game
     /// asks for them (`files_to_play`).
@@ -411,6 +266,11 @@ impl EditorState {
 // `export.rs`'s own header comment for why (Phase 7 Part 1f, this file's
 // 600-line budget).
 mod export;
+
+/// Carrying out what a menu, a tab or a key asks for.
+mod actions;
+pub(super) use actions::By;
+mod script_functions;
 
 // The canvas viewport seam (`mouse_to_grid`/`center_on`/`clamp_scroll`)
 // lives in its own file too (7D-3 checkpoint 7, master plan §5.4) — see

@@ -6,7 +6,7 @@
 // bottom leave is the map's.
 
 use super::{DockSide, PanelId, PanelManager, Place};
-use crate::editor::ui::{ChromeMetrics, UiRect};
+use crate::editor::ui::{UiRect, STATUS_BAR, TOP_BARS};
 use bristlebit::kit::style::{BAR, GAP};
 use bristlebit_sim::math::Rect;
 
@@ -88,18 +88,12 @@ pub(super) fn between(value: f32, least: f32, most: f32) -> f32 {
 impl PanelManager {
     /// Works out every rect for a window of this many points. `unit` is how many
     /// points one kit unit is. Called every frame before drawing.
-    pub fn apply_layout(
-        &mut self,
-        screen_w: f32,
-        screen_h: f32,
-        metrics: &ChromeMetrics,
-        unit: f32,
-    ) {
+    pub fn apply_layout(&mut self, screen_w: f32, screen_h: f32, unit: f32) {
         self.screen_size_pt = (screen_w, screen_h);
         self.unit = unit;
-        // Between the menu bar and the status bar, which are still in points.
-        let top = (metrics.chrome_top() / unit).round() + GAP;
-        let bottom = (metrics.chrome_bottom(screen_h) / unit).round() - GAP;
+        // Between the bars.
+        let top = TOP_BARS + GAP;
+        let bottom = (screen_h / unit).round() - STATUS_BAR - GAP;
         let area = Rect::new(
             GAP,
             top,

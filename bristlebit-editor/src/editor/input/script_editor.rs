@@ -297,9 +297,7 @@ impl EditorState {
         // draw the previous frame) is what the hit-test here is computed from:
         // no more independent `gutter_w = 4` literal, and no more a
         // hscroll-blind column formula.
-        let metrics = super::super::ui::ChromeMetrics::from_theme(&self.theme);
-        let (sw, sh) = self.ui_space.screen_pt();
-        let content = metrics.script_fullscreen_rect(sw, sh);
+        let content = self.script_rect();
         let has_error = self.script_error().is_some();
         let layout = super::super::ui::ScriptLayout::compute(
             &self.theme,

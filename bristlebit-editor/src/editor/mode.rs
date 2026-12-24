@@ -135,46 +135,12 @@ pub enum EditorMode {
     /// Step 9-6: File > Project Settings. State lives in
     /// `EditorState::project_settings`, same reasoning as `TilesetImport`.
     ProjectSettings,
+    /// Step 1-16: File > Open Level (`open_level.rs`).
+    OpenLevel,
 }
 
 impl Default for EditorMode {
     fn default() -> Self {
         EditorMode::Paint(ToolKind::Paint)
-    }
-}
-
-impl EditorMode {
-    /// The top-right toolbar indicator's text — was a `match` on the
-    /// separate `active_tool: ToolKind` field, which only ever covered
-    /// `Paint`'s four sub-tools plus the four modes that used to be
-    /// `ToolKind` values too (`Select`/`Copy`/`Cut`/`Paste`). The other
-    /// modes below were never reflected here before (`active_tool` simply
-    /// kept whatever value it last had while one of them was active) —
-    /// showing their own label instead is a small, arguably clearer
-    /// change now that there's one field to ask, not a deliberate
-    /// redesign of this indicator.
-    pub(super) fn toolbar_label(&self) -> &'static str {
-        match self {
-            EditorMode::Paint(ToolKind::Paint) => "Paint ",
-            EditorMode::Paint(ToolKind::Rect) => "Rect  ",
-            EditorMode::Paint(ToolKind::Line) => "Line  ",
-            EditorMode::Paint(ToolKind::Fill) => "Fill  ",
-            EditorMode::Inspect => "Select",
-            EditorMode::Select { cutting: false, .. } => "Copy  ",
-            EditorMode::Select { cutting: true, .. } => "Cut   ",
-            EditorMode::Paste => "Paste ",
-            EditorMode::PlaceSpawn(_) => "Spawn ",
-            EditorMode::Script => "Script",
-            EditorMode::Graph { .. } => "Graph ",
-            EditorMode::PaletteEditor => "Palette",
-            EditorMode::PaletteSearch => "Search",
-            EditorMode::ColorPicker { .. } => "Color ",
-            EditorMode::Prompt(_) => "Prompt",
-            EditorMode::Question(_) => "Ask   ",
-            EditorMode::ContextMenu(_) => "Menu  ",
-            EditorMode::TilesetImport => "Import",
-            EditorMode::ClipEditor => "Clips ",
-            EditorMode::ProjectSettings => "Project",
-        }
     }
 }

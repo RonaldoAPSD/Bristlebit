@@ -48,6 +48,8 @@ pub struct Style {
     pub on_accent: Color,
     pub danger: Color,
     pub good: Color,
+    /// A brighter green, for what starts the game: Play, the player, spawns.
+    pub start: Color,
 }
 
 impl Default for Style {
@@ -64,6 +66,7 @@ impl Default for Style {
             on_accent: Color::Rgb(20, 23, 28),
             danger: Color::Rgb(224, 97, 107),
             good: Color::Rgb(96, 206, 125),
+            start: Color::Rgb(85, 232, 106),
         }
     }
 }
@@ -85,6 +88,7 @@ impl Style {
             on_accent: get(PaletteRole::InputBg, d.on_accent),
             danger: get(PaletteRole::Danger, d.danger),
             good: get(PaletteRole::Good, d.good),
+            start: d.start,
         }
     }
 }

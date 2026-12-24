@@ -46,7 +46,7 @@ use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::{DisplayScale, NullRenderer, ScreenMapping, CELL_H, CELL_W};
 use bristlebit::sim::Devices;
 use bristlebit_editor::editor::ui::{
-    menu_entries, theme_menu_entries, InspectorField, MenuEntry, MenuKind, ToolbarAction, WidgetId,
+    menu_entries, InspectorField, MenuKind, Page, ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::EditorState;
 
@@ -397,6 +397,15 @@ impl EditorHarness {
         self.end_frame();
     }
 
+    /// The user goes to another window while `press_key` holds a key: the
+    /// system lets go of it.
+    pub fn leave_window(&mut self, held: Key) {
+        self.begin_frame();
+        self.input.handle_leaving();
+        self.input.handle_released(held);
+        self.end_frame();
+    }
+
     /// A tap of `key`: press (one frame), release (one frame) — see
     /// `click`'s own doc comment for why press and release are separate
     /// frames.
@@ -467,10 +476,9 @@ pub fn click_menu_item(
     kind: MenuKind,
     pred: impl Fn(&ToolbarAction) -> bool,
 ) {
-    let entries = menu_entries(kind);
-    let idx = entries
+    let idx = menu_entries(kind, h.state.available_themes())
         .iter()
-        .position(|e| matches!(e, MenuEntry::Item { action, .. } if pred(action)))
+        .position(|line| pred(&line.action))
         .expect("no entry in this menu matches the requested action");
     let rect = h
         .state
@@ -480,26 +488,25 @@ pub fn click_menu_item(
     // 7D-3 checkpoint 7: points -> logical, same as `open_menu` above.
     let k = h.state.ui_space().pt_to_logical();
     h.click((rect.x + 1.0) * k, (rect.y + 1.0) * k);
+    // Chosen while drawing, done in the next step.
+    h.frame();
 }
 
-/// `click_menu_item`'s counterpart for `MenuKind::Theme` (7D-4, master plan
-/// §5.4): that menu's entries come from `EditorState::available_themes` at
-/// runtime (`theme_menu_entries`), not `menu_entries`'s fixed per-kind
-/// list, so `click_menu_item`'s own lookup can't find them.
+/// The same for a line of the Theme menu, by what it says.
 pub fn click_theme_menu_item(h: &mut EditorHarness, name: &str) {
-    let entries = theme_menu_entries(h.state.available_themes());
-    let idx = entries
-        .iter()
-        .position(|e| matches!(e, MenuEntry::DynamicItem { label, .. } if label == name))
-        .unwrap_or_else(|| panic!("no theme menu entry named {name:?}"));
-    let rect = h
-        .state
-        .ui_frame()
-        .rect_of(WidgetId::MenuItem(MenuKind::Theme, idx))
-        .expect("theme dropdown item not found in the last render pass");
-    // 7D-3 checkpoint 7: points -> logical, same as `open_menu` above.
+    let lines = menu_entries(MenuKind::Theme, h.state.available_themes());
+    let line = lines.iter().find(|line| line.label == name);
+    let action =
+        line.unwrap_or_else(|| panic!("no theme menu entry named {name:?}")).action.clone();
+    click_menu_item(h, MenuKind::Theme, |a| *a == action);
+}
+
+/// Clicks one of the page tabs at the top right.
+pub fn click_page(h: &mut EditorHarness, page: Page) {
+    let rect = h.state.ui_frame().rect_of(WidgetId::PageTab(page)).expect("the tab is shown");
     let k = h.state.ui_space().pt_to_logical();
     h.click((rect.x + 1.0) * k, (rect.y + 1.0) * k);
+    h.frame();
 }
 
 /// Brings `id` to the front of its own dock side by clicking its tab (Files

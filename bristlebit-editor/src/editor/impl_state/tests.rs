@@ -320,7 +320,7 @@ fn redo_stack_clears_after_a_new_edit() {
 
 #[test]
 fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
-    use crate::editor::ui::{ChromeMetrics, ScriptLayout};
+    use crate::editor::ui::ScriptLayout;
 
     let mut editor = EditorState::new("unused.level");
     editor.script.open(crate::editor::documents::ScriptDoc::blank());
@@ -338,8 +338,7 @@ fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
     // coordinates now, not raw cells (7D-3, master plan §5.4, checkpoint
     // 5) — the SAME `ScriptLayout` `handle_script_mode_input` itself
     // computes from the window's size.
-    let metrics = ChromeMetrics::from_theme(&editor.theme);
-    let content = metrics.script_fullscreen_rect(640.0, 384.0);
+    let content = editor.script_rect();
     let layout =
         ScriptLayout::compute(&editor.theme, editor.code_font.as_mut(), content, 1, false, false);
     mouse.pixel_x = layout.line_x + 5.0 * layout.char_w;

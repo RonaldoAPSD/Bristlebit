@@ -11,7 +11,7 @@ use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
 use bristlebit_sim::math::Rect;
 
 use super::super::panel::PanelId;
-use super::super::ui::UiRect;
+use super::super::ui::{UiRect, STATUS_BAR, TOP_BARS};
 use super::super::{EditorMode, EditorState};
 
 const KIT_PANELS: [PanelId; 1] = [PanelId::Inspector];
@@ -44,7 +44,7 @@ impl EditorState {
         let k = self.kit_unit();
         Rect::new(r.x / k, r.y / k, r.w / k, r.h / k)
     }
-    pub(super) fn to_ui_rect(&self, r: Rect) -> UiRect {
+    pub(in crate::editor) fn to_ui_rect(&self, r: Rect) -> UiRect {
         let k = self.kit_unit();
         UiRect::new(r.x * k, r.y * k, r.w * k, r.h * k)
     }
@@ -52,14 +52,15 @@ impl EditorState {
     /// Whether the kit's parts can be used: not while a menu or a dialog is
     /// open over them.
     pub(in crate::editor) fn kit_is_live(&self) -> bool {
-        self.active_menu.is_none()
-            && matches!(
-                self.mode,
-                EditorMode::Paint(_)
-                    | EditorMode::Inspect
-                    | EditorMode::Select { .. }
-                    | EditorMode::Paste
-            )
+        matches!(
+            self.mode,
+            EditorMode::Paint(_)
+                | EditorMode::Inspect
+                | EditorMode::Select { .. }
+                | EditorMode::Paste
+                | EditorMode::Script
+                | EditorMode::OpenLevel
+        )
     }
 
     /// The panel made of the kit that is on top at this place, in points. The
@@ -68,11 +69,22 @@ impl EditorState {
         self.panels.panel_at(px, py).filter(|id| KIT_PANELS.contains(id))
     }
 
+    /// Whether the mouse is on the title bar, the menus or the status bar.
+    pub(in crate::editor) fn is_on_bars(&self, mouse: &MouseState) -> bool {
+        let (_, y) = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        let (_, high) = self.kit_space.screen_pt();
+        mouse.in_bounds && (y < TOP_BARS || y >= high - STATUS_BAR)
+    }
+
     pub(super) fn begin_kit(&mut self, mouse: &MouseState) {
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
         let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_moving();
-        self.kit_mouse_in = self.kit_panel_at(px, py).filter(|_| free);
-        self.kit.begin(self.kit_mouse_in.is_some());
+        let window = matches!(self.mode, EditorMode::OpenLevel);
+        let on_bars = self.is_on_bars(mouse);
+        let on_map_page = !window && !on_bars && !matches!(self.mode, EditorMode::Script);
+        self.kit_mouse_on_bars = free && on_bars && !window;
+        self.kit_mouse_in = self.kit_panel_at(px, py).filter(|_| free && on_map_page);
+        self.kit.begin(self.kit_mouse_in.is_some() || self.kit_mouse_on_bars || free && window);
     }
     /// Before the inside of a panel is placed: its parts get the mouse only if
     /// no other panel lies over them, and Tab goes round inside it.

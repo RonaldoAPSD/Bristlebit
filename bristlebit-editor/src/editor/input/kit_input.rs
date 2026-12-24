@@ -10,7 +10,7 @@ use bristlebit::mouse::MouseState;
 
 use super::super::panel::PanelId;
 use super::super::ui::WidgetId;
-use super::super::EditorState;
+use super::super::{EditorMode, EditorState};
 
 /// The keys that move about in the kit and press its parts.
 const MOVES: [Key; 9] = [
@@ -36,6 +36,13 @@ impl EditorState {
     ) -> bool {
         if !self.kit_is_live() {
             return false;
+        }
+        self.watch_alt(input, mouse);
+        if self.show_help && mouse.in_bounds && mouse.left_just_pressed() {
+            // It covers the map and the panels, so nothing under it is pressed.
+            self.show_help = false;
+            self.ignore_drag = true;
+            return true;
         }
         let typing = self.kit.takes_text();
         self.kit.waiting.gather(input, mouse, self.kit_space, typing, step);
@@ -63,10 +70,15 @@ impl EditorState {
                 self.ignore_drag = true;
                 return true;
             }
+            let on = on.filter(|_| !matches!(self.mode, EditorMode::Script));
             if on != Some(PanelId::Inspector) {
                 // Before anything else happens: this press may select another
                 // tile.
                 self.enter_typed_text();
+            }
+            if self.is_on_bars(mouse) {
+                self.ignore_drag = true;
+                return true;
             }
             return on.is_some() && typing;
         }

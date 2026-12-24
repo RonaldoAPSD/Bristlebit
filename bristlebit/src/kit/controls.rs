@@ -178,7 +178,11 @@ impl Ui<'_, '_> {
         } else if r.hover {
             self.fill(rect, s.back);
         }
-        let color = if on { s.on_accent } else { s.text };
+        let color = match (on, self.is_enabled()) {
+            (true, _) => s.on_accent,
+            (_, true) => s.text,
+            _ => s.dim,
+        };
         self.text(Rect::new(rect.x + PAD, rect.y, w - PAD, h), &text, color);
         if r.focused {
             self.ring_inside(rect);

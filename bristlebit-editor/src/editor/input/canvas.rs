@@ -59,11 +59,11 @@ impl EditorState {
 
         match std::mem::take(&mut self.mode) {
             EditorMode::Paste => {
-                self.handle_paste_input(input, mouse);
+                self.handle_paste_input(mouse);
                 return;
             }
             EditorMode::Select { start, cutting } => {
-                self.handle_select_input(start, cutting, input, mouse);
+                self.handle_select_input(start, cutting, mouse);
                 return;
             }
             mode @ (EditorMode::Paint(_) | EditorMode::Inspect) => {
@@ -368,30 +368,10 @@ impl EditorState {
 
     /// Was the `self.pasting` branch of `handle_canvas_input` — see that
     /// function's own doc comment (7C-4, master plan §5.3).
-    fn handle_paste_input(
-        &mut self,
-        input: &bristlebit::input::InputManager,
-        mouse: &bristlebit::mouse::MouseState,
-    ) {
+    fn handle_paste_input(&mut self, mouse: &bristlebit::mouse::MouseState) {
         self.mode = EditorMode::Paste;
         if self.ignore_drag {
             return;
-        }
-        if input.just_pressed(Key::Escape) {
-            self.mode = EditorMode::Paint(ToolKind::Paint);
-            return;
-        }
-        if input.just_pressed(Key::H) {
-            self.paste_flip_x = !self.paste_flip_x;
-        }
-        if input.just_pressed(Key::LeftBracket) {
-            self.paste_rotate = (self.paste_rotate + 3) % 4;
-        }
-        if input.just_pressed(Key::RightBracket) {
-            self.paste_rotate = (self.paste_rotate + 1) % 4;
-        }
-        if input.just_pressed(Key::J) {
-            self.paste_flip_y = !self.paste_flip_y;
         }
         if mouse.left_just_pressed() {
             if let Some(cursor) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
@@ -410,15 +390,9 @@ impl EditorState {
         &mut self,
         mut start: Option<(i32, i32)>,
         cutting: bool,
-        input: &bristlebit::input::InputManager,
         mouse: &bristlebit::mouse::MouseState,
     ) {
         self.mode = EditorMode::Select { start, cutting };
-
-        if input.just_pressed(Key::Escape) {
-            self.mode = EditorMode::Paint(ToolKind::Paint);
-            return;
-        }
 
         if self.ignore_drag {
             return;

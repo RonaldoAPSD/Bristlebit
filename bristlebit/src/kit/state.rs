@@ -105,6 +105,8 @@ pub struct KitState {
     pub(super) popup: Option<(Id, usize)>,
     pub(super) popup_scroll: f32,
     popup_seen: bool,
+    /// Where the rows of the open list are, in the frame drawn last.
+    pub(super) popup_rows: Vec<Rect>,
     pub(super) folded: BTreeMap<Id, bool>,
     pub(super) scroll: BTreeMap<Id, f32>,
     /// Heights of scrolled contents, from the last frame.
@@ -136,6 +138,7 @@ impl KitState {
         self.stops_before = std::mem::take(&mut self.stops);
         self.covers_before = std::mem::take(&mut self.covers);
         self.popup_seen = false;
+        self.popup_rows.clear();
         self.on_button = std::mem::take(&mut self.button_focused);
         self.pointing &= self.input.down;
         self.name_letters = None;
@@ -222,6 +225,18 @@ impl KitState {
     }
     pub fn popup_is_open(&self) -> bool {
         self.popup.is_some()
+    }
+    /// Which part has its list or menu open.
+    pub fn popup_of(&self) -> Option<Id> {
+        self.popup.map(|(of, _)| of)
+    }
+    /// Which row of the open list is marked.
+    pub fn popup_at(&self) -> Option<usize> {
+        self.popup.map(|(_, at)| at)
+    }
+    /// Where the rows of the open list are.
+    pub fn popup_rows(&self) -> &[Rect] {
+        &self.popup_rows
     }
     /// The text being typed. For a host that is about to stop showing the
     /// field, and wants to keep what was typed.

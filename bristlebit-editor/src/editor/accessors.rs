@@ -44,11 +44,9 @@ impl EditorState {
         self.active_menu
     }
 
-    /// Which row of the currently-open dropdown was actually drawn with
-    /// the hovered highlight on the last real draw (R89, §3 in the master
-    /// plan) — `None` if no menu is open, or the mouse isn't over any row.
+    /// Which row of the open menu is marked, as it was drawn last (R89).
     pub fn hovered_menu_item(&self) -> Option<usize> {
-        self.menu_hover_item
+        self.kit.popup_at().filter(|_| self.active_menu.is_some())
     }
 
     // `theme()`/`available_themes()` moved to `theme_loader.rs` (7D-4,
@@ -240,6 +238,8 @@ impl EditorState {
         let script_check_due = matches!(self.mode, EditorMode::Script)
             && self.script.idle_timer <= super::input::script_editor::SCRIPT_IDLE_CHECK_FRAMES;
         self.save_message.is_some()
+            || self.asked.is_some()
+            || self.pending_transition.is_some()
             || self.level.scroll != self.level.target_scroll
             || matches!(self.mode, EditorMode::ClipEditor)
             || self.asset_drag.is_some()

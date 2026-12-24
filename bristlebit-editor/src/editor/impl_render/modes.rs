@@ -5,10 +5,11 @@
 // behavioral change from the split.
 
 use bristlebit::renderer::color::Color;
-use bristlebit::renderer::DrawSurface;
+use bristlebit::renderer::{DrawSurface, UiPainter};
+use bristlebit_sim::math::Rect;
 
 use super::super::graph_ui;
-use super::super::ui;
+use super::super::ui::{self, STATUS_BAR, TOP_BARS};
 use super::super::EditorState;
 
 // ── Graph editor rendering ────────────────────────────────────────────────────
@@ -106,68 +107,18 @@ impl EditorState {
 }
 
 impl EditorState {
-    /// Points-based, themed fullscreen chrome (7D-3 checkpoint 5, master
-    /// plan §5.4) — was raw `renderer.draw_str` at literal `Color::Cyan`/
-    /// `Color::DarkBlue`, entirely untethered from the active theme (the
-    /// one surface in this editor that stayed that way through every
-    /// earlier theming step). `bar_h` matches every other chrome bar
-    /// (`metrics.bar_h`, itself `theme.metrics.row_h`), so the fullscreen
-    /// script editor's own title/status bars are the same height as the
-    /// map page's title/menu/status bars, not an independent size.
+    /// A script, between the bars. Its inside keeps the old look until step 1-17.
     pub(super) fn render_script_mode(
         &mut self,
         renderer: &mut dyn DrawSurface,
-        metrics: &ui::ChromeMetrics,
+        mouse: &bristlebit::mouse::MouseState,
     ) {
-        use bristlebit::renderer::UiPainter;
-        use bristlebit::theme::PaletteRole;
-        use bristlebit_sim::math::{Rect, Vec2};
-
-        // 7D-3 checkpoint 7 (master plan §5.4): one `UiPainter` for this
-        // fullscreen mode too — see `impl_render/mod.rs`'s own `draw()` for
-        // why every chrome draw call needs one now. `sw`/`sh` come from
-        // `painter.space().screen_pt()` (POINTS), not
-        // `renderer.pixel_width()/height()`'s raw LOGICAL size — this
-        // fullscreen chrome sizes itself in points (`metrics.bar_h`,
-        // `script_fullscreen_rect`), so it must measure the screen in
-        // points too, same reasoning `impl_render/mod.rs`'s own
-        // `screen_pt_w`/`screen_pt_h` documents.
         let mut painter = UiPainter::new(renderer, self.ui_space);
-        let (sw, sh) = painter.space().screen_pt();
-        let bar_h = metrics.bar_h;
-        let text_px = self.theme.font_sizes.body;
-        let accent = self.theme.role_color(PaletteRole::Accent);
-        let panel_bg = self.theme.role_color(PaletteRole::PanelBg);
-        let text_fg = self.theme.role_color(PaletteRole::TextPrimary);
-
-        // Title bar
-        let title = match &self.script.name {
-            Some(p) => format!(
-                " SCRIPT EDITOR — {}{}   Esc=back  Ctrl+S=save",
-                p,
-                if self.script.is_unsaved() { "*" } else { "" }
-            ),
-            None => " SCRIPT EDITOR — (no file) ".to_string(),
-        };
-        let title_rect = Rect::new(0.0, 0.0, sw, bar_h);
-        painter.fill(title_rect, accent);
-        painter.clip(Some(title_rect));
-        let title_baseline = painter.ascent(self.font.as_ref(), text_px);
-        painter.text(
-            self.font.as_mut(),
-            &title,
-            Vec2::new(0.0, title_baseline),
-            text_px,
-            Color::Black,
-        );
-        painter.clip(None);
-
-        // Editor area — `script_error`'s message is copied to an owned
-        // `String` (not `self.script_error()`'s own borrowed `&str`) so it
-        // doesn't keep `self` borrowed across the `self.code_font.as_mut()`
-        // mutable borrow this same call also needs.
+        // Copied, because drawing needs `code_font` to itself.
         let script_error = self.script_error().map(|(line, msg)| (line, msg.to_string()));
         let script_selection = self.script_selection();
+        let area = self.script_rect();
+        self.begin_kit(mouse);
         ui::draw_script_editor(
             &mut painter,
             self.code_font.as_mut(),
@@ -178,26 +129,22 @@ impl EditorState {
             self.script.scroll,
             self.script.hscroll,
             self.script.is_unsaved(),
-            metrics.script_fullscreen_rect(sw, sh),
+            area,
             script_error.as_ref().map(|(line, msg)| (*line, msg.as_str())),
             script_selection,
             self.script_find_active.then_some(self.script_find_query.as_str()),
         );
-
-        // Status bar
-        let status =
-            format!(" Line: {:<4} Col: {:<4} ", self.script.cursor.1 + 1, self.script.cursor.0 + 1);
-        let status_rect = Rect::new(0.0, sh - bar_h, sw, bar_h);
-        painter.fill(status_rect, panel_bg);
-        painter.clip(Some(status_rect));
-        let status_baseline = status_rect.y + painter.ascent(self.font.as_ref(), text_px);
-        painter.text(
-            self.font.as_mut(),
-            &status,
-            Vec2::new(0.0, status_baseline),
-            text_px,
-            text_fg,
-        );
         painter.clip(None);
+        self.draw_top_bars(&mut painter);
+        self.draw_status_bar(&mut painter, mouse);
+        self.finish_kit(&mut painter);
+    }
+
+    /// Where a script is drawn: everything between the bars. In points.
+    pub fn script_rect(&self) -> Rect {
+        let (w, h) = self.ui_space.screen_pt();
+        let unit = self.kit_unit();
+        let (top, bottom) = (TOP_BARS * unit, STATUS_BAR * unit);
+        Rect::new(0.0, top, w, (h - top - bottom).max(0.0))
     }
 }

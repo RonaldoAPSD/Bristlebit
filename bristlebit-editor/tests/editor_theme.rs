@@ -11,7 +11,7 @@ use bristlebit::renderer::DisplayScale;
 use bristlebit::theme::SliceRole;
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
-use bristlebit_editor::editor::ui::{theme_menu_entries, MenuEntry, MenuKind, WidgetId};
+use bristlebit_editor::editor::ui::{menu_entries, MenuKind, WidgetId};
 use bristlebit_editor::editor::EditorState;
 use common::{
     click_theme_menu_item, ensure_workspace_root_cwd, open_menu, select_dock_tab, EditorHarness,
@@ -63,19 +63,15 @@ fn available_themes_is_never_empty_and_includes_the_shipped_bristle_clean_theme(
 fn the_theme_menu_lists_one_entry_per_available_theme() {
     let h = EditorHarness::new();
     let available = h.state.available_themes();
-    let entries = theme_menu_entries(available);
+    let entries = menu_entries(MenuKind::Theme, available);
 
     // 7D-3 checkpoint 7 (master plan §5.4): the theme list is followed by a
-    // separator and the UI Scale picker (`UiScaleChoice::ALL`), not just
-    // one entry per theme.
-    assert_eq!(entries.len(), available.len() + 1 + UiScaleChoice::ALL.len());
+    // line and the UI Scale picker (`UiScaleChoice::ALL`), not just one entry
+    // per theme. The line belongs to the entry above it since step 1-16.
+    assert_eq!(entries.len(), available.len() + UiScaleChoice::ALL.len());
+    assert_eq!(entries.iter().position(|e| e.ends_group), Some(available.len() - 1));
     for name in available {
-        assert!(
-            entries
-                .iter()
-                .any(|e| matches!(e, MenuEntry::DynamicItem { label, .. } if label == name)),
-            "theme menu must list {name:?}"
-        );
+        assert!(entries.iter().any(|e| e.label == *name), "theme menu must list {name:?}");
     }
 }
 

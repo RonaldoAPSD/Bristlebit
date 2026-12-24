@@ -201,6 +201,7 @@ impl Ui<'_, '_> {
         }
         scroll = scroll.clamp(0.0, most).round();
         let row = |n: usize| Rect::new(body.x, body.y + tops[n] - scroll, body.w, form.row);
+        self.state.popup_rows = (0..count).map(row).collect();
         let over = mouse.filter(|m| contains(body, *m));
         let over = over.and_then(|m| (0..count).find(|n| contains(row(*n), m)));
         let mouse_moved = self.mouse_moved();
@@ -268,8 +269,14 @@ impl Ui<'_, '_> {
     /// Opens or closes the list of a part that was pressed. Also by Alt-free
     /// keys: Enter, Space and Down.
     fn opens(&mut self, id: Id, rect: Rect, at: usize) -> Response {
+        let was_pressed = self.state.input.pressed;
         let mut r = self.touch(id, rect, true);
         let open = self.popup_open(id);
+        if open && r.held && was_pressed && !self.state.input.pressed {
+            // A second press on the part closes its list again.
+            self.state.popup = None;
+            self.state.pointing = self.state.input.down;
+        }
         let mut press = r.held && self.state.active == Some(id) && !open && !self.state.pointing;
         if r.focused && !open {
             let input = &mut self.state.input;

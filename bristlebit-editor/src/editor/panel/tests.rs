@@ -4,18 +4,14 @@
 
 use super::arrange::between;
 use super::*;
-use crate::editor::ui::ChromeMetrics;
 
 /// A window as big as the pictures: 1440 by 900 kit units, at the usual scale of
 /// two of them to a point.
 const PICTURE: (f32, f32) = (720.0, 450.0);
 const UNIT: f32 = 0.5;
 
-fn metrics() -> ChromeMetrics {
-    ChromeMetrics { bar_h: 20.0, row_h: 20.0, border: 6.0, padding: 6.0 }
-}
 fn lay_out(pm: &mut PanelManager, (w, h): (f32, f32)) {
-    pm.apply_layout(w, h, &metrics(), UNIT);
+    pm.apply_layout(w, h, UNIT);
 }
 fn standard() -> PanelManager {
     let mut pm = PanelManager::new();
@@ -72,8 +68,8 @@ fn assert_fills_the_window(pm: &PanelManager, case: &str) {
 fn the_standard_layout_is_the_one_in_the_pictures() {
     let pm = standard();
     // docs/ui/01-map.png, from the left edge of the window: 8, 272 wide, 8, the
-    // map, 8, 344 wide, 8. The bars above are 20 units higher until 1-16.
-    let (top, bottom) = (88.0, 852.0);
+    // map, 8, 344 wide, 8.
+    let (top, bottom) = (68.0, 862.0);
     let (x, y, w, _) = units(&pm, PanelId::Hierarchy);
     assert_eq!((x, y, w), (8.0, top, 272.0));
     let (x, y, w, h) = units(&pm, PanelId::Palette);
@@ -159,7 +155,7 @@ fn a_panel_dropped_away_from_every_box_floats_there() {
     assert!(pm.is_drawn(PanelId::Palette));
     assert_eq!(pm.panel_at(700.0 * UNIT, 250.0 * UNIT), Some(PanelId::Palette));
     // The Hierarchy has its side to itself now.
-    assert_eq!(units(&pm, PanelId::Hierarchy).3, 852.0 - 88.0);
+    assert_eq!(units(&pm, PanelId::Hierarchy).3, 862.0 - 68.0);
 }
 
 #[test]
@@ -194,7 +190,7 @@ fn a_shrunk_panel_leaves_its_space_and_comes_back_in_front() {
     assert_eq!(pm.shrunk_at(DockSide::Left), [PanelId::Palette]);
     // The strip is 34 wide, then 8, then the Hierarchy with all of the side.
     let (x, _, w, h) = units(&pm, PanelId::Hierarchy);
-    assert_eq!((x, w, h), (50.0, 272.0, 764.0));
+    assert_eq!((x, w, h), (50.0, 272.0, 794.0));
     assert_fills_the_window(&pm, "one shrunk");
 
     // Both, as in docs/ui/30-moving-panels.png: the map starts at 50.
@@ -265,7 +261,7 @@ fn a_gap_follows_the_mouse_and_leaves_both_sides_usable() {
         (units(&pm, PanelId::Hierarchy), units(&pm, PanelId::Viewport))
     };
     assert_eq!(pull(Gap::Left, (40.0, 0.0)).0 .2, 312.0);
-    assert_eq!(pull(Gap::Bottom, (0.0, -30.0)).1 .3, 764.0 - 240.0 - 30.0 - 8.0);
+    assert_eq!(pull(Gap::Bottom, (0.0, -30.0)).1 .3, 794.0 - 240.0 - 30.0 - 8.0);
     let before = pull(Gap::LeftSplit, (0.0, 0.0)).0 .3;
     assert!((pull(Gap::LeftSplit, (0.0, 25.0)).0 .3 - before - 25.0).abs() <= 1.0);
     for far in [-9000.0, 9000.0] {
@@ -285,7 +281,7 @@ fn a_floating_panel_is_never_left_outside_the_window() {
     drag(&mut pm, PanelId::Hierarchy, (1000.0, 300.0));
     lay_out(&mut pm, (360.0, 225.0));
     let r = pm.get(PanelId::Hierarchy).rect;
-    assert!(r.right() <= 360.0 && r.bottom() <= 225.0 - 20.0, "{r:?}");
+    assert!(r.right() <= 360.0 && r.bottom() <= 225.0 - 15.0, "{r:?}");
     // And back where it was in a bigger one.
     let small = r.x;
     lay_out(&mut pm, PICTURE);

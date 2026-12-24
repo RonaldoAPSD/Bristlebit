@@ -2,6 +2,7 @@
 
 use super::commands::Command;
 use super::documents::DocId;
+use super::impl_state::By;
 use super::panel::PanelId;
 use super::ui::ToolKind;
 use super::{EditorMode, EditorState};
@@ -32,6 +33,12 @@ impl EditorState {
         self.anim_time = (self.anim_time + delta_time.max(0.0)) % 3600.0;
         if matches!(self.mode, EditorMode::ClipEditor) {
             self.clip.tick(delta_time);
+        }
+
+        // What was chosen in a menu or on a tab, in the frame drawn last.
+        if let Some(action) = self.asked.take() {
+            self.run_action(action, By::Click);
+            self.ignore_drag = true;
         }
 
         // ── Ignore drag state ─────────────────────────────────────────────────
@@ -137,7 +144,21 @@ impl EditorState {
                 // the one frame `open_script` set it, then silently
                 // reverted on every frame after, invisible at 60fps.
                 self.mode = EditorMode::Script;
+                if self.kit_input(input, mouse, delta_time) {
+                    return;
+                }
                 self.handle_script_mode_input(input, mouse);
+                return;
+            }
+            EditorMode::OpenLevel => {
+                self.mode = EditorMode::OpenLevel;
+                let enter = input.just_pressed(bristlebit::input::Key::Enter);
+                let escape = input.just_pressed(bristlebit::input::Key::Escape);
+                self.update_open_level(enter, escape);
+                if escape {
+                    return;
+                }
+                self.kit_input(input, mouse, delta_time);
                 return;
             }
             EditorMode::PlaceSpawn(named) => {
@@ -190,7 +211,7 @@ impl EditorState {
     /// Files and the Console belong to neither.
     fn note_what_was_clicked(&mut self, mouse: &bristlebit::mouse::MouseState) {
         let pressed = mouse.left_just_pressed() || mouse.right_just_pressed();
-        if !pressed || !mouse.in_bounds || self.active_menu.is_some() {
+        if !pressed || !mouse.in_bounds {
             return;
         }
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);

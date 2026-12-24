@@ -8,9 +8,9 @@ mod common;
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::panel::PanelId;
-use bristlebit_editor::editor::ui::{ChromeMetrics, MenuKind, ScriptLayout, ToolbarAction};
+use bristlebit_editor::editor::ui::{Page, ScriptLayout};
 use bristlebit_editor::editor::EditorMode;
-use common::{click_menu_item, open_menu, select_dock_tab, EditorHarness};
+use common::{click_page, select_dock_tab, EditorHarness};
 
 /// Opens `content` as `<dir>/script.rhai` by clicking it in the Files panel.
 fn open_script(h: &mut EditorHarness, dir: &std::path::Path, content: &str) {
@@ -31,9 +31,7 @@ fn open_script(h: &mut EditorHarness, dir: &std::path::Path, content: &str) {
 
 /// Where the script editor draws its text.
 fn script_rect(h: &EditorHarness) -> bristlebit_sim::math::Rect {
-    let metrics = ChromeMetrics::from_theme(h.state.theme());
-    let (w, h) = h.state.ui_space().screen_pt();
-    metrics.script_fullscreen_rect(w, h)
+    h.state.script_rect()
 }
 
 fn script_layout(h: &mut EditorHarness) -> ScriptLayout {
@@ -46,25 +44,23 @@ fn script_layout(h: &mut EditorHarness) -> ScriptLayout {
     ScriptLayout::compute(&theme, h.state.code_font(), content, line_count, false, false)
 }
 
-/// Step 1-13: there is no script panel beside the map. View > Scripter goes back
-/// to the script that is open, and says so when there is none.
+/// Step 1-13: there is no script panel beside the map. The Script tab goes back to
+/// the script that is open, and says so when there is none.
 #[test]
-fn view_scripter_goes_back_to_the_open_script() {
+fn the_script_tab_goes_back_to_the_open_script() {
     let dir = std::env::temp_dir()
         .join(format!("bristlebit-{}", std::process::id()))
         .join("editor_script_view_scripter");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
     let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::View);
-    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ShowScript));
+    click_page(&mut h, Page::Script);
     assert!(matches!(h.state.mode(), EditorMode::Paint(_)), "there is nothing to show");
 
     open_script(&mut h, &dir, "let a = 1;\n");
     h.key(Key::Escape);
     assert!(matches!(h.state.mode(), EditorMode::Paint(_)));
-    open_menu(&mut h, MenuKind::View);
-    click_menu_item(&mut h, MenuKind::View, |a| matches!(a, ToolbarAction::ShowScript));
+    click_page(&mut h, Page::Script);
     assert!(matches!(h.state.mode(), EditorMode::Script));
     assert_eq!(h.state.script_buffer()[0], "let a = 1;");
 }

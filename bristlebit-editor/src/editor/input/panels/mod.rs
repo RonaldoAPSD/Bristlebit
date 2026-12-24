@@ -23,7 +23,6 @@
 //   inspector             — Inspector panel field clicks (the last section;
 //                          nothing follows it, so it needs no bool return)
 
-use super::super::impl_render::zone_name;
 use super::super::panel::PanelId;
 use super::super::ui::WidgetId;
 use super::super::EditorState;
@@ -32,7 +31,6 @@ use bristlebit::input::Key;
 mod context_menu_trigger;
 mod files;
 mod hierarchy_and_palette;
-mod menu_bar;
 
 /// Two presses on a title this close together shrink the panel to the edge.
 const DOUBLE_CLICK: f32 = 0.4;
@@ -43,29 +41,6 @@ impl EditorState {
         input: &bristlebit::input::InputManager,
         mouse: &bristlebit::mouse::MouseState,
     ) {
-        // F-key panel toggles (work in any mode).
-        if input.just_pressed(Key::F1) {
-            self.panels.toggle(PanelId::Console);
-        }
-        if input.just_pressed(Key::F2) {
-            // Shows it, then gives it the keyboard, then hides it.
-            if self.panels.is_drawn(PanelId::Inspector) && self.kit.has_focus() {
-                self.enter_typed_text();
-                self.kit.blur();
-                self.panels.hide(PanelId::Inspector);
-            } else {
-                self.panels.show(PanelId::Inspector);
-                self.kit.focus_first_in(zone_name(PanelId::Inspector));
-            }
-        }
-        if input.just_pressed(Key::F3) {
-            self.console_log.clear();
-        }
-
-        if input.just_pressed(Key::F4) {
-            self.panels.toggle(PanelId::Palette);
-        }
-
         // Step 8-4: a press held on a File Browser asset row owns the mouse
         // until it's released (and dropped) — see `update_asset_drag`.
         if self.update_asset_drag(input, mouse) {
@@ -75,12 +50,6 @@ impl EditorState {
             return;
         }
         if self.handle_panel_context_menu_trigger(mouse) {
-            return;
-        }
-        if self.handle_menu_bar_click(mouse) {
-            return;
-        }
-        if self.handle_menu_dropdown_click(input, mouse) {
             return;
         }
         if self.handle_file_browser_click(mouse) {
@@ -106,7 +75,7 @@ impl EditorState {
     /// Everything that can be clicked was registered while it was drawn
     /// (`impl_render/frames.rs`), so what is found here is what the user sees.
     fn handle_panel_frame_press(&mut self, mouse: &bristlebit::mouse::MouseState) -> bool {
-        if !mouse.left_just_pressed() || !mouse.in_bounds || self.active_menu.is_some() {
+        if !mouse.left_just_pressed() || !mouse.in_bounds {
             return false;
         }
         let at = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);

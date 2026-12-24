@@ -105,8 +105,8 @@ fn creating_a_new_level_via_the_level_menu_refreshes_the_file_browser() {
     let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&level_path));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
 
-    open_menu(&mut h, MenuKind::Level);
-    click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::NewLevel));
+    open_menu(&mut h, MenuKind::File);
+    click_menu_item(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::NewLevel));
     assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::NewLevelName)));
 
     h.type_text("Test");

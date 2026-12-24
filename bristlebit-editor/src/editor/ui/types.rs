@@ -108,12 +108,40 @@ pub enum MenuKind {
     Level,
     View,
     Tools,
+    Help,
     Layers,
-    /// 7D-4 (master plan §5.4): the one menu whose entries aren't a fixed
-    /// compile-time list — see `menu.rs`'s own `theme_menu_entries`.
     Theme,
 }
 
+/// The pages of the program, as tabs at the top right. More come with their own
+/// steps: Data (3-2) and Events (3-5).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Page {
+    Map,
+    Graph,
+    Script,
+}
+
+impl Page {
+    pub const ALL: [Page; 3] = [Page::Map, Page::Graph, Page::Script];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Page::Map => "Map",
+            Page::Graph => "Graph",
+            Page::Script => "Script",
+        }
+    }
+    pub fn action(self) -> ToolbarAction {
+        match self {
+            Page::Map => ToolbarAction::ShowMap,
+            Page::Graph => ToolbarAction::ShowGraph,
+            Page::Script => ToolbarAction::ShowScript,
+        }
+    }
+}
+
+/// What the menus have to know to show what is on, and what can be done.
 pub struct MenuState {
     pub can_undo: bool,
     pub can_redo: bool,
@@ -125,95 +153,98 @@ pub struct MenuState {
     pub show_console: bool,
     pub show_file_browser: bool,
     pub show_physics: bool,
-    /// Meaningful only when `mode == EditorMode::Paint(_)` — which of the
-    /// four `ToolKind`s. The other four checkmarks below (7C-4, master plan
-    /// §5.3) cover the modes `ToolKind` itself used to also represent.
-    pub active_tool: ToolKind,
-    pub inspecting: bool,
-    pub copying: bool,
-    pub cutting: bool,
-    pub pasting: bool,
+    /// Whether Delete has something to delete.
+    pub something_selected: bool,
     pub active_layer: u8,
-    /// 7D-4 (master plan §5.4): `self.theme.name` — which `View > Theme`
-    /// entry (`menu_checkmark`) gets the active checkmark.
     pub current_theme: String,
-    /// 7D-3 checkpoint 7 (master plan §5.4): `self.prefs.ui_scale` — which
-    /// Theme menu Auto/1x/2x/3x/4x entry (`menu_checkmark`) gets the
-    /// active checkmark. The PREFERENCE, not `effective_ui_scale()`'s own
-    /// resolved number — `Auto` itself is what should show checked while
-    /// `Auto` is selected, regardless of which physical scale it currently
-    /// resolves to.
+    /// What the user chose, so `Auto` and not the scale it comes to.
     pub current_ui_scale: crate::editor::prefs::UiScaleChoice,
 }
 
-#[derive(Debug, Clone)]
+/// Something the user can ask for with a menu, a tab, a button or a key.
+/// `run_action` (impl_state/actions.rs) carries it out. What it is called and
+/// which key does it is in the shortcut table (`editor/shortcuts.rs`).
+#[derive(Debug, Clone, PartialEq)]
 pub enum ToolbarAction {
+    // Tools
     SetTool(ToolKind),
-    /// The four menu/shortcut entries that used to be `SetTool(ToolKind::
-    /// Select/Copy/Cut/Paste)` before `ToolKind` shrank (7C-4, master plan
-    /// §5.3) — each maps to an `EditorMode` variant of the same shape
-    /// instead of a `ToolKind` value.
     EnterInspect,
     EnterCopy,
     EnterCut,
     EnterPaste,
+    PasteFlipX,
+    PasteFlipY,
+    PasteTurnLeft,
+    PasteTurnRight,
+    /// Escape: drops what is half done.
+    Cancel,
+    SetLayer(u8),
+    /// Picks the n-th tile of the palette to paint with.
+    PickTile(usize),
+    EraserSize,
+    /// A line from, and then to, the cell the mouse is on.
+    LineHere,
+    FillHere,
+    // Edit
     Undo,
     Redo,
-    ToggleGrid,
+    /// The selected tile, or else what the mouse is on.
+    Delete,
+    ToggleSolid,
+    ToggleTrigger,
+    EditTag,
+    AttachScript,
+    EditExit,
+    // Level
+    SetSpawn,
+    AddNamedSpawn,
+    RenameLevel,
+    ResizeLevel,
+    /// Step 9.5-5: the level's layer names.
+    CollisionLayers,
+    // View
+    ShowMap,
+    ShowGraph,
+    /// Back to the script that is open.
+    ShowScript,
     ToggleInspector,
     ToggleConsole,
     TogglePalette,
-    /// Back to the script that is open, in the full-screen editor.
-    ShowScript,
-    ResetLayout,
-    ToggleFileBrowser,
-    TogglePhysics,
     ToggleHierarchy,
-    ToggleHelp,
+    ToggleFileBrowser,
+    ClearConsole,
+    ToggleGrid,
+    TogglePhysics,
+    /// The map on the player's start, at its normal size.
+    ResetView,
+    ResetLayout,
+    /// 7D-4: `themes/<name>/`.
+    SetTheme(String),
+    SetUiScale(crate::editor::prefs::UiScaleChoice),
+    // File
+    NewLevel,
+    NewScript,
+    /// Step 9-6: `scenes/<name>.rhai` from a template.
+    NewScene,
+    /// The window that asks which level.
+    OpenLevel,
+    /// The level in this file, opened if it was not.
+    ShowLevel(String),
     Save,
     SaveAs,
     /// Step 1-15: every open file that has changes.
     SaveAll,
-    Export,
-    /// Step 8-2: File > Import Tileset... (OS image picker, then the
-    /// importer dialog).
+    /// Step 8-2: a picture, and then the importer.
     ImportTileset,
-    /// Step 8-3: File > Animation Clips... (the clip editor).
+    /// Step 8-3: the clip editor.
     OpenClipEditor,
-    /// Step 9-6: File > Project Settings...
+    /// Step 9-6.
     ProjectSettings,
-    /// Step 9-6: File > New Scene (`scenes/<name>.rhai` from a template).
-    NewScene,
+    Export,
     Play,
+    PlayFromHere,
     CloseProject,
-    RenameLevel,
-    ResizeLevel,
-    /// Step 9.5-5: Level > Collision Layers... (the level's layer names).
-    CollisionLayers,
-    SetSpawn,
-    AddNamedSpawn,
-    NewLevel,
-    NewScript,
+    // Help
     OpenDocs,
-    SetLayer(u8),
-    /// 7D-4 (master plan §5.4): switch to `themes/<name>/` at runtime — the
-    /// one `ToolbarAction` a `MenuEntry` gets from `theme_menu_entries`
-    /// rather than `menu_entries`'s fixed per-`MenuKind` lists.
-    SetTheme(String),
-    /// 7D-3 checkpoint 7 (master plan §5.4): the Theme menu's own
-    /// Auto/1x/2x/3x/4x picker — `theme_menu_entries` appends these after
-    /// the theme list itself, same "runtime-built list" reasoning as
-    /// `SetTheme` above.
-    SetUiScale(crate::editor::prefs::UiScaleChoice),
+    ToggleHelp,
 }
-
-// ── Chrome row constants ────────────────────────────────────────────────────────
-
-// `TOOLBAR_ROW` (the menu bar's own fixed cell row) removed (7D-3,
-// docs/bristlebit-master-plan.md §5.4) — the toolbar's real row position is
-// `theme.metrics.row_h`-based now (`ui/menu.rs::draw_menu_toolbar`), and
-// its click gate reads `WidgetId::MenuBar`/`MenuLabel` from `UiFrame`
-// instead of comparing against a cell-row constant
-// (`input/panels/menu_bar.rs`).
-
-pub const HIER_W: usize = 14;

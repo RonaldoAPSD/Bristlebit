@@ -424,11 +424,8 @@ fn r162_every_panel_opens_where_no_other_is() {
 /// R98: the Stats panel is gone, and so are its key and its menu line.
 #[test]
 fn r98_nothing_opens_a_stats_panel() {
-    let lines = bristlebit_editor::editor::ui::menu_entries(MenuKind::View);
-    let stats = lines.iter().any(|e| {
-        matches!(e, bristlebit_editor::editor::ui::MenuEntry::Item { label, .. } if *label == "Stats")
-    });
-    assert!(!stats);
+    let lines = bristlebit_editor::editor::ui::menu_entries(MenuKind::View, &[]);
+    assert!(!lines.iter().any(|line| line.label == "Stats"));
     let mut h = EditorHarness::new();
     let before = h.state.panels().saved();
     h.key(Key::Backquote);

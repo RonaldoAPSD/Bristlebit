@@ -268,6 +268,10 @@ pub struct InputManager {
     /// nothing could have renewed the request yet.
     text_capture_requested: bool,
 
+    /// The user went to another window. `left_window` says so in one step.
+    leaving: bool,
+    left: bool,
+
     /// Set to true when the window is closed or a quit signal is received.
     pub quit_requested: bool,
 }
@@ -279,6 +283,8 @@ impl InputManager {
             buffer: PressBuffer::new(),
             text_buffer: String::new(),
             text_capture_requested: false,
+            leaving: false,
+            left: false,
             quit_requested: false,
         }
     }
@@ -299,7 +305,22 @@ impl InputManager {
     ///
     /// Call once per simulation step, before running game/script update code.
     pub fn consume_step(&mut self) {
+        self.left = std::mem::take(&mut self.leaving);
         self.buffer.consume_step();
+    }
+
+    /// The window lost the keyboard. The system lets go of every key then, so
+    /// Alt+Tab looks like a tap on Alt.
+    pub fn handle_leaving(&mut self) {
+        self.leaving = true;
+    }
+    /// Whether that happened since the last step.
+    pub fn left_window(&self) -> bool {
+        self.left
+    }
+    /// The keys that were pressed in this step.
+    pub fn all_just_pressed(&self) -> impl Iterator<Item = Key> + '_ {
+        self.buffer.iter_consumed().copied()
     }
 
     /// Age out buffered presses that no simulation step claimed in time.

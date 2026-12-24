@@ -37,7 +37,7 @@
 // things. `WidgetId` grows one variant at a time as each of those lands.
 
 use super::rect::UiRect;
-use super::types::{HierarchySelection, MenuKind, PanelId};
+use super::types::{HierarchySelection, MenuKind, Page, PanelId};
 use crate::editor::panel::Gap;
 use crate::editor::PaletteField;
 
@@ -59,21 +59,17 @@ pub enum WidgetId {
     EdgeStrip,
     /// The gap between two areas, which moves.
     Gap(Gap),
-    /// The top menu bar's own full-width strip — pushed BEFORE the
-    /// individual `MenuLabel`s (7D-3, docs/bristlebit-master-plan.md §5.4),
-    /// so `UiFrame::hit`'s reverse search still finds a label first when
-    /// the click landed on one; this only wins for a click on the bar's
-    /// otherwise-empty space. Replaces the old `mouse.cell_y == TOOLBAR_ROW`
-    /// raw-cell gate (`input/panels/menu_bar.rs`) — the toolbar's real
-    /// row height comes from the active theme now, not a fixed cell.
+    /// The title bar and the menu bar, all of them. What is on them is pushed
+    /// after it, and so is found first.
     MenuBar,
-    /// One of the top menu bar's labels ("File", "Edit", …).
+    PageTab(Page),
+    PlayButton,
+    StatusBar,
+    /// Step 1-16: the window of File > Open Level.
+    OpenLevelBox,
+    /// The name of a menu ("File", "Edit", …).
     MenuLabel(MenuKind),
-    /// One row of an open dropdown menu, by index into
-    /// `menu_entries(kind)` — not the resolved `ToolbarAction` itself
-    /// (which isn't cheaply `Eq`/`Hash`), so the caller re-resolves it via
-    /// the same `menu_entries` list the draw call used, exactly as the
-    /// removed `menu_item_at` did internally.
+    /// A line of the open menu, by its place in `menu_entries`.
     MenuItem(MenuKind, usize),
     /// The palette panel's search field.
     PaletteSearchBar,

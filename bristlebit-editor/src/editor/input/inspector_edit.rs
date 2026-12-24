@@ -108,7 +108,7 @@ impl EditorState {
     }
 
     /// Opens the node graph of a tile, making an empty one if it has none.
-    fn open_graph(&mut self, gx: i32, gy: i32) {
+    pub(in crate::editor) fn open_graph(&mut self, gx: i32, gy: i32) {
         self.edit_tile(gx, gy, |t| {
             t.graph.get_or_insert_with(Default::default);
         });

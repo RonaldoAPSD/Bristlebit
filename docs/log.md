@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-16 The main screen, started 2026-12-24, in progress: 1 of 8 parts done
+### 1-16 The main screen, started 2026-12-24, in progress: 2 of 8 parts done
 
 - **The eight parts,** one commit each: 1 the kit serves every panel; 2 title bar, menus, page tabs, status bar; 3 level
   tabs, tool strip, layer list, map; 4 Hierarchy and Palette with groups; 5 Files and Console; 6 shortcuts, right-click
@@ -39,6 +39,17 @@ When this file passes 20 entries, move the oldest into
 - **Part 1, done:** `KitState::zone` gives each panel its own mouse and Tab key, so that parts under a floating panel stay
   dark. `kit_panel_at` is the one answer to "whose is this press". **Fixed on the way:** R218, the press that closed an open
   list over the map went on to paint when the mouse moved. 994 tests passed and 1 ignored.
+- **Part 2, done:** title bar, menus, page tabs and status bar on the kit, also over the Script screen. `shortcuts.rs` is the
+  one table of keys, still with the old keys until part 6. `run_action` (impl_state/actions.rs) does what a menu, tab or key
+  asks for, in the step after the frame. Alt opens the menus. File > Open Level (Ctrl+O) is new. Fixed: R99 (Script
+  Functions opens the reference, which is built into the program) and R215.
+- **Part 2, still different from 01 and 09:** letters 3% narrower, as in 1-11. The Layers and Theme menus are there until
+  parts 3 and 6. The Graph screen has its own top lines until 1-17. Save messages show where the project's name is.
+- **Part 2, one key with two meanings:** H is the Hierarchy, and turns the piece over while pasting. The test allows only that
+  one. Pichu has not decided yet whether it may stay.
+- **Old tests that needed more than another key or row:** in `panel/tests.rs` five numbers, because the bars are 20 units
+  lower now (68 and 862, as in the picture); `the_theme_menu_lists_one_entry_per_available_theme`, because the line between two groups is no
+  entry of its own any more; `r88_…`, because the status bar shows whole cells. `click_menu_item` runs one more frame.
 
 ### R210 A collider that hits nothing, 2026-12-24, done
 

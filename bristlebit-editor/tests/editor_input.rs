@@ -46,7 +46,7 @@ fn clicking_on_canvas_with_the_paint_tool_places_a_tile() {
 fn a_menu_label_click_opens_its_dropdown_and_a_second_click_on_it_closes_it() {
     let mut h = EditorHarness::new();
     open_menu(&mut h, MenuKind::View);
-    // Clicking the same label again toggles it closed (handle_menu_bar_click).
+    // Clicking the same label again toggles it closed.
     let rect = h.state.ui_frame().rect_of(WidgetId::MenuLabel(MenuKind::View)).unwrap();
     h.click(rect.x + 1.0, rect.y + 1.0);
     assert_eq!(h.state.active_menu(), None);
@@ -64,7 +64,7 @@ fn escape_closes_an_open_dropdown() {
 fn a_menu_click_does_not_also_paint_the_canvas_underneath_it() {
     let mut h = EditorHarness::new();
     // Open a dropdown, then click on-canvas — this click is entirely
-    // consumed by dismissing the dropdown (`handle_menu_dropdown_click`
+    // consumed by dismissing the dropdown (the UI kit
     // claims every left-click while a menu is open, wherever it lands),
     // and must not ALSO reach the Paint tool's own click handling
     // underneath it (the painting guard CLAUDE.md's own "Painting guard"
