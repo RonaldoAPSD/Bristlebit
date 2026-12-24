@@ -25,6 +25,9 @@ impl EditorState {
         layer: u8,
         mutate: impl FnOnce(&mut NodeGraph) -> R,
     ) -> Option<R> {
+        // A node still being dragged was moved before this, and so comes first
+        // in the undo list, as a stroke does on the map (R206).
+        self.end_node_drag();
         let tile = self.level.grid.get(gx, gy, layer).cloned()?;
         tile.graph.as_ref()?;
         let before = tile.clone();
@@ -82,7 +85,6 @@ impl EditorState {
 
         let click = mouse.left_just_pressed();
         let rclick = mouse.right_just_pressed();
-        let released = mouse.left_just_released();
         let col = mouse.cell_x as i32;
         let row = mouse.cell_y as i32;
 
@@ -219,6 +221,7 @@ impl EditorState {
                 self.graph_connecting = None;
                 return;
             }
+            self.end_node_drag();
             self.mode = EditorMode::Paint(ToolKind::Paint);
             return;
         }
@@ -302,7 +305,8 @@ impl EditorState {
                 }
             }
         }
-        if released && self.graph_dragging_node.is_some() {
+        // "Is it still down", and not "was it just let go": see canvas.rs (R195).
+        if !mouse.left_held() && self.graph_dragging_node.is_some() {
             self.end_node_drag();
         }
 

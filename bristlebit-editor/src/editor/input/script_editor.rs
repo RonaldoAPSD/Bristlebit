@@ -45,13 +45,39 @@ impl EditorState {
     /// selection, `group` decides whether this coalesces with the
     /// previous edit. Shared by plain typing and Tab.
     fn begin_replacing_edit(&mut self, group: ScriptEditGroup) {
-        if self.script.selection_anchor.is_some() {
+        if self.script_selection().is_some() {
             self.script.checkpoint();
             self.delete_selection();
             self.script.undo_group = group;
         } else {
+            self.script.selection_anchor = None;
             self.checkpoint_script_edit(group);
         }
+    }
+
+    /// Backspace and Delete: removes what is selected, or else the character
+    /// before `end`, which is the cursor for Backspace and one further for
+    /// Delete. The end of a line counts as a character. With nothing there,
+    /// nothing has changed, and there is no step to undo (R212).
+    fn delete_before(&mut self, end: Option<(usize, usize)>) {
+        if self.script_selection().is_some() {
+            self.script.checkpoint();
+            self.delete_selection();
+            self.note_script_edit();
+            return;
+        }
+        self.script.selection_anchor = None;
+        let Some((col, row)) = end else { return };
+        let start = match (col, row) {
+            (0, 0) => return,
+            (0, row) => (self.script.buffer[row - 1].chars().count(), row - 1),
+            (col, row) => (col - 1, row),
+        };
+        self.checkpoint_script_edit(ScriptEditGroup::Delete);
+        self.script.selection_anchor = Some(start);
+        self.script.cursor = (col, row);
+        self.delete_selection();
+        self.note_script_edit();
     }
 
     // ── Selection (7C-8, master plan §5.3) ──────────────────────────────────
@@ -81,6 +107,7 @@ impl EditorState {
     /// differently (see `begin_replacing_edit`).
     fn delete_selection(&mut self) -> bool {
         let Some((start, end)) = self.script_selection() else {
+            self.script.selection_anchor = None;
             return false;
         };
         let ((sc, sl), (ec, el)) = (start, end);
@@ -174,22 +201,23 @@ impl EditorState {
     // ── Find (7C-8, master plan §5.3) ───────────────────────────────────────
 
     /// Case-insensitive substring search starting at `start`, wrapping to
-    /// the top of the buffer if nothing is found before the end — ASCII
-    /// case-folding only (see `to_lowercase`'s use below): good enough for
-    /// Rhai source, not general Unicode-correct search, matching the file's
-    /// existing "good enough, not a real parser" syntax highlighting.
+    /// the top of the buffer if nothing is found before the end. Only A to Z
+    /// match their small letters, which is good enough for Rhai source.
+    /// `to_lowercase` would do more, but it can change how many bytes a letter
+    /// takes, and a place found in the small copy must be the same place in the
+    /// line itself (R208).
     fn script_find_search(&mut self, start: (usize, usize)) {
         if self.script_find_query.is_empty() {
             self.script.selection_anchor = None;
             return;
         }
-        let query = self.script_find_query.to_lowercase();
+        let query = self.script_find_query.to_ascii_lowercase();
         let line_count = self.script.buffer.len();
         let (start_char, start_line) = start;
         for offset in 0..line_count {
             let line_idx = (start_line + offset) % line_count;
             let line = &self.script.buffer[line_idx];
-            let haystack = line.to_lowercase();
+            let haystack = line.to_ascii_lowercase();
             let search_from_char = if offset == 0 { start_char } else { 0 };
             let byte_from = char_byte_offset(line, search_from_char);
             if let Some(byte_pos) = haystack.get(byte_from..).and_then(|s| s.find(&query)) {
@@ -483,27 +511,7 @@ impl EditorState {
         }
 
         if input.just_pressed(Key::Backspace) || input.is_repeating(Key::Backspace) {
-            if self.script.selection_anchor.is_some() {
-                self.script.checkpoint();
-                self.delete_selection();
-                self.note_script_edit();
-            } else {
-                self.checkpoint_script_edit(ScriptEditGroup::Delete);
-                let row = self.script.cursor.1;
-                let col = self.script.cursor.0;
-                if col > 0 {
-                    let byte_col = char_byte_offset(&self.script.buffer[row], col - 1);
-                    self.script.buffer[row].remove(byte_col);
-                    self.script.cursor.0 -= 1;
-                    self.note_script_edit();
-                } else if row > 0 {
-                    let current_line = self.script.buffer.remove(row);
-                    self.script.cursor.1 -= 1;
-                    self.script.cursor.0 = self.script.buffer[self.script.cursor.1].chars().count();
-                    self.script.buffer[row - 1].push_str(&current_line);
-                    self.note_script_edit();
-                }
-            }
+            self.delete_before(Some(self.script.cursor));
         }
 
         // R24: Delete never got the same key-repeat treatment as every
@@ -512,25 +520,12 @@ impl EditorState {
         // out to change; a one-line fix, fixed alongside rather than
         // logged and deferred.
         if input.just_pressed(Key::Delete) || input.is_repeating(Key::Delete) {
-            if self.script.selection_anchor.is_some() {
-                self.script.checkpoint();
-                self.delete_selection();
-                self.note_script_edit();
+            let (col, row) = self.script.cursor;
+            self.delete_before(if col < self.script.buffer[row].chars().count() {
+                Some((col + 1, row))
             } else {
-                self.checkpoint_script_edit(ScriptEditGroup::Delete);
-                let row = self.script.cursor.1;
-                let col = self.script.cursor.0;
-                let char_count = self.script.buffer[row].chars().count();
-                if col < char_count {
-                    let byte_col = char_byte_offset(&self.script.buffer[row], col);
-                    self.script.buffer[row].remove(byte_col);
-                    self.note_script_edit();
-                } else if row + 1 < self.script.buffer.len() {
-                    let next_line = self.script.buffer.remove(row + 1);
-                    self.script.buffer[row].push_str(&next_line);
-                    self.note_script_edit();
-                }
-            }
+                (row + 1 < self.script.buffer.len()).then_some((0, row + 1))
+            });
         }
 
         // ── Scroll Auto-tracking ──────────────────────────────────────────────

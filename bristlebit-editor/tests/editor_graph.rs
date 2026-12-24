@@ -248,3 +248,34 @@ fn r201_clicking_a_node_without_moving_it_changes_nothing() {
     g.h.release_left();
     assert_eq!(g.h.state.undo_len(), steps + 1, "one drag, one step");
 }
+
+/// R195: a node let go in a drawn frame without a step in it was still being
+/// dragged, so the move was not in the undo list and the level not unsaved.
+/// What is done to the graph in the middle of a drag comes after it.
+#[test]
+fn r195_a_node_let_go_between_two_steps_has_been_moved() {
+    let mut g = GraphEditor::open("r195");
+    let node = g.add("On Start", 20, 10);
+    let steps = g.h.state.undo_len();
+    let begin = |g: &mut GraphEditor| {
+        let n = g.graph().get(node).unwrap();
+        let (x, y) = ((n.x + VIEW.0 + 3) as f32 * 8.0 + 4.0, (n.y + VIEW.1) as f32 * 16.0 + 8.0);
+        g.h.press_left_at(x, y);
+        g.h.move_held(x + 40.0, y + 32.0);
+    };
+    begin(&mut g);
+    g.h.release_left_between_steps();
+    assert_eq!(g.h.state.undo_len(), steps + 1);
+
+    begin(&mut g);
+    g.h.key(Key::Delete);
+    g.h.release_left();
+    assert!(g.graph().nodes.is_empty());
+    assert_eq!(g.h.state.undo_len(), steps + 3, "the move, and then the deleting");
+    g.h.key(Key::Escape);
+    g.h.key(Key::U);
+    let x = |g: &GraphEditor| g.graph().get(node).map(|n| n.x);
+    let moved = x(&g).expect("the node is back");
+    g.h.key(Key::U);
+    assert_eq!(x(&g), Some(moved - 5), "where it was before the second drag");
+}

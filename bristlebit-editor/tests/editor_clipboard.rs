@@ -102,3 +102,19 @@ fn a_cut_removes_the_source_and_pastes_elsewhere_as_one_undo_step_each() {
     h.frame();
     assert_eq!((glyph(&h, 4, 4), glyph(&h, 1, 1)), (None, Some('#')));
 }
+
+/// R195: letting go in a drawn frame without a step in it left the copy or the
+/// cut unfinished.
+#[test]
+fn r195_a_selection_let_go_between_two_steps_is_taken() {
+    let mut h = copied_pair();
+    h.key(Key::X);
+    let (from, to) = (canvas_pixel_for_grid(&h, 1, 1), canvas_pixel_for_grid(&h, 2, 1));
+    h.press_left_at(from.0, from.1);
+    h.move_held(to.0, to.1);
+    h.release_left_between_steps();
+    assert_eq!((glyph(&h, 1, 1), glyph(&h, 2, 1)), (None, None), "it is cut");
+    h.key(Key::V);
+    click_cell(&mut h, 4, 4);
+    assert_eq!((glyph(&h, 4, 4), glyph(&h, 5, 4)), (Some('#'), Some('*')));
+}

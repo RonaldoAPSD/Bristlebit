@@ -141,6 +141,9 @@ impl MouseState {
     pub fn just_pressed(&self, button: MouseButton) -> bool {
         self.buffer.just_pressed(button)
     }
+    /// True for one drawn frame, and a frame without a simulation step in it, as
+    /// on a screen faster than 60 Hz, loses it. To notice the end of a drag, ask
+    /// whether the button is still held (R195).
     pub fn just_released(&self, button: MouseButton) -> bool {
         self.buffer.just_released(button)
     }

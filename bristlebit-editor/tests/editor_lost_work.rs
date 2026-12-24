@@ -343,3 +343,36 @@ fn r153_project_settings_never_reset_a_project_file_that_cannot_be_read() {
     assert!(!matches!(h.state.mode(), EditorMode::ProjectSettings));
     assert!(read(dir.join("project.ron")).contains("oops"));
 }
+
+/// R207: a `project.palette.ron` that could not be read was taken for one the
+/// editor had read. The built-in palette is shown instead, and saving that wrote
+/// over the file without a word.
+#[test]
+fn r207_a_palette_that_cannot_be_read_is_never_written_over_without_asking() {
+    let (mut h, dir) = project("r207");
+    let file = dir.join("project.palette.ron");
+    let theirs = "(tiles: [ my own tiles, with one comma too many,, ])";
+    std::fs::write(&file, theirs).unwrap();
+    h.state.open_project_folder(dir.to_string_lossy().into_owned());
+    h.frame();
+    assert!(!h.state.unsaved(), "nothing was changed yet");
+    click_widget(&mut h, WidgetId::PaletteEditBtn);
+    h.frame();
+    click_widget(&mut h, WidgetId::PaletteEditorToggle { is_solid: true });
+    h.key(Key::Escape);
+
+    let save = |h: &mut EditorHarness| {
+        assert!(!close_window(h), "the palette has changes");
+        h.key(Key::Enter); // Save 1
+        h.frame();
+        assert!(asking(h), "about the file that is there");
+        assert_eq!(read(&file), theirs);
+    };
+    save(&mut h);
+    h.key(Key::Enter); // Cancel
+    assert_eq!(read(&file), theirs);
+
+    save(&mut h);
+    click_widget(&mut h, WidgetId::QuestionButton(1)); // Keep mine
+    assert!(read(&file).contains("Wall"));
+}

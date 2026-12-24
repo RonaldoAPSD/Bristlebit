@@ -63,6 +63,10 @@ pub struct TilesetImport {
     pub selected: Option<(u32, u32)>,
     /// Region name per (col, row). An empty name means "unnamed".
     pub names: BTreeMap<(u32, u32), String>,
+    /// How many cells wide and high each region was in the tileset the sheet
+    /// has already, by its first cell. The importer cannot change it, but
+    /// importing a sheet again must not lose it (R211).
+    sizes: BTreeMap<(u32, u32), (u32, u32)>,
     /// The last failed import's reason, shown in the dialog.
     pub error: Option<String>,
 }
@@ -96,6 +100,7 @@ impl TilesetImport {
             focus: None,
             selected: None,
             names: BTreeMap::new(),
+            sizes: BTreeMap::new(),
             error: None,
         };
         if let Some((t, folder)) = existing {
@@ -107,6 +112,7 @@ impl TilesetImport {
             imp.spacing = t.spacing.to_string();
             for r in &t.regions {
                 imp.names.insert((r.col, r.row), r.name.clone());
+                imp.sizes.insert((r.col, r.row), (r.w, r.h));
             }
         }
         imp.watch = Watched::new(imp.content());
@@ -267,10 +273,11 @@ impl TilesetImport {
     }
 
     /// The tileset this import would write: every named cell inside the
-    /// current grid becomes a 1×1 region, in row-major order (names on
+    /// current grid becomes a region, in row-major order (names on
     /// cells the current settings no longer reach are dropped, not kept
-    /// pointing off the sheet). `image` is the file name the sheet will be
-    /// copied to, next to the `.ron`.
+    /// pointing off the sheet). It is one cell big, or as big as it was in the
+    /// tileset this sheet has already, up to the edge of the grid. `image` is
+    /// the file name the sheet will be copied to, next to the `.ron`.
     pub fn to_tileset(&self) -> Result<TilesetData, String> {
         let (cell_w, cell_h, margin, spacing) = self
             .settings()
@@ -293,7 +300,11 @@ impl TilesetImport {
         cells.sort_by_key(|((c, r), _)| (*r, *c));
         let regions = cells
             .into_iter()
-            .map(|(&(col, row), name)| TilesetRegion { name: name.clone(), col, row, w: 1, h: 1 })
+            .map(|(&(col, row), name)| {
+                let (w, h) = self.sizes.get(&(col, row)).copied().unwrap_or((1, 1));
+                let (w, h) = (w.min(columns - col), h.min(rows - row));
+                TilesetRegion { name: name.clone(), col, row, w, h }
+            })
             .collect();
         let data = TilesetData {
             name: self.name.clone(),
@@ -435,6 +446,39 @@ mod tests {
         );
         assert_eq!((i.cell_w.as_str(), i.grid()), ("8", (9, 6)));
         assert_eq!(i.names.get(&(2, 1)).map(String::as_str), Some("wall"));
+    }
+
+    /// R211: importing a sheet again made every region one cell big.
+    #[test]
+    fn r211_importing_again_keeps_the_size_of_a_region() {
+        let mut first = imp();
+        first.names.insert((0, 0), "wall".to_string());
+        let mut existing = first.to_tileset().unwrap();
+        existing.regions.push(TilesetRegion {
+            name: "tree".to_string(),
+            col: 1,
+            row: 1,
+            w: 2,
+            h: 2,
+        });
+        let again = || {
+            let tex = Texture { id: 0, width: 72, height: 54, pixels: vec![0; 72 * 54] };
+            let source = PathBuf::from("my_sheet.png");
+            TilesetImport::new(source, tex, Some((&existing, "no/such/project")))
+        };
+        assert_eq!(again().to_tileset().unwrap().regions, existing.regions);
+
+        let mut renamed = again();
+        renamed.names.insert((1, 1), "oak".to_string());
+        let oak = renamed.to_tileset().unwrap().region("oak").cloned().unwrap();
+        assert_eq!((oak.w, oak.h), (2, 2), "another name for the same region");
+
+        // Cut into bigger cells, the sheet has fewer of them.
+        let mut bigger = again();
+        (bigger.cell_w, bigger.cell_h) = ("30".to_string(), "16".to_string());
+        assert_eq!(bigger.grid(), (2, 3));
+        let tree = bigger.to_tileset().unwrap().region("tree").cloned().unwrap();
+        assert_eq!((tree.w, tree.h), (1, 2), "as much of it as there is");
     }
 
     #[test]

@@ -63,7 +63,10 @@ impl LevelDoc {
     }
 
     /// Notes a change that has been made to `grid`, so that it can be undone.
+    /// A stroke that is still being drawn came before it, and so goes in the
+    /// list first (R206).
     pub fn record(&mut self, change: Command) {
+        self.end_stroke();
         self.history.record(change);
     }
 
@@ -96,7 +99,7 @@ impl LevelDoc {
             .map(|((x, y, layer), (before, after))| (x, y, layer, before, after))
             .collect();
         if !cells.is_empty() {
-            self.record(Command::Batch { cells });
+            self.history.record(Command::Batch { cells });
         }
     }
 
@@ -134,5 +137,31 @@ impl LevelDoc {
         } else {
             format!("{name} ({file})")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bristlebit::renderer::color::Color;
+
+    /// R206: a change noted in the middle of a stroke went into the undo list
+    /// before the stroke that it came after.
+    #[test]
+    fn r206_a_change_noted_in_the_middle_of_a_stroke_comes_after_it() {
+        let tile =
+            |glyph| TileRecord::new(2, 2, 1, glyph, Color::White, Color::Reset, false, false, "");
+        let mut doc = LevelDoc::new("", LevelGrid::new(8, 8));
+        let glyph = |doc: &LevelDoc| doc.grid.get(2, 2, 1).map(|t| t.glyph);
+        doc.grid.place(2, 2, 1, tile('a'));
+        doc.record_stroke((2, 2, 1), None, Some(tile('a')));
+        doc.change(Command::cell(2, 2, 1, Some(tile('a')), Some(tile('b'))));
+        assert_eq!(doc.history.steps(), (2, 0));
+        assert!(doc.undo());
+        assert_eq!(glyph(&doc), Some('a'));
+        assert!(doc.undo());
+        assert_eq!(glyph(&doc), None);
+        assert!(doc.redo() && doc.redo());
+        assert_eq!(glyph(&doc), Some('b'));
     }
 }

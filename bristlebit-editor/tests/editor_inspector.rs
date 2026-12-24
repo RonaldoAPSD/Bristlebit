@@ -7,7 +7,7 @@ mod common;
 use bristlebit::input::Key;
 use bristlebit::renderer::color::Color;
 use bristlebit_editor::editor::ui::{
-    HierarchySelection, InspectorField, MenuKind, ToolbarAction, WidgetId,
+    HierarchySelection, InspectorField, MenuKind, ToolKind, ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::EditorState;
 use bristlebit_sim::level::TileRecord;
@@ -254,4 +254,35 @@ fn an_idle_editor_is_still() {
         h.state.is_moving()
     });
     assert!(moving.count() < 30, "not for every frame of a slow animation");
+}
+
+/// R209: painting took two tiles that differ only in colour for the same one,
+/// and left the old colour. Filling had this right since R117.
+#[test]
+fn r209_painting_over_a_tile_of_another_colour_changes_it() {
+    let mut h = selected_tile();
+    let painted = tile_at(&h, 5);
+    for (field, code) in [(InspectorField::Fg, "#ff8800"), (InspectorField::Bg, "#102030")] {
+        click_field(&mut h, field);
+        h.frame();
+        set(&mut h, InspectorField::ColourCode, code);
+        click_field(&mut h, InspectorField::ColourDone);
+        h.frame();
+        let tile = tile_at(&h, 5);
+        assert_ne!((tile.fg, tile.bg), (painted.fg, painted.bg));
+        let steps = h.state.undo_len();
+        open_menu(&mut h, MenuKind::Tools);
+        click_menu_item(&mut h, MenuKind::Tools, |a| {
+            matches!(a, ToolbarAction::SetTool(ToolKind::Paint))
+        });
+        select(&mut h, 5, 5);
+        let tile = tile_at(&h, 5);
+        assert_eq!((tile.fg, tile.bg), (painted.fg, painted.bg), "{field:?}");
+        assert_eq!(h.state.undo_len(), steps + 1);
+        select(&mut h, 5, 5);
+        assert_eq!(h.state.undo_len(), steps + 1, "the same tile again is no change");
+        open_menu(&mut h, MenuKind::Tools);
+        click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
+        select(&mut h, 5, 5);
+    }
 }

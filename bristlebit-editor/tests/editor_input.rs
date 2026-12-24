@@ -337,3 +337,54 @@ fn undo_reverts_a_placed_tile() {
     h.release_key(Key::LeftCtrl);
     assert_eq!(h.state.grid().tiles.len(), 0, "Ctrl+Z must undo the placed tile");
 }
+
+/// Picks the Rectangle tool and begins one at (3, 3), as far as (5, 4).
+fn begin_rectangle(h: &mut EditorHarness) {
+    open_menu(h, MenuKind::Tools);
+    click_menu_item(h, MenuKind::Tools, |a| matches!(a, ToolbarAction::SetTool(ToolKind::Rect)));
+    let (from, to) = (canvas_pixel_for_grid(h, 3, 3), canvas_pixel_for_grid(h, 5, 4));
+    h.press_left_at(from.0, from.1);
+    h.move_held(to.0, to.1);
+}
+
+/// R195: a drawn frame without a step in it, as on a screen faster than 60 Hz,
+/// lost the moment the button came up, and the rectangle was never filled.
+#[test]
+fn r195_a_rectangle_let_go_between_two_steps_is_filled() {
+    let mut h = EditorHarness::new();
+    begin_rectangle(&mut h);
+    h.release_left_between_steps();
+    assert!(h.state.rect_anchor().is_none());
+    assert_eq!(h.state.grid().tiles.len(), 6);
+    assert_eq!(h.state.undo_len(), 1);
+
+    // The same with Shift, which any painting tool takes for a rectangle.
+    let mut h = EditorHarness::new();
+    h.press_key(Key::LeftShift);
+    let (from, to) = (canvas_pixel_for_grid(&h, 3, 3), canvas_pixel_for_grid(&h, 5, 4));
+    h.press_left_at(from.0, from.1);
+    h.move_held(to.0, to.1);
+    h.release_left_between_steps();
+    assert_eq!(h.state.grid().tiles.len(), 6);
+}
+
+/// The other side of R195: a question that opens in the middle of a rectangle
+/// drops it. The button comes up while the question is there, and going back to
+/// the map must not fill anything.
+#[test]
+fn r195_a_rectangle_interrupted_by_a_question_is_dropped() {
+    common::ensure_workspace_root_cwd();
+    let file = std::env::temp_dir().join(format!("bristlebit-r195-{}.level", std::process::id()));
+    std::fs::write(&file, "someone else's").unwrap();
+    let state = bristlebit_editor::editor::EditorState::new(&file.to_string_lossy());
+    let mut h = EditorHarness::with_state(state);
+    begin_rectangle(&mut h);
+    h.key(Key::S);
+    assert!(matches!(h.state.mode(), EditorMode::Question(_)));
+    h.release_left();
+    h.key(Key::Escape);
+    h.frame();
+    assert!(matches!(h.state.mode(), EditorMode::Paint(ToolKind::Rect)));
+    assert_eq!(h.state.grid().tiles.len(), 0);
+    let _ = std::fs::remove_file(&file);
+}

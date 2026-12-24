@@ -1,5 +1,6 @@
 // editor/input/canvas.rs — Canvas interaction, painting, tools, and scrolling.
 
+use super::super::palette::same_paint;
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
 use bristlebit::input::Key;
@@ -22,6 +23,18 @@ impl EditorState {
         let shift = input.is_held(Key::LeftShift) || input.is_held(Key::RightShift);
         let alt = input.is_held(Key::LeftAlt) || input.is_held(Key::RightAlt);
 
+        // Everything that ends when a button comes up asks whether it is still
+        // down, and never `left_just_released` and the like: those are true for
+        // one drawn frame, and a frame without a step in it, as on a 74 Hz
+        // screen, loses them (R195, R206).
+
+        // ── The end of a stroke ───────────────────────────────────────────────
+        // Before anything below can return, so that it does not matter which
+        // tool drew the stroke, or which mode the editor is in by now.
+        if !mouse.left_held() && !mouse.right_held() {
+            self.level.end_stroke();
+        }
+
         // ── Middle-mouse drag pan ─────────────────────────────────────────────
         if mouse.middle_just_pressed() {
             self.pan_anchor = Some((
@@ -40,7 +53,7 @@ impl EditorState {
                 self.clamp_scroll();
             }
         }
-        if mouse.middle_just_released() {
+        if !mouse.middle_held() {
             self.pan_anchor = None;
         }
 
@@ -184,17 +197,6 @@ impl EditorState {
             _ => return, // unreachable given the match above, but no unwrap needed
         };
 
-        // ── Close any in-progress freehand batch on release ───────────────────
-        // 7C-6 (master plan §5.3, D18): checked here, before any tool's own
-        // dispatch below (several of which `return` early), so it always
-        // runs regardless of which tool — and which of its branches —
-        // ends up populating the batch. Covers normal paint, scatter, and
-        // both drag-erase sites (base Paint tool and Rect's own copy)
-        // uniformly; see `LevelDoc::end_stroke`.
-        if mouse.left_just_released() || mouse.right_just_released() {
-            self.level.end_stroke();
-        }
-
         // ── Toolbar sticky tools (no modifier needed) ─────────────────────────
         if !shift && !alt {
             match tool {
@@ -210,14 +212,7 @@ impl EditorState {
                             self.rect_anchor = Some(pos);
                         }
                     }
-                    if mouse.left_just_released() && !self.ignore_drag {
-                        if let (Some(anchor), Some(current)) = (
-                            self.rect_anchor.take(),
-                            self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y),
-                        ) {
-                            self.stamp_rect(anchor, current);
-                        }
-                    }
+                    self.finish_rect(mouse);
                     // 7C-6 (master plan §5.3, D18): `right_held` for
                     // brush size 1, same restructuring as the base Paint
                     // tool's own copy of this drag — see that one's own
@@ -286,13 +281,7 @@ impl EditorState {
                     self.rect_anchor = Some(pos);
                 }
             }
-            if mouse.left_just_released() {
-                if let (Some(anchor), Some(current)) =
-                    (self.rect_anchor.take(), self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y))
-                {
-                    self.stamp_rect(anchor, current);
-                }
-            }
+            self.finish_rect(mouse);
             return;
         } else {
             self.rect_anchor = None;
@@ -327,23 +316,11 @@ impl EditorState {
                 let mut new_tile = self.palette.current().to_tile_record(gx, gy);
                 new_tile.layer = lyr;
                 let existing = self.level.grid.get(gx, gy, lyr).cloned();
-                // R101 (§3 in the master plan): `sprite`/`clip` count too —
-                // two palette entries for different tileset regions (or
-                // clips) sharing a fallback glyph, e.g. `brick`/`barrel`
-                // both 'b', used to count as "the same tile", so painting
-                // one over the other silently did nothing.
-                let same = existing
-                    .as_ref()
-                    .map(|t| {
-                        t.glyph == new_tile.glyph
-                            && t.solid == new_tile.solid
-                            && t.trigger == new_tile.trigger
-                            && t.tag == new_tile.tag
-                            && t.sprite == new_tile.sprite
-                            && t.clip == new_tile.clip
-                    })
-                    .unwrap_or(false);
-                if !same {
+                // Everything a palette entry paints counts, the same as for
+                // Fill. This had a list of its own, which first left out the
+                // sprite and the clip (R101) and then the two colours (R209):
+                // painting over a tile that differed only in those did nothing.
+                if !existing.as_ref().is_some_and(|t| same_paint(t, &new_tile)) {
                     self.level.record_stroke((gx, gy, lyr), existing, Some(new_tile.clone()));
                     self.level.grid.place(gx, gy, lyr, new_tile);
                 }
@@ -374,6 +351,18 @@ impl EditorState {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
                 self.erase_brush(gx, gy);
             }
+        }
+    }
+
+    /// Fills the rectangle being drawn, once the button is up. Let go away from
+    /// the map, it is dropped.
+    fn finish_rect(&mut self, mouse: &bristlebit::mouse::MouseState) {
+        if mouse.left_held() {
+            return;
+        }
+        let Some(anchor) = self.rect_anchor.take() else { return };
+        if let Some(current) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
+            self.stamp_rect(anchor, current);
         }
     }
 
@@ -419,7 +408,7 @@ impl EditorState {
     /// fields, replacing the deleted `sel_anchor`/`selecting`/`cutting`.
     fn handle_select_input(
         &mut self,
-        start: Option<(i32, i32)>,
+        mut start: Option<(i32, i32)>,
         cutting: bool,
         input: &bristlebit::input::InputManager,
         mouse: &bristlebit::mouse::MouseState,
@@ -437,24 +426,21 @@ impl EditorState {
 
         if mouse.left_just_pressed() {
             if let Some(pos) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                self.mode = EditorMode::Select { start: Some(pos), cutting };
+                start = Some(pos);
+                self.mode = EditorMode::Select { start, cutting };
             }
         }
-        if mouse.left_just_released() {
-            if let (Some(anchor), Some(current)) =
-                (start, self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y))
-            {
+        if !mouse.left_held() {
+            // Nothing to do while no corner has been pressed yet.
+            let Some(anchor) = start else { return };
+            if let Some(current) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
                 if cutting {
                     self.cut_selection(anchor, current);
                 } else {
                     self.copy_selection(anchor, current);
                 }
             }
-
-            // Only finish/reset if we actually started a selection or if it was a deliberate click
-            if start.is_some() {
-                self.mode = EditorMode::Paint(ToolKind::Paint);
-            }
+            self.mode = EditorMode::Paint(ToolKind::Paint);
         }
     }
 }

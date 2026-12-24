@@ -22,6 +22,25 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### Review fixes before 1-16, 2026-12-24, done, except one question
+
+- **Fixed:** six findings from a review of 1-15, and the rest of R195. All had a failing test first.
+  - R206: a change made in the middle of a brush stroke went into the undo list before the stroke, so Undo took
+    things back in the wrong order. `LevelDoc::record` now ends the stroke first.
+  - R195: the map and the node graph no longer ask "was the button just let go", but "is it still down".
+  - R207: a `project.palette.ron` that cannot be read is no longer written over without asking.
+  - R208: Find in a script crashed on letters such as a capital I with a dot. Only A to Z match their small letters now.
+  - R209: painting over a tile that differs only in colour changes it.
+  - R211: importing a tileset again keeps regions that are more than one cell big, cut off at the edge of the sheet.
+  - R212: Backspace and Delete that change nothing are no undo step, also with an empty selection.
+- **Also decided:** a question that opens in the middle of a rectangle, copy or cut drops it. Otherwise answering
+  the question would finish it. Deleting a graph node while dragging it is undone in the right order too.
+- **Checked:** 984 tests passed and 1 ignored; `check.ps1`; no new clippy warnings. The editor was not run by hand.
+  **Linux was not tested.**
+- **Try by hand:** on a screen faster than 60 Hz, draw ten rectangles quickly with the Rectangle tool; all are filled.
+- **Not done:** R210, unticking the last layer in "hits". It is confirmed, and waits for Pichu's answer.
+- **Next chat should know:** R213 and R214 were found on the way and are in the defects. 1-16 is next.
+
 ### 1-15 Documents, 2026-12-23, done
 
 - **Changed:** levels, scripts, clips, tilesets, the palette and the project settings each have their own undo, save and

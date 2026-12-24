@@ -221,6 +221,11 @@ impl EditorState {
     /// starts on the first button, which is always the one that is safe.
     pub(super) fn ask(&mut self, kind: QuestionKind) {
         self.active_menu = None;
+        if let EditorMode::Select { start, .. } = &mut self.mode {
+            // The button comes up while the question is there, and going back
+            // must not cut what was only half selected.
+            *start = None;
+        }
         let back = Box::new(std::mem::take(&mut self.mode));
         let mut question = Question { kind, focus: 0, back };
         question.focus = question.ticks().len();

@@ -235,3 +235,62 @@ fn r73_a_selection_starting_mid_token_highlights_only_the_selected_characters() 
         h.draw_ops().iter().filter(|op| matches!(op, DrawOp::Fill(_))).collect::<Vec<_>>()
     );
 }
+
+fn temp_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join(tag);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
+    dir
+}
+
+fn find(h: &mut EditorHarness, text: &str) {
+    h.press_key(Key::LeftCtrl);
+    h.key(Key::F);
+    h.release_key(Key::LeftCtrl);
+    h.type_text(text);
+}
+
+/// R208: Find looked in a lower-case copy of the line and used the place it
+/// found in the line itself. The small letter of "\u{130}" takes more room than
+/// the capital, so the place was past the end, and the editor crashed.
+#[test]
+fn r208_find_works_after_letters_whose_small_form_is_longer() {
+    let mut h = EditorHarness::new();
+    open_script(&mut h, &temp_dir("r208"), "\u{130}\u{130}x\nlet Speed = 1;\n");
+    find(&mut h, "x");
+    assert_eq!(h.state.script_selection(), Some(((2, 0), (3, 0))));
+    h.key(Key::Escape);
+    find(&mut h, "sPEED");
+    assert_eq!(h.state.script_selection(), Some(((4, 1), (9, 1))), "capitals make no difference");
+}
+
+/// R212: Backspace at the start of a script and Delete at its end change
+/// nothing, but each was a step to undo, and threw away what could be redone.
+#[test]
+fn r212_backspace_and_delete_that_change_nothing_are_no_step() {
+    let mut h = EditorHarness::new();
+    open_script(&mut h, &temp_dir("r212"), "ab\n");
+    h.key(Key::End);
+    h.type_text("c");
+    h.press_key(Key::LeftCtrl);
+    h.key(Key::Z);
+    h.release_key(Key::LeftCtrl);
+    let steps = |h: &EditorHarness| (h.state.script_undo_len(), h.state.script_redo_len());
+    assert_eq!(steps(&h), (0, 1), "there is something to redo");
+    h.key(Key::End);
+    h.key(Key::Delete);
+    assert_eq!(steps(&h), (0, 1), "Delete at the end");
+    h.key(Key::Home);
+    h.key(Key::Backspace);
+    assert_eq!(steps(&h), (0, 1), "Backspace at the start");
+    // A selection that was made and taken back again holds nothing.
+    h.press_key(Key::LeftShift);
+    h.key(Key::Right);
+    h.key(Key::Left);
+    h.release_key(Key::LeftShift);
+    assert_eq!(h.state.script_selection(), None);
+    h.key(Key::Backspace);
+    assert_eq!(steps(&h), (0, 1), "Backspace with an empty selection");
+    h.key(Key::Delete);
+    assert_eq!((h.state.script_buffer()[0].as_str(), steps(&h)), ("b", (1, 0)), "a real one is");
+}

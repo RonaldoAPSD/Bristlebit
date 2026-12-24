@@ -38,6 +38,11 @@ impl EditorState {
         if self.ignore_drag && !mouse.left_held() {
             self.ignore_drag = false;
         }
+        // A rectangle being drawn when another screen or a question opened is
+        // dropped. The button comes up there, and coming back must not fill it.
+        if !matches!(self.mode, EditorMode::Paint(_)) {
+            self.rect_anchor = None;
+        }
 
         // Tick save message.
         if self.save_message.is_some() {

@@ -459,6 +459,7 @@ impl EditorState {
     // (7D-3, master plan §5.4) — see that file's own header comment for why.
 
     pub(super) fn load_palette(&mut self) {
+        let mut is_read = true;
         if let Some(ref folder) = self.project_folder {
             let path = format!("{}/project.palette.ron", folder);
             // R20 (7A-2, docs/bristlebit-master-plan.md): only attempt a load
@@ -480,11 +481,17 @@ impl EditorState {
                             path, e
                         )));
                         self.palette = TilePalette::default_palette();
+                        is_read = false;
                     }
                 }
             }
         }
         self.start_palette_doc();
+        if let Some(disk) = self.palette_doc.disk.as_mut().filter(|_| !is_read) {
+            // R207: what the file holds is not what is shown, so saving has to
+            // ask before it writes over it.
+            *disk = DiskCopy::unread(disk.path());
+        }
         // Step 8-2: the palette's sprite thumbnails (and the canvas's
         // sprite tiles) draw from the project's tilesets — loaded alongside
         // it, on every path that opens a project.

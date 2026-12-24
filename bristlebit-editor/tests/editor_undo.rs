@@ -566,3 +566,23 @@ fn switching_levels_with_only_an_unsaved_script_edit_keeps_it() {
     assert!(h.state.script_unsaved(), "the script is still open");
     assert!(h.state.script_buffer().join("").contains("// edited"));
 }
+
+/// R206: a stroke whose release was not noticed stayed open, and whatever was
+/// done next went into the undo list before it. Undo then took things back in
+/// the wrong order, and a painted tile could not be taken away any more.
+#[test]
+fn r206_a_stroke_let_go_between_two_steps_is_a_step_of_its_own() {
+    let mut h = EditorHarness::new();
+    let is_there = |h: &EditorHarness| h.state.grid().get(5, 5, 1).is_some();
+    let (x, y) = canvas_pixel_for_grid(&h, 5, 5);
+    h.press_left_at(x, y);
+    h.release_left_between_steps();
+    assert_eq!(h.state.undo_len(), 1, "the stroke ended when the button came up");
+    h.key(Key::Delete); // erases the tile under the mouse
+    assert!(!is_there(&h));
+    assert_eq!(h.state.undo_len(), 2);
+    h.key(Key::U);
+    assert!(is_there(&h), "the erasing is undone first");
+    h.key(Key::U);
+    assert!(!is_there(&h), "and then the painting");
+}

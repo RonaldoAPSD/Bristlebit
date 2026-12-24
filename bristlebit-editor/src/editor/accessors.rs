@@ -196,6 +196,9 @@ impl EditorState {
     pub fn script_selection(&self) -> Option<((usize, usize), (usize, usize))> {
         let anchor = self.script.selection_anchor?;
         let cursor = self.script.cursor;
+        if anchor == cursor {
+            return None; // made with Shift and taken back again
+        }
         // Compare `(line, char)`, not `(char, line)` — line order first
         // matches reading order; `script_cursor`/`script_selection_anchor`
         // are stored `(char, line)` for consistency with `script_cursor`
