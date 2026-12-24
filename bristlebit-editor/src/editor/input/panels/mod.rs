@@ -23,6 +23,7 @@
 //   inspector             — Inspector panel field clicks (the last section;
 //                          nothing follows it, so it needs no bool return)
 
+use super::super::impl_render::zone_name;
 use super::super::panel::PanelId;
 use super::super::ui::WidgetId;
 use super::super::EditorState;
@@ -54,7 +55,7 @@ impl EditorState {
                 self.panels.hide(PanelId::Inspector);
             } else {
                 self.panels.show(PanelId::Inspector);
-                self.kit.focus_first();
+                self.kit.focus_first_in(zone_name(PanelId::Inspector));
             }
         }
         if input.just_pressed(Key::F3) {

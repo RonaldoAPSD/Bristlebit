@@ -19,6 +19,8 @@ use super::TextInputPurpose;
 mod contents;
 mod frames;
 mod inspector;
+mod kit_host;
+pub(super) use kit_host::zone_name;
 mod modes;
 // Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;

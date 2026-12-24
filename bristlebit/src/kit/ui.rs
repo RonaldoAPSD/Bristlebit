@@ -327,6 +327,8 @@ impl<'a, 'p> Ui<'a, 'p> {
     /// screen.
     pub fn mouse(&self) -> Option<(f32, f32)> {
         let at = self.state.input.mouse?;
+        // A window lies over every zone, wherever the mouse is under it.
+        let at = Some(at).filter(|_| self.state.zone.mouse || self.layer > 0)?;
         (contains(self.region.clip, at) && !self.state.is_hidden(at, self.layer)).then_some(at)
     }
     /// Where the mouse is during a drag, wherever it went.
@@ -358,8 +360,11 @@ impl<'a, 'p> Ui<'a, 'p> {
             return r;
         }
         if takes_keys {
-            self.state.add_stop(Stop { id, rect, layer: self.layer });
+            let zone = self.state.zone;
+            self.state.add_stop(Stop { id, rect, layer: self.layer, zone });
         }
+        // Still a stop, so that a press on it is known to be the kit's.
+        let takes_keys = takes_keys && self.state.zone.keys;
         r.hover = self.mouse().is_some_and(|at| contains(rect, at))
             && self.state.active.is_none_or(|a| a == id);
         if r.hover && self.state.input.pressed {

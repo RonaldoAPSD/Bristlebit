@@ -13,7 +13,8 @@
 //
 //   1. in each step, gathers what was pressed: `state.waiting.gather(...)`;
 //   2. while drawing, calls `state.begin`, makes a `Ui` for each area it wants
-//      parts in, and calls `state.finish`, which draws what lies on top.
+//      parts in, and calls `state.finish`, which draws what lies on top. With
+//      several areas that can cover each other, `state.zone` before each one.
 //
 // Which part has the mouse is decided while drawing, so the picture and what
 // can be pressed are always the same. A press on one part can change one that

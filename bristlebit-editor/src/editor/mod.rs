@@ -286,6 +286,8 @@ pub struct EditorState {
     /// scale.
     pub(super) kit: bristlebit::kit::KitState,
     pub(super) kit_space: UiSpace,
+    /// The panel made of the kit that the mouse is on, in the frame being drawn.
+    pub(super) kit_mouse_in: Option<PanelId>,
     pub(super) inspector_memory: ui::Memory,
     /// The field of the Inspector that is typed in, and whose it is.
     pub(super) inspector_typing: Option<(bristlebit::kit::Id, InspTarget, ui::InspectorField)>,
@@ -398,6 +400,7 @@ impl EditorState {
             world_cell: bristlebit::project::PlaySettings::default().world_cell_px(),
             kit: Default::default(),
             kit_space: UiSpace::identity((0.0, 0.0)),
+            kit_mouse_in: None,
             inspector_memory: Default::default(),
             inspector_typing: None,
             project_levels: Vec::new(),

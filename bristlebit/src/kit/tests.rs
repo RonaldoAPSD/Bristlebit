@@ -115,6 +115,50 @@ fn tab_goes_round_and_enter_and_space_press() {
     assert!(!rig.kit.has_focus());
 }
 
+/// Two panels, the second one lying over the first.
+#[test]
+fn each_zone_has_its_own_mouse_and_tab_key() {
+    let mut rig = Rig::new();
+    let mut hits = [0; 3];
+    let mut show = |rig: &mut Rig, on_top: &str, press: Option<KitKey>| {
+        rig.kit.waiting.keys.extend(press.map(|key| KeyPress { key, shift: false, ctrl: false }));
+        rig.frame(|ui| {
+            let place = Rect::new(0.0, 0.0, 200.0, 100.0);
+            for (n, zone) in ["under", "over", "bar"].into_iter().enumerate() {
+                ui.state.zone(zone, zone == on_top, zone != "bar");
+                ui.named(zone, |ui| {
+                    ui.inside(place, |ui| {
+                        hits[n] += ui.button("one") as i32;
+                        hits[n] += 10 * ui.button("two") as i32;
+                    })
+                });
+            }
+        });
+        hits
+    };
+    let mut click = |rig: &mut Rig, on_top: &str| {
+        rig.kit.waiting.mouse = Some((20.0, 10.0));
+        (rig.kit.waiting.pressed, rig.kit.waiting.down) = (true, true);
+        show(rig, on_top, None);
+        (rig.kit.waiting.released, rig.kit.waiting.down) = (true, false);
+        show(rig, on_top, None)
+    };
+    assert_eq!(click(&mut rig, "over"), [0, 1, 0], "only the one on top has the mouse");
+    assert_eq!(click(&mut rig, "under"), [1, 1, 0]);
+    assert!(rig.kit.has_focus());
+    assert_eq!(click(&mut rig, "bar"), [1, 1, 1]);
+    assert!(!rig.kit.has_focus(), "a bar does not keep the keyboard");
+
+    rig.kit.focus_first_in("over");
+    show(&mut rig, "bar", None);
+    show(&mut rig, "bar", Some(KitKey::Next));
+    assert_eq!(show(&mut rig, "bar", Some(KitKey::Space)), [1, 11, 1]);
+    show(&mut rig, "bar", Some(KitKey::Next));
+    assert_eq!(show(&mut rig, "bar", Some(KitKey::Space)), [1, 12, 1], "round in its own zone");
+    show(&mut rig, "bar", Some(KitKey::Down));
+    assert_eq!(show(&mut rig, "bar", Some(KitKey::Space)), [1, 22, 1], "and so do the arrows");
+}
+
 /// The same with a gamepad: the shoulder buttons and the cross go round.
 #[test]
 fn a_gamepad_moves_and_presses() {

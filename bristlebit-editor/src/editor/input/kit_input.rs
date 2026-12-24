@@ -45,26 +45,30 @@ impl EditorState {
         }
 
         let at = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        let pressed = mouse.left_just_pressed() && mouse.in_bounds;
         if mouse.in_bounds && self.kit.is_covering(at.0, at.1) {
             // On a list or box the kit has open, which may lie over the map.
+            self.ignore_drag |= pressed;
             return true;
         }
-        if mouse.left_just_pressed() && mouse.in_bounds {
+        if pressed {
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            let inspector = self.panels.get(PanelId::Inspector);
-            let inside = self.panels.panel_at(px, py) == Some(PanelId::Inspector)
-                && inspector.content_rect().contains(px, py)
-                && !matches!(self.ui_frame.hit(px, py), Some(WidgetId::ResizeHandle(_)));
+            let on = self.kit_panel_at(px, py).filter(|id| {
+                self.panels.get(*id).content_rect().contains(px, py)
+                    && !matches!(self.ui_frame.hit(px, py), Some(WidgetId::ResizeHandle(_)))
+            });
             if self.kit.popup_is_open() || self.inspector_memory.colour.is_some() {
-                // The press only closes what is open.
+                // The press only closes what is open. The button may stay down
+                // after that, and must not paint then either.
+                self.ignore_drag = true;
                 return true;
             }
-            if !inside {
+            if on != Some(PanelId::Inspector) {
                 // Before anything else happens: this press may select another
                 // tile.
                 self.enter_typed_text();
             }
-            return inside && typing;
+            return on.is_some() && typing;
         }
         // F2 leaves the Inspector, also from a field.
         typing && !input.just_pressed(Key::F2)

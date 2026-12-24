@@ -8,7 +8,9 @@ use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::panel::{DockSide, Gap, PanelId, Place};
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
-use bristlebit_editor::editor::ui::{ContextMenuAction, MenuKind, ToolbarAction, WidgetId};
+use bristlebit_editor::editor::ui::{
+    ContextMenuAction, InspectorField, MenuKind, ToolbarAction, WidgetId,
+};
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use common::{canvas_pixel_for_grid, click_menu_item, open_menu, EditorHarness};
 use std::path::PathBuf;
@@ -503,4 +505,50 @@ fn an_idle_editor_is_still_after_a_panel_was_moved() {
         h.frame();
     }
     assert!(!h.state.is_moving(), "it would keep drawing frames for nothing");
+}
+
+/// "Clicks on menus and panels must never reach the canvas", for every panel
+/// and bar there is, also when the button stays down and the mouse goes on to
+/// the map.
+#[test]
+fn a_press_on_a_panel_or_bar_never_paints() {
+    let mut h = EditorHarness::new();
+    let to = canvas_pixel_for_grid(&h, 5, 5);
+    let k = h.state.ui_space().pt_to_logical();
+    let mut from = vec![(600.0, 5.0), (600.0, 25.0), (600.0, 715.0)];
+    for panel in h.state.panels().all().filter(|p| p.id != PanelId::Viewport) {
+        let r = panel.content_rect();
+        for part in [0.1, 0.5, 0.9] {
+            from.push(((r.x + r.w * 0.5) * k, (r.y + r.h * part) * k));
+        }
+    }
+    for at in from {
+        h.press_left_at(at.0, at.1);
+        h.move_held(to.0, to.1);
+        h.move_held(to.0 + 20.0, to.1);
+        h.release_left();
+        h.frame();
+        assert_eq!(h.state.grid().tiles.len(), 0, "pressed at {at:?}");
+        // Whatever it opened: a menu, a file, a box to type in.
+        h.key(Key::Escape);
+    }
+}
+
+/// The press that closes an open list does nothing else, however long the
+/// button stays down after it.
+#[test]
+fn r218_closing_a_list_over_the_map_does_not_paint() {
+    let mut h = EditorHarness::new();
+    let (x, y) = canvas_pixel_for_grid(&h, 5, 5);
+    h.click(x, y);
+    h.frame();
+    common::click_field(&mut h, InspectorField::Layer);
+    assert!(h.state.kit().popup_is_open());
+    let (x, y) = canvas_pixel_for_grid(&h, 9, 9);
+    h.press_left_at(x, y);
+    h.move_held(x + 20.0, y);
+    h.move_held(x + 40.0, y);
+    h.release_left();
+    assert!(!h.state.kit().popup_is_open());
+    assert_eq!(h.state.grid().tiles.len(), 1, "only the tile from before");
 }

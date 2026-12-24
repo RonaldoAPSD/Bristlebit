@@ -22,6 +22,24 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-16 The main screen, started 2026-12-24, in progress: 1 of 8 parts done
+
+- **The eight parts,** one commit each: 1 the kit serves every panel; 2 title bar, menus, page tabs, status bar; 3 level
+  tabs, tool strip, layer list, map; 4 Hierarchy and Palette with groups; 5 Files and Console; 6 shortcuts, right-click
+  menus, Editor Settings; 7 the old code deleted; 8 tutorials, checklist and "?" page. **After part 2: stop, and show
+  Pichu a screenshot beside picture 01.**
+- **Decided (Pichu):**
+  - The shortcuts of picture 18. One table holds every map key, and the key handling, menus, status bar and "?" page read it.
+  - An optional `group` for each tile in the palette file, written only when it is set. Finding a tile's palette entry is a
+    guess (`same_paint`) and stays in one function, until 3-2 makes it a real link.
+  - Files keeps folders, as cards, with one to go up and the folder's name in view.
+  - Editor Settings starts as the "Look" box of picture 18, with theme and size. 5-11 adds the rest to it.
+  - Hidden and locked layers are the editor's only: saving, F5 and export still have them.
+  - Old tests change only in the key or row they use. Any that need more are listed here.
+- **Part 1, done:** `KitState::zone` gives each panel its own mouse and Tab key, so that parts under a floating panel stay
+  dark. `kit_panel_at` is the one answer to "whose is this press". **Fixed on the way:** R218, the press that closed an open
+  list over the map went on to paint when the mouse moved. 994 tests passed and 1 ignored.
+
 ### R210 A collider that hits nothing, 2026-12-24, done
 
 - **Changed:** "hits" in the Inspector has "Everything" as its own row. Unticking the last layer shows "nothing", and such

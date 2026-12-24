@@ -1,0 +1,89 @@
+// editor/impl_render/kit_host.rs — the UI kit inside the editor: its scale, and
+// which part of the screen its mouse and keyboard are in.
+//
+// The kit's units are the pixels of the agreed pictures, and at the usual scale
+// two of them make one old unit. `kit_rect` goes from old to new. The panels in
+// `KIT_PANELS` are made of the kit. The others still have the old look and the
+// old units; step 1-16 moves them over one by one.
+
+use bristlebit::mouse::MouseState;
+use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
+use bristlebit_sim::math::Rect;
+
+use super::super::panel::PanelId;
+use super::super::ui::UiRect;
+use super::super::{EditorMode, EditorState};
+
+const KIT_PANELS: [PanelId; 1] = [PanelId::Inspector];
+
+/// What the kit calls the inside of a panel (`KitState::zone`).
+pub(in crate::editor) fn zone_name(id: PanelId) -> &'static str {
+    match id {
+        PanelId::Viewport => "Map",
+        PanelId::Hierarchy => "Hierarchy",
+        PanelId::Palette => "Palette",
+        PanelId::Inspector => "Inspector",
+        PanelId::Console => "Console",
+        PanelId::FileBrowser => "Files",
+    }
+}
+
+impl EditorState {
+    /// Sets the kit's scale.
+    pub(super) fn fit_kit(&mut self, renderer: &dyn DrawSurface, ui_scale: f32) {
+        // Never smaller than in the pictures: the letters could not be read.
+        let scale = (ui_scale / 2.0).max(1.0);
+        self.kit_space = UiSpace::from_surface(renderer, scale);
+    }
+
+    /// How many old units one of the kit's is.
+    pub(super) fn kit_unit(&self) -> f32 {
+        self.kit_space.pt_to_logical() / self.ui_space.pt_to_logical()
+    }
+    pub(super) fn kit_rect(&self, r: UiRect) -> Rect {
+        let k = self.kit_unit();
+        Rect::new(r.x / k, r.y / k, r.w / k, r.h / k)
+    }
+    pub(super) fn to_ui_rect(&self, r: Rect) -> UiRect {
+        let k = self.kit_unit();
+        UiRect::new(r.x * k, r.y * k, r.w * k, r.h * k)
+    }
+
+    /// Whether the kit's parts can be used: not while a menu or a dialog is
+    /// open over them.
+    pub(in crate::editor) fn kit_is_live(&self) -> bool {
+        self.active_menu.is_none()
+            && matches!(
+                self.mode,
+                EditorMode::Paint(_)
+                    | EditorMode::Inspect
+                    | EditorMode::Select { .. }
+                    | EditorMode::Paste
+            )
+    }
+
+    /// The panel made of the kit that is on top at this place, in points. The
+    /// one answer to "whose is this press", for drawing and for input.
+    pub(in crate::editor) fn kit_panel_at(&self, px: f32, py: f32) -> Option<PanelId> {
+        self.panels.panel_at(px, py).filter(|id| KIT_PANELS.contains(id))
+    }
+
+    pub(super) fn begin_kit(&mut self, mouse: &MouseState) {
+        let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_moving();
+        self.kit_mouse_in = self.kit_panel_at(px, py).filter(|_| free);
+        self.kit.begin(self.kit_mouse_in.is_some());
+    }
+    /// Before the inside of a panel is placed: its parts get the mouse only if
+    /// no other panel lies over them, and Tab goes round inside it.
+    pub(super) fn enter_zone(&mut self, id: PanelId) {
+        self.kit.zone(zone_name(id), self.kit_mouse_in == Some(id), true);
+    }
+    pub(super) fn finish_kit(&mut self, painter: &mut UiPainter) {
+        let mut painter = UiPainter::new(painter.surface(), self.kit_space);
+        self.kit.finish(&mut painter, self.font.as_mut());
+        if let Some(text) = self.kit.copied.take() {
+            Self::sync_os_clipboard_copy(&text);
+        }
+    }
+}

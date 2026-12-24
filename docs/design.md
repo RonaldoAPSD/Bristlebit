@@ -227,6 +227,8 @@ One call places a control, draws it and reports what the user did. The insides o
 
 **How it is used.** The host keeps one `KitState`. Every update step it hands over what was pressed (`waiting.gather`). While drawing it calls `begin`, then the parts, then `finish`, which draws lists and windows over everything else. An answer comes while drawing, so a host that keeps an undo history takes the answers in the next update step, as the Inspector does with `Answers`.
 
+**Several panels.** A host whose areas can cover each other calls `KitState::zone` before it places each one. Only the zone on top gets the mouse, and Tab and the arrows go round inside one zone. A zone can also leave the keyboard alone, which is what a tool bar wants. In the editor `kit_panel_at` says which panel that is, for drawing and for input.
+
 **Sizes.** One unit of the kit is one pixel of the pictures in `ui/`, at a UI scale of 1. All measures and colours are in `kit/style.rs`.
 
 **When nothing moves, nothing is drawn.** `GameState::is_still` says whether anything on the screen moves by itself, and a game never says so by default. `engine/rest.rs` then waits for a key, the mouse or the window, and draws three frames after each, because a part may answer a frame late.

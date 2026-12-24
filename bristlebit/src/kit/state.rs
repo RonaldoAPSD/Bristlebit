@@ -40,6 +40,23 @@ pub(super) struct Stop {
     pub id: Id,
     pub rect: Rect,
     pub layer: u8,
+    /// The zone it is in (`KitState::zone`).
+    pub zone: Zone,
+}
+
+/// A part of the screen with a mouse and a Tab key of its own: one panel of
+/// several. A host with only one area never has to name any.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Zone {
+    pub name: Id,
+    pub mouse: bool,
+    pub keys: bool,
+}
+
+impl Default for Zone {
+    fn default() -> Self {
+        Zone { name: Id::ROOT, mouse: true, keys: true }
+    }
 }
 
 /// See this file's header.
@@ -61,7 +78,9 @@ pub struct KitState {
     /// Text whose field lost the keyboard. The field collects it.
     pub(super) finished: Option<(Id, String)>,
     /// Asked for by the host, and by a part for one that is not there yet.
-    first_wanted: bool,
+    first_wanted: Option<Id>,
+    /// Where parts are being placed now.
+    pub(super) zone: Zone,
     pub(super) given: Option<Id>,
     /// A field that has the keyboard but is not being typed in: after Enter,
     /// letters are shortcuts again.
@@ -120,6 +139,7 @@ impl KitState {
         self.on_button = std::mem::take(&mut self.button_focused);
         self.pointing &= self.input.down;
         self.name_letters = None;
+        self.zone = Zone::default();
         self.later.clear();
         if !reachable && !on_top && self.active.is_none() {
             self.input.mouse = None;
@@ -156,8 +176,9 @@ impl KitState {
         if !self.popup_seen {
             self.popup = None;
         }
-        if std::mem::take(&mut self.first_wanted) {
-            if let Some(first) = self.stops.first().map(|s| s.id) {
+        if let Some(zone) = self.first_wanted.take() {
+            let first = self.stops.iter().find(|s| s.zone.keys && s.zone.name == zone);
+            if let Some(first) = first.map(|s| s.id) {
                 self.go_to(first);
             }
         }
@@ -167,7 +188,7 @@ impl KitState {
         }
         // So is a field nobody shows any more. The host was told about its text
         // before that (`take_edit`), or did not care.
-        if self.focus.is_some_and(|f| !self.stops.iter().any(|s| s.id == f)) {
+        if self.focus.is_some_and(|f| !self.stops.iter().any(|s| s.id == f && s.zone.keys)) {
             self.focus = None;
             self.edit = None;
         }
@@ -175,6 +196,17 @@ impl KitState {
 
     // ── For the host ───────────────────────────────────────────────────────
 
+    /// The parts placed from here on, until the next call or the end of the
+    /// frame, belong to the zone `name`. Tab and the arrows stay in the zone
+    /// they are in.
+    ///
+    /// `mouse` says whether the mouse is this zone's. It is not while another
+    /// zone lies over it: the parts under a floating panel must not light up.
+    /// In a zone without `keys`, such as a tool bar, a press does its work and
+    /// leaves the keyboard alone, so that the arrows still move the map.
+    pub fn zone(&mut self, name: &str, mouse: bool, keys: bool) {
+        self.zone = Zone { name: Id::ROOT.with(name), mouse, keys };
+    }
     /// Whether letters go to a part of the kit, and must not be shortcuts.
     pub fn takes_text(&self) -> bool {
         self.edit.is_some() || self.popup.is_some()
@@ -200,7 +232,11 @@ impl KitState {
     }
     /// Gives the keyboard to the first part of the next frame.
     pub fn focus_first(&mut self) {
-        self.first_wanted = true;
+        self.first_wanted = Some(Id::ROOT);
+    }
+    /// The same for the first part of one zone.
+    pub fn focus_first_in(&mut self, zone: &str) {
+        self.first_wanted = Some(Id::ROOT.with(zone));
     }
     /// Takes the keyboard away. What was being typed counts as entered.
     pub fn blur(&mut self) {
@@ -268,8 +304,12 @@ impl KitState {
         }
         let top = self.covers_before.iter().map(|c| c.1).max().unwrap_or(0);
         let window = self.stops_before.iter().any(|s| s.layer == top && top > 0);
-        let stops: Vec<Stop> =
-            self.stops_before.iter().filter(|s| !window || s.layer == top).copied().collect();
+        let stops: Vec<Stop> = self
+            .stops_before
+            .iter()
+            .filter(|s| s.zone.keys && (!window || s.layer == top))
+            .copied()
+            .collect();
         if stops.is_empty() {
             return;
         }
@@ -284,6 +324,11 @@ impl KitState {
             }
             return;
         };
+        // Round and round in its own zone.
+        let zone = stops[at].zone.name;
+        let before = stops[..at].iter().filter(|s| s.zone.name != zone).count();
+        let at = at - before;
+        let stops: Vec<Stop> = stops.into_iter().filter(|s| s.zone.name == zone).collect();
         let n = stops.len();
         let to = if self.input.take_key(KitKey::Next) {
             (at + 1) % n
@@ -321,6 +366,7 @@ impl KitState {
         let nearest = self
             .stops_before
             .iter()
+            .filter(|s| s.zone.keys && s.zone.name == self.zone.name)
             .filter(|s| s.layer == layer && Some(s.id) != self.focus)
             .filter_map(|s| distance(s).map(|d| (d, s.id)))
             .min_by(|a, b| a.0.total_cmp(&b.0));

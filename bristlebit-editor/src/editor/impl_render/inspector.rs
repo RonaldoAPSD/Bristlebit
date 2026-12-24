@@ -1,67 +1,14 @@
-// editor/impl_render/inspector.rs — the UI kit inside the editor, and the
-// Inspector, which is made of it (step 1-11).
-//
-// The insides of the other panels still have the old look and the old units,
-// until steps 1-16 and 1-17. The kit's units are the pixels of the agreed pictures, and at the
-// usual scale two of them make one old unit. `kit_rect` goes from old to new.
+// editor/impl_render/inspector.rs — what the Inspector is about, and its inside,
+// made of the UI kit (step 1-11).
 
 use bristlebit::kit::{Style, Ui};
-use bristlebit::mouse::MouseState;
-use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
-use bristlebit_sim::math::Rect;
+use bristlebit::renderer::UiPainter;
 
 use super::super::panel::PanelId;
 use super::super::ui::{self, Choices, HierarchySelection, InspectorField, UiRect, WidgetId};
 use super::super::{EditorMode, EditorState, InspTarget};
 
 impl EditorState {
-    /// Sets the kit's scale.
-    pub(super) fn fit_kit(&mut self, renderer: &dyn DrawSurface, ui_scale: f32) {
-        // Never smaller than in the pictures: the letters could not be read.
-        let scale = (ui_scale / 2.0).max(1.0);
-        self.kit_space = UiSpace::from_surface(renderer, scale);
-    }
-
-    /// How many old units one of the kit's is.
-    pub(super) fn kit_unit(&self) -> f32 {
-        self.kit_space.pt_to_logical() / self.ui_space.pt_to_logical()
-    }
-    pub(super) fn kit_rect(&self, r: UiRect) -> Rect {
-        let k = self.kit_unit();
-        Rect::new(r.x / k, r.y / k, r.w / k, r.h / k)
-    }
-    pub(super) fn to_ui_rect(&self, r: Rect) -> UiRect {
-        let k = self.kit_unit();
-        UiRect::new(r.x * k, r.y * k, r.w * k, r.h * k)
-    }
-
-    /// Whether the kit's parts can be used: not while a menu or a dialog is
-    /// open over them.
-    pub(in crate::editor) fn kit_is_live(&self) -> bool {
-        self.active_menu.is_none()
-            && matches!(
-                self.mode,
-                EditorMode::Paint(_)
-                    | EditorMode::Inspect
-                    | EditorMode::Select { .. }
-                    | EditorMode::Paste
-            )
-    }
-
-    pub(super) fn begin_kit(&mut self, mouse: &MouseState) {
-        let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-        let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_moving();
-        let over = self.panels.panel_at(px, py) == Some(PanelId::Inspector);
-        self.kit.begin(free && over);
-    }
-    pub(super) fn finish_kit(&mut self, painter: &mut UiPainter) {
-        let mut painter = UiPainter::new(painter.surface(), self.kit_space);
-        self.kit.finish(&mut painter, self.font.as_mut());
-        if let Some(text) = self.kit.copied.take() {
-            Self::sync_os_clipboard_copy(&text);
-        }
-    }
-
     /// What the Inspector is about: what was picked in the Hierarchy, else the
     /// selected tile, else the one under the mouse.
     fn inspector_target(&self) -> Option<(InspTarget, (i32, i32))> {
@@ -112,6 +59,7 @@ impl EditorState {
         let style = Style::from_theme(&self.theme);
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         let name = subject.as_ref().map(|s| self.inspector_name(s)).unwrap_or_default();
+        self.enter_zone(PanelId::Inspector);
         let choices = Choices {
             sprites: &self.sprites,
             anim_time: self.anim_time,
