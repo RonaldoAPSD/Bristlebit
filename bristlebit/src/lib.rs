@@ -21,6 +21,7 @@ pub mod engine;
 pub mod files;
 pub mod gamepad;
 pub mod input;
+pub mod kit;
 pub mod level_source;
 pub mod mouse;
 pub mod play;

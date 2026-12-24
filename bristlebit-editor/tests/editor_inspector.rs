@@ -1,8 +1,6 @@
-// bristlebit-editor/tests/editor_inspector.rs — Step 9-6 (docs/bristlebit-master-
-// plan.md §5.8): the Inspector fields that used to be settable only by a
-// Rust level generator — a tile's colours, its Actor section (speed,
-// physics, tints, stats), and the player's colours and collider size —
-// driven by real clicks and typing through `EditorHarness`.
+// tests/editor_inspector.rs — the Inspector, by mouse and by keyboard, through
+// the real editor. Everything is typed where it stands (step 1-11): there are
+// no boxes over the map any more, and every change is one step to undo.
 
 mod common;
 
@@ -11,146 +9,249 @@ use bristlebit::renderer::color::Color;
 use bristlebit_editor::editor::ui::{
     HierarchySelection, InspectorField, MenuKind, ToolbarAction, WidgetId,
 };
-use bristlebit_editor::editor::{EditorMode, TextInputPurpose};
-use common::{canvas_pixel_for_grid, click_menu_item, open_menu, EditorHarness};
+use bristlebit_editor::editor::EditorState;
+use bristlebit_sim::level::TileRecord;
+use common::{canvas_pixel_for_grid, click_field, click_menu_item, open_menu, EditorHarness};
 
-/// Clicks the Inspector row for `field`, scrolling the Inspector down
-/// (the mouse wheel over it) until the row is on screen.
-fn click_field(h: &mut EditorHarness, field: InspectorField) {
-    for _ in 0..30 {
-        if let Some(r) = h.state.ui_frame().rect_of(WidgetId::InspectorRow(field)) {
-            h.click(r.x + 2.0, r.y + 2.0);
-            return;
-        }
-        let any = h
-            .state
-            .ui_frame()
-            .rect_of(WidgetId::InspectorRow(InspectorField::Glyph))
-            .or_else(|| h.state.ui_frame().rect_of(WidgetId::InspectorRow(InspectorField::Layer)))
-            .expect("the Inspector shows something to scroll");
-        h.wheel(any.x + 2.0, any.y + 2.0, -1.0);
-    }
-    panic!("Inspector row {field:?} never came into view");
-}
-
-/// Types `text` into the open prompt and presses Enter.
-fn answer(h: &mut EditorHarness, text: &str) {
-    assert!(
-        matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::Inspector { .. })),
-        "an Inspector prompt is open, not {:?}",
-        h.state.mode()
-    );
-    h.type_text(text);
-    h.key(Key::Enter);
-}
-
-/// A painted, selected tile at (5, 5).
-fn selected_tile() -> EditorHarness {
-    let mut h = EditorHarness::new();
-    let (cx, cy) = canvas_pixel_for_grid(&h, 5, 5);
-    h.click(cx, cy);
-    open_menu(&mut h, MenuKind::Tools);
-    click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
+fn select(h: &mut EditorHarness, x: i32, y: i32) {
+    let (cx, cy) = canvas_pixel_for_grid(h, x, y);
     h.click(cx, cy);
     h.frame();
+}
+
+/// Painted tiles at (5, 5) and (7, 5). The first is selected.
+fn selected_tile() -> EditorHarness {
+    let mut h = EditorHarness::new();
+    for x in [5, 7] {
+        select(&mut h, x, 5);
+    }
+    open_menu(&mut h, MenuKind::Tools);
+    click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
+    select(&mut h, 5, 5);
     h
 }
 
-#[test]
-fn a_tiles_actor_section_is_authored_entirely_in_the_inspector() {
-    let mut h = selected_tile();
-    let tile = |h: &EditorHarness| h.state.grid().get(5, 5, 1).cloned().unwrap();
-    assert!(tile(&h).actor.is_none());
+fn tile_at(h: &EditorHarness, x: i32) -> TileRecord {
+    h.state.grid().get(x, 5, 1).cloned().expect("a tile")
+}
 
-    click_field(&mut h, InspectorField::ActorToggle);
-    assert!(tile(&h).actor.is_some(), "the toggle makes the tile an actor");
+/// Clicks `field`, types over what is in it, and presses Enter.
+fn set(h: &mut EditorHarness, field: InspectorField, text: &str) {
+    click_field(h, field);
+    assert!(h.state.kit().takes_text(), "{field:?} is open for typing");
+    h.type_text(text);
+    h.key(Key::Enter);
     h.frame();
-
-    click_field(&mut h, InspectorField::ActorSpeed);
-    // The prompt starts with the current value; clear it first.
-    for _ in 0..4 {
-        h.key(Key::Backspace);
-    }
-    answer(&mut h, "150");
-    h.frame();
-    click_field(&mut h, InspectorField::ActorStatAdd);
-    answer(&mut h, "hp=6");
-    h.frame();
-    click_field(&mut h, InspectorField::ActorStatAdd);
-    answer(&mut h, "atk = 2");
-    h.frame();
-    click_field(&mut h, InspectorField::TintAware);
-    for _ in 0..12 {
-        h.key(Key::Backspace);
-    }
-    answer(&mut h, "Red");
-    h.frame();
-
-    let a = tile(&h).actor.unwrap();
-    assert_eq!(a.speed, 150);
-    assert_eq!(a.stats.get("hp"), Some(&6.0));
-    assert_eq!(a.stats.get("atk"), Some(&2.0));
-    assert_eq!(a.tint_aware, Color::Red);
-
-    // Stat 0 in key order is `atk`: rename it and change it in one go.
-    click_field(&mut h, InspectorField::ActorStat(0));
-    for _ in 0..12 {
-        h.key(Key::Backspace);
-    }
-    answer(&mut h, "power=3");
-    h.frame();
-    let a = tile(&h).actor.unwrap();
-    assert_eq!((a.stats.get("atk"), a.stats.get("power")), (None, Some(&3.0)));
-
-    // Nonsense changes nothing and says so.
-    let undo_before = h.state.undo_len();
-    click_field(&mut h, InspectorField::ActorStatAdd);
-    answer(&mut h, "hp=lots");
-    assert_eq!(h.state.undo_len(), undo_before, "a rejected value records no undo step");
-    assert_eq!(tile(&h).actor.unwrap().stats.get("hp"), Some(&6.0));
 }
 
 #[test]
-fn a_tiles_colour_change_is_one_undo_step() {
+fn a_tiles_turns_and_stats_are_set_in_the_inspector() {
     let mut h = selected_tile();
-    let before = h.state.grid().get(5, 5, 1).unwrap().fg;
+    assert!(tile_at(&h, 5).actor.is_none());
+    click_field(&mut h, InspectorField::ActorToggle);
+    assert!(tile_at(&h, 5).actor.is_some(), "the tick makes the tile an actor");
+    h.frame();
+
+    set(&mut h, InspectorField::ActorSpeed, "150");
+    // The link opens a row to type in.
+    click_field(&mut h, InspectorField::ActorStatAdd);
+    h.frame();
+    h.type_text("hp=6");
+    h.key(Key::Enter);
+    h.frame();
+    h.frame();
+    let a = tile_at(&h, 5).actor.unwrap();
+    assert_eq!((a.speed, a.stats.get("hp")), (150, Some(&6.0)));
+
+    let undo_before = h.state.undo_len();
+    set(&mut h, InspectorField::ActorStat(0), "7.5");
+    assert_eq!(tile_at(&h, 5).actor.unwrap().stats["hp"], 7.5);
+    assert_eq!(h.state.undo_len(), undo_before + 1, "one change, one step to undo");
+    set(&mut h, InspectorField::ActorStat(0), "lots");
+    assert_eq!(tile_at(&h, 5).actor.unwrap().stats["hp"], 7.5, "nonsense changes nothing");
+    assert_eq!(h.state.undo_len(), undo_before + 1);
+    assert!(h.state.console_log().iter().any(|l| l.text.contains("lots")), "and says so");
+    click_field(&mut h, InspectorField::ActorStat(0));
+    h.key(Key::Backspace);
+    h.key(Key::Enter);
+    h.frame();
+    assert!(tile_at(&h, 5).actor.unwrap().stats.is_empty(), "an empty value removes it");
+}
+
+#[test]
+fn a_colour_change_is_one_undo_step() {
+    let mut h = selected_tile();
+    let before = tile_at(&h, 5).fg;
     let undo_before = h.state.undo_len();
     click_field(&mut h, InspectorField::Fg);
-    for _ in 0..12 {
-        h.key(Key::Backspace);
-    }
-    answer(&mut h, "#ff8800");
-    assert_eq!(h.state.grid().get(5, 5, 1).unwrap().fg, Color::Rgb(255, 136, 0));
+    h.frame();
+    set(&mut h, InspectorField::ColourCode, "#ff8800");
+    h.frame();
+    assert_eq!(tile_at(&h, 5).fg, Color::Rgb(255, 136, 0));
     assert_eq!(h.state.undo_len(), undo_before + 1);
+    click_field(&mut h, InspectorField::ColourDone);
+    h.frame();
+    assert!(h.state.inspector_place(InspectorField::ColourDone).is_none(), "the box is closed");
     h.key(Key::U);
-    assert_eq!(h.state.grid().get(5, 5, 1).unwrap().fg, before, "undo restores the colour");
+    assert_eq!(tile_at(&h, 5).fg, before, "undo restores the colour");
+    // Escape closes it at once, though the swatch still has the keyboard.
+    click_field(&mut h, InspectorField::Fg);
+    h.frame();
+    assert!(h.state.inspector_place(InspectorField::ColourDone).is_some());
+    h.key(Key::Escape);
+    h.frame();
+    assert!(h.state.inspector_place(InspectorField::ColourDone).is_none());
 }
 
 #[test]
-fn the_players_colours_and_collider_size_are_editable() {
+fn the_player_has_a_size_and_no_exit() {
     let mut h = EditorHarness::new();
     h.frame();
-    let row = h
-        .state
-        .ui_frame()
-        .rect_of(WidgetId::HierarchyRow(HierarchySelection::Player))
-        .expect("the Hierarchy lists the player");
+    let row = WidgetId::HierarchyRow(HierarchySelection::Player);
+    let row = h.state.ui_frame().rect_of(row).expect("the Hierarchy lists the player");
     h.click(row.x + 2.0, row.y + 2.0);
     h.frame();
-
-    click_field(&mut h, InspectorField::ColliderSize);
-    for _ in 0..12 {
-        h.key(Key::Backspace);
-    }
-    answer(&mut h, "0.7,0.7");
-    h.frame();
-    click_field(&mut h, InspectorField::Fg);
-    for _ in 0..12 {
-        h.key(Key::Backspace);
-    }
-    answer(&mut h, "Cyan");
-
+    set(&mut h, InspectorField::ColliderW, "0.7");
+    set(&mut h, InspectorField::ColliderH, "0,6");
+    set(&mut h, InspectorField::Tag, "hero");
     let p = &h.state.grid().player;
-    assert_eq!((p.collider_w, p.collider_h), (0.7, 0.7));
-    assert_eq!(p.fg, Color::Cyan);
+    assert_eq!((p.collider_w, p.collider_h, p.tag.as_str()), (0.7, 0.6, "hero"));
+    assert!(h.state.inspector_place(InspectorField::Section("Exit")).is_none());
+}
+
+/// Clicking another tile takes the field away while it is being typed in. The
+/// text belongs to the tile it was typed for.
+#[test]
+fn text_typed_for_one_tile_never_ends_up_in_another() {
+    let mut h = selected_tile();
+    let other = tile_at(&h, 7).tag;
+    click_field(&mut h, InspectorField::Tag);
+    h.type_text("chest");
+    select(&mut h, 7, 5);
+    h.frame();
+    assert_eq!((tile_at(&h, 5).tag.as_str(), tile_at(&h, 7).tag), ("chest", other));
+    // The mouse passing over other tiles does not change what is typed for.
+    select(&mut h, 5, 5);
+    click_field(&mut h, InspectorField::Tag);
+    let (x, y) = canvas_pixel_for_grid(&h, 7, 5);
+    h.move_mouse(x, y);
+    h.type_text("lid");
+    h.key(Key::Enter);
+    h.frame();
+    assert_eq!(tile_at(&h, 5).tag, "lid");
+    // Closing the window keeps it as well.
+    click_field(&mut h, InspectorField::Tag);
+    h.type_text("last");
+    bristlebit::engine::GameState::close_requested(&mut h.state);
+    assert_eq!(tile_at(&h, 5).tag, "last");
+}
+
+#[test]
+fn letters_typed_in_a_field_are_not_shortcuts() {
+    let mut h = selected_tile();
+    let physics = h.state.show_physics();
+    click_field(&mut h, InspectorField::Tag);
+    h.type_text("g");
+    h.key(Key::G);
+    h.key(Key::Delete);
+    assert_eq!(h.state.show_physics(), physics);
+    h.key(Key::Enter);
+    h.frame();
+    assert!(!h.state.kit().takes_text());
+    h.key(Key::G);
+    assert_ne!(h.state.show_physics(), physics, "after Enter they are again");
+}
+
+#[test]
+fn the_inspector_works_without_a_mouse() {
+    let mut h = selected_tile();
+    let before = tile_at(&h, 5);
+    h.key(Key::F2);
+    h.frame();
+    assert!(h.state.kit().has_focus(), "F2 gives it the keyboard");
+    // Look, glyph, and on to Solid, whatever stands between them.
+    let at = |h: &EditorHarness, field| {
+        let kit = h.state.kit();
+        let place = h.state.inspector_place(field)?;
+        let now = kit.rect_of(kit.focus()?)?;
+        // At the usual scale, two of the kit's units make one of the editor's.
+        Some((place.y * 2.0 - now.y).abs() < 1.0 && (place.x * 2.0 - now.x).abs() < 1.0)
+    };
+    let mut steps = 0;
+    while at(&h, InspectorField::Solid) != Some(true) {
+        h.key(Key::Tab);
+        steps += 1;
+        assert!(steps < 30, "Tab never came to Solid");
+    }
+    let grid = h.state.show_grid();
+    h.key(Key::Space);
+    h.frame();
+    assert_eq!(tile_at(&h, 5).solid, !before.solid);
+    h.key(Key::Right);
+    h.key(Key::Space);
+    h.frame();
+    assert_eq!(tile_at(&h, 5).trigger, !before.trigger, "the arrows go beside it");
+    assert_eq!(h.state.show_grid(), grid, "Tab did not also switch the grid");
+    h.key(Key::Escape);
+    h.frame();
+    assert!(!h.state.kit().has_focus());
+    h.key(Key::Tab);
+    assert_ne!(h.state.show_grid(), grid, "now Tab is the map's again");
+}
+
+#[test]
+fn layers_are_ticked_in_a_list_that_stays_open() {
+    let mut h = selected_tile();
+    let layers = h.state.grid().collision_layers.clone();
+    assert!(tile_at(&h, 5).collider_mask.is_empty(), "it hits everything");
+    click_field(&mut h, InspectorField::Mask);
+    assert!(h.state.kit().popup_is_open());
+    h.key(Key::Enter);
+    h.frame();
+    assert!(h.state.kit().popup_is_open(), "for the next tick");
+    let expected: Vec<String> = layers.iter().skip(1).cloned().collect();
+    assert_eq!(tile_at(&h, 5).collider_mask, expected);
+    h.key(Key::Escape);
+    h.frame();
+    assert!(!h.state.kit().popup_is_open());
+}
+
+/// A drag that starts in the Inspector must not paint when it leaves it.
+#[test]
+fn dragging_out_of_the_inspector_paints_nothing() {
+    let mut h = selected_tile();
+    let r = h.state.inspector_place(InspectorField::Solid).unwrap();
+    let tiles = h.state.grid().tiles.len();
+    let to = canvas_pixel_for_grid(&h, 9, 9);
+    h.drag((r.x + 2.0, r.y + 2.0), to);
+    assert_eq!(h.state.grid().tiles.len(), tiles);
+}
+
+/// Nothing is drawn while nothing moves (engine/rest.rs asks this).
+#[test]
+fn an_idle_editor_is_still() {
+    let mut h = EditorHarness::new();
+    for _ in 0..200 {
+        h.frame();
+    }
+    assert!(!h.state.is_moving());
+    // A message in the title bar goes away by itself.
+    h.key(Key::Key1);
+    assert!(h.state.is_moving());
+    for _ in 0..200 {
+        h.frame();
+    }
+    assert!(!h.state.is_moving());
+    // The town has a clip that plays: it moves when the next picture is due.
+    let mut h = EditorHarness::with_state(
+        EditorState::load("demos/rpg/town.level").expect("the demo's town"),
+    );
+    for _ in 0..200 {
+        h.frame();
+    }
+    let moving = (0..60).filter(|_| {
+        h.frame();
+        h.state.is_moving()
+    });
+    assert!(moving.count() < 30, "not for every frame of a slow animation");
 }

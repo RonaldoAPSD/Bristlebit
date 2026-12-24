@@ -20,7 +20,7 @@ fn char_byte_offset(s: &str, char_idx: usize) -> usize {
 
 /// ~500ms at the editor's fixed 60Hz step (7C-7, master plan §5.3, R18) —
 /// see `EditorState::script_idle_timer`'s own doc comment.
-const SCRIPT_IDLE_CHECK_FRAMES: u32 = 30;
+pub(in crate::editor) const SCRIPT_IDLE_CHECK_FRAMES: u32 = 30;
 
 /// Oldest checkpoint is dropped once the stack exceeds this (7C-8, master
 /// plan §5.3) — scripts are small text files, so this is a generous cap
@@ -188,7 +188,12 @@ impl EditorState {
     // the OS sync" — never a reason to fail the actual cut/copy/paste the
     // user asked for.
 
-    fn sync_os_clipboard_copy(text: &str) {
+    /// What the system's clipboard holds, if it is text.
+    pub(in crate::editor) fn os_clipboard_text() -> Option<String> {
+        arboard::Clipboard::new().and_then(|mut cb| cb.get_text()).ok()
+    }
+
+    pub(in crate::editor) fn sync_os_clipboard_copy(text: &str) {
         if let Ok(mut cb) = arboard::Clipboard::new() {
             let _ = cb.set_text(text.to_string());
         }

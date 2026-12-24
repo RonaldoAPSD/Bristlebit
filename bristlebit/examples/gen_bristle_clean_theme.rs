@@ -179,14 +179,15 @@ fn main() {
     palette.insert(PaletteRole::TitleBg, Color::Rgb(0x26, 0x2b, 0x33));
     palette.insert(PaletteRole::TitleText, Color::Rgb(0xe6, 0xe4, 0xde));
     palette.insert(PaletteRole::TextPrimary, Color::Rgb(0xd9, 0xda, 0xe0));
-    palette.insert(PaletteRole::TextDim, Color::Rgb(0x7d, 0x83, 0x8f));
+    palette.insert(PaletteRole::TextDim, Color::Rgb(0x95, 0x9c, 0xaa));
     palette.insert(PaletteRole::Accent, Color::Rgb(0xe8, 0xa3, 0x3d));
     palette.insert(PaletteRole::Danger, Color::Rgb(0xe0, 0x61, 0x6b));
     palette.insert(PaletteRole::InputBg, Color::Rgb(0x14, 0x17, 0x1c));
     palette.insert(PaletteRole::InputText, Color::Rgb(0xd9, 0xda, 0xe0));
     palette.insert(PaletteRole::Selection, Color::Rgb(0x8a, 0x67, 0x2c));
     palette.insert(PaletteRole::TabActive, Color::Rgb(0xe6, 0xe4, 0xde));
-    palette.insert(PaletteRole::TabInactive, Color::Rgb(0x7d, 0x83, 0x8f));
+    palette.insert(PaletteRole::TabInactive, Color::Rgb(0x95, 0x9c, 0xaa));
+    palette.insert(PaletteRole::Good, Color::Rgb(0x60, 0xce, 0x7d));
 
     let data = ThemeData {
         name: "bristle-clean".to_string(),

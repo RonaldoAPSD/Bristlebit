@@ -364,6 +364,9 @@ impl InputManager {
 
     /// True in exactly one simulation step per physical press — see
     /// `INPUT_BUFFER_WINDOW` for why this is buffered rather than frame-scoped.
+    pub fn any_held(&self) -> bool {
+        self.buffer.any_held()
+    }
     pub fn just_pressed(&self, key: Key) -> bool {
         self.buffer.just_pressed(key)
     }

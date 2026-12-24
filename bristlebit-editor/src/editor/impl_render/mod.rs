@@ -10,11 +10,12 @@ use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
 
 use super::assets;
 use super::panel::{draw_panel_chrome, DockSide, PanelId};
-use super::ui::{self, HierarchySelection, MenuState, ToolKind};
+use super::ui::{self, MenuState, ToolKind};
 use super::EditorMode;
 use super::EditorState;
 use super::TextInputPurpose;
 
+mod inspector;
 mod modes;
 // Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;
@@ -43,6 +44,7 @@ impl EditorState {
         // `ui/frame.rs`'s header comment for the one-frame lag this implies
         // and why it's harmless.
         self.ui_frame.clear();
+        self.sprites.begin_drawing(self.anim_time);
 
         // 7D-3 (docs/bristlebit-master-plan.md §5.4): captured before ANY mode
         // dispatch (including the early-return script/graph paths just
@@ -57,6 +59,7 @@ impl EditorState {
         let ui_scale = self.effective_ui_scale(display);
         self.rebuild_fonts_if_scale_changed(ui_scale);
         self.ui_space = UiSpace::from_surface(renderer, ui_scale);
+        self.fit_kit(renderer, ui_scale);
 
         // R69 (§3 in the master plan): `apply_layout` now runs BEFORE the
         // script/graph mode early-returns below, not after — those modes
@@ -154,33 +157,14 @@ impl EditorState {
             _ => None,
         };
 
-        // ── Inspector tile / position resolution ──────────────────────────────
-        // Step 9-6: the player is its own subject now (with its colours and
-        // collider), not a `TileRecord` copied from it.
-        let (insp_subject, insp_pos, insp_mode_tag): (
-            Option<ui::InspSubject>,
-            Option<(i32, i32)>,
-            &str,
-        ) = match self.hierarchy_sel {
-            Some(HierarchySelection::Player) => {
-                let pos = Some((self.grid.spawn_point.0 as i32, self.grid.spawn_point.1 as i32));
-                (Some(ui::InspSubject::Player(&self.grid.player)), pos, "PLAYER")
-            }
-            Some(HierarchySelection::Spawn(i)) => {
-                let pos = self.grid.extra_spawns.get(i).map(|(_, x, y)| (*x as i32, *y as i32));
-                (None, pos, "SPAWN")
-            }
-            None => {
-                let inspecting = matches!(self.mode, EditorMode::Inspect);
-                let pos = if inspecting { self.selected_pos } else { self.inspected_pos };
-                let tile = pos.and_then(|(gx, gy)| self.grid.get(gx, gy, self.active_layer));
-                let tag = if inspecting { "[SEL]" } else { "[EDT]" };
-                (tile.map(ui::InspSubject::Tile), pos, tag)
-            }
-        };
-
+        self.begin_kit(mouse);
         // ── All panels (back-to-front by z-order) ────────────────────────────
         for pid in self.panels.in_draw_order() {
+            if pid == PanelId::Inspector {
+                // It has the new look already (step 1-11), title and all.
+                self.draw_inspector_panel(&mut painter);
+                continue;
+            }
             let panel = self.panels.get(pid);
             draw_panel_chrome(
                 &mut painter,
@@ -362,19 +346,7 @@ impl EditorState {
                         &mut self.ui_frame,
                     );
                 }
-                PanelId::Inspector => {
-                    ui::draw_inspector(
-                        &mut painter,
-                        self.font.as_mut(),
-                        &self.theme,
-                        insp_subject,
-                        insp_pos,
-                        insp_mode_tag,
-                        panel.content_rect(&metrics).into(),
-                        &mut self.ui_frame,
-                        self.inspector_scroll,
-                    );
-                }
+                PanelId::Inspector => {}
                 PanelId::Console => {
                     ui::draw_console(
                         &mut painter,
@@ -452,6 +424,8 @@ impl EditorState {
                 }
             }
         }
+
+        self.finish_kit(&mut painter);
 
         // Step 8-4: an asset dragged out of the File Browser — drawn over
         // every panel, under modals and menus. See `overlays.rs`.
@@ -605,23 +579,13 @@ impl EditorState {
                 TextInputPurpose::CollisionLayers => {
                     "Collision layers (separated by commas or spaces; up to 32)"
                 }
-                TextInputPurpose::PlayerTag => "Player tag",
-                TextInputPurpose::PlayerScript => "Player script",
-                TextInputPurpose::PlayerGlyph => "Player glyph",
                 TextInputPurpose::NewLevelName => "New level name",
                 TextInputPurpose::PaletteName => "Palette item name",
-                TextInputPurpose::TileColliderLayer { .. } => "Collider layer",
-                TextInputPurpose::TileColliderMask { .. } => "Mask (comma-separated, empty=all)",
-                TextInputPurpose::PlayerColliderLayer => "Player layer",
-                TextInputPurpose::PlayerColliderMask => "Player mask (comma-separated)",
                 TextInputPurpose::NewScriptName => "New script name (e.g. scripts/ai.rhai)",
                 TextInputPurpose::NewSceneName => "Scene name (e.g. pause, inventory)",
                 TextInputPurpose::PaletteFgCustom => "Custom FG Hex (e.g. #FF8C00)",
                 TextInputPurpose::PaletteBgCustom => "Custom BG Hex (e.g. #222222)",
                 TextInputPurpose::ProjectSetting(field) => field.prompt(),
-                TextInputPurpose::Inspector { field, .. } => {
-                    crate::editor::input::inspector_prompt_label(*field)
-                }
             };
             ui::draw_text_input(
                 &mut painter,

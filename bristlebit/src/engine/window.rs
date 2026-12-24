@@ -106,6 +106,8 @@ pub(super) struct EventPump<'a> {
     pub(super) modifiers: &'a mut ModifiersState,
     /// F11 went down.
     pub(super) toggle_fullscreen: bool,
+    /// Whether the window heard of anything at all (engine/rest.rs).
+    pub(super) stirred: bool,
 }
 
 impl<'a> ApplicationHandler for EventPump<'a> {
@@ -121,6 +123,7 @@ impl<'a> ApplicationHandler for EventPump<'a> {
         _window_id: WindowId,
         event: WindowEvent,
     ) {
+        self.stirred = true;
         match event {
             WindowEvent::CloseRequested => self.input.quit_requested = true,
             WindowEvent::ModifiersChanged(mods) => {

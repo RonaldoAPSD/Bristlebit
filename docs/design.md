@@ -217,9 +217,15 @@ Three design rules make events dependable:
 
 ## UI kit
 
-The engine gets its own small set of UI parts, shared by the editor and by games. It adds no new libraries: it builds on `UiPainter`, which already draws text, images and framed panels in the `bristlebit` crate.
+The engine has its own small set of UI parts, `bristlebit::kit`, shared by the editor and by games (step 1-11). It adds no new libraries: it builds on `UiPainter`, which draws text, images and framed panels in the `bristlebit` crate.
 
-One call places a control, draws it and reports what the user did. Today those are three pieces of code in different files.
+One call places a control, draws it and reports what the user did. The editor's older panels still have three pieces of code in different files for that. The Inspector is the first one rebuilt; steps 1-13 to 1-18 do the rest. `cargo run --example ui_kit` shows every part, and its first page is picture 04.
+
+**How it is used.** The host keeps one `KitState`. Every update step it hands over what was pressed (`waiting.gather`). While drawing it calls `begin`, then the parts, then `finish`, which draws lists and windows over everything else. An answer comes while drawing, so a host that keeps an undo history takes the answers in the next update step, as the Inspector does with `Answers`.
+
+**Sizes.** One unit of the kit is one pixel of the pictures in `ui/`, at a UI scale of 1. All measures and colours are in `kit/style.rs`.
+
+**When nothing moves, nothing is drawn.** `GameState::is_still` says whether anything on the screen moves by itself, and a game never says so by default. `engine/rest.rs` then waits for a key, the mouse or the window, and draws three frames after each, because a part may answer a frame late.
 
 | Group | In 1.0 |
 | --- | --- |
@@ -234,8 +240,6 @@ That is 23 parts. The editor alone also needs docking panels, the script editor 
 **Left out of 1.0:** rich text, animation, charts, typing for languages that need an input method, and screen reader support. The last two matter for a public tool, so they come first after 1.0.
 
 ### Keeping it light and solid
-
-These are targets, not measurements.
 
 - **Light:** nothing is redrawn when nothing changed. Only rows in view are laid out, so a list of 10,000 items costs the same as one of 20.
 - **Small:** at most 200 KB added to an exported game.

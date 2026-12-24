@@ -107,12 +107,7 @@ fn adding_a_graph_node_then_undoing_removes_it() {
     h.click(cx, cy); // select the tile in Inspect mode
     assert!(matches!(h.state.mode(), EditorMode::Inspect));
 
-    let graph_btn_rect = h
-        .state
-        .ui_frame()
-        .rect_of(WidgetId::InspectorRow(InspectorField::GraphBtn))
-        .expect("Inspector's GraphBtn row was not drawn for the selected tile");
-    h.click(graph_btn_rect.x + 1.0, graph_btn_rect.y + 1.0);
+    common::click_field(&mut h, InspectorField::GraphBtn);
     assert!(
         matches!(h.state.mode(), EditorMode::Graph { .. }),
         "clicking GraphBtn must open the graph editor"

@@ -82,7 +82,10 @@ cargo test --workspace
 | Two players at one screen, `set_controller`/`hold_turn` (Step 9.6-1) | bristlebit-sim/src/scripting/players.rs, bristlebit-sim/src/scheduler.rs (`controller_rank`) |
 | Spawn points + transitions | bristlebit-sim/src/level/spawns.rs, bristlebit-sim/src/simulation.rs (`load_transition`) |
 | World cell size | bristlebit/src/project.rs (`world_cell`, `PlaySettings`), bristlebit/src/camera.rs (`cell_scale`), bristlebit-editor/src/editor/ui/canvas.rs (`CanvasView`) |
-| Inspector rows, Project Settings, New Scene | bristlebit-editor/src/editor/ui/panels/inspector.rs, input/inspector_edit.rs, project_settings.rs, ui/panels/project_settings_panel.rs |
+| UI kit: every part, its sizes and colours (`style.rs`), focus and popups (`state.rs`) | bristlebit/src/kit/; the page that shows them all: `cargo run --example ui_kit`, bristlebit/examples/ui_kit/page.rs; tests: bristlebit/src/kit/tests.rs, bristlebit/tests/ui_kit.rs |
+| Not drawing while nothing moves (`is_still`, `Rest`) | bristlebit/src/engine/rest.rs, bristlebit-editor/src/editor/accessors.rs (`is_moving`) |
+| The Inspector, made of the kit | bristlebit-editor/src/editor/ui/panels/inspector.rs (what it shows), impl_render/inspector.rs (the kit in the editor), input/kit_input.rs (which presses are the kit's), input/inspector_edit.rs (taking the answers) |
+| Project Settings, New Scene | bristlebit-editor/src/editor/project_settings.rs, ui/panels/project_settings_panel.rs |
 | Sprite scripting | bristlebit-sim/src/scripting/sprite.rs, bristlebit-sim/src/simulation/sprites.rs, bristlebit/src/play/render.rs (`flipped_src`, y-sort) |
 | Script menus + dialogue | bristlebit-sim/src/ui.rs, bristlebit-sim/src/scripting/widgets.rs, bristlebit/src/play/ui_draw.rs |
 | Script camera | bristlebit-sim/src/scripting/camera.rs; the game's camera and the view: bristlebit-sim/src/simulation/camera.rs; the drawn one: bristlebit/src/play/camera_ctl.rs |

@@ -155,6 +155,11 @@ impl<K: Eq + Hash + Copy> PressBuffer<K> {
 
     /// Iterate every key `consume_step` marked just-pressed this step. Same
     /// use case as `iter_held`.
+    /// Whether anything at all is held down.
+    pub fn any_held(&self) -> bool {
+        !self.held.is_empty()
+    }
+
     pub fn iter_consumed(&self) -> impl Iterator<Item = &K> {
         self.consumed.iter()
     }

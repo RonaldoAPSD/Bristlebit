@@ -32,6 +32,8 @@ pub enum PaletteRole {
     Selection,
     TabActive,
     TabInactive,
+    /// Something that went well: "ok" in front of a message.
+    Good,
 }
 
 /// Which named 9-slice region of the chrome atlas draws a given widget kind.

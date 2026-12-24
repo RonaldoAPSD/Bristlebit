@@ -10,6 +10,12 @@ use super::super::EditorState;
 
 impl EditorState {
     pub(in crate::editor) fn refresh_project_files(&mut self) {
+        // For the Inspector's lists of levels and scripts.
+        let root = self.project_folder.clone();
+        let found = root.map(|root| files_below(std::path::Path::new(&root))).unwrap_or_default();
+        let ending = |e: &str| found.iter().filter(|f| f.ends_with(e)).cloned().collect();
+        self.project_levels = ending(".level");
+        self.project_scripts = ending(".rhai");
         if let Some(ref root) = self.project_folder {
             let mut files = Vec::new();
             let current_path = if self.current_folder == "." {
@@ -77,4 +83,29 @@ impl EditorState {
             }
         }
     }
+}
+
+/// The levels and scripts of a project, as its files name them: from its
+/// folder down, with `/` between the names. Sorted.
+fn files_below(root: &std::path::Path) -> Vec<String> {
+    /// Deeper than any project goes. A link back up would never end.
+    const DEPTH: usize = 5;
+    fn look(folder: &std::path::Path, inside: &str, depth: usize, found: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(folder) else { return };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let path = format!("{inside}{name}");
+            if entry.path().is_dir() {
+                if depth < DEPTH && !name.starts_with('.') && name != "target" {
+                    look(&entry.path(), &format!("{path}/"), depth + 1, found);
+                }
+            } else if name.ends_with(".level") || name.ends_with(".rhai") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    look(root, "", 0, &mut found);
+    found.sort();
+    found
 }

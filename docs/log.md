@@ -22,6 +22,32 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-11 The UI kit and the Inspector, 2026-12-23, done
+
+- **Changed:** `bristlebit::kit` has every part that 1-13 to 1-18 need, and the test page `cargo run --example
+  ui_kit` shows them all. The Inspector is made of it: everything is changed where it stands, by mouse or keyboard,
+  with no boxes over the map. An idle editor draws nothing. The editor and games now use the whole window; before,
+  a strip narrower than one letter could stay black at the edge.
+- **Decided:** the plan changed first (`3ef2399`): the editor's new look moved from Phase 5 to Phase 1. Speed stays 120 and
+  not the picture's 1.2, because scripts and tutorials use that number.
+- **Checked:** 907 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. The kit page
+  differs from picture 04 in 1.26% of its pixels, mostly because two controls are in use there. An untouched editor
+  drew 0 frames in 11 seconds. The kit adds 145 KB to a finished program. On Windows, by screenshot: the Inspector, its lists and
+  colour box, scale 1.5 and 3, menus, Palette, graph, script, F5 and start screen. **Linux was not tested.**
+- **Differences from the pictures** (01 and 10, the Inspector):
+  1. Pictures 01 and 10 are drawn in another font than 04. The editor uses 04's, Cascadia Mono, which is 3% narrower.
+  2. The two pictures disagree: 01 leaves out colour, layer, hits and Turns, and has a wider gap at the top. All
+     fields are shown, as in 10, with 01's two previews and gap.
+  3. No feature yet: moves, Events and + Page (3-5, 3-6), team (4-1), "changed from 3" with its Undo (3-2). The node
+     graph has a part of its own where Events will come, and "played by" is there because it exists today.
+  4. Size is only on the player, because tiles have none. "No colour" is a crossed box, not black.
+  5. Everything around the Inspector is still the old editor (1-13, 1-16).
+- **Try by hand:** checklist section 6, "Step 1-11".
+- **Not done:** nothing. Left: R193 (tutorial pictures, for 1-17) and R194 (two old comments in demo scripts).
+- **Next chat should know:** 1-13 is next. One kit unit is one pixel of the pictures; measures are in `kit/style.rs`. The
+  kit answers while drawing, so the editor takes the answers in the next step (`inspector_edit.rs`). Anything
+  new that moves by itself must be in `is_moving`, or it stands still on screen until the mouse moves.
+
 ### 1-10 The script API settled, 2026-12-23, done
 
 - **Changed:** script calls are carried out in the order they were made (R149). An error stops one object, not all

@@ -31,7 +31,6 @@ use bristlebit::input::Key;
 mod context_menu_trigger;
 mod file_and_script;
 mod hierarchy_and_palette;
-mod inspector;
 mod menu_bar;
 
 impl EditorState {
@@ -45,7 +44,15 @@ impl EditorState {
             self.panels.toggle(PanelId::Console);
         }
         if input.just_pressed(Key::F2) {
-            self.panels.toggle(PanelId::Inspector);
+            // Shows it, then gives it the keyboard, then hides it.
+            if self.panels.is_drawn(PanelId::Inspector) && self.kit.has_focus() {
+                self.enter_typed_text();
+                self.kit.blur();
+                self.panels.hide(PanelId::Inspector);
+            } else {
+                self.panels.show(PanelId::Inspector);
+                self.kit.focus_first();
+            }
         }
         if input.just_pressed(Key::F3) {
             self.console_log.clear();
@@ -81,7 +88,12 @@ impl EditorState {
         if self.handle_palette_click(mouse) {
             return;
         }
-        self.handle_inspector_click(mouse);
+        if mouse.left_just_pressed() && mouse.in_bounds {
+            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+            // The Inspector's parts are the UI kit's (`kit_input`). A drag that
+            // starts there must not go on as painting.
+            self.ignore_drag |= self.panels.panel_at(px, py) == Some(PanelId::Inspector);
+        }
     }
 
     /// Panel drag / resize / close / tabs. `true` if the click landed on

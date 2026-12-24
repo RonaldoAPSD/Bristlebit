@@ -132,6 +132,9 @@ impl MouseState {
 
     // ── Button query methods ─────────────────────────────────────────────────
 
+    pub fn any_held(&self) -> bool {
+        self.buffer.any_held()
+    }
     pub fn is_held(&self, button: MouseButton) -> bool {
         self.buffer.is_held(button)
     }

@@ -371,9 +371,17 @@ pub struct EditorState {
     /// set), read by `load_project_settings`. Every canvas draw and
     /// hit-test goes through `canvas_view`, which carries it.
     pub(super) world_cell: (f32, f32),
-    /// Step 9-6: how many Inspector rows are scrolled off the top (the
-    /// mouse wheel over the Inspector; clamped to the subject's rows).
-    pub(super) inspector_scroll: usize,
+    /// The UI kit (step 1-11): the Inspector is made of it. `kit_space` is its
+    /// scale, and `kit_fitted_to` the interface scale that was worked out for.
+    pub(super) kit: bristlebit::kit::KitState,
+    pub(super) kit_space: UiSpace,
+    pub(super) kit_fitted_to: f32,
+    pub(super) inspector_memory: ui::Memory,
+    /// The field of the Inspector that is typed in, and whose it is.
+    pub(super) inspector_typing: Option<(bristlebit::kit::Id, InspTarget, ui::InspectorField)>,
+    /// The project's levels and scripts, as its files name them.
+    pub(super) project_levels: Vec<String>,
+    pub(super) project_scripts: Vec<String>,
     /// Step 9-6: the project's settings while File > Project Settings is
     /// open (`project_settings.rs`); `None` otherwise.
     pub(super) project_settings: Option<bristlebit::project::ProjectData>,
@@ -513,7 +521,13 @@ impl EditorState {
             mode: EditorMode::default(),
             zoom: 1.0,
             world_cell: bristlebit::project::PlaySettings::default().world_cell_px(),
-            inspector_scroll: 0,
+            kit: Default::default(),
+            kit_space: UiSpace::identity((0.0, 0.0)),
+            kit_fitted_to: 0.0,
+            inspector_memory: Default::default(),
+            inspector_typing: None,
+            project_levels: Vec::new(),
+            project_scripts: Vec::new(),
             project_settings: None,
         }
     }
@@ -703,8 +717,12 @@ impl GameState for EditorState {
     fn take_transition(&mut self) -> Option<Transition> {
         self.pending_transition.take()
     }
+    fn is_still(&self) -> bool {
+        !self.is_moving()
+    }
     /// R124: "Save before closing?" when anything is unsaved.
     fn close_requested(&mut self) -> bool {
+        self.enter_typed_text();
         !self.ask_to_save(questions::AfterSave::CloseWindow)
     }
 

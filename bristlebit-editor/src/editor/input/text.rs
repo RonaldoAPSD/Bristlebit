@@ -89,9 +89,6 @@ impl EditorState {
                 TextInputPurpose::ProjectSetting(field) => {
                     self.commit_project_setting(field, &buffer);
                 }
-                TextInputPurpose::Inspector { target, field } => {
-                    self.commit_inspector_edit(target, field, buffer);
-                }
                 TextInputPurpose::TileTag { gx, gy } => {
                     if gx == -1 {
                         let sel = self.palette.selected;
@@ -212,22 +209,6 @@ impl EditorState {
                         }
                     }
                 }
-                TextInputPurpose::PlayerTag => {
-                    let before = self.grid.player.clone();
-                    let mut after = before.clone();
-                    after.tag = buffer;
-                    self.undo.push(Command::UpdatePlayer { before, after: after.clone() });
-                    self.grid.player = after;
-                    self.unsaved = true;
-                }
-                TextInputPurpose::PlayerScript => {
-                    let before = self.grid.player.clone();
-                    let mut after = before.clone();
-                    after.script = if buffer.is_empty() { None } else { Some(buffer) };
-                    self.undo.push(Command::UpdatePlayer { before, after: after.clone() });
-                    self.grid.player = after;
-                    self.unsaved = true;
-                }
                 TextInputPurpose::TileGlyph { gx, gy } => {
                     if let Some(ch) = buffer.chars().next() {
                         if gx == -1 {
@@ -247,64 +228,6 @@ impl EditorState {
                             }
                         }
                     }
-                }
-                TextInputPurpose::PlayerGlyph => {
-                    if let Some(ch) = buffer.chars().next() {
-                        let before = self.grid.player.clone();
-                        let mut after = before.clone();
-                        after.glyph = ch;
-                        self.undo.push(Command::UpdatePlayer { before, after: after.clone() });
-                        self.grid.player = after;
-                        self.unsaved = true;
-                    }
-                }
-                TextInputPurpose::TileColliderLayer { gx, gy } => {
-                    let lyr = self.active_layer;
-                    if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
-                        let mut new_tile = tile.clone();
-                        new_tile.collider_layer = buffer;
-                        self.undo.push(Command::Batch {
-                            cells: vec![(gx, gy, lyr, Some(tile), Some(new_tile.clone()))],
-                        });
-                        self.grid.place(gx, gy, lyr, new_tile);
-                        self.unsaved = true;
-                    }
-                }
-                TextInputPurpose::TileColliderMask { gx, gy } => {
-                    let lyr = self.active_layer;
-                    if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
-                        let mut new_tile = tile.clone();
-                        new_tile.collider_mask = buffer
-                            .split(',')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                        self.undo.push(Command::Batch {
-                            cells: vec![(gx, gy, lyr, Some(tile), Some(new_tile.clone()))],
-                        });
-                        self.grid.place(gx, gy, lyr, new_tile);
-                        self.unsaved = true;
-                    }
-                }
-                TextInputPurpose::PlayerColliderLayer => {
-                    let before = self.grid.player.clone();
-                    let mut after = before.clone();
-                    after.collider_layer = buffer;
-                    self.undo.push(Command::UpdatePlayer { before, after: after.clone() });
-                    self.grid.player = after;
-                    self.unsaved = true;
-                }
-                TextInputPurpose::PlayerColliderMask => {
-                    let before = self.grid.player.clone();
-                    let mut after = before.clone();
-                    after.collider_mask = buffer
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    self.undo.push(Command::UpdatePlayer { before, after: after.clone() });
-                    self.grid.player = after;
-                    self.unsaved = true;
                 }
                 TextInputPurpose::PaletteFgCustom => {
                     let hex = buffer.trim().trim_start_matches('#');

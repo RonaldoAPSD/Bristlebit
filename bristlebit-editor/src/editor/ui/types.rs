@@ -216,8 +216,3 @@ pub enum ToolbarAction {
 // (`input/panels/menu_bar.rs`).
 
 pub const HIER_W: usize = 14;
-
-// The `INSP_*_OFF` Inspector row numbers lived here until Step 9-6
-// (docs/bristlebit-master-plan.md §5.8): the Inspector is a row LIST now
-// (`ui/panels/inspector.rs::inspector_rows`), so a row's place is its
-// position in that list, not a constant.

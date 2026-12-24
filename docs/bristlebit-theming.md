@@ -48,6 +48,7 @@ A theme lives at `themes/<name>/`, with two files:
 | `TextPrimary` | Ordinary body text |
 | `TextDim` | Secondary/hint text, separators, disabled items |
 | `Accent` | Highlighted/active state — the active dock tab, a hovered menu item, a focused field, the mode indicator |
+| `Good` | Good news: a message that something worked, a full bar (step 1-11). A theme without it shows magenta there |
 | `Danger` | Destructive actions and error states (a Delete button, the script editor's error line) |
 | `InputBg` / `InputText` | Editable-field surfaces — text-input modals, the inspector's value rows, the script editor's buffer |
 | `Selection` | Selected text/row highlight |

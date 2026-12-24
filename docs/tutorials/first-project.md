@@ -40,6 +40,7 @@ Press **S** to save. The level is `Projects/CoinGrab/main.level`.
   the Player.
 - **Inspector** (right) shows whatever is under the mouse, or what you
   selected. Hover a wall to see its glyph, colours and the **Solid** box.
+  Click a part's name, such as **Look** or **Script**, to fold or unfold it.
 - **Console** and **Files** (bottom): messages and errors, and the
   project's files.
 - **The status bar** (bottom line): the mouse position in cells and the
@@ -136,9 +137,9 @@ Press **Ctrl+S** to save it, then **Escape** to go back to the level.
 
 ## 6. Attach it and play
 
-Click **Player** in the Hierarchy. In the Inspector, click the **script**
-row, type `scripts/player.rhai`, then Enter. **Camera follow** is already
-ticked, so the view stays on the player in a level bigger than the
+Click **Player** in the Hierarchy. In the Inspector, open the **Script**
+part, click the box beside **file**, and choose `scripts/player.rhai` in
+the list. **Camera follow** is already ticked, so the view stays on the player in a level bigger than the
 window.
 
 ![The script attached](img/first/06_inspector.png)

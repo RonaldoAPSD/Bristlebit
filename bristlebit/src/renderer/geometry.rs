@@ -46,48 +46,32 @@ impl ScreenMapping {
     }
 }
 
-/// The cell grid and `ScreenMapping` a window of `physical_w`×`physical_h`
-/// pixels produces at `scale` physical pixels per un-scaled `CELL_W`/
-/// `CELL_H` pixel (7B-2, docs/bristlebit-master-plan.md §5.2, R21). Floor
-/// division (not the old ceiling division) plus letterboxing the remainder
-/// is what stops individual cells from stretching to fill whatever's left
-/// over — the actual R21 bug. `.max(20)`/`.max(6)` are the same minimum
-/// grid floor `try_handle_resize` always enforced; if the window is
-/// smaller than that minimum's own physical footprint, the drawable rect
-/// is clamped to the real physical size in `WgpuBackend::render` (same
-/// defensive clamp its scissor-rect handling already does) rather than
-/// asking wgpu for an oversized viewport. A free function, not a method,
-/// so it's testable without a live GPU-backed `Renderer` — same reasoning
-/// as `screen_cell_to_pixel` below.
+/// How a window of `physical_w`×`physical_h` pixels is drawn in at `scale`
+/// physical pixels per pixel of ours: how many pixels that is, how many whole
+/// cells fit, and the `ScreenMapping`.
+///
+/// The whole window is used. Until step 1-11 the picture was cut to whole cells
+/// and put in the middle, which left dark strips along the edges of the editor.
+/// A cell is still never stretched to fill what is left over (R21): what does
+/// not make a whole cell is simply there for whoever draws in pixels. The left
+/// top corner is always a whole physical pixel (R71).
+///
+/// A window smaller than 20 by 6 cells gets that many all the same, and
+/// `WgpuBackend::render` cuts off what is outside it. A free function, not a
+/// method, so it's testable without a live GPU-backed `Renderer`.
 pub(super) fn compute_layout(
     physical_w: u32,
     physical_h: u32,
     scale: f32,
-) -> (usize, usize, ScreenMapping) {
-    let cell_px_w = super::CELL_W as f32 * scale;
-    let cell_px_h = super::CELL_H as f32 * scale;
-    let cells_w = ((physical_w as f32 / cell_px_w).floor() as usize).max(20);
-    let cells_h = ((physical_h as f32 / cell_px_h).floor() as usize).max(6);
-    let drawable_w = cells_w as f32 * cell_px_w;
-    let drawable_h = cells_h as f32 * cell_px_h;
-    // R71 (7D-3, docs/bristlebit-master-plan.md §5.4): `.floor()` here, not
-    // just `.max(0.0)` — an odd leftover remainder (e.g. a 1291px-wide
-    // window at scale 2.0 leaves 11px, split as 5.5px each side) used to
-    // put the origin at a half physical pixel, so every quad the renderer
-    // drew sampled its texture half a texel off the physical grid no
-    // matter how carefully anything on top of it snapped its own edges —
-    // found investigating 7D-3's UI-points snapping design, not by any
-    // visible symptom before now (a 1px-wide letterbox border is easy to
-    // miss). Flooring instead of centering exactly means the leftover
-    // border can be 1px wider on the right/bottom than the left/top when
-    // the remainder is odd — an invisible tradeoff next to a blurry whole
-    // window.
-    let origin_x = ((physical_w as f32 - drawable_w) / 2.0).max(0.0).floor();
-    let origin_y = ((physical_h as f32 - drawable_h) / 2.0).max(0.0).floor();
+) -> ((usize, usize), (usize, usize), ScreenMapping) {
+    let (cw, ch) = (super::CELL_W, super::CELL_H);
+    let pixels_w = ((physical_w as f32 / scale).floor() as usize).max(20 * cw);
+    let pixels_h = ((physical_h as f32 / scale).floor() as usize).max(6 * ch);
+    let cell_px = (cw as f32 * scale, ch as f32 * scale);
     (
-        cells_w,
-        cells_h,
-        ScreenMapping { origin_px: (origin_x, origin_y), cell_px: (cell_px_w, cell_px_h) },
+        (pixels_w, pixels_h),
+        (pixels_w / cw, pixels_h / ch),
+        ScreenMapping { origin_px: (0.0, 0.0), cell_px },
     )
 }
 
@@ -237,34 +221,17 @@ mod tests {
     }
 
     #[test]
-    fn compute_layout_has_no_letterbox_at_an_exact_multiple() {
-        let (cells_w, cells_h, mapping) = compute_layout(1280, 768, 2.0);
-        assert_eq!((cells_w, cells_h), (80, 24));
-        assert_eq!(mapping.origin_px, (0.0, 0.0));
-        assert_eq!(mapping.cell_px, (16.0, 32.0));
-    }
-
-    #[test]
-    fn compute_layout_letterboxes_instead_of_stretching_a_non_exact_size() {
-        let (cells_w, cells_h, mapping) = compute_layout(1290, 770, 2.0);
-        assert_eq!((cells_w, cells_h), (80, 24), "the remainder must not add a partial cell");
-        assert_eq!(mapping.cell_px, (16.0, 32.0), "cell size in physical pixels must not change");
-        assert_eq!(mapping.origin_px, (5.0, 1.0), "the remainder splits evenly on both sides");
-    }
-
-    /// R71 (7D-3, docs/bristlebit-master-plan.md §5.4): an ODD leftover
-    /// remainder (11 physical px wide, 3 tall) used to center the origin at
-    /// a half physical pixel (5.5, 1.5) — every quad drawn then sampled its
-    /// texture off the physical grid regardless of its own snapping.
-    #[test]
-    fn r71_letterbox_origin_is_always_a_whole_physical_pixel() {
-        let (cells_w, cells_h, mapping) = compute_layout(1291, 771, 2.0);
-        assert_eq!((cells_w, cells_h), (80, 24));
-        assert_eq!(
-            mapping.origin_px,
-            (5.0, 1.0),
-            "floors the centered remainder, never a half pixel"
-        );
+    fn compute_layout_uses_the_whole_window_and_never_stretches_a_cell() {
+        // An exact number of cells, some pixels more, and an odd number (R71).
+        for (w, h, pixels) in
+            [(1280, 768, (640, 384)), (1290, 770, (645, 385)), (1291, 771, (645, 385))]
+        {
+            let (got, cells, mapping) = compute_layout(w, h, 2.0);
+            assert_eq!(got, pixels, "{w} by {h}");
+            assert_eq!(cells, (80, 24), "what is left over does not make a cell");
+            assert_eq!(mapping.cell_px, (16.0, 32.0), "cells keep their size (R21)");
+            assert_eq!(mapping.origin_px, (0.0, 0.0));
+        }
     }
 
     #[test]
@@ -280,12 +247,8 @@ mod tests {
 
     #[test]
     fn compute_layout_enforces_the_minimum_grid_floor_below_a_tiny_window() {
-        let (cells_w, cells_h, _) = compute_layout(100, 50, 1.0);
-        assert_eq!(
-            (cells_w, cells_h),
-            (20, 6),
-            "same minimum floor try_handle_resize always enforced"
-        );
+        let (_, cells, _) = compute_layout(100, 50, 1.0);
+        assert_eq!(cells, (20, 6), "same minimum floor try_handle_resize always enforced");
     }
 
     #[test]

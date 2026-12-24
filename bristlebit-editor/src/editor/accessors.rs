@@ -216,4 +216,23 @@ impl EditorState {
     pub fn script_find_query(&self) -> &str {
         &self.script_find_query
     }
+
+    /// Whether the picture changes by itself right now. While it does not, no
+    /// frames are drawn (`GameState::is_still`).
+    pub fn is_moving(&self) -> bool {
+        let script_check_due = (matches!(self.mode, EditorMode::Script)
+            || self.docked_script_has_keyboard())
+            && self.script_idle_timer <= super::input::script_editor::SCRIPT_IDLE_CHECK_FRAMES;
+        self.save_message.is_some()
+            || self.scroll != self.target_scroll
+            || self.clip_editor.is_some()
+            || self.asset_drag.is_some()
+            || self.kit.wakes_in().is_some()
+            || script_check_due
+            || self.sprites.has_moved(self.anim_time)
+    }
+    /// The UI kit's memory: which part of the Inspector has the keyboard.
+    pub fn kit(&self) -> &bristlebit::kit::KitState {
+        &self.kit
+    }
 }

@@ -187,11 +187,11 @@ waits 0.14 seconds between steps, and won't step onto a solid tile.
 `set_var`/`get_var` keep values between frames, one set per entity.
 
 Now attach the script to the hero. Click **Player** in the Hierarchy
-panel, then the **script** row in the Inspector, and type
-`scripts/player.rhai`. While you're there:
+panel, open the **Script** part of the Inspector, and choose
+`scripts/player.rhai` beside **file**. While you're there:
 
 - tick **Camera follow**, so the view scrolls with the hero;
-- set the **collider** to `0.8,0.8`;
+- set both numbers beside **size** to `0.8`;
 - move the start point with **Level > Set Spawn** (then click a tile).
 
 ![The script in the Inspector](img/rpg/05_inspector_script.png)
@@ -233,7 +233,7 @@ Select** (or press **Q**), click the tile, and in the Inspector:
 
 - tick **Solid**;
 - set **Tag** to who it is: `elder`, `shop` or `sign`;
-- set **script** to `scripts/npc.rhai`.
+- under **Script**, choose `scripts/npc.rhai`.
 
 One script serves everyone: it reads the tile's tag to know who it is.
 (Two different scripts can share code too. `player.rhai` and `title.rhai`
@@ -411,13 +411,13 @@ the 40 by 22 and a half cells in view, and paints the room in the middle. Paint:
 Doors work in both directions with **exits** and **named spawn points**:
 
 - On the town map, select the inn's `door` tile and tick **Trigger** in
-  the Inspector. Click its exit row (`(no exit)`) and type
-  `inn.level#door`: "go to `inn.level`, arriving at the spawn named
-  `door`".
+  the Inspector. Open the **Exit** part, choose `inn.level` beside
+  **level**, and type `door` beside **arrive at**: "go to `inn.level`,
+  arriving at the spawn named `door`".
 - In the inn, choose **Level > Add Spawn...**, name it `door`, and click
   the tile just inside the doorway.
 - In the inn's doorway, paint a `door` tile and tick Trigger. Set its exit
-  to `town.level#inn_door`.
+  to `town.level`, arriving at `inn_door`.
 - Back on the town map, **Add Spawn** `inn_door` on the tile just below
   the inn's door.
 

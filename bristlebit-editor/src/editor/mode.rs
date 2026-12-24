@@ -32,7 +32,12 @@ pub enum ModalPurpose {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InspTarget {
     Player,
-    Tile { gx: i32, gy: i32 },
+    Tile {
+        gx: i32,
+        gy: i32,
+    },
+    /// The nth named spawn point.
+    Spawn(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,30 +64,11 @@ pub enum TextInputPurpose {
     ResizeLevel,
     /// Step 9.5-5: the level's collision layer names, comma-separated.
     CollisionLayers,
-    PlayerTag,
-    PlayerScript,
-    PlayerGlyph,
     NewLevelName,
     PaletteName,
-    TileColliderLayer {
-        gx: i32,
-        gy: i32,
-    },
-    TileColliderMask {
-        gx: i32,
-        gy: i32,
-    },
-    PlayerColliderLayer,
-    PlayerColliderMask,
     NewScriptName,
     PaletteFgCustom,
     PaletteBgCustom,
-    /// Step 9-6 (docs/bristlebit-master-plan.md §5.8): every Inspector field
-    /// that step added — see `input/inspector_edit.rs`.
-    Inspector {
-        target: InspTarget,
-        field: ui::InspectorField,
-    },
     /// Step 9-6: File > New Scene's name.
     NewSceneName,
     /// Step 9-6: a Project Settings value row — returns to the dialog.

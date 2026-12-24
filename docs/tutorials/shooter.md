@@ -76,8 +76,8 @@ isn't in this list doesn't filter anything.
 
 ![Collision layers](img/shooter/01_collision_layers.png)
 
-Select the Player (Hierarchy) and set its collider **layer** to `player`
-in the Inspector.
+Select the Player (Hierarchy) and choose `player` beside **layer** in the
+Inspector.
 
 ## 3. The director tile
 

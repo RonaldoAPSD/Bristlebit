@@ -139,6 +139,15 @@ completely separate system — checked in §8 instead.)*
 - [✓] Step 9-6: File > Project Settings — every row cycles or prompts and
       is saved; the world cell changes the canvas at once and play at the
       next F5 (9-6, 2026-10-01)
+- [ ] Step 1-11: press Q and click a tile. Change every field of the Inspector once with
+      the mouse; U takes each change back in one step
+- [ ] Step 1-11: the same without a mouse: F2, then Tab, arrows, Space, Enter and Escape.
+      Letters typed in a field are not shortcuts, and F2 from a field leaves it
+- [ ] Step 1-11: type a tag, and click another tile without pressing Enter: the first
+      tile gets the tag, the second does not
+- [ ] Step 1-11: an open list or colour box takes the click; the map under it does not
+- [ ] Step 1-11: leave the editor alone: Task Manager shows no graphics use for it
+- [ ] Step 1-11: `cargo run --example ui_kit`: F1 beside docs/ui/04-ui-kit.png, then F2, F3
 - [ ] Step 1-8: Project Settings > View size takes `640,360`, refuses `5,5` with
       a reason in the Console, and shows at the next F5
 - [✓] Step 9-6: File > New Scene writes `scenes/<name>.rhai` and opens it;

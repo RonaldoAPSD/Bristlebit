@@ -100,7 +100,9 @@ impl EditorState {
             // Pixel-space hit test (Phase 7 Part 1c, docs/bristlebit-phase7-plan.md).
             && !self.panels.is_point_on_panel(px, py);
 
-        if on_canvas {
+        // While something is typed in the Inspector, the mouse passing over the
+        // map must not change what it is about.
+        if on_canvas && (click || !self.kit.has_focus()) {
             self.inspected_pos = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
             if click || mouse.right_just_pressed() {
                 self.hierarchy_sel = None;

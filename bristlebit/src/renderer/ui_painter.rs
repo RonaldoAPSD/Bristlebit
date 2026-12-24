@@ -190,6 +190,34 @@ impl<'a> UiPainter<'a> {
         self.surface.draw_char_px(Vec2::new(lx, ly), ch, fg, bg, scale);
     }
 
+    /// `fill`, see-through: `alpha` 0 is nothing and 1 is solid.
+    pub fn fill_faint(&mut self, r: Rect, color: Color, alpha: f32) {
+        let r = self.space.rect_to_logical(self.space.snap_rect(r));
+        self.surface.fill_rect_faint_px(r, color, alpha.clamp(0.0, 1.0));
+    }
+
+    /// `text` turned a quarter to the right, reading from the top down. `at` is
+    /// where the first letter stands, on its line.
+    pub fn text_turned(
+        &mut self,
+        font: &mut dyn Font,
+        text: &str,
+        at: Vec2,
+        pt: f32,
+        color: Color,
+    ) {
+        let (x, y) = self.space.to_logical(at.x, at.y);
+        let run = TextRun {
+            text,
+            origin: Vec2::new(x, y),
+            raster_px: self.space.raster_px(pt),
+            texel_scale: self.space.raster_to_logical(),
+            pitch: None,
+            color,
+        };
+        self.surface.draw_text_turned(font, &run);
+    }
+
     /// `r` is `None` for "no clip"; `Some` is snapped and converted the same
     /// way `fill`'s rect is.
     pub fn clip(&mut self, r: Option<Rect>) {

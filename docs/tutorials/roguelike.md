@@ -76,7 +76,7 @@ Press **S** to save `main.level`. In the finished game it's called
 2. Put **one tile** in the top-left corner with the Paint tool. Any
    palette entry will do; it'll be under a wall anyway.
 3. Choose **Tools > Select** (**Q**) and click that tile. In the
-   Inspector, set its **script** to `scripts/dungeon.rhai`.
+   Inspector, open **Script** and choose `scripts/dungeon.rhai`.
 
 This one tile carries the script that builds the whole floor.
 

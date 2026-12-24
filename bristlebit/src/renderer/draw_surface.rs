@@ -132,6 +132,10 @@ pub trait DrawSurface {
     /// converting off `from_cells` uses this for a text row's background —
     /// `draw_text_px` only ever draws the glyphs themselves, no fill.
     fn fill_rect_px(&mut self, rect: Rect, color: Color);
+    /// The same, see-through. A surface that cannot draws nothing.
+    fn fill_rect_faint_px(&mut self, _rect: Rect, _color: Color, _alpha: f32) {}
+    /// A text run turned a quarter to the right (`UiPainter::text_turned`).
+    fn draw_text_turned(&mut self, _font: &mut dyn Font, _run: &TextRun) {}
     fn draw_char(&mut self, x: usize, y: usize, ch: char, fg: Color, bg: Color);
     /// Same argument count as `Renderer::draw_char_scaled_pixels` (which
     /// this mirrors) already carries unsuppressed at the `v0.5.7b`
@@ -223,6 +227,12 @@ impl DrawSurface for Renderer {
     }
     fn fill_rect_px(&mut self, rect: Rect, color: Color) {
         Renderer::fill_rect_px(self, rect, color);
+    }
+    fn fill_rect_faint_px(&mut self, rect: Rect, color: Color, alpha: f32) {
+        Renderer::fill_rect_faint_px(self, rect, color, alpha);
+    }
+    fn draw_text_turned(&mut self, font: &mut dyn Font, run: &TextRun) {
+        Renderer::draw_text_turned(self, font, run);
     }
     fn draw_char(&mut self, x: usize, y: usize, ch: char, fg: Color, bg: Color) {
         Renderer::draw_char(self, x, y, ch, fg, bg);

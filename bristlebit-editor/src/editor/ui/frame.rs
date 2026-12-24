@@ -74,13 +74,9 @@ pub enum WidgetId {
     /// `TilePalette::build_layout()` — same "index, not the resolved value"
     /// reasoning as `MenuItem`.
     PaletteRow(usize),
-    /// One editable field in the Inspector panel. The same field set backs
-    /// both the Player-editing and tile-editing modes (they share one row
-    /// layout, the `INSP_*_OFF` constants in `ui/types.rs`) — the caller
-    /// (`input/panels.rs`) decides which underlying data a hit mutates from
-    /// `self.hierarchy_sel`, exactly as the removed row-position `match`
-    /// already did. `Exit`/`GraphBtn` are meaningful only in tile mode
-    /// (there is no player equivalent), same as before this migration.
+    /// One field of the Inspector, for the player as well as for a tile. The
+    /// UI kit answers the clicks on it; its place is kept so that tests can
+    /// find it (`impl_render/inspector.rs`, `inspector_place`).
     InspectorRow(InspectorField),
     /// 7C-1 (master plan §5.3): the confirm modal's YES button.
     ConfirmYes,
@@ -203,38 +199,44 @@ pub enum WidgetId {
     StartTemplateItem(usize),
 }
 
-/// See `WidgetId::InspectorRow`. Step 9-6 added everything from `Fg` down
-/// (`ui/panels/inspector.rs` says which subject shows which).
+/// See `WidgetId::InspectorRow`. `ui/panels/inspector.rs` says which subject
+/// shows which.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InspectorField {
+    /// The title of a part that folds.
+    Section(&'static str),
     Glyph,
-    Tag,
+    Sprite,
+    Fg,
+    Bg,
+    Clip,
     Solid,
     Trigger,
     CameraFollow,
-    Script,
-    Exit,
+    ColliderW,
+    ColliderH,
     Layer,
+    /// The layers it bumps into.
     Mask,
-    GraphBtn,
-    Fg,
-    Bg,
-    Sprite,
-    Clip,
-    /// The player's collider width and height.
-    ColliderSize,
-    /// Give a tile an `ActorRecord`, or take it away.
     ActorToggle,
-    ActorSpeed,
     ActorPhysics,
-    /// Step 9.6-1: who drives the actor — cycles computer, player 0,
-    /// player 1.
+    ActorSpeed,
     ActorController,
     TintAware,
     TintAsleep,
-    /// The `n`th stat, in key order.
+    /// The nth stat, in name order.
     ActorStat(u16),
     ActorStatAdd,
+    Tag,
+    Exit,
+    /// The spawn point an exit leads to.
+    ExitSpawn,
+    Script,
+    ScriptOpen,
+    GraphBtn,
+    /// In the box that opens for a colour.
+    ColourCode,
+    ColourDone,
 }
 
 pub struct UiHit {

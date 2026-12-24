@@ -157,9 +157,8 @@ The game needs three scripted things:
    `scripts/game.rhai`. It hides itself.
 2. **Red's commander.** The same in the other corner: **Tag** `red_cmd`
    (the director looks for exactly that), **script**
-   `scripts/commander.rhai`. Scroll down the Inspector and tick **Actor
-   (takes turns)**. Untick **physics**. Click **driven by** twice, until
-   it reads `player 1`.
+   `scripts/commander.rhai`. Under **Turns**, tick **Takes turns** and
+   untick **Stopped by walls**. Beside **played by**, choose `player 1`.
 3. **Blue's commander** is the Player. Click **@ Player** in the
    Hierarchy, untick **Camera follow**, and set its **script** to
    `scripts/commander.rhai`. The Player is local player 0.

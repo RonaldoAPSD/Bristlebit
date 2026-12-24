@@ -46,7 +46,8 @@ use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::{DisplayScale, NullRenderer, ScreenMapping, CELL_H, CELL_W};
 use bristlebit::sim::Devices;
 use bristlebit_editor::editor::ui::{
-    menu_entries, theme_menu_entries, ChromeMetrics, MenuEntry, MenuKind, ToolbarAction, WidgetId,
+    menu_entries, theme_menu_entries, ChromeMetrics, InspectorField, MenuEntry, MenuKind,
+    ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::EditorState;
 
@@ -546,4 +547,39 @@ pub fn canvas_pixel_for_grid(h: &EditorHarness, gx: i32, gy: i32) -> (f32, f32) 
     let local_x = (gx as f32 - 0.0 /* scroll.0 */ + 0.5) * zoom;
     let local_y = (gy as f32 - 0.0 /* scroll.1 */ + 0.5) * zoom;
     (vp.x + local_x * CELL_W as f32, vp.y + local_y * CELL_H as f32)
+}
+
+/// Clicks a field of the Inspector, after unfolding the part it is in and
+/// scrolling (the mouse wheel over it) until it is on the screen.
+pub fn click_field(h: &mut EditorHarness, field: InspectorField) {
+    use InspectorField::*;
+    let part = match field {
+        Tag => "Tag",
+        Exit | ExitSpawn => "Exit",
+        Script | ScriptOpen => "Script",
+        GraphBtn => "Graph",
+        _ => "Look",
+    };
+    let mut unfolded = false;
+    for _ in 0..40 {
+        if let Some(r) = h.state.inspector_place(field) {
+            h.click(r.x + 4.0, r.y + r.h / 2.0);
+            return;
+        }
+        match h.state.inspector_place(Section(part)).filter(|_| !unfolded && part != "Look") {
+            Some(r) => {
+                h.click(r.x + 20.0, r.y + r.h / 2.0);
+                h.frame();
+                unfolded = true;
+            }
+            None => {
+                let shown = ["Look", "Body", "Tag", "Exit", "Script", "Graph"];
+                let any = shown.iter().find_map(|s| h.state.inspector_place(Section(s)));
+                let any = any.expect("the Inspector shows something to scroll");
+                h.wheel(any.x + 20.0, any.y + 2.0, -1.0);
+                h.frame();
+            }
+        }
+    }
+    panic!("the Inspector's {field:?} never came into view");
 }

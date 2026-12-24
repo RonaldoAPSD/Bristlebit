@@ -25,6 +25,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R190 | S3 | A level from a newer Bristlebit with something this one does not know, such as a new graph node, fails with a long parser message ("Unexpected variant named...") and not with "saved by a newer engine". The version is only looked at after the whole file has been read; saves read it first | `level.rs`, `LevelData::from_ron` | 7-1 |
 | R191 | S4 | Rhai's own `print()` and `debug()` in a script write to the program's output, which nobody sees, and not to the Console. `ctx.log` is the one that works | `scripting/engine.rs`, `ScriptEngine::new` | 5-6 |
 | R192 | S4 | The script editor does not mark an `import` of a file that is missing or broken. It only shows when the level is played | `impl_state/mod.rs`, `check_script_syntax` | 5-6 |
+| R194 | S4 | Two demo scripts still say that scripts cannot share code, which `import` made untrue in 1-10. The shotgun pellet still keeps its own copy of the bullet's collision rules because of it | `demos/rpg/scripts/npc.rhai:11`, `demos/shooter/scripts/pellet.rhai:4` | 5-6 |
 
 ## Repository
 
@@ -72,6 +73,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R98 | S4 | The stats panel counts by tag, so every tile with no tag shows the same number (or 0). The panel is removed | `ui/panels/dock.rs` | 1-13 |
 | R100 | S4 | The grid is hidden under tiles, and the Files panel gives no hint that it scrolls | `impl_render/mod.rs` | 5-6 |
 | R107 | S4 | Small layout faults in the palette, title bar, Add Node menu and context menus | `ui/` | 5-6 |
+| R193 | S4 | Three tutorial pictures show the Inspector from before 1-11. The words are up to date. They wait until the whole editor has its new look, so they are taken once | `docs/tutorials/img/`: `first/06_inspector.png`, `rpg/05_inspector_script.png`, `tactics/04_red_commander.png` | 1-17 |
 
 ## Exported games
 

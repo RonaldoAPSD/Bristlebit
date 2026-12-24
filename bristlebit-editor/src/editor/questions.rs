@@ -8,7 +8,7 @@
 // exactly where it was: `back` holds the mode the question interrupted.
 //
 // The older yes/no box (`Modal`, input/modal.rs) still asks the plain
-// questions. The UI kit of step 1-11 replaces both.
+// questions. Step 1-17 rebuilds both from the UI kit's windows and buttons.
 
 use super::ui::{ToolKind, WidgetId};
 use super::{EditorMode, EditorState, TextInputPurpose};

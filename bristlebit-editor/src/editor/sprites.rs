@@ -17,6 +17,7 @@
 // pixel buffer with a stable `id`, and the renderer uploads it to the GPU on
 // first draw — no `AssetManager` needed.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -42,6 +43,10 @@ pub struct SpriteAssets {
     /// name — what animated tiles and palette entries play, and what the
     /// clip editor lists.
     pub clips: BTreeMap<String, ClipData>,
+    /// When the first of the animations drawn last goes on to its next
+    /// picture, and when they were drawn. Until then nothing moves.
+    next: Cell<f32>,
+    drawn: Cell<f32>,
 }
 
 impl SpriteAssets {
@@ -133,8 +138,23 @@ impl SpriteAssets {
     /// playback, if the clip, its tileset, and that frame's region exist.
     pub fn clip_frame(&self, name: &str, t: f32) -> Option<(&Texture, Rect)> {
         let clip = self.clips.get(name)?;
+        if clip.frames.len() > 1 && clip.fps > 0.0 {
+            let next = ((t * clip.fps).floor() + 1.0) / clip.fps;
+            self.next.set(self.next.get().min(next));
+        }
         let region = clip.frames.get(Self::clip_frame_index(clip, t))?;
         self.resolve(&SpriteRef::new(clip.tileset.clone(), region.clone()))
+    }
+
+    /// Before a frame is drawn at time `t`.
+    pub fn begin_drawing(&self, t: f32) {
+        self.next.set(f32::MAX);
+        self.drawn.set(t);
+    }
+    /// Whether an animation that is on the screen has a new picture by `t`.
+    /// The clock starts again after an hour.
+    pub fn has_moved(&self, t: f32) -> bool {
+        self.next.get() < f32::MAX && (t >= self.next.get() || t < self.drawn.get())
     }
 }
 

@@ -12,13 +12,14 @@ mod graph;
 // Step 8-2: the tileset importer dialog — see that file's header comment.
 mod importer;
 mod inspector_edit;
-pub(in crate::editor) use inspector_edit::inspector_prompt_label;
+pub(in crate::editor) use inspector_edit::{parse_colour_input, parse_stat_input};
+mod kit_input;
 // Step 8-3: the clip editor dialog — see that file's header comment.
 mod clip_editor;
 mod modal;
 mod palette_editor;
 mod panels;
-mod script_editor;
+pub(in crate::editor) mod script_editor;
 mod shortcuts;
 mod text;
 
@@ -180,13 +181,24 @@ impl EditorState {
             }
         }
 
+        // ── The UI kit: the Inspector, and what it opens ──────────────────────
+
+        if self.kit_input(input, mouse, delta_time) {
+            self.move_view();
+            return;
+        }
+
         // ── Specialized interaction modes (panels, canvas, shortcuts) ──────────
 
         self.handle_panel_input(input, mouse);
         self.handle_canvas_input(input, mouse);
         self.handle_shortcuts(input, mouse);
 
-        // ── Smooth camera lerp ────────────────────────────────────────────────
+        self.move_view();
+    }
+
+    /// Moves the map a little further towards where it is going.
+    fn move_view(&mut self) {
         let lerp_factor = 0.2; // Snappiness
         self.scroll.0 += (self.target_scroll.0 - self.scroll.0) * lerp_factor;
         self.scroll.1 += (self.target_scroll.1 - self.scroll.1) * lerp_factor;

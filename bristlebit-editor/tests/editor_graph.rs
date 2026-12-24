@@ -9,7 +9,7 @@ mod common;
 use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit_editor::editor::graph_ui::{palette_entries, NODE_MIN_W};
-use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolbarAction, WidgetId};
+use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolbarAction};
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::graph::{ports_for, split_ports, NodeGraph, NodeId, PortDir};
@@ -43,9 +43,7 @@ impl GraphEditor {
         open_menu(&mut h, MenuKind::Tools);
         click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
         h.click(x, y);
-        let button = WidgetId::InspectorRow(InspectorField::GraphBtn);
-        let button = h.state.ui_frame().rect_of(button).expect("the graph button must be drawn");
-        h.click(button.x + 1.0, button.y + 1.0);
+        common::click_field(&mut h, InspectorField::GraphBtn);
         assert!(matches!(h.state.mode(), EditorMode::Graph { .. }));
         GraphEditor { h, level_path }
     }

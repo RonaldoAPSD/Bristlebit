@@ -20,6 +20,7 @@ use crate::sim::{self, Devices, StepClock};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::scripting::LogEntry;
+use rest::Rest;
 
 // R76 (docs/bristlebit-master-plan.md §3.2): the winit `ApplicationHandler`
 // shims (`WindowInit`/`EventPump`) split out to their own file — see
@@ -27,6 +28,7 @@ use bristlebit_sim::scripting::LogEntry;
 // one, and why this is a pure file split with no behavior change.
 mod fullscreen;
 mod icon;
+mod rest;
 mod window;
 use window::{EventPump, WindowInit};
 
@@ -131,6 +133,13 @@ pub trait GameState {
         false
     }
     fn render(&mut self, ctx: RenderContext);
+
+    /// Whether the picture would be the same as last time, unless the player
+    /// does something. Then no frames are drawn until they do
+    /// (engine/rest.rs). A game always moves, so the usual answer is no.
+    fn is_still(&self) -> bool {
+        false
+    }
     /// The size in pixels of what this state shows, if that is always the same.
     /// It is then drawn as big as it fits in the window. `None` is a screen
     /// that uses whatever room there is, such as the editor.
@@ -218,6 +227,10 @@ pub struct Engine {
 
     state_stack: Vec<Box<dyn GameState>>,
     clock: StepClock,
+    /// Whether to draw at all while nothing happens.
+    rest: Rest,
+    /// Whether anything happened since the last frame.
+    stirred: bool,
 }
 
 impl Engine {
@@ -261,6 +274,8 @@ impl Engine {
             modifiers: ModifiersState::empty(),
             state_stack: Vec::new(),
             clock: StepClock::new(),
+            rest: Rest::new(),
+            stirred: true,
         })
     }
 
@@ -281,6 +296,7 @@ impl Engine {
             state.on_start(&mut self.events, self.width, self.height);
         }
         self.clock.restart();
+        self.rest = Rest::new();
         // R19 (7A-2, docs/bristlebit-master-plan.md): the deepest legitimate
         // stack is EditorState -> PlayState -> one overlay (3; the Rust
         // pause menu was that overlay until Step 9-1 made it a scene). A
@@ -296,6 +312,7 @@ impl Engine {
             s.on_stop(&mut self.events);
         }
         self.lay_out();
+        self.rest = Rest::new();
         if let Some(top) = self.state_stack.last_mut() {
             top.on_resume(&mut self.events, self.width, self.height);
         }
@@ -343,9 +360,11 @@ impl Engine {
             engine_height: &mut self.height,
             modifiers: &mut self.modifiers,
             toggle_fullscreen: false,
+            stirred: false,
         };
-        let _ = self.event_loop.pump_app_events(Some(Duration::ZERO), &mut pump);
+        let _ = self.event_loop.pump_app_events(Some(self.rest.nap()), &mut pump);
         let toggle = pump.toggle_fullscreen;
+        self.stirred = pump.stirred || self.input.any_held() || self.mouse.any_held();
         self.update_fullscreen(toggle);
 
         // R55 (7C-5 follow-up, docs/bristlebit-master-plan.md §5.1): used to
@@ -417,18 +436,21 @@ impl Engine {
             // showing through everywhere play drew nothing. `update` has
             // always been top-only (above); render now matches, except for a
             // state that opts in as an overlay (`GameState::is_overlay`).
-            self.renderer.clear();
             let first = crate::state_stack::render_start_index(&self.state_stack);
-            for state in &mut self.state_stack[first..] {
-                state.render(RenderContext {
-                    renderer: &mut self.renderer,
-                    assets: &mut self.assets,
-                    mouse: &self.mouse,
-                    delta_time,
-                    elapsed,
-                });
+            let moves = self.state_stack[first..].iter().any(|s| !s.is_still());
+            if self.rest.draws(self.stirred || moves) {
+                self.renderer.clear();
+                for state in &mut self.state_stack[first..] {
+                    state.render(RenderContext {
+                        renderer: &mut self.renderer,
+                        assets: &mut self.assets,
+                        mouse: &self.mouse,
+                        delta_time,
+                        elapsed,
+                    });
+                }
+                self.renderer.present()?;
             }
-            self.renderer.present()?;
 
             // Process transitions from top-most state
             if let Some(state) = self.state_stack.last_mut() {

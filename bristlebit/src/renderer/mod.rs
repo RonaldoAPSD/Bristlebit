@@ -287,9 +287,8 @@ impl Renderer {
         // `MIN_UI_SCALE`, not `1.0` — see that constant's own doc comment.
         let os_scale_factor = window.scale_factor() as f32;
         let scale = os_scale_factor.round().max(MIN_UI_SCALE);
-        let (width, height, mapping) = compute_layout(size.width, size.height, scale);
-        let pixel_width = width * CELL_W;
-        let pixel_height = height * CELL_H;
+        let ((pixel_width, pixel_height), (width, height), mapping) =
+            compute_layout(size.width, size.height, scale);
 
         let backend = WgpuBackend::new(pixel_width, pixel_height, &device, &queue, surface_format);
         let (ui_font, ui_font_px, ui_font_kind) = ui_font_from_env();
@@ -673,8 +672,8 @@ impl Renderer {
             (new_w, new_h) = (self.pixel_width / CELL_W, self.pixel_height / CELL_H);
         } else {
             self.scale = self.os_scale_factor.round().max(MIN_UI_SCALE);
-            (new_w, new_h, self.mapping) = compute_layout(size.width, size.height, self.scale);
-            (self.pixel_width, self.pixel_height) = (new_w * CELL_W, new_h * CELL_H);
+            ((self.pixel_width, self.pixel_height), (new_w, new_h), self.mapping) =
+                compute_layout(size.width, size.height, self.scale);
         }
         self.backend.resize(self.pixel_width, self.pixel_height);
         let changed = (new_w, new_h) != (self.width, self.height);

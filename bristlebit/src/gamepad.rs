@@ -181,6 +181,11 @@ impl GamepadState {
         self.buffer.just_pressed((gamepad_id, button))
     }
 
+    /// Whether `button` was just pressed on any gamepad.
+    pub fn just_pressed_any(&self, button: GamepadButton) -> bool {
+        self.buffer.iter_consumed().any(|&(_, b)| b == button)
+    }
+
     pub fn just_released(&self, gamepad_id: usize, button: GamepadButton) -> bool {
         self.buffer.just_released((gamepad_id, button))
     }
