@@ -395,7 +395,7 @@ When this file passes 20 entries, move the oldest into
 - **Next chat should know:** step 1-1 is next, and does not wait for those renames. It also
   tags Phase 9.6, which was finished but never tagged.
 
-### 1-0 Rename to Bristlebit, 2026-12-23, code done, two renames left
+### 1-0 Rename to Bristlebit, 2026-12-23, done 2026-12-24
 
 - **Changed:** the engine is Bristlebit in every crate, folder, file name, screen and
   document, including the archive. The program is `bristlebit.exe`, and the editor theme
@@ -406,18 +406,17 @@ When this file passes 20 entries, move the oldest into
   plays and saves, and an exported copy of it runs.
 - **Found on the way:** the start screen's title was spelled with spaces between the
   letters, so the list's searches missed it. Emberfall's title box is wider to fit the name.
-- **Not done, Pichu does these at home:**
-  1. **Still to do: rename the GitHub repository** to `Bristlebit` in its Settings. Then
-     run `git remote set-url origin https://github.com/RonaldoAPSD/Bristlebit.git` and
-     `git fetch`. Until then `origin` stays on the old address on purpose, and the
-     `repository` links in the four `Cargo.toml` files lead nowhere.
-  2. **Still to do: rename the project folder on the PC** to `bristlebit`, with the editor,
-     terminal and Claude Code closed. Open the new folder in Claude Code for the next chat.
-     Claude Code keeps its memory per folder, so copy the old memory folder across too.
+- **The two renames, done by Pichu on 2026-12-24:**
+  1. **Done: the GitHub repository** is `RonaldoAPSD/Bristlebit`. `origin` has the new
+     address, and `claude` is the same there as here.
+  2. **Done: the project folder on the PC** is `bristlebit`. Claude Code keeps its memory per
+     folder, so the old folder's memory was copied across. The old copy is still there.
+- **Checked again from the new folder:** 973 tests passed and 1 ignored, and `check.ps1`. No
+  tracked file or file name has the old name. **Linux was not tested.**
 - **Also done:** the old permissions list in `.claude/settings.json` is cleared, with
   Pichu's yes. It was the last tracked file with the old name.
-- **Next chat should know:** mark 1-0 `[x]` once both renames are done. Compare the roadmap
-  with Phase 9.6 before starting 1-1. No `cargo fmt` was run; 1-1 does that.
+- **Next chat should know:** compare the roadmap with Phase 9.6 before starting 1-1. No
+  `cargo fmt` was run; 1-1 does that.
 
 ### Planning docs merged with Phase 9.6, 2026-12-23
 

@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-16. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-16. Skip 1-14, which waits for Pichu (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -70,7 +70,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[~]` **1-0** | Rename the engine to Bristlebit everywhere. The code is done; the GitHub repository and the PC folder are still to be renamed (see [log.md](log.md)) | No file, folder or screen shows the old name, and every test still passes |
+| `[x]` **1-0** | Rename the engine to Bristlebit everywhere: the code, the GitHub repository and the folder on the PC | No file, folder or screen shows the old name, and every test still passes |
 | `[x]` **1-1** | Repository: `main` fast-forwarded to `claude`, Phase 9.6 tagged `v0.5.12` at `982d89c`, Rust version pinned, code formatted once, automatic CI turned off until 1-14, and the hedgehog icon from `branding/` on the program and the editor window (R40, R53, R151) | Formatting, the tests, `check.ps1` and three replay runs pass, and the taskbar shows the hedgehog |
 | `[x]` **1-2** | Lost work and crashes: R123, R124, R140, R152, R153, R157, R163, R164, R165, and two found on the way: R166, R167 | Each has a named test, and closing with unsaved work asks first |
 | `[x]` **1-3** | Wrong behaviour: R129 to R136, R138 | Each has a named test |
