@@ -50,7 +50,7 @@ Run `cargo run` to reach the start screen. Choose **New Project**, then:
 3. **Location:** confirm the suggested folder.
 4. **Template:** **Empty Canvas**.
 
-The editor opens an empty `main.level`. Press **S** to save it.
+The editor opens an empty `main.level`. Press **Ctrl+S** to save it.
 
 A new project uses tall 8x16-pixel world cells, the shape of a text glyph.
 The Kenney tiles are 16x16, so make the cells square. Open **File > Project
@@ -111,17 +111,16 @@ the names you already gave.
 ## 3. Paint the town
 
 Pick a region's entry in the palette (**F4** shows it if you closed it), then
-a tool from the **Tools** menu:
+a tool from the strip above the map:
 
-- **Paint:** click or drag.
-- **Rect:** drag a rectangle.
-- **Line:** click the start, then click the end. Pressing **L** also
-  starts a line at the mouse.
-- **Fill:** click; it fills the area of matching tiles.
+- **Brush** (**B**): click or drag. **Size** makes it bigger.
+- **Rect** (**R**): drag a rectangle.
+- **Line** (**L**): click the start, then click the end.
+- **Fill** (**F**): click; it fills the area of matching tiles.
+- **Erase** (**E**): takes tiles away. So does the right button, with any of
+  these.
 
-Right-click erases.
-
-There are three layers (the **Layers** menu, or keys 1-3):
+There are three layers (the list at the right of the strip, or keys 1-3):
 
 - **Background:** ground (grass, dirt, plaza, flowers).
 - **Main:** things that stand on the ground (trees, houses, fences, the
@@ -129,11 +128,11 @@ There are three layers (the **Layers** menu, or keys 1-3):
 - **Foreground:** drawn over everything, including the hero.
 
 To make something block movement, select its palette entry, click
-**[Edit]** and tick **Solid**. The demo makes the trees, roofs, walls,
+**[ Edit ]** and tick **Solid**. The demo makes the trees, roofs, walls,
 windows, fences, the well, barrels and bushes solid. Paths, grass and the
 house doors stay walkable.
 
-Make the level bigger with **Level > Resize Level** (the demo's town is
+Make the level bigger with **Level > Resize...** (the demo's town is
 48x30). Then lay out a town:
 
 - fill it with `grass`, sprinkle in `grass_b` and `flowers`;
@@ -147,13 +146,13 @@ Make the level bigger with **Level > Resize Level** (the demo's town is
 
 ![Painting](img/rpg/03_painted.png)
 
-Press **S** to save often. Press **F5** (or **File > Play**) to play the
+Press **Ctrl+S** to save often. Press **F5** (or **File > Play**) to play the
 level, and **Escape** to come back.
 
 ## 4. The hero walks
 
 **File > New Script**, type `scripts/player.rhai`, then Enter. The file
-opens in the built-in script editor (the Scripter). Type:
+opens in the built-in script editor. Type:
 
 ```rust
 // scripts/player.rhai - walk one tile at a time with the arrow keys.
@@ -180,7 +179,7 @@ fn on_update(id, ctx) {
 }
 ```
 
-![The Scripter](img/rpg/04_scripter.png)
+![The script editor](img/rpg/04_scripter.png)
 
 Press **Ctrl+S** to save it, then Escape to return to the level.
 
@@ -194,7 +193,7 @@ panel, open the **Script** part of the Inspector, and choose
 
 - tick **Camera follow**, so the view scrolls with the hero;
 - set both numbers beside **size** to `0.8`;
-- move the start point with **Level > Set Spawn** (then click a tile).
+- move the start point with **Level > Set Player Start** (then click a tile).
 
 ![The script in the Inspector](img/rpg/05_inspector_script.png)
 
@@ -401,7 +400,7 @@ such as `fn step_time() { 0.14 }`.
 
 The inn is its own level. **File > New Level** asks for a
 name: type `inn`, and it creates `inn.level` beside `town.level`. The town
-stays open, and a click on it in the Files panel goes back. Resize it with **Level > Resize Level** (`40x24`). A level smaller than the view stays
+stays open, and its tab above the map goes back. Resize it with **Level > Resize...** (`40x24`). A level smaller than the view stays
 pinned to the top-left, so the demo makes the inn 40x24, a little more than
 the 40 by 22 and a half cells in view, and paints the room in the middle. Paint:
 

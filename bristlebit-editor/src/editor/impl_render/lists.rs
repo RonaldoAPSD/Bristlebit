@@ -184,8 +184,8 @@ impl EditorState {
                     let line = rows[n..].iter().take_while(is_leaf).take(across).count();
                     ui.row(PICTURE_ROW, |ui| {
                         ui.space(PAD);
-                        for n in n..n + line {
-                            let TreeRow::Leaf { row, .. } = rows[n] else { continue };
+                        for (n, row) in rows.iter().enumerate().skip(n).take(line) {
+                            let TreeRow::Leaf { row, .. } = row else { continue };
                             let cell = ui.place(Some(PICTURE_ROW), PICTURE_ROW);
                             let id = ui.id(format!("tile {n}"));
                             let r = ui.touch(id, cell, false);

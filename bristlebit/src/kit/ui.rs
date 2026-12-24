@@ -329,7 +329,9 @@ impl<'a, 'p> Ui<'a, 'p> {
     pub fn mouse(&self) -> Option<(f32, f32)> {
         let at = self.state.input.mouse?;
         // A window lies over every zone, wherever the mouse is under it.
-        let at = Some(at).filter(|_| self.state.zone.mouse || self.layer > 0)?;
+        if !self.state.zone.mouse && self.layer == 0 {
+            return None;
+        }
         (contains(self.region.clip, at) && !self.state.is_hidden(at, self.layer)).then_some(at)
     }
     /// Where the mouse is during a drag, wherever it went.

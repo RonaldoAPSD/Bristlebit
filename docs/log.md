@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-16 The main screen, started 2026-12-24, in progress: 7 of 8 parts done
+### 1-16 The main screen, 2026-12-24, all 8 parts built, in progress until Pichu has seen the comparison
 
 - **The eight parts,** one commit each: 1 the kit serves every panel; 2 title bar, menus, page tabs, status bar; 3 level
   tabs, tool strip, layer list, map; 4 Hierarchy and Palette with groups; 5 Files and Console; 6 shortcuts, right-click
@@ -74,6 +74,14 @@ When this file passes 20 entries, move the oldest into
   have no blue, because the theme has none, and the sizes have 1.5x.
 - **Part 7, done:** what was left of the old drawing and clicking for these panels is gone, and comments that spoke of it are rewritten.
   The old look is left only in the dialogs, the script editor's inside, the node graph (1-17) and the start screen (1-18).
+- **Part 8, done:** tutorials, theming guide and checklist have the new keys and menu names; the checklist has "Step 1-16" lines in
+  sections 4 to 9. The tutorials' pictures of the editor wait for 1-17 (R193). Fixed on the way: Enter pressed together with the last
+  letters in Open Level opened the wrong level.
+- **Checked:** 1056 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. On Windows, by screenshot at
+  1440 by 900, on copies: beside pictures 01, 09, 10, 18 and 30. An idle editor uses about 1.5% of one processor core. **Linux was not tested.**
+- **Try by hand:** the "Step 1-16" lines of the checklist, sections 4 to 9.
+- **Next chat should know:** what a menu, tab, button or key asks for goes through `ToolbarAction` and `run_action`; add new ones there and
+  in `shortcuts.rs`. Panels answer while they are drawn. In a test, what was asked for is done one frame after the click.
 - **Old tests that needed more than another key or row:** in `panel/tests.rs` five numbers, because the bars are 20 units
   lower now (68 and 862, as in the picture); `the_theme_menu_lists_one_entry_per_available_theme`, because the line between two groups is no
   entry of its own any more; `r88_…`, because the status bar shows whole cells. `click_menu_item` runs one more frame. Part 3: none. Part 4: only

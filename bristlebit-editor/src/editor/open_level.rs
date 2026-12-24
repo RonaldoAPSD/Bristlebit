@@ -16,6 +16,9 @@ const SIZE: (f32, f32) = (470.0, 420.0);
 pub(crate) struct OpenLevelBox {
     find: String,
     at: Option<usize>,
+    /// Enter was pressed while typing. Carried out after the letters that came
+    /// with it have been taken, which is while drawing.
+    enter: bool,
 }
 
 impl OpenLevelBox {
@@ -45,11 +48,7 @@ impl EditorState {
             return;
         }
         self.mode = EditorMode::OpenLevel;
-        if enter && self.kit.takes_text() {
-            let found = self.open_level_box.found(&self.project_levels);
-            let pick = found.get(self.open_level_box.at.unwrap_or(0)).or(found.first());
-            self.asked = pick.map(|name| ToolbarAction::ShowLevel(self.in_project(name)));
-        }
+        self.open_level_box.enter |= enter && self.kit.takes_text();
     }
 
     /// The path of a file the project names `name`.
@@ -103,9 +102,16 @@ impl EditorState {
             });
         });
         painter.clip(None);
+        let mut name = opened.and_then(|n| found.get(n)).cloned();
+        if std::mem::take(&mut state.enter) {
+            // The marked one, or else the first of what is found now.
+            let found = state.found(&self.project_levels);
+            let pick = state.at.and_then(|n| found.get(n)).or(found.first());
+            name = pick.map(|name| name.to_string());
+        }
         self.ui_frame.push(WidgetId::OpenLevelBox, self.to_ui_rect(area));
-        if let Some(name) = opened.and_then(|n| found.get(n)) {
-            self.asked = Some(ToolbarAction::ShowLevel(self.in_project(name)));
+        if let Some(name) = name {
+            self.asked = Some(ToolbarAction::ShowLevel(self.in_project(&name)));
         } else if closed || cancelled {
             self.asked = Some(ToolbarAction::ShowMap);
         }

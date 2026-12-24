@@ -27,7 +27,7 @@ Run `cargo run`. The start screen opens. Choose **New Project**, then:
 ![The template step](img/first/01_template.png)
 
 The editor opens with a walled room and the player, `@`, in the middle.
-Press **S** to save. The level is `Projects/CoinGrab/main.level`.
+Press **Ctrl+S** to save. The level is `Projects/CoinGrab/main.level`.
 
 ## 2. Around the editor
 
@@ -35,17 +35,21 @@ Press **S** to save. The level is `Projects/CoinGrab/main.level`.
 
 - **The canvas** (middle) is the level. Scroll the mouse wheel to zoom;
   drag with the middle button to pan.
-- **The menu bar** (top): File, Edit, Level, View, Tools, Layers, Theme.
-- **Hierarchy** (left) lists the level's entities. There's one so far:
-  the Player.
+- **Above the canvas** each open level has a tab, and under the tabs are the
+  tools: Select, Brush, Rect, Line, Fill and Erase. At the right is the layer
+  you paint on.
+- **The menu bar** (top): File, Edit, Level, View, Tools, Help. The tabs at the
+  right go to the map, a tile's graph or a script, and **F5 Play** plays.
+- **Hierarchy** (left) lists the player and every object of the level. There's
+  only the Player so far.
 - **Palette** (under it) holds the tiles you paint with.
 - **Inspector** (right) shows whatever is under the mouse, or what you
   selected. Hover a wall to see its glyph, colours and the **Solid** box.
   Click a part's name, such as **Look** or **Script**, to fold or unfold it.
 - **Files** and **Console** (bottom): the project's files, and messages and
   errors. Click a tab to see the other one.
-- **The status bar** (bottom line): the mouse position in cells and the
-  current layer.
+- **The status bar** (bottom line): the cell under the mouse, the current
+  layer, and what the keys do with the tool you are using.
 
 You can drag a panel by its title to another side, and drag the gaps between
 them. **Ctrl+0** puts everything back.
@@ -54,9 +58,11 @@ A few keys to know:
 
 | Key | Does |
 |---|---|
-| **S** | save the level |
-| **U** / **R** | undo / redo |
+| **Ctrl+S** | save the level |
+| **Ctrl+Z** / **Ctrl+Y** | undo / redo |
+| **B**, **E**, **Q** | the Brush, the Eraser, or Select |
 | **F4** | show or hide the palette |
+| **?** | every key there is |
 | **Ctrl+0** | put the panels back in their places |
 | **1**, **2**, **3** | the Background, Main or Foreground layer |
 | **F5** | play the level |
@@ -65,8 +71,8 @@ A few keys to know:
 
 The **palette** holds the tiles you paint with. It already has Wall, Floor and a few others. Add a coin:
 
-1. Click **[+New]**. A `New Item` entry appears at the bottom.
-2. With it selected, click **[Edit]**.
+1. Click **[ + Tile ]**. A `New Item` entry appears at the bottom.
+2. With it selected, click **[ Edit ]**.
 3. Click the **Name** field, delete `New Item`, and type `Coin`.
 4. Click the **Glyph** field and type `o`.
 5. Tick **Trigger**. A trigger tile doesn't block movement; it reports
@@ -89,13 +95,13 @@ Layers stack: **Background** at the bottom, then **Main**, then
 Foreground sits over the floor, so when it's picked up the floor shows
 again.
 
-Now a wall: press **2** for Main, **4** for Wall (the numbers next to the
-palette entries are keys), and drag across a few cells. Walls are
-**Solid**: the player can't walk through them. Right-click erases.
+Now a wall: press **2** for Main, **4** for Wall (the keys 4 to 0 pick the
+first seven tiles of the palette), and drag across a few cells. Walls are
+**Solid**: the player can't walk through them. The right button erases.
 
 ![Coins and a wall](img/first/04_painted.png)
 
-Press **S**.
+Press **Ctrl+S**.
 
 ## 5. The player script
 
@@ -147,7 +153,7 @@ window.
 
 ![The script attached](img/first/06_inspector.png)
 
-Press **S**, then **F5**. Walk with the arrow keys or WASD and collect
+Press **Ctrl+S**, then **F5**. Walk with the arrow keys or WASD and collect
 the coins.
 
 ![The first coin](img/first/07_first_coin.png)

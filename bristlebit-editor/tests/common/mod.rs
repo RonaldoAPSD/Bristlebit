@@ -433,6 +433,17 @@ impl EditorHarness {
         self.release_key(Key::LeftCtrl);
     }
 
+    /// Types `text` and presses `key` before the next step comes, as someone who
+    /// types fast does.
+    pub fn type_fast(&mut self, text: &str, key: Key) {
+        self.frame();
+        self.begin_frame();
+        self.input.text_buffer.push_str(text);
+        self.input.handle_pressed(key);
+        self.end_frame();
+        self.release_key(key);
+    }
+
     /// Pushes `text` straight into `InputManager::text_buffer` for the
     /// CURRENT frame, without the settling frame `type_text` gives a
     /// newly-focused widget first — models keystrokes that land while

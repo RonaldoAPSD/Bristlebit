@@ -106,7 +106,7 @@ Click **[ Import ]**. Every named region becomes a palette entry.
 ## 3. Terrain
 
 Terrain is plain text characters, the "mix" in the demo's look. In the
-palette, make one entry per terrain with **[+New]**. The tag
+palette, make one entry per terrain with **[ + Tile ]**. The tag
 is what the rules read:
 
 | Name | Glyph | Tag | Colours (fg / bg) |
@@ -120,21 +120,22 @@ is what the rules read:
 The demo also has `Bridge` (`bridge`) and `Sea` (`sea`), and picks its
 colours with **[ Advanced ]**. Any colours work.
 
-To change an entry later, type its name in the palette's search box,
-press Enter, click the entry, then **[Edit]**.
+To change an entry later, type its name in the palette's **Find**,
+click the entry, then **[ Edit ]**. Its **Group**, such as `Ground`, is the
+heading it stands under.
 
 ![A terrain entry](img/tactics/02_terrain_entry.png)
 
 ## 4. Paint the battlefield
 
-**Level > Resize Level**, `16x10`. The demo's Twin Bridges is 24x16; keep
-the first map small. The scripts use three layers (the **Layers** menu,
-or keys 1 to 3):
+**Level > Resize...**, `16x10`. The demo's Twin Bridges is 24x16; keep
+the first map small. The scripts use three layers (the list at
+the right above the map, or keys 1 to 3):
 
-- **Background** (1): terrain. Pick Plains, choose **Tools > Fill** (**F**)
+- **Background** (1): terrain. Pick Plains, choose **Fill** (**F**)
   and click the map. Then paint a river down the middle and a road
-  across it. **Tools > Line**: click the start, point at the end, press
-  **L**. Dot some forest and mountains about with **Tools > Paint**.
+  across it. **Line** (**L**): click the start, then the end. Dot some forest
+  and mountains about with the **Brush** (**B**).
 - **Main** (2): buildings. Each army needs an HQ (capture it to win) and a
   factory (to build units). Add cities for income, a few neutral ones in
   the middle. This tutorial's map has blue's HQ at (1,4) and red's at
@@ -167,7 +168,7 @@ The game needs three scripted things:
 
 ![Red's commander](img/tactics/04_red_commander.png)
 
-Press **S**, then **F5**.
+Press **Ctrl+S**, then **F5**.
 
 ![Blue's turn](img/tactics/05_curtain.png)
 
@@ -353,7 +354,7 @@ when there was no title (you pressed F5 on the map itself). Change its
 
 Then make the title level:
 
-1. **File > New Level**, name it `title`. **Level > Resize Level**,
+1. **File > New Level**, name it `title`. **Level > Resize...**,
    `16x10`. Fill it with Plains.
 2. On the Foreground layer, paint any entry in the corner. Select it and
    set its **script** to `scripts/title.rhai`. The script hides itself and

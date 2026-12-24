@@ -27,7 +27,7 @@ cargo run -- demos/tactics/title.level
 ## Conventions
 
 - **Bold** names a menu item, a key or a button: **File > New Script**,
-  **F5**, **[Edit]**.
+  **F5**, **[ Edit ]**.
 - Script listings are complete files unless the text says it shows only
   part of one. The shipped demo scripts are commented throughout.
 - Paths are relative to your project folder (`Projects/<Name>/` by

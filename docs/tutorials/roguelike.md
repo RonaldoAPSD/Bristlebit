@@ -70,12 +70,12 @@ screen.
 
 ## 2. The dungeon level
 
-Press **S** to save `main.level`. In the finished game it's called
+Press **Ctrl+S** to save `main.level`. In the finished game it's called
 `dungeon.level`; any name works.
 
-1. **Level > Resize Level**, type `80x43`. That's the size of a floor:
+1. **Level > Resize...**, type `80x43`. That's the size of a floor:
    80 columns by 43 rows.
-2. Put **one tile** in the top-left corner with the Paint tool. Any
+2. Put **one tile** in the top-left corner with the Brush (**B**). Any
    palette entry will do; it'll be under a wall anyway.
 3. Choose **Tools > Select** (**Q**) and click that tile. In the
    Inspector, open **Script** and choose `scripts/dungeon.rhai`.
@@ -134,7 +134,7 @@ fn tunnel(ctx, a, b) {
 }
 ```
 
-![The generator in the Scripter](img/roguelike/03_generator.png)
+![The generator in the script editor](img/roguelike/03_generator.png)
 
 This is the algorithm from part 3 of the libtcod tutorial:
 

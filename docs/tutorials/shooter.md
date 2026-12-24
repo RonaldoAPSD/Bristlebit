@@ -46,14 +46,14 @@ scripts are commented throughout:
 
 Then build the arena:
 
-- **Level > Resize Level**, type `160x60`. The demo's arena is 160×60;
+- **Level > Resize...**, type `160x60`. The demo's arena is 160×60;
   any size works, and the camera scrolls it.
 - Paint the walls with the **Wall** palette entry (it's solid):
-  - **Tools > Rect** for blocks;
-  - **Tools > Line** (click the start, click the end) for long runs.
+  - **Rect** (**R**) for blocks;
+  - **Line** (**L**; click the start, click the end) for long runs.
 
   Put a ring around the edge, and some cover inside.
-- **Level > Set Spawn** (**P**), and click where the player starts.
+- **Level > Set Player Start** (**P**), and click where the player starts.
 
 ## 2. Collision layers
 

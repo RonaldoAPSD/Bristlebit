@@ -95,8 +95,14 @@ place to notice if it doesn't.
 
 ## 4. Editor — painting and tools
 
-- [✓] Left-click/drag paints; right-click/drag erases (8 gate, 2026-10-01)
-- [✓] Eraser brush size cycles 1 → 3 → 5 (8 gate, 2026-10-01)
+- [ ] Left-click/drag paints; with a drawing tool, right-click/drag erases (changed in 1-16)
+- [ ] Step 1-16: Size on the tool strip, 1 to 9, is for the Brush, the Eraser and the right button.
+      A frame shows which cells
+- [ ] Step 1-16: every tool by its name on the strip, in the Tools menu and by its key: B, R, L, F, E, Q
+- [ ] Step 1-16: a tap on a touchpad paints one cell. Escape in the middle of a rectangle drops it, and
+      moving on paints nothing (R214, R215)
+- [ ] Step 1-16: hide a layer and lock another in the list at the right of the strip. Neither can be
+      changed, and the title bar says why. Save, F5 and Export still have them
 - [✓] Rectangle fill, line tool (Bresenham), flood fill (8 gate, 2026-10-01)
 - [✓] Scatter paint (8 gate, 2026-10-01)
 - [✓] Palette selection by number and by click (8 gate, 2026-10-01)
@@ -119,7 +125,7 @@ editor's is checked in §8.)*
 - [✓] Redo stack clears after a new edit (8 gate, 2026-10-01)
 - [✓] Undo after save re-marks unsaved (8 gate, 2026-10-01)
 - [ ] Step 1-15: undoing back to what was saved takes the `*` away
-- [ ] Step 1-15: press [+New] in the Palette, then paint. Ctrl+Z takes the paint
+- [ ] Step 1-15: press [ + Tile ] in the Palette, then paint. Ctrl+Z takes the paint
       back. Click in the Palette, and Ctrl+Z takes the new item back. Once nothing
       is left there, Ctrl+Z goes on with the map
 
@@ -146,7 +152,7 @@ editor's is checked in §8.)*
       Ctrl+S saves it (since 1-15); the world cell changes the canvas at once and play at the
       next F5 (9-6, 2026-10-01)
 - [ ] Step 1-11: press Q and click a tile. Change every field of the Inspector once with
-      the mouse; U takes each change back in one step
+      the mouse; Ctrl+Z takes each change back in one step
 - [ ] Step 1-11: the same without a mouse: F2, then Tab, arrows, Space, Enter and Escape.
       Letters typed in a field are not shortcuts, and F2 from a field leaves it
 - [ ] Step 1-11: type a tag, and click another tile without pressing Enter: the first
@@ -167,7 +173,9 @@ editor's is checked in §8.)*
 
 ## 7. Editor — palette
 
-- [✓] Palette scrolls; search field focuses and filters (8 gate, 2026-10-01)
+- [ ] Step 1-16: the Palette scrolls, Find follows each letter, groups fold, and Pictures shows only pictures
+- [ ] Step 1-16: type a Group in the tile editor. The tile moves there, and so does what was painted with
+      it in the Hierarchy, if it is an object. An old palette without groups is one plain list
 - [✓] Palette editor opens; name/tag/glyph fields editable (8 gate, 2026-10-01)
 - [✓] HSV colour picker sets fg and bg; custom colour entry works (8 gate, 2026-10-01)
 - [✓] Palette saves to `project.palette.ron` and reloads (8 gate, 2026-10-01)
@@ -213,12 +221,24 @@ editor's is checked in §8.)*
       View > Reset Layout give the standard one
 - [ ] Step 1-13: F1, F2, F4 and H show their panel, also one behind another tab
 - [✓] Panels don't swallow canvas clicks (8 gate, 2026-10-01)
-- [✓] Menu bar opens; context menus on file browser, tabs, hierarchy (8 gate, 2026-10-01)
-- [✓] (8 gate, 2026-10-01: 2x applied live and persisted) `Theme > UI Scale` (7D-3, docs/bristlebit-master-plan.md §5.4): `Auto`/`1x`/`2x`/`3x`/`4x` entries listed after a separator, checkmark on the active one; picking one takes effect immediately (no restart) and persists across a restart (`%APPDATA%\Bristlebit\editor_prefs.ron` on Windows). Every panel, bar, dock tab, modal, and the script editor visibly scales; the level canvas/viewport content does not. A click on any chrome widget still lands correctly at a non-default scale, including one that diverges from the display's own DPI-derived render scale (e.g. `1x` on a 200%-scaled display) — dragging/resizing a panel, opening a dropdown, clicking a file-browser row all still work. A floating (undocked) panel stays fully on-screen after changing scale, even if it was previously positioned near an edge. Chrome text overlapping at an extreme scale on a small window (e.g. `4x` at 1280×720) is expected, not a failure — a mis-click somewhere the overlapping text visually suggests IS one
-- [✓] File browser navigates folders; creates `.level`, `.rhai`, folders (8 gate, 2026-10-01)
+- [ ] Step 1-16: the menus by mouse and by keyboard: a tap on Alt, arrows, a letter, Enter, Escape. Alt+Tab
+      and Alt+drag do not open them. Nothing under an open menu reacts
+- [ ] Step 1-16: a tab for each open level. The right or middle button closes one, and it asks about that
+      level only. The last one stays
+- [ ] Step 1-16: the Hierarchy lists the player, every object, exit and spawn. A click selects it and shows
+      it on the map. Find, fold, and the arrow keys
+- [ ] Step 1-16: right-click a panel's title, a level's tab, a file, a line of the Hierarchy, and with
+      Select an object, a spawn and the ground. Try each line, also close to the edge of the window
+- [ ] Step 1-16: Help > Script Functions opens the reference in the browser, also without the docs folder
+- [ ] Step 1-16: File > Open Level (Ctrl+O): type a part of a name, Enter. One Escape closes it
+- [ ] Edit > Editor Settings: a theme and each size take effect at once and are there after a restart.
+      Every bar, panel and dialog follows, the map does not, and clicks land where things are drawn
+- [ ] Step 1-16: Files: go into a folder and up again; its name is at the right of the tab. New Folder makes
+      one there. Rest the mouse on a picture, a tileset and a clip: it says what they are
 - [ ] Native file dialog (`rfd`) opens where wired
-- [✓] Grid overlay, physics overlay, help screen toggles; Escape closes help — the grid draws under tiles (R100) (8 gate, 2026-10-01)
-- [✓] Console shows script log; auto-opens on errors (8 gate, 2026-10-01)
+- [ ] Grid (over the tiles since 1-16), Collision and the "?" page; Escape or a click closes the page
+- [ ] Step 1-16: the Console: Problems, Log, All and Clear. Long messages go on over more lines. Scroll up
+      while a game writes more: it stays there
 - [✓] (8 gate, 2026-10-01: Save, New Script, Close Project — found R106, Close Project quit the app after an `--editor <level>` launch, fixed) Save, Save-As, New, Open, Close Project — **known gap, see D18** (§14): saving scrambles the level's tile order (`LevelGrid.tiles` is a `HashMap`, not sorted before writing `LevelData.tiles`). Not a reason to fail this item — tile *content* survives correctly, only *order* is unspecified — but don't use an editor-saved level to check for a clean diff, (The classic roguelike floors are test fixtures in `bristlebit/tests/fixtures/classic_roguelike/` since Step 9.5-3; their generator is retired.)
 - [ ] With unsaved work, the window's close button, Close Project and Export all
       ask first. Escape changes nothing, and each unsaved file has its own tick

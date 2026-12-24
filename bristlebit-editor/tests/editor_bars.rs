@@ -244,6 +244,17 @@ fn open_level_finds_a_level_by_its_name() {
     assert_eq!(h.state.grid().name, "Inn");
 }
 
+/// Letters and Enter in the same step: Enter opened the first level of the list
+/// as it was before the letters.
+#[test]
+fn open_level_opens_what_was_typed_however_fast() {
+    let mut h = project("fast", &["Town", "Field", "Inn"]);
+    open_box(&mut h);
+    h.type_fast("inn", Key::Enter);
+    h.frame();
+    assert_eq!(h.state.grid().name, "Inn");
+}
+
 // ── The status bar ───────────────────────────────────────────────────────────
 
 #[test]
