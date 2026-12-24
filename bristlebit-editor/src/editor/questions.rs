@@ -35,6 +35,8 @@ pub enum AfterSave {
     Export,
     /// A tab of the tilesets' page.
     CloseTileset(u32),
+    /// A tab of the page of the scripts.
+    CloseScript(u32),
     /// One level, by its number in `Open`, or all but that one.
     CloseLevel(u32),
     CloseOtherLevels(u32),
@@ -278,6 +280,7 @@ impl EditorState {
         // Only what goes away is asked about.
         docs.retain(|d| match then {
             AfterSave::CloseTileset(n) => *d == DocId::Tileset(n),
+            AfterSave::CloseScript(n) => *d == DocId::Script(n),
             AfterSave::CloseLevel(n) => *d == DocId::Level(n),
             AfterSave::CloseOtherLevels(n) => matches!(d, DocId::Level(m) if *m != n),
             _ => true,
@@ -406,6 +409,7 @@ impl EditorState {
             AfterSave::CloseProject => self.pending_transition = Some(Transition::ToStart),
             AfterSave::Export => self.export_game(),
             AfterSave::CloseTileset(n) => self.tileset.close(n),
+            AfterSave::CloseScript(n) => self.drop_script(n),
             AfterSave::CloseLevel(n) => self.close_levels(&[n]),
             AfterSave::CloseOtherLevels(n) => {
                 let others: Vec<u32> =

@@ -239,6 +239,11 @@ pub enum ToolbarAction {
     SaveAs,
     /// Step 1-15: every open file that has changes.
     SaveAll,
+    /// Step 1-17: on the page of the scripts, one that is open already, a script of
+    /// the project, and closing one.
+    ShowOpenScript(u32),
+    ShowScriptFile(String),
+    CloseScript(u32),
     /// Step 8-2: a picture, and then the page of the tilesets with it.
     ImportTileset,
     /// Step 1-17: that page, a tileset of the project by its name, one that is open

@@ -15,6 +15,8 @@ pub struct LogLine<'t> {
     pub mark: &'t str,
     pub color: Color,
     pub text: &'t str,
+    /// The colour of the text: `Style::text`, or `Style::dim` for a remark.
+    pub words: Color,
 }
 
 /// `text` on lines of at most `room` letters, cut between words where that is
@@ -88,7 +90,6 @@ impl Ui<'_, '_> {
         let scroll = scroll.clamp(0.0, most).round();
         self.state.scroll.insert(id, scroll);
 
-        let text = self.style.text;
         self.inside(area, |ui| {
             let mut y = area.y - scroll;
             for (line, cut) in lines.iter().zip(&cut) {
@@ -99,7 +100,7 @@ impl Ui<'_, '_> {
                             ui.text(row, line.mark, line.color);
                         }
                         let x = MARK as f32 * letter;
-                        ui.text(Rect::new(row.x + x, y, row.w - x, ROW), words, text);
+                        ui.text(Rect::new(row.x + x, y, row.w - x, ROW), words, line.words);
                     }
                     y += ROW;
                 }

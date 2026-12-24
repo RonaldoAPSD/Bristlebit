@@ -26,6 +26,9 @@ mod names;
 mod open_level;
 pub mod pages;
 pub mod questions;
+mod script_code;
+mod script_help;
+mod script_page;
 pub mod shortcuts;
 pub mod sprites;
 mod theme_loader;
@@ -215,18 +218,8 @@ pub struct EditorState {
     /// best-effort mirrors this text out to the OS clipboard via
     /// `arboard` for pasting into (not from) another application.
     pub(super) script_clipboard: String,
-    /// Ctrl+F opens a one-line find bar in place of the topmost text row
-    /// (7C-8, master plan §5.3) — `true` while it's showing and consuming
-    /// typed input instead of the script buffer.
-    pub(super) script_find_active: bool,
-    pub(super) script_find_query: String,
-    /// Where the cursor was when Ctrl+F opened (7C-8, master plan §5.3) —
-    /// live-as-you-type search always re-searches from here (not from
-    /// wherever the previous keystroke's match landed), so growing or
-    /// shrinking the query re-searches consistently instead of drifting.
-    /// Enter (`script_find_next`) searches from the current match's end
-    /// instead, advancing through the buffer.
-    pub(super) script_find_origin: (usize, usize),
+    /// The search and the list of files on the page of the scripts.
+    pub(super) script_page: script_page::ScriptPage,
     pub project_folder: Option<String>,
     pub project_name: Option<String>,
     pub(super) console_log: Vec<LogEntry>,
@@ -399,9 +392,7 @@ impl EditorState {
             current_folder: ".".to_string(),
             script: Open::new(ScriptDoc::blank()),
             script_clipboard: String::new(),
-            script_find_active: false,
-            script_find_query: String::new(),
-            script_find_origin: (0, 0),
+            script_page: Default::default(),
             project_folder: None,
             project_name: None,
             console_log: Vec::new(),

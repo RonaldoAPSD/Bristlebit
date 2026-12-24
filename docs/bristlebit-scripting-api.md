@@ -198,7 +198,7 @@ Everything below is registered and callable today.
 - `play_project_clip(id, name)` loops the project clip
   `assets/clips/<name>.ron` (Edit > Animation Clips) — loading it the
   first time, unlike `play_clip`, which only knows clips a script
-  registered or a tile uses. `play_project_clip_once` plays it once and
+  registered or a tile uses. `play_project_clip_once(id, name)` plays one once and
   stops on the last frame.
 - `set_y_sort(true)`: among sprites with the same layer order, whichever
   is lower on screen draws in front — characters walking past each other
@@ -208,7 +208,7 @@ Everything below is registered and callable today.
 Colours are **name strings** (`"Red"`, `"Reset"`) or an explicit `"#RRGGBB"` hex value (Step 3e). Unknown names silently become `Reset`.
 
 ### Animation clips
-`register_clip(name,"abc",fps,looping)` defines (or redefines) a named clip from a string of glyphs. `play_clip(id,name)` plays it respecting the clip's own `looping` flag; `play_clip_once(id,name)` plays it but always stops on the last frame. `stop_clip(id)` · `set_clip_speed(id,x)` · `get_frame(id)` → int · `set_frame(id,n)` · `clip_finished(id)` → bool, true for exactly the tick a non-looping run reaches its last frame.
+`register_clip(name,"abc",fps,looping)` defines (or redefines) a named clip from a string of glyphs. `play_clip(id,name)` plays a clip respecting the clip's own `looping` flag; `play_clip_once(id,name)` plays one but always stops on the last frame. `stop_clip(id)` · `set_clip_speed(id,x)` · `get_frame(id)` → int · `set_frame(id,n)` · `clip_finished(id)` → bool, true for exactly the tick a non-looping run reaches its last frame.
 
 Since Step 8-3 a project can also author **sprite-sheet clips** in the editor (Edit > Animation Clips...), saved as `<project>/assets/clips/<name>.ron` — frames are named regions of one tileset. A tile placed from a palette entry that names a clip plays it on loop automatically (level format v6). Every clip a level's tiles use is loaded with the level, so `play_clip(id, name)` can play it on any entity too; a project clip that no tile in the level uses is loaded by `play_project_clip` (Step 9-7, below).
 
@@ -420,10 +420,10 @@ See `demos/tactics/scripts/commander.rhai` for both in use.
 Drawn in world cells, every frame, over the map and under the units:
 a move range, an attack range, a route, a cursor.
 
-- `highlight_cell` tints a cell with a see-through colour (`alpha` 0 to
-  1, default 0.45). `highlight_cells` does it for a whole list of
+- `highlight_cell(x, y, colour)` tints a cell with a see-through colour (`alpha` 0 to
+  1, default 0.45). `highlight_cells(cells, colour)` tints a whole list of
   `[x, y, …]` — `move_range`'s result as it comes.
-- `draw_world` puts a glyph in a cell. A `"Reset"` background is no
+- `draw_world(x, y, glyph, fg, bg)` puts a glyph in a cell. A `"Reset"` background is no
   background at all, so the glyph sits on a highlight.
 - **Order:** overlays draw at layer order 11 — over the Background and
   Main tile layers and anything at layer order 10 or below, under the
@@ -737,8 +737,7 @@ state (falls through to "no turn consumed", same as no command at all).
 ### Turn animation
 
 `animate_move(id,to_x,to_y,duration)` · `animate_flash(id,color,duration)` ·
-`animate_shake(id,duration)` · `is_animating(id)` — Phase 5.5 Part 3
-(docs/bristlebit-phase5.5-plan.md).
+`animate_shake(id,duration)` · `is_animating(id)`
 
 Grid/game state has already resolved by the time you call any of these —
 call `set_position`/whatever the real consequence is exactly as before,
@@ -834,9 +833,9 @@ which is what cutscenes need:
   values are ignored (a negative bounds size, a negative entity id).
 
 ### State
-Globals (per level): `set_global` · `get_global` · `has_global` · `remove_global` · `add_global(key, delta)` → new value
-Persistent (across levels): `set_persistent` · `get_persistent` · `has_persistent` · `clear_persistent` · `clear_all_persistent` · `add_persistent(key, delta)` → new value
-Per-entity (`Vars`, cleared on despawn): `set_var(id,key,value)` · `get_var(id,key)` · `has_var(id,key)` · `remove_var(id,key)` · `add_var(id,key,delta)` → new value
+- Globals (per level): `set_global(key, value)` · `get_global(key)` · `has_global(key)` · `remove_global(key)` · `add_global(key, delta)` → new value
+- Persistent (across levels): `set_persistent(key, value)` · `get_persistent(key)` · `has_persistent(key)` · `clear_persistent(key)` · `clear_all_persistent()` · `add_persistent(key, delta)` → new value
+- Per-entity (`Vars`, cleared on despawn): `set_var(id,key,value)` · `get_var(id,key)` · `has_var(id,key)` · `remove_var(id,key)` · `add_var(id,key,delta)` → new value
 
 > **Defect D2 (fixed in Phase 1):** `set_persistent` inside `on_start` used
 > to be silently discarded — `PlayState::on_start` ran `on_start` scripts
@@ -997,7 +996,7 @@ Mono font on the pixel path, above every HUD — until it closes.
   showing does nothing (returns the same id), but after it closes the
   same call opens it again. `dialogue_done(id)` is true once that dialogue
   was read through, closed or replaced; `dialogue_advance()` turns the page
-  from a script; `close_dialogue()` closes it. `dialogue_open()` is true while
+  from a script; `close_dialogue()` closes the box. `dialogue_open()` is true while
   anyone has a box open, and `dialogue_open(player)` asks about one player.
   In `on_input` all of these are about its own player only.
 - While a dialogue box is open it has the keyboard, then the newest menu.
@@ -1052,8 +1051,8 @@ script and its own hidden entity (the `id` its functions receive, so
   `on_exit`; clean up before popping). `current_scene()` is the top
   scene's name, `""` when only the level runs.
 - `quit_game()` closes the game. In an editor preview (F5) the game is only
-  the preview, so it goes back to the editor. `return_to_editor()` does that
-  too, and does nothing outside a preview — check `is_editor_preview()`.
+  the preview, so it goes back to the editor. `return_to_editor()` goes
+  back to the editor, and does nothing outside a preview — check `is_editor_preview()`.
 - **Timing:** a pushed scene gets `on_start` the next step, and its first
   `on_update` the step after that — so `on_update` always sees what
   `on_start` set (R110). A scene whose script fails is closed, with an

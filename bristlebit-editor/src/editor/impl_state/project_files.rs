@@ -70,6 +70,7 @@ impl EditorState {
         let ending = |e: &str| found.iter().filter(|f| f.ends_with(e)).cloned().collect();
         self.project_levels = ending(".level");
         self.project_scripts = ending(".rhai");
+        self.note_script_files();
         if let Some(ref root) = self.project_folder {
             let mut files = Vec::new();
             let current_path = if self.current_folder == "." {

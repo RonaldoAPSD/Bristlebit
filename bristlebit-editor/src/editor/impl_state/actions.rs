@@ -144,15 +144,12 @@ impl EditorState {
                     self.say("Select a tile with a graph first. The Inspector makes one.");
                 }
             }
-            // Scripts open only full screen. There is no script panel beside the
+            // Scripts have a page of their own. There is no script panel beside the
             // map, by decision.
-            ShowScript => {
-                if self.script.is_empty() {
-                    self.say("No script is open. Click one in the Files panel.");
-                } else {
-                    self.mode = EditorMode::Script;
-                }
-            }
+            ShowScript => self.show_scripts(),
+            ShowOpenScript(n) => self.show_open_script(n),
+            ShowScriptFile(path) => self.open_script(&path),
+            CloseScript(n) => self.close_script(n),
             // Its key first shows it, then gives it the keyboard, then hides it.
             ToggleInspector if by_key => {
                 let zone = zone_name(PanelId::Inspector);

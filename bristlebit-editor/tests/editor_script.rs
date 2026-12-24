@@ -6,9 +6,10 @@
 mod common;
 
 use bristlebit::input::Key;
+use bristlebit::kit::style::ROW;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::panel::PanelId;
-use bristlebit_editor::editor::ui::{Page, ScriptLayout};
+use bristlebit_editor::editor::ui::{Page, WidgetId};
 use bristlebit_editor::editor::EditorMode;
 use common::{click_page, select_dock_tab, EditorHarness};
 
@@ -29,19 +30,13 @@ fn open_script(h: &mut EditorHarness, dir: &std::path::Path, content: &str) {
     );
 }
 
-/// Where the script editor draws its text.
-fn script_rect(h: &EditorHarness) -> bristlebit_sim::math::Rect {
-    h.state.script_rect()
-}
-
-fn script_layout(h: &mut EditorHarness) -> ScriptLayout {
-    let content = script_rect(h);
-    let line_count = h.state.script_buffer().len();
-    let theme = h.state.theme().clone();
-    // Mirrors `draw_script_editor`'s own call exactly (same theme, same
-    // content rect, same line count, no error/find bar reserved) — the
-    // test's own oracle for where a click SHOULD land.
-    ScriptLayout::compute(&theme, h.state.code_font(), content, line_count, false, false)
+/// The middle of a letter's place in the script, in logical pixels, by what the page
+/// itself says. `row` counts the rows on the screen.
+fn place(h: &mut EditorHarness, col: usize, row: usize) -> (f32, f32) {
+    let layout = h.state.script_layout();
+    let k = h.state.kit_pixels();
+    let y = layout.text.y + ROW * row as f32 + ROW / 2.0;
+    ((layout.x_of(col) + 1.0) * k, y * k)
 }
 
 /// Step 1-13: there is no script panel beside the map. The Script tab goes back to
@@ -81,12 +76,9 @@ fn r67_the_first_click_in_a_script_lands_in_the_exact_column_clicked() {
     let mut h = EditorHarness::new();
     open_script(&mut h, &dir, "ab\ncd\n");
 
-    let layout = script_layout(&mut h);
-    // Column 1 of line 0 ("ab") — deliberately not column 0, so a gutter-
-    // width error of even one character would move the click to the
-    // wrong side of a character boundary.
-    let px = layout.line_x + 1.0 * layout.char_w + 1.0;
-    let py = layout.text.y + 1.0;
+    // Column 1 of line 0 ("ab"), and not column 0, so that a mistake of even one
+    // letter in the width of the numbers would be seen.
+    let (px, py) = place(&mut h, 1, 0);
     h.click(px, py);
 
     assert_eq!(
@@ -96,79 +88,40 @@ fn r67_the_first_click_in_a_script_lands_in_the_exact_column_clicked() {
     );
 }
 
-/// R67: that click also had no lower bound excluding
-/// the reserved error row — a click there could still resolve to a
-/// (nonexistent) buffer line. `ScriptLayout::hit` returns `None` outside
-/// its own `text` rect, which already excludes the error row.
+/// R67: a click on the message of a mistake could find a line under it. The message
+/// has a row of its own, right under the line it is about.
 #[test]
-fn r67_clicking_the_reserved_error_row_does_not_move_the_cursor() {
-    let dir = std::env::temp_dir()
-        .join(format!("bristlebit-{}", std::process::id()))
-        .join("editor_script_r67_error_row_repro");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
-
+fn r67_clicking_the_message_of_a_mistake_does_not_move_the_cursor() {
     let mut h = EditorHarness::new();
-    // A script `rhai::Engine::compile` rejects — guarantees a live error
-    // row is reserved at the bottom of the panel.
-    open_script(&mut h, &dir, "fn on_update(id, ctx) {\n");
-
-    let before = h.state.script_cursor();
-    let content_rect = script_rect(&h);
-    // Just above the panel's own bottom edge — inside the reserved error
-    // row once one is showing.
-    h.click(content_rect.x + 1.0, content_rect.y + content_rect.h - 1.0);
-
-    assert_eq!(
-        before,
-        h.state.script_cursor(),
-        "clicking the error row must never move the cursor"
-    );
+    open_script(&mut h, &temp_dir("r67_message"), "let a = 1;\nlet b = (;\nlet c = 3;\n");
+    assert_eq!(h.state.script_error().map(|(line, _)| line), Some(1));
+    let (x, y) = place(&mut h, 3, 0);
+    h.click(x, y);
+    assert_eq!(h.state.script_cursor(), (3, 0));
+    let (x, y) = place(&mut h, 5, 2);
+    h.click(x, y);
+    assert_eq!(h.state.script_cursor(), (3, 0), "the row of the message");
+    let (x, y) = place(&mut h, 5, 3);
+    h.click(x, y);
+    assert_eq!(h.state.script_cursor(), (5, 2), "the line after it is one row further down");
 }
 
-/// R68 (§3 in the master plan): the gutter is now sized from the buffer's
-/// own real line count (`ScriptLayout::compute`), not a fixed `4`-column
-/// budget that silently ran out past line 999 — a 1000+ line file's own
-/// wheel-scroll ceiling (which depends on how many ROWS actually fit,
-/// which in turn depends on the gutter eating into... no, the gutter only
-/// affects columns, not rows; this instead pins that `visible_rows`
-/// itself — computed once by `ScriptLayout` and shared by draw, the wheel
-/// handler, and keep-in-view — lets the wheel reach the buffer's true
-/// last line in a file large enough to need the widened gutter).
+/// R68: the wheel reaches the last line of a script with more than 999, whose
+/// numbers are wider.
 #[test]
 fn r68_the_focused_script_editor_wheel_can_scroll_to_the_last_line_of_a_1000_plus_line_file() {
-    let dir = std::env::temp_dir()
-        .join(format!("bristlebit-{}", std::process::id()))
-        .join("editor_script_r68_wide_gutter_repro");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
-
-    let mut lines = String::new();
-    for i in 0..1005 {
-        lines.push_str(&format!("let x{} = {};\n", i, i));
-    }
+    let lines: String = (0..1005).map(|i| format!("let x{i} = {i};\n")).collect();
     let mut h = EditorHarness::new();
-    open_script(&mut h, &dir, &lines);
-
-    let layout = script_layout(&mut h);
-    assert_eq!(layout.gutter_digits, 4, "1005 lines must get a 4-digit gutter");
-
-    // Scroll far past the end.
-    h.click(layout.line_x + 1.0, layout.text.y + 1.0);
-    // Each wheel notch moves a fixed 2 rows regardless of magnitude
-    // (`handle_script_mode_input`'s own step) — enough iterations to
-    // clear the buffer's real `max_scroll` (999) comfortably.
+    open_script(&mut h, &temp_dir("r68_wide"), &lines);
+    assert_eq!(h.state.script_layout().digits, 4);
+    let (x, y) = place(&mut h, 0, 0);
+    // Each notch is two lines, whatever it says.
     for _ in 0..600 {
-        h.wheel(layout.line_x + 1.0, layout.text.y + 1.0, -2.0);
+        h.wheel(x, y, -2.0);
     }
-
-    let last_line_visible_row = h.state.script_buffer().len() - h.state.script_scroll() - 1;
-    assert!(
-        last_line_visible_row < layout.visible_rows,
-        "scrolling far past the end of a 1005-line file must still bring its last line into view (scroll={}, visible_rows={})",
-        h.state.script_scroll(),
-        layout.visible_rows
-    );
+    let layout = h.state.script_layout();
+    let row = layout.row_of(1004).expect("it is not scrolled past");
+    assert_eq!(row + 1, layout.rows, "the last line is at the bottom");
 }
 
 /// R73 (§3 in the master plan): selection highlighting used to be a
@@ -193,9 +146,9 @@ fn r73_a_selection_starting_mid_token_highlights_only_the_selected_characters() 
     // chars 6..10 ("enti"), squarely inside that one token.
     open_script(&mut h, &dir, "let identifier = 5;\n");
 
-    let layout = script_layout(&mut h);
     // A click places the cursor at char 6.
-    h.click(layout.line_x + 6.0 * layout.char_w + 1.0, layout.text.y + 1.0);
+    let (x, y) = place(&mut h, 6, 0);
+    h.click(x, y);
     assert_eq!(h.state.script_cursor(), (6, 0));
 
     h.press_key(Key::LeftShift);
@@ -209,11 +162,12 @@ fn r73_a_selection_starting_mid_token_highlights_only_the_selected_characters() 
     h.start_recording();
     h.frame();
 
+    let (layout, k) = (h.state.script_layout(), h.state.kit_pixels());
     let expected = bristlebit_sim::math::Rect::new(
-        layout.line_x + 6.0 * layout.char_w,
-        layout.text.y,
-        4.0 * layout.char_w,
-        layout.row_h,
+        layout.x_of(6) * k,
+        layout.text.y * k,
+        4.0 * layout.char_w * k,
+        ROW * k,
     );
     let found = h.draw_ops().iter().any(|op| match op {
         DrawOp::Fill(r) => {

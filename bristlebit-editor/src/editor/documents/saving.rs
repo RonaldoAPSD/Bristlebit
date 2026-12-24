@@ -426,10 +426,8 @@ impl EditorState {
                 }
             },
         }
-        // The search belongs to the script it was typed in.
-        self.script_find_active = false;
-        self.script_find_query.clear();
-        self.script_find_origin = (0, 0);
+        // What was looked for stays: it may well be in this one too.
+        self.script_page.finding = false;
         self.mode = EditorMode::Script;
         self.check_script_syntax();
     }

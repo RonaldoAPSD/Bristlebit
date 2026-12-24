@@ -37,7 +37,7 @@ impl EditorState {
     pub(super) fn kit_unit(&self) -> f32 {
         self.kit_space.pt_to_logical() / self.ui_space.pt_to_logical()
     }
-    pub(super) fn kit_rect(&self, r: UiRect) -> Rect {
+    pub(in crate::editor) fn kit_rect(&self, r: UiRect) -> Rect {
         let k = self.kit_unit();
         Rect::new(r.x / k, r.y / k, r.w / k, r.h / k)
     }

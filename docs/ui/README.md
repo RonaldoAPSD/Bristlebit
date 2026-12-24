@@ -24,7 +24,7 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 | 4 | [UI kit](04-ui-kit.png) | 1-11 |
 | 5 | [Start screen](05-start-screen.png) | 1-18; unsaved work in 5-9, updates in 7-6 |
 | 6 | [New project](06-new-project.png) | 1-18 the page, 2-1 adds the look choice, 5-3 the templates |
-| 7 | [Script editor](07-script.png) | 1-17; Replace, All files, suggestions, F12 and Fix in 5-12; Watch in 5-10 |
+| 7 | [Script editor](07-script.png) | 1-17; Replace, All files, suggestions, F12, Fix and Insert in 5-12; the kinds of the inputs, Example and Also in 3-1; Watch in 5-10 |
 | 8 | [Database](08-data.png) | 3-2; terrain costs in 4-2 |
 | 9 | [Every menu, with new items in green](09-menus.png) | 1-16; each new item arrives with its own step |
 | 10 | [ASCII map, every Inspector field](10-ascii-map.png) | 1-11 the Inspector, 1-16 the rest, 2-1 the look; areas in 3-5 |

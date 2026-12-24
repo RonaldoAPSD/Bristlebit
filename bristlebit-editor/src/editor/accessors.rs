@@ -77,7 +77,7 @@ impl EditorState {
         &self.script.buffer
     }
 
-    /// `(char_idx, line_idx)` — see `ui::ScriptPos`'s own doc comment.
+    /// `(character, line)`, both from 0.
     pub fn script_cursor(&self) -> (usize, usize) {
         self.script.cursor
     }
@@ -219,11 +219,16 @@ impl EditorState {
     }
 
     pub fn script_find_active(&self) -> bool {
-        self.script_find_active
+        self.script_page.finding
+    }
+
+    /// The names on the tabs of the scripts, and which one is in front.
+    pub fn script_tab_names(&self) -> Vec<(u32, String, bool)> {
+        self.script_tabs()
     }
 
     pub fn script_find_query(&self) -> &str {
-        &self.script_find_query
+        &self.script_page.find
     }
 
     /// The project's settings as they are here, saved or not, once looked at.

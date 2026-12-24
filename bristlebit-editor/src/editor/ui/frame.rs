@@ -170,6 +170,18 @@ pub enum WidgetId {
     ClipLoop,
     ClipSave,
     ClipAddToPalette,
+    /// The page of the scripts: a tab and the `+` after them, the search, a function
+    /// by its place in the list, and in the list of files the search, a folder and a
+    /// script by their places among those that show, and the buttons.
+    ScriptTab(u32),
+    ScriptNewTab,
+    ScriptFind,
+    ScriptFunction(usize),
+    ScriptFilesFind,
+    ScriptFolder(usize),
+    ScriptFile(usize),
+    ScriptNew,
+    ScriptMore,
     /// 7C-1: one row of an open right-click context menu, by index into
     /// `ContextMenu::items` — same "index, not the resolved value"
     /// reasoning as `MenuItem`.

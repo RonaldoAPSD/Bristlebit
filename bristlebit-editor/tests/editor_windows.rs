@@ -204,7 +204,7 @@ fn a_question_leaves_the_page_under_it() {
     assert!(!h.state.close_requested());
     h.frame();
     assert_eq!(h.state.page(), PageId::Script);
-    assert!(says(&mut h, "EDIT: a.rhai"), "the script is behind the question");
+    assert!(says(&mut h, "Hierarchy: a"), "the script is behind the question");
     h.key(Key::Escape);
     assert!(matches!(h.state.mode(), EditorMode::Script));
 }

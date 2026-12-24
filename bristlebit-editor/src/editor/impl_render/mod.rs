@@ -31,6 +31,8 @@ pub(super) use map_strips::BIGGEST_BRUSH;
 mod modes;
 mod pages;
 mod project_settings;
+mod script_lists;
+mod script_page;
 mod settings_page;
 mod tile_inspector;
 mod tile_page;

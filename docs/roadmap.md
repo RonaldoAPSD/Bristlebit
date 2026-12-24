@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-17, part 7a (the Script page): parts 1 to 6 of 8 are done, see the log. Skip 1-14, which waits for Pichu (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-17, part 7b (the Graph page): parts 1 to 7a of 8 are done, see the log. Skip 1-14, which waits for Pichu (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -153,7 +153,7 @@ Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two 
 | `[ ]` **5-9** | A safety net: autosave, crash recovery, an error log, and projects that record their engine version and are backed up before an upgrade. The start screen shows unsaved work | Ending the program mid-edit loses at most a minute of work |
 | `[ ]` **5-10** | Better testing inside the editor: pause, step, speed, a watch panel, and play from any spot | A stuck event can be found without reading a script |
 | `[ ]` **5-11** | Files and editor settings: sound import and preview, art credits, ASCII animation clips, themes and changeable shortcuts. **Where Is It Used,** for every kind of file, and with it **rename and update everywhere**: today renaming a picture or a tileset only warns. For clips (12): a sound or a signal on a frame, `Used by`, and `Use on the selected object`. `Swap for...` when something that is used is deleted (19). Sound in Project settings (14) | A sound goes from the desktop to an event without leaving the editor |
-| `[ ]` **5-12** | Script editor tools, as in picture 07: Replace, search in all files, suggestions while typing (Ctrl+Space), go to a function (F12), and Fix for a name that is nearly right. Needs 3-1, which knows every function | A misspelt function is found, corrected and jumped to without leaving the Script tab |
+| `[ ]` **5-12** | Script editor tools, as in picture 07: Replace, search in all files, suggestions while typing (Ctrl+Space), go to a function (F12), Fix for a name that is nearly right, and `Insert` in the help. Needs 3-1, which knows every function | A misspelt function is found, corrected and jumped to without leaving the Script tab |
 
 ## Phase 6: Online
 

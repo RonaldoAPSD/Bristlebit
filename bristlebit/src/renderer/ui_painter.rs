@@ -138,7 +138,7 @@ impl<'a> UiPainter<'a> {
     /// A monospace text run at a fixed per-character advance (`pitch_pt`,
     /// from `UiSpace::mono_pitch`) rather than the font's own (possibly
     /// fractional, possibly non-uniform for a proportional face) glyph
-    /// advance — the script editor's own draw path (`ui/script.rs`), so a
+    /// advance — the script editor's own draw path (`impl_render/script_page.rs`), so a
     /// character's drawn position always matches the same column math its
     /// input handling (`ui/script_layout.rs`) uses.
     pub fn text_mono(

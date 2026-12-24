@@ -9,6 +9,7 @@ use bristlebit_sim::math::Rect;
 use bristlebit_sim::scripting::LogLevel;
 
 use super::super::assets;
+use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::ui::{ToolbarAction, UiRect, WidgetId};
 use super::super::EditorState;
@@ -85,7 +86,9 @@ fn card_for(raw: &str) -> Card {
 impl EditorState {
     /// Which folder the Files panel is in, beside its tab: `rpg / scripts`.
     pub(in crate::editor) fn panel_detail(&self, id: PanelId) -> Option<String> {
-        let folder = self.project_folder.as_ref().filter(|_| id == PanelId::FileBrowser)?;
+        // On the page of the scripts the panel lists every folder with one in it.
+        let is_there = id == PanelId::FileBrowser && self.page != PageId::Script;
+        let folder = self.project_folder.as_ref().filter(|_| is_there)?;
         let root = std::path::Path::new(folder).file_name();
         let root = root.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let inside = self.current_folder.replace('\\', "/");
@@ -192,10 +195,15 @@ impl EditorState {
         self.enter_zone(PanelId::Console);
         let style = Style::from_theme(&self.theme);
         let filter = self.console_filter;
-        let count =
-            |f: ConsoleFilter| self.console_log.iter().filter(|e| f.shows(&e.level)).count();
+        // On the page of the scripts, what is wrong in the open ones as it is now. It
+        // is no message: it goes away when it is put right.
+        let wrong = if self.page == PageId::Script { self.script_problems() } else { Vec::new() };
+        let count = |f: ConsoleFilter| {
+            let live = if f.shows(&LogLevel::Error) { wrong.len() } else { 0 };
+            self.console_log.iter().filter(|e| f.shows(&e.level)).count() + live
+        };
         let problems = format!("Problems {}", count(ConsoleFilter::Problems));
-        let lines: Vec<LogLine> = self
+        let mut lines: Vec<LogLine> = self
             .console_log
             .iter()
             .filter(|e| filter.shows(&e.level))
@@ -205,9 +213,16 @@ impl EditorState {
                     LogLevel::Warning => ("!", style.accent),
                     LogLevel::Info => ("ok", style.good),
                 };
-                LogLine { mark, color, text: &e.text }
+                LogLine { mark, color, text: &e.text, words: style.text }
             })
             .collect();
+        if filter.shows(&LogLevel::Error) && !wrong.is_empty() {
+            for text in &wrong {
+                lines.push(LogLine { mark: "!", color: style.danger, text, words: style.text });
+            }
+            let text = "Checked as you type.";
+            lines.push(LogLine { mark: "", color: style.dim, text, words: style.dim });
+        }
 
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         let mut ui =

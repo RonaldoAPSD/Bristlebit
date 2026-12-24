@@ -3,10 +3,9 @@
 
 use bristlebit::mouse::MouseState;
 use bristlebit::renderer::UiPainter;
-use bristlebit_sim::math::Rect;
 
 use super::super::pages::PageId;
-use super::super::ui::{self, UiRect};
+use super::super::ui::UiRect;
 use super::super::EditorState;
 
 impl EditorState {
@@ -20,7 +19,7 @@ impl EditorState {
                 self.draw_map(painter, cursor, viewport, logical);
                 self.draw_map_strips(painter);
             }
-            PageId::Script => self.draw_script_text(painter),
+            PageId::Script => self.draw_script_page(painter),
             PageId::EditorSettings => self.draw_editor_settings(painter),
             PageId::ProjectSettings => self.draw_settings_boxes(painter),
             PageId::Clips => self.draw_clip_page(painter),
@@ -28,34 +27,5 @@ impl EditorState {
             PageId::Tiles => self.draw_tile_page(painter),
             PageId::Graph => {} // has the whole window to itself, until 7b
         }
-    }
-
-    /// A script. Its inside keeps the old look until part 7a of step 1-17.
-    fn draw_script_text(&mut self, painter: &mut UiPainter) {
-        // Copied, because drawing needs `code_font` to itself.
-        let script_error = self.script_error().map(|(line, msg)| (line, msg.to_string()));
-        let script_selection = self.script_selection();
-        let area = self.script_rect();
-        ui::draw_script_editor(
-            painter,
-            self.code_font.as_mut(),
-            &self.theme,
-            self.script.name.as_deref(),
-            &self.script.buffer,
-            self.script.cursor,
-            self.script.scroll,
-            self.script.hscroll,
-            self.script.is_unsaved(),
-            area,
-            script_error.as_ref().map(|(line, msg)| (*line, msg.as_str())),
-            script_selection,
-            self.script_find_active.then_some(self.script_find_query.as_str()),
-        );
-        painter.clip(None);
-    }
-
-    /// Where a script is drawn: the work area. In points.
-    pub fn script_rect(&self) -> Rect {
-        self.panels.viewport().content_rect().into()
     }
 }

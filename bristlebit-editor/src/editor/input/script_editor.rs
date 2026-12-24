@@ -197,116 +197,45 @@ impl EditorState {
         self.note_script_edit();
     }
 
-    // ── Find (7C-8, master plan §5.3) ───────────────────────────────────────
-
-    /// Case-insensitive substring search starting at `start`, wrapping to
-    /// the top of the buffer if nothing is found before the end. Only A to Z
-    /// match their small letters, which is good enough for Rhai source.
-    /// `to_lowercase` would do more, but it can change how many bytes a letter
-    /// takes, and a place found in the small copy must be the same place in the
-    /// line itself (R208).
-    fn script_find_search(&mut self, start: (usize, usize)) {
-        if self.script_find_query.is_empty() {
-            self.script.selection_anchor = None;
-            return;
-        }
-        let query = self.script_find_query.to_ascii_lowercase();
-        let line_count = self.script.buffer.len();
-        let (start_char, start_line) = start;
-        for offset in 0..line_count {
-            let line_idx = (start_line + offset) % line_count;
-            let line = &self.script.buffer[line_idx];
-            let haystack = line.to_ascii_lowercase();
-            let search_from_char = if offset == 0 { start_char } else { 0 };
-            let byte_from = char_byte_offset(line, search_from_char);
-            if let Some(byte_pos) = haystack.get(byte_from..).and_then(|s| s.find(&query)) {
-                let char_start = line[..byte_from + byte_pos].chars().count();
-                let char_end = char_start + query.chars().count();
-                self.script.selection_anchor = Some((char_start, line_idx));
-                self.script.cursor = (char_end, line_idx);
-                return;
+    /// Counts the steps since the last change, and checks the script when typing has
+    /// stopped. `==`, not `>=`: once, and not in every step after that.
+    pub(super) fn check_script_when_idle(&mut self) {
+        self.script.idle_timer = self.script.idle_timer.saturating_add(1);
+        if self.script.idle_timer == SCRIPT_IDLE_CHECK_FRAMES {
+            self.check_script_syntax();
+            let line = self.script.cursor.1;
+            if self.script.error.as_ref().is_some_and(|(wrong, _)| *wrong == line) {
+                self.reveal_script_cursor(); // and the message under it
             }
         }
-        self.script.selection_anchor = None;
     }
 
-    fn handle_script_find_input(&mut self, input: &mut bristlebit::input::InputManager) {
-        if input.just_pressed(Key::Escape) {
-            self.script_find_active = false;
-            return;
-        }
-        if input.just_pressed(Key::Enter) || input.is_repeating(Key::Enter) {
-            // Advance from the end of the current match (or wherever the
-            // cursor is, if nothing matched yet) — searching forward
-            // through the buffer on each press.
-            let from = self.script.cursor;
-            self.script_find_search(from);
-            return;
-        }
-        if input.just_pressed(Key::Backspace) || input.is_repeating(Key::Backspace) {
-            self.script_find_query.pop();
-            let from = self.script_find_origin;
-            self.script_find_search(from);
-            return;
-        }
-        input.begin_text_capture();
-        let typed = input.take_text();
-        if !typed.is_empty() {
-            self.script_find_query.push_str(&typed);
-            let from = self.script_find_origin;
-            self.script_find_search(from);
-        }
-    }
-
-    // `pub(crate)`, not `pub(super)`: the R11 regression test
-    // (impl_state/tests.rs, a sibling module of `editor::input`) drives this
-    // directly rather than through a full `InputManager`/event-loop harness
-    // — the headless input harness 7C-5 adds is the real long-term answer.
+    /// One step on the page of the scripts, for the text. Wherever the cursor goes,
+    /// the text follows (R77).
     pub(crate) fn handle_script_mode_input(
         &mut self,
         input: &mut bristlebit::input::InputManager,
         mouse: &bristlebit::mouse::MouseState,
     ) {
+        if input.just_pressed(Key::Escape) {
+            return self.leave_page();
+        }
         if self.script.is_empty() {
             return;
         }
-
-        // 7C-8 (master plan §5.3): the find bar owns all input while open
-        // — typed characters build the query instead of editing the
-        // buffer. Checked before the idle-timer/syntax-check below since
-        // neither the buffer nor the timer changes while finding.
-        if self.script_find_active {
-            self.handle_script_find_input(input);
-            return;
+        let (front, cursor) = (self.script.front(), self.script.cursor);
+        self.edit_script(input, mouse);
+        if self.script.front() == front && self.script.cursor != cursor {
+            self.reveal_script_cursor();
         }
+    }
 
-        // 7C-7 (master plan §5.3, R18): idle-triggered live syntax check —
-        // counts frames since the last edit (`note_script_edit` resets it
-        // to 0), so a fast typist doesn't recompile on every keystroke.
-        // `==`, not `>=`: fires exactly once per idle stretch, not every
-        // frame after the threshold, without needing a separate "already
-        // checked this stretch" flag.
-        self.script.idle_timer = self.script.idle_timer.saturating_add(1);
-        if self.script.idle_timer == SCRIPT_IDLE_CHECK_FRAMES {
-            self.check_script_syntax();
-        }
-
-        // R67/R68 (§3 in the master plan): the same `ScriptLayout` (and the
-        // same `metrics`/content-rect inputs `draw_script_editor` used to
-        // draw the previous frame) is what the hit-test here is computed from:
-        // no more independent `gutter_w = 4` literal, and no more a
-        // hscroll-blind column formula.
-        let content = self.script_rect();
-        let has_error = self.script_error().is_some();
-        let layout = super::super::ui::ScriptLayout::compute(
-            &self.theme,
-            self.code_font.as_mut(),
-            content,
-            self.script.buffer.len(),
-            has_error,
-            false,
-        );
-
+    fn edit_script(
+        &mut self,
+        input: &mut bristlebit::input::InputManager,
+        mouse: &bristlebit::mouse::MouseState,
+    ) {
+        let layout = self.script_layout();
         let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
         let shift = input.is_held(Key::LeftShift) || input.is_held(Key::RightShift);
 
@@ -315,24 +244,16 @@ impl EditorState {
             // 1. Mouse Wheel Scroll — a 2-row step.
             if mouse.wheel_y != 0.0 {
                 let delta = if mouse.wheel_y > 0.0 { -2i32 } else { 2i32 };
-                let max_scroll = self.script.buffer.len().saturating_sub(layout.visible_rows);
+                let max_scroll = layout.most_scroll(self.script.buffer.len());
                 self.script.scroll =
                     (self.script.scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
                 return;
             }
 
-            // 2. Click to place cursor — `ScriptLayout::hit` accounts for
-            // `hscroll` itself (R67: the old formula here never did, so a
-            // click on a horizontally-scrolled line landed in the wrong
-            // column) and clamps to the target line's own character count
-            // (R11's same reasoning).
+            // 2. Click to place the cursor.
             if mouse.left_just_pressed() {
-                // 7D-3 checkpoint 7 (master plan §5.4): logical -> points —
-                // `layout` was built from a points-space content rect.
-                let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-                if let Some((col, row)) =
-                    layout.hit(px, py, self.script.scroll, self.script.hscroll, &self.script.buffer)
-                {
+                let (px, py) = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+                if let Some((col, row)) = layout.hit(px, py, &self.script.buffer) {
                     // 7C-8 (master plan §5.3): Shift+click extends a
                     // selection instead of just moving the cursor — same
                     // anchor mechanism as Shift+arrows.
@@ -341,14 +262,6 @@ impl EditorState {
                     return;
                 }
             }
-        }
-
-        let old_cursor = self.script.cursor;
-
-        // ── Navigation ────────────────────────────────────────────────────────
-        if input.just_pressed(Key::Escape) {
-            self.leave_page();
-            return;
         }
 
         // ── Shortcuts that don't touch the buffer's own text ────────────────────
@@ -361,9 +274,7 @@ impl EditorState {
             return;
         }
         if ctrl && input.just_pressed(Key::F) {
-            self.script_find_active = true;
-            self.script_find_query.clear();
-            self.script_find_origin = self.script.cursor;
+            self.script_page.find_wanted = true;
             return;
         }
         if ctrl && input.just_pressed(Key::C) {
@@ -512,27 +423,6 @@ impl EditorState {
             } else {
                 (row + 1 < self.script.buffer.len()).then_some((0, row + 1))
             });
-        }
-
-        // ── Scroll Auto-tracking ──────────────────────────────────────────────
-        // R68: reads the SAME `layout` (visible rows/cols) the click and
-        // wheel handling above already used — was a fixed `gutter_w = 4`
-        // baked directly into `visible_w`'s own formula, independent of
-        // the real (line-count-dependent) gutter width `draw_script_editor`
-        // actually draws.
-        if self.script.cursor != old_cursor {
-            if self.script.cursor.1 < self.script.scroll {
-                self.script.scroll = self.script.cursor.1;
-            } else if self.script.cursor.1 >= self.script.scroll + layout.visible_rows {
-                self.script.scroll = self.script.cursor.1 - layout.visible_rows + 1;
-            }
-            // 7C-8 (master plan §5.3): horizontal twin of the above.
-            let visible_cols = layout.visible_cols();
-            if self.script.cursor.0 < self.script.hscroll {
-                self.script.hscroll = self.script.cursor.0;
-            } else if self.script.cursor.0 >= self.script.hscroll + visible_cols {
-                self.script.hscroll = self.script.cursor.0 - visible_cols + 1;
-            }
         }
     }
 }

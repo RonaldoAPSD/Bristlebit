@@ -1,224 +1,183 @@
-// editor/ui/script_layout.rs — ScriptLayout: the one geometry the script
-// editor's draw pass and its input (`input/script_editor.rs`) compute from
-// (7D-3, docs/bristlebit-master-plan.md §5.4).
+// editor/ui/script_layout.rs — where each letter of a script is on the screen.
 //
-// THE BUG THIS CLOSES (R67/R68, §3 in the master plan): before this, drawing
-// and two kinds of click in the script panel (gone since step 1-13) each
-// recomputed the header height, the gutter width, and the text area
-// bounds independently — a fixed `gutter_w = 4` baked into three separate
-// places, none of which knew the gutter actually needs a 5th column once
-// the file passes 999 lines. `ScriptLayout::compute` is a pure function of
-// its own inputs (the content rect, the theme, the font, the line count,
-// and whether an error/find row is reserved) — called fresh in draw() and
-// in each input handler, it always returns the exact same rects, the same
-// "single source of truth" fix already applied to every other panel in
-// this step (`script_rect`/`Panel::content_rect`), just as a per-call
-// pure function instead of a stored value (nothing here is expensive
-// enough to need caching between calls).
+// The one place that knows. Drawing asks it where a line goes, and a click asks
+// it which letter it hit, so the two cannot disagree (R67, R68). In the UI kit's
+// units, like everything on the page (kit/style.rs).
+//
+// The message of a mistake has a row of its own, right under the line it is
+// about. So a line's row is not simply its number.
 
-use bristlebit::renderer::Font;
-use bristlebit::theme::Theme;
+use bristlebit::kit::style::ROW;
 use bristlebit_sim::math::Rect;
 
+/// The line numbers have two letters of room on each side.
+const BESIDE_NUMBERS: usize = 2;
+/// Above the first line, as in docs/ui/07-script.png.
+const ABOVE: f32 = 6.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScriptLayout {
-    /// The header strip — the script's path/unsaved-marker row.
-    pub header: Rect,
-    /// The Ctrl+F find bar, one row right below the header, when open.
-    pub find_bar: Option<Rect>,
-    /// The reserved error-message row at the very bottom, when a live
-    /// syntax check has one to show.
-    pub error: Option<Rect>,
-    /// The actual source-text area: below the header/find bar, above the
-    /// error row, gutter included.
+    /// Where the lines are, their numbers included.
     pub text: Rect,
-    /// The line-number gutter's width, in points — R68: sized from the
-    /// buffer's own real line count (`digits(line_count) + 1` chars wide),
-    /// not a fixed `4` that silently misaligned past line 999.
-    pub gutter_w: f32,
-    /// How many digits `gutter_w` was sized for (`gutter_w / char_w - 1`,
-    /// stored directly rather than recovered from a float division) — the
-    /// line-number column's own `{:>width$}` field width.
-    pub gutter_digits: usize,
-    /// Where source characters (after the gutter) start, in points.
+    /// How many digits the line numbers have.
+    pub digits: usize,
+    /// Where the first letter of a line is, and how far it is to the next.
     pub line_x: f32,
-    pub row_h: f32,
-    /// The code font's own fixed per-character advance, in points —
-    /// `UiPainter::text_mono`'s `pitch_pt`, so a drawn character's column
-    /// always matches this same layout's own column math.
     pub char_w: f32,
-    /// How many source rows the text area actually fits.
-    pub visible_rows: usize,
+    /// How many rows fit.
+    pub rows: usize,
+    /// Lines scrolled off the top, and letters off the left.
+    scroll: usize,
+    hscroll: usize,
+    /// The line with a row under it that says what is wrong.
+    error: Option<usize>,
 }
 
 impl ScriptLayout {
-    pub fn compute(
-        theme: &Theme,
-        font: &mut dyn Font,
-        content: Rect,
-        line_count: usize,
-        has_error: bool,
-        has_find: bool,
+    pub fn new(
+        area: Rect,
+        char_w: f32,
+        lines: usize,
+        (scroll, hscroll): (usize, usize),
+        error: Option<usize>,
     ) -> Self {
-        let row_h = theme.metrics.row_h;
-        let text_px = theme.font_sizes.body;
-        let char_w = font.measure("M", text_px).0.max(1.0);
-
-        // R68: was a fixed `4` — now wide enough for the highest line
-        // number this buffer actually has, plus one column of padding, so
-        // a file long enough to need a 4-digit line number (1000+ lines)
-        // never misaligns the gutter from the source text beside it.
-        let digits = line_count.max(1).to_string().len();
-        let gutter_w = (digits as f32 + 1.0) * char_w;
-
-        let header = Rect::new(content.x, content.y, content.w, row_h);
-        let mut y = content.y + row_h;
-        let find_bar = if has_find {
-            let r = Rect::new(content.x, y, content.w, row_h);
-            y += row_h;
-            Some(r)
-        } else {
-            None
-        };
-
-        let error = if has_error {
-            Some(Rect::new(content.x, content.y + content.h - row_h, content.w, row_h))
-        } else {
-            None
-        };
-        let error_h = if has_error { row_h } else { 0.0 };
-
-        let text_h = (content.y + content.h - y - error_h).max(0.0);
-        let text = Rect::new(content.x, y, content.w, text_h);
-        let visible_rows = (text.h / row_h).floor().max(0.0) as usize;
-        let line_x = content.x + gutter_w;
-
+        let char_w = char_w.max(1.0);
+        // As wide as the highest number is long: a fixed width ran out at line
+        // 1000 (R68).
+        let digits = lines.max(1).to_string().len().max(2);
+        let text = Rect::new(area.x, area.y + ABOVE, area.w, (area.h - ABOVE).max(0.0));
         ScriptLayout {
-            header,
-            find_bar,
-            error,
             text,
-            gutter_w,
-            gutter_digits: digits,
-            line_x,
-            row_h,
+            digits,
+            line_x: area.x + (digits + 2 * BESIDE_NUMBERS) as f32 * char_w,
             char_w,
-            visible_rows,
+            rows: (text.h / ROW) as usize,
+            scroll,
+            hscroll,
+            error,
         }
     }
 
-    /// How many source columns (after the gutter) the text area fits.
-    pub fn visible_cols(&self) -> usize {
-        ((self.text.w - self.gutter_w) / self.char_w).floor().max(0.0) as usize
+    /// Where the numbers begin.
+    pub fn numbers_x(&self) -> f32 {
+        self.text.x + BESIDE_NUMBERS as f32 * self.char_w
     }
 
-    /// The `(char, line)` a click at `(px, py)` lands on, or `None` if it
-    /// falls outside the text area entirely (the header, the gutter... no
-    /// — the gutter still resolves to column 0, matching a click anywhere
-    /// on a row placing the cursor at at least the row's start) or past
-    /// the end of the buffer. `scroll`/`hscroll` are the current vertical/
-    /// horizontal scroll offsets; `buffer` clamps the result to each
-    /// line's own real character count (R11's own reasoning: a char
-    /// index, never a byte index).
-    pub fn hit(
-        &self,
-        px: f32,
-        py: f32,
-        scroll: usize,
-        hscroll: usize,
-        buffer: &[String],
-    ) -> Option<(usize, usize)> {
-        if px < self.text.x || px >= self.text.x + self.text.w {
+    /// How many letters of a line fit.
+    pub fn cols(&self) -> usize {
+        ((self.text.x + self.text.w - self.line_x) / self.char_w).max(0.0) as usize
+    }
+
+    /// The row a line is in, from the top of the text. `None` above it. It may be
+    /// further down than what fits.
+    pub fn row_of(&self, line: usize) -> Option<usize> {
+        let row = line.checked_sub(self.scroll)?;
+        let is_pushed = self.error.is_some_and(|e| self.scroll <= e && e < line);
+        Some(row + usize::from(is_pushed))
+    }
+
+    fn row(&self, n: usize) -> Rect {
+        Rect::new(self.text.x, self.text.y + ROW * n as f32, self.text.w, ROW)
+    }
+
+    /// Where a line is, if it is on the screen. The last one may be cut off.
+    pub fn place_of(&self, line: usize) -> Option<Rect> {
+        self.row_of(line).filter(|n| *n <= self.rows).map(|n| self.row(n))
+    }
+
+    /// The row that says what is wrong.
+    pub fn error_row(&self) -> Option<Rect> {
+        let under = self.row_of(self.error?)? + 1;
+        (under <= self.rows).then(|| self.row(under))
+    }
+
+    /// Where a letter begins, in a line that is on the screen.
+    pub fn x_of(&self, col: usize) -> f32 {
+        self.line_x + (col as f32 - self.hscroll as f32) * self.char_w
+    }
+
+    /// The place in the script at a point on the screen, `(character, line)`. A
+    /// line ends at its last character, wherever the mouse is (R11). `None` beside
+    /// the text, under the last line, and on the message of a mistake.
+    pub fn hit(&self, x: f32, y: f32, buffer: &[String]) -> Option<(usize, usize)> {
+        let t = self.text;
+        if x < t.x || x >= t.x + t.w || y < t.y || y >= t.y + t.h {
             return None;
         }
-        if py < self.text.y || py >= self.text.y + self.text.h {
-            return None;
+        let row = ((y - t.y) / ROW) as usize;
+        let mut line = self.scroll + row;
+        if let Some(under) = self.error.and_then(|e| self.row_of(e)) {
+            match row.cmp(&(under + 1)) {
+                std::cmp::Ordering::Equal => return None,
+                std::cmp::Ordering::Greater => line -= 1,
+                std::cmp::Ordering::Less => {}
+            }
         }
-        let row_in_view = ((py - self.text.y) / self.row_h).floor().max(0.0) as usize;
-        let line = scroll + row_in_view;
-        if line >= buffer.len() {
-            return None;
-        }
-        let col_f = (px - self.line_x) / self.char_w + hscroll as f32;
-        let col = (col_f.max(0.0).round() as usize).min(buffer[line].chars().count());
-        Some((col, line))
+        let long = buffer.get(line)?.chars().count();
+        let col = ((x - self.line_x) / self.char_w + self.hscroll as f32).max(0.0).round();
+        Some(((col as usize).min(long), line))
+    }
+
+    /// How far down it can be scrolled: so far that the last line is at the bottom.
+    pub fn most_scroll(&self, lines: usize) -> usize {
+        (lines + usize::from(self.error.is_some())).saturating_sub(self.rows.max(1))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bristlebit::renderer::BitmapFont;
-    use bristlebit::theme::{FontChoice, FontSizes, Metrics};
-    use std::collections::BTreeMap;
 
-    /// A minimal, directly-constructed `Theme` (mirrors `Theme::fallback`'s
-    /// own field values) — no `AssetManager` needed, since nothing here
-    /// ever draws the chrome texture, only reads `metrics`/`font_sizes`.
-    fn test_theme() -> Theme {
-        Theme {
-            name: "test".to_string(),
-            palette: BTreeMap::new(),
-            chrome: bristlebit::renderer::TextureId(0),
-            slices: BTreeMap::new(),
-            font: FontChoice::Bitmap,
-            code_font: None,
-            font_sizes: FontSizes { small: 8.0, body: 8.0, heading: 16.0 },
-            metrics: Metrics { padding: 4.0, border: 1.0, row_h: 16.0, min_target: 16.0 },
+    fn layout(lines: usize, scroll: usize, error: Option<usize>) -> ScriptLayout {
+        let area = Rect::new(100.0, 50.0, 400.0, 266.0);
+        ScriptLayout::new(area, 10.0, lines, (scroll, 0), error)
+    }
+    fn lines(n: usize) -> Vec<String> {
+        vec!["ab".to_string(); n]
+    }
+
+    /// R68: the numbers had room for three digits, whatever the script was long.
+    #[test]
+    fn r68_the_numbers_get_wider_with_the_script() {
+        assert_eq!(layout(42, 0, None).digits, 2);
+        assert_eq!(layout(1000, 0, None).digits, 4);
+        assert_eq!(layout(1000, 0, None).line_x - layout(42, 0, None).line_x, 20.0);
+    }
+
+    #[test]
+    fn a_click_finds_the_line_and_the_letter() {
+        let l = layout(3, 0, None);
+        let at = |x: f32, y: f32| l.hit(x, y, &lines(3));
+        let middle = |n: f32| l.text.y + ROW * n + 13.0;
+        assert_eq!(at(l.x_of(1) + 1.0, middle(0.0)), Some((1, 0)));
+        assert_eq!(at(l.x_of(9), middle(2.0)), Some((2, 2)), "no further than its end");
+        assert_eq!(at(101.0, middle(1.0)), Some((0, 1)), "on its number");
+        assert_eq!(at(l.x_of(1), middle(3.0)), None, "under the last line");
+        assert_eq!(at(l.x_of(1), 51.0), None, "above the text");
+        assert_eq!(at(99.0, middle(0.0)), None, "beside it");
+    }
+
+    #[test]
+    fn a_mistake_has_a_row_under_its_line() {
+        let l = layout(20, 2, Some(4));
+        let y = |row: f32| l.text.y + ROW * row + 13.0;
+        assert_eq!((l.row_of(1), l.row_of(4), l.row_of(5)), (None, Some(2), Some(4)));
+        assert_eq!(l.error_row().unwrap().y, l.text.y + 3.0 * ROW);
+        let hit = |row: f32| l.hit(l.line_x, y(row), &lines(20)).map(|(_, line)| line);
+        assert_eq!((hit(2.0), hit(3.0), hit(4.0)), (Some(4), None, Some(5)));
+        // Scrolled past, it moves nothing.
+        let past = layout(20, 5, Some(4));
+        assert_eq!((past.row_of(5), past.error_row()), (Some(0), None));
+        assert_eq!(past.hit(past.line_x, y(0.0), &lines(20)), Some((0, 5)));
+    }
+
+    #[test]
+    fn the_last_line_can_be_scrolled_to() {
+        for error in [None, Some(3), Some(19)] {
+            let most = layout(20, 0, error).most_scroll(20);
+            let l = layout(20, most, error);
+            assert!(l.row_of(19).unwrap() < l.rows, "{error:?}");
         }
-    }
-
-    #[test]
-    fn gutter_widens_for_a_four_digit_line_count() {
-        // R68: a 3-digit budget (the old fixed `4` == 3 digits + 1 space)
-        // is exactly enough for 999 lines but not 1000.
-        let theme = test_theme();
-        let mut font = BitmapFont::new();
-        let content = Rect::new(0.0, 0.0, 400.0, 400.0);
-        let short = ScriptLayout::compute(&theme, &mut font, content, 42, false, false);
-        let long = ScriptLayout::compute(&theme, &mut font, content, 1000, false, false);
-        assert!(
-            long.gutter_w > short.gutter_w,
-            "a 1000-line buffer must get a wider gutter than a 42-line one"
-        );
-    }
-
-    #[test]
-    fn hit_outside_the_text_area_returns_none() {
-        let theme = test_theme();
-        let mut font = BitmapFont::new();
-        let content = Rect::new(0.0, 0.0, 400.0, 400.0);
-        let layout = ScriptLayout::compute(&theme, &mut font, content, 10, false, false);
-        let buffer = vec!["hello".to_string()];
-        assert_eq!(
-            layout.hit(0.0, 0.0, 0, 0, &buffer),
-            None,
-            "the header row is not the text area"
-        );
-    }
-
-    #[test]
-    fn hit_past_the_last_line_returns_none() {
-        let theme = test_theme();
-        let mut font = BitmapFont::new();
-        let content = Rect::new(0.0, 0.0, 400.0, 400.0);
-        let layout = ScriptLayout::compute(&theme, &mut font, content, 1, false, false);
-        let buffer = vec!["hello".to_string()];
-        let far_below = layout.text.y + layout.text.h - 1.0;
-        assert_eq!(layout.hit(layout.line_x, far_below, 0, 0, &buffer), None);
-    }
-
-    #[test]
-    fn hit_clamps_the_column_to_the_lines_own_character_count() {
-        // R11's own reasoning, reused here: clicking past the end of a
-        // short line must clamp to its character count, never its byte
-        // length or some larger fixed budget.
-        let theme = test_theme();
-        let mut font = BitmapFont::new();
-        let content = Rect::new(0.0, 0.0, 400.0, 400.0);
-        let layout = ScriptLayout::compute(&theme, &mut font, content, 1, false, false);
-        let buffer = vec!["ab".to_string()];
-        let far_right = layout.line_x + 5.0 * layout.char_w;
-        let hit = layout.hit(far_right, layout.text.y + 1.0, 0, 0, &buffer);
-        assert_eq!(hit, Some((2, 0)), "must clamp to the 2-character line, not overshoot");
+        assert_eq!(layout(3, 0, None).most_scroll(3), 0);
     }
 }

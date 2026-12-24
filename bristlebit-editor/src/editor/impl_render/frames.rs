@@ -59,6 +59,9 @@ impl EditorState {
         {
             return format!("Pictures in {}", self.tileset.content.name);
         }
+        if let Some(title) = self.script_panel_title(id).filter(|_| self.page == PageId::Script) {
+            return title;
+        }
         format!("{}{}", self.panels.get(id).title, if mark { " *" } else { "" })
     }
 

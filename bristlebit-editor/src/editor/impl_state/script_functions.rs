@@ -13,7 +13,8 @@ use bristlebit_sim::scripting::LogEntry;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const REFERENCE: &str = include_str!("../../../../docs/bristlebit-scripting-api.md");
+pub(in crate::editor) const REFERENCE: &str =
+    include_str!("../../../../docs/bristlebit-scripting-api.md");
 
 const HEAD: &str = r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <title>Bristlebit script functions</title><style>

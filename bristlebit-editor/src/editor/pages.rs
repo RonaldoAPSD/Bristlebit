@@ -18,7 +18,7 @@
 // `mode` says what the user is doing and `page` where. `settle_page` makes the
 // second follow the first, once after every step.
 
-use super::panel::{PanelId, PanelManager, Place};
+use super::panel::{PanelId, PanelManager, Place, SavedLayout};
 use super::ui::{Page, ToolKind, ToolbarAction, MAP_STRIPS};
 use super::{EditorMode, EditorState};
 use bristlebit::kit::style::BAR;
@@ -105,8 +105,10 @@ impl PageId {
                 (PanelId::Console, "Console", Place::Bottom),
             ],
             PageId::Script => &[
+                (PanelId::Hierarchy, "Hierarchy", Place::LeftTop),
+                (PanelId::FileBrowser, "Files", Place::LeftBottom),
+                (PanelId::Inspector, "Inspector", Place::RightTop),
                 (PanelId::Console, "Console", Place::Bottom),
-                (PanelId::FileBrowser, "Files", Place::Bottom),
             ],
             PageId::Tiles => &[
                 (PanelId::Palette, "Palette", Place::LeftTop),
@@ -131,6 +133,7 @@ impl PageId {
     pub fn left_split(self) -> f32 {
         match self {
             PageId::Tilesets => 0.22,
+            PageId::Script => 0.19,
             _ => 0.415,
         }
     }
@@ -139,6 +142,7 @@ impl PageId {
     pub fn bottom_high(self) -> f32 {
         match self {
             PageId::Clips => 200.0,
+            PageId::Script => 118.0,
             _ => 176.0,
         }
     }
@@ -146,7 +150,7 @@ impl PageId {
     /// How much of the work area its own tabs and tools take, at the top.
     pub fn strips(self) -> f32 {
         match self {
-            PageId::Map => MAP_STRIPS,
+            PageId::Map | PageId::Script => MAP_STRIPS,
             PageId::Tilesets | PageId::Clips => BAR,
             _ => 0.0,
         }
@@ -184,7 +188,12 @@ impl EditorState {
 
         let mut panels = self.other_panels.remove(&page).unwrap_or_else(|| {
             let mut panels = PanelManager::for_page(page);
-            if let Some(layout) = self.prefs.layouts.get(page.word()) {
+            // Before step 1-17 this page had only the Console and Files, both at the
+            // bottom. A layout from then says nothing about the page as it is now.
+            let is_old = |l: &SavedLayout| {
+                page == PageId::Script && !l.panels.iter().any(|p| p.name == "hierarchy")
+            };
+            if let Some(layout) = self.prefs.layouts.get(page.word()).filter(|l| !is_old(l)) {
                 panels.restore(layout);
             }
             panels
@@ -268,6 +277,9 @@ impl EditorState {
             NewClip | ShowOpenClip(_) | AddClipToPalette | DuplicateClip { .. } => {
                 self.page == PageId::Clips
             }
+
+            // ── About the scripts that are open ──────────────────────────────
+            ShowOpenScript(_) | ShowScriptFile(_) | CloseScript(_) => self.page == PageId::Script,
 
             // ── About the panels of this page ────────────────────────────────
             ToggleInspector => self.panels.has(PanelId::Inspector),

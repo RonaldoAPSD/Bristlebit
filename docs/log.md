@@ -100,21 +100,20 @@ When this file passes 20 entries, move the oldest into
   1 ignored, Rust 1.97). Duplicate and the move of `Animation Clips...` came after that and were not tested on Linux.
 - **Try by hand (6):** make a clip from an own sheet, save it, duplicate it, add it to the palette and paint with it; F5 with a clip that is not saved; a long clip
   with more frames than fit in a row; take the name of a used picture away and look at the clip.
-- **Stopped here, after part 6, R223 and Duplicate, with everything pushed.** Left: 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
-- **Parts 7 and 8 should know.** For each: build it like the tilesets and the clips (`clip_page.rs` is the newest), look at it at 1440 by 900 beside its
-  picture, list every difference with its reason, and show Pichu. Stop after each part.
-  - **7a, the Script page (07).** Now: `ui/script.rs` draws the text and `script_layout.rs` says where a letter is, both in the old points and with
-    `code_font`; `input/script_editor.rs` has the keys, the mouse and the search; `documents/script.rs` the undo. Several scripts can be open
-    already (`Open<ScriptDoc>`), but only Files goes from one to the other: they get tabs with `tab_strip`, and Close by a right or middle click that asks, as
-    `close_tileset` does. `page_keys` skips an open search.
-    New in the picture: the list of functions with their lines, the scripts by folder with `[ + New script ]`, the search in a strip with
-    `2 of 5`, the error under its line and in the Console, and the help in the Inspector.
-    Left out: Replace, All files, Ctrl+Space, F12 and Fix (5-12), Watch (5-10), Events and Data (their steps).
-    The help is one lookup, name to text, out of `docs/bristlebit-scripting-api.md`, which is built in (`REFERENCE` in `script_functions.rs`).
-    Write in design.md that 3-1 replaces it. That file has the names in lines with ` · ` between them, `name(id,x)` and sometimes `→ what
-    you get`, and only some have a line of text of their own, which begins with the call. So `Give it` can only name the inputs, without
-    kinds, and `Example` and `Also` have nothing behind them for most: leave out what is not there.
-    The picture has Files twice, at the left and as a tab below. A page can have each `PanelId` once: that needs a new one, or only one place.
+- **Part 7a, done:** the scripts are a page (`script_page.rs`, drawn by `impl_render/script_page.rs` and `script_lists.rs`). A tab for each open script, with its
+  own cursor, scroll position and undo; right click or middle click closes one, and asks if it has changes. The search has a strip and counts. The functions
+  with their lines come from the text itself (`script_code.rs`), so they stay while there is a mistake. Files is only at the left, by folder. What is wrong stands
+  under its line and in the Console, until it is put right. The Inspector has the help about the word the cursor is on (`script_help.rs`). Fixed: R77.
+- **Part 7a, still different from 07:** no Replace, All files, Ctrl+Space, F12, Fix and `[ Insert ]` (5-12), Watch (5-10), Events and Data (their steps). In the help no kinds of
+  the inputs, `Example` and `Also` (3-1): the reference has none. The Console says only "Checked as you type." The game does not go on with an older version on F5, as the picture says.
+  Only mistakes that Rhai finds while reading are shown, so not a wrong function name (5-12). Extra: X on each panel, a block as the cursor, dots at the end of a line that
+  goes on, `Esc: back to map` in the status bar, and `project` as the folder of scripts that are in none.
+- **Part 7a, decided without asking:** the Script tab also opens with no script open, because the list to open one from is on that page. After the last tab is closed the page stays too. What was looked for
+  stays when another script is shown. The script reference got the inputs of the State functions, and seven sentences that name what they are about, because the help shows them.
+  A layout of this page saved before 7a is not used: it had only Console and Files, at the bottom.
+- **Checked after part 7a, on Windows:** 1153 tests passed and 1 ignored, and `check.ps1`. Looked at 1440 by 900 beside its picture.
+- **Parts 7b and 8 should know.** For each: build it like the tilesets and the clips (`clip_page.rs` is the newest), look at it at 1440 by 900 beside its
+  picture, and list every difference with its reason. Pichu asked for 7a, 7b and 8 without a stop between them (2026-12-24), and sees all of it at the end.
   - **7b, the Graph page (03).** Now: `graph_ui.rs` draws in cells of 8 by 16, which is R79; `impl_render/modes.rs` has the frame around it and
     `input/graph.rs` the input. `EditorMode::Graph` leaves `draw` and `handle_update` early, so it has no bars, panels or menus. It gets
     them as the others did: `panels()`, `update_page`, `can_do`. `has_history` in pages.rs says no for the graph, and `PAGES` in

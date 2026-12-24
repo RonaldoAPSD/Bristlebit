@@ -278,7 +278,8 @@ impl EditorState {
             Ok(_) => None,
             Err(e) => {
                 let line = e.1.line().map(|l| l.saturating_sub(1)).unwrap_or(0);
-                Some((line, e.to_string()))
+                // Without the line, which whoever shows it says already.
+                Some((line, e.0.to_string()))
             }
         };
     }
@@ -320,6 +321,7 @@ mod actions;
 mod objects;
 pub(super) use actions::By;
 mod script_functions;
+pub(super) use script_functions::REFERENCE;
 
 // The canvas viewport seam (`mouse_to_grid`/`center_on`/`clamp_scroll`)
 // lives in its own file too (7D-3 checkpoint 7, master plan §5.4) — see

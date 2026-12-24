@@ -405,7 +405,7 @@ fn each_page_has_its_own_panels_and_remembers_its_own_layout() {
     go_to(&mut h, &dir, PageId::Script);
     assert!(h.state.panels().is_drawn(PanelId::Console));
     assert!(!h.state.panels().has(PanelId::Palette));
-    let (x, y) = middle_of(&h, WidgetId::Tab(PanelId::Console));
+    let (x, y) = middle_of(&h, WidgetId::TitleBar(PanelId::Console));
     h.right_click(x, y);
     let lines = &h.state.context_menu().unwrap().items;
     let n = lines.iter().position(|(name, _)| *name == "Move Left").unwrap();

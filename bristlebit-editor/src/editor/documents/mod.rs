@@ -226,6 +226,7 @@ impl EditorState {
                 let done = if forward { self.script.redo() } else { self.script.undo() };
                 if done {
                     self.check_script_syntax();
+                    self.reveal_script_cursor();
                 }
                 done
             }

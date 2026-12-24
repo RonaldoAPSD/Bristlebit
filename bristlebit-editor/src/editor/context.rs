@@ -10,6 +10,7 @@ use bristlebit::kit::{Item, Style, Ui};
 use bristlebit::mouse::MouseState;
 use bristlebit::renderer::UiPainter;
 
+use super::pages::PageId;
 use super::panel::{DockSide, PanelId};
 use super::ui::{HierarchySelection, ToolbarAction, WidgetId};
 use super::{EditorMode, EditorState};
@@ -60,6 +61,10 @@ impl EditorState {
                 vec![vec![("Close", CloseLevel(n)), ("Close Others", CloseOtherLevels(n))]]
             }
             Some(WidgetId::TilesetTab(n)) => vec![vec![("Close", CloseTileset(n))]],
+            Some(WidgetId::ScriptTab(n)) => vec![vec![("Close", CloseScript(n))]],
+            // On this page the panel lists scripts, and not the folder of the map's.
+            Some(WidgetId::ScriptFile(n)) => self.script_file_menu(Some(n)),
+            _ if in_files && self.page == PageId::Script => self.script_file_menu(None),
             Some(WidgetId::ClipListRow(n)) => {
                 let Some(row) = self.clip_rows().into_iter().nth(n) else { return false };
                 vec![vec![("Duplicate", DuplicateClip { open: row.open, name: row.name })]]
@@ -137,6 +142,14 @@ impl EditorState {
             Some(("Delete", DeleteFile(path)))
         });
         vec![new, delete.into_iter().collect()]
+    }
+
+    /// `n` is the script it is about.
+    fn script_file_menu(&self, n: Option<usize>) -> Vec<Lines> {
+        let root = self.project_folder.as_deref().unwrap_or_default();
+        let path = n.and_then(|n| self.script_file_at(n)).map(|path| format!("{root}/{path}"));
+        let delete = path.map(|path| ("Delete", DeleteFile(path)));
+        vec![vec![("New Script", NewScript)], delete.into_iter().collect()]
     }
 
     /// For something in the Hierarchy, or on the map.
