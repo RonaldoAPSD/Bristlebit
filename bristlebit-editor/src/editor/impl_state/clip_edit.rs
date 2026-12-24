@@ -98,6 +98,15 @@ impl EditorState {
         rows
     }
 
+    /// The page of the clips with the project's clip `name`.
+    pub(in crate::editor) fn show_clip_called(&mut self, name: &str) {
+        self.open_clip_editor();
+        let row = self.clip_rows().into_iter().find(|row| row.name == name);
+        if let Some(row) = row {
+            self.show_clip(&row);
+        }
+    }
+
     /// Shows the clip of a row, opening it if it is not open yet.
     pub(in crate::editor) fn show_clip(&mut self, row: &ClipRow) {
         if row.is_front {

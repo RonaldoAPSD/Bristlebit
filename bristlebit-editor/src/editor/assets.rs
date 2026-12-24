@@ -73,6 +73,9 @@ pub struct AssetDrag {
     /// Where the press happened, in points.
     pub start_pt: (f32, f32),
     pub active: bool,
+    /// It was the second press of a double click. Let go without a drag, it opens
+    /// the file.
+    pub double: bool,
 }
 
 /// How far (points) the mouse must travel before a press becomes a drag.

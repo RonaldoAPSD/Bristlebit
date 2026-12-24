@@ -117,22 +117,6 @@ fn a_window_keeps_the_keyboard_wherever_the_mouse_is() {
     assert!(matches!(h.state.take_transition(), Some(Transition::Quit)));
 }
 
-/// The press that opened a window went on to the button that came up under the
-/// mouse.
-#[test]
-fn the_press_that_opens_a_window_presses_nothing_in_it() {
-    let (mut h, dir) = project("press");
-    image::RgbaImage::new(16, 16).save(dir.join("loose.png")).unwrap();
-    h.state.begin_tileset_import(&dir.join("loose.png")).unwrap();
-    h.frame();
-    let (x, y) = common::middle_of(&h, WidgetId::ImporterSheet);
-    h.click(x, y);
-    h.type_text("rock");
-    press(&mut h, WidgetId::ImporterCancel);
-    assert!(matches!(h.state.mode(), EditorMode::Question(_)));
-    assert!(h.state.tileset_import().is_some());
-}
-
 #[test]
 fn a_name_typed_fast_and_a_size_make_a_level() {
     let (mut h, dir) = project("new_level");

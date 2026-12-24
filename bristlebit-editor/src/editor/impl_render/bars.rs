@@ -225,10 +225,10 @@ impl EditorState {
                 let tile = self.palette.current();
                 tile.name.clone()
             }
-            PageId::Tilesets => {
-                let import = self.tileset_import.as_ref();
-                import.map(|t| t.name.clone()).unwrap_or_default()
-            }
+            PageId::Tilesets => match self.tileset.content.pictures.len() {
+                1 => "1 picture".to_string(),
+                n => format!("{n} pictures"),
+            },
             PageId::Clips => match self.clip.frames.len() {
                 1 => "1 frame".to_string(),
                 n => format!("{n} frames"),
@@ -322,7 +322,11 @@ fn page_keys(page: PageId) -> Vec<(String, String)> {
         PageId::Script => &[("Ctrl+S", "save"), ("Ctrl+F", "find"), ("F5", "play")],
         PageId::Tiles => &[("Type", "pick a character"), ("Tab", "next part"), ("Ctrl+S", "save")],
         PageId::ProjectSettings => &[("Ctrl+S", "save"), ("Ctrl+Z", "undo"), ("Tab", "next")],
-        PageId::Tilesets => &[("Click", "name a picture"), ("Enter", "import")],
+        PageId::Tilesets => &[
+            ("Click", "name a picture"),
+            ("Drag", "pick several cells"),
+            ("Del", "remove the name"),
+        ],
         PageId::Clips => &[
             ("Space", "play or pause"),
             ("Click", "add a frame"),

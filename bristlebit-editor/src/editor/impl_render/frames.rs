@@ -55,6 +55,10 @@ impl EditorState {
             (PageId::ProjectSettings, PanelId::Hierarchy) => self.is_unsaved(DocId::Settings),
             _ => false,
         };
+        if (self.page, id) == (PageId::Tilesets, PanelId::Palette) && self.tileset.front().is_some()
+        {
+            return format!("Pictures in {}", self.tileset.content.name);
+        }
         format!("{}{}", self.panels.get(id).title, if mark { " *" } else { "" })
     }
 

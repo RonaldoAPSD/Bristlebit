@@ -2,7 +2,8 @@
 // `bristlebit/tests/ui_kit.rs` runs it without a window.
 
 use bristlebit::kit::{
-    Column, Hsv, Icon, Item, KitState, Look, Mark, News, Picture, Row, Side, Style, Ui, PICTURE_ROW,
+    Column, Grid, Hsv, Icon, Item, KitState, Look, Mark, News, Picture, Row, Side, Style, Ui,
+    PICTURE_ROW,
 };
 use bristlebit::renderer::{Color, Font, Texture, UiPainter};
 use bristlebit_sim::math::Rect;
@@ -455,11 +456,13 @@ impl Page {
             ui.space(10.0);
             ui.padded(|ui| {
                 let area = ui.rest();
-                let all = Picture { texture: sheet, src: Rect::new(0.0, 0.0, 64.0, 32.0) };
+                let grid = Grid { across: 8, down: 4, cell: (8.0, 8.0), margin: 0.0, spacing: 0.0 };
+                let side = (area.w / 8.0).min(area.h / 4.0).floor();
+                let area = Rect::new(area.x, area.y, side * 8.0, side * 4.0);
                 let (x, y) = self.cell;
                 let accent = ui.style.accent;
                 let marks = [(x, y, 1, 1, accent), (5, 0, 2, 2, ui.style.good)];
-                let (over, r) = ui.sheet("sheet", area, &all, (8, 4), &marks);
+                let (over, r) = ui.sheet("sheet", area, sheet, &grid, &marks);
                 if let (true, Some(cell)) = (r.held, over) {
                     self.cell = cell;
                 }

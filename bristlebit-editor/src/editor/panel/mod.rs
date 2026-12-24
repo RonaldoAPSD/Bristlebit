@@ -180,7 +180,7 @@ impl PanelManager {
             page,
             panels,
             fronts: [None; 5],
-            sizes: Sizes::default(),
+            sizes: Sizes { left_split: page.left_split(), ..Sizes::default() },
             closed: Vec::new(),
             next_z: 1,
             arranged: Default::default(),

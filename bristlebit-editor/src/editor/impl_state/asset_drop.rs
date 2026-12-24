@@ -33,13 +33,19 @@ use super::super::assets::{self, AssetDrag, AssetRef, DRAG_THRESHOLD_PT};
 use super::super::commands::Command;
 use super::super::panel::PanelId;
 use super::super::EditorState;
-use super::tileset_import::write_tileset;
+use super::tileset_edit::write_tileset;
 
 impl EditorState {
     /// A press on a File Browser asset row: remember it. It becomes a drag
     /// only once the mouse moves (`update_asset_drag`).
-    pub(in crate::editor) fn begin_asset_drag(&mut self, asset: AssetRef, px: f32, py: f32) {
-        self.asset_drag = Some(AssetDrag { asset, start_pt: (px, py), active: false });
+    pub(in crate::editor) fn begin_asset_drag(
+        &mut self,
+        asset: AssetRef,
+        px: f32,
+        py: f32,
+        double: bool,
+    ) {
+        self.asset_drag = Some(AssetDrag { asset, start_pt: (px, py), active: false, double });
     }
 
     /// Runs first in `handle_panel_input` every frame. While a press that
@@ -68,6 +74,8 @@ impl EditorState {
         let drag = self.asset_drag.take().expect("checked above");
         if drag.active {
             self.drop_asset(drag.asset, mouse);
+        } else if drag.double {
+            self.open_file(self.file_browser_cursor);
         }
         true
     }

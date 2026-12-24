@@ -57,6 +57,8 @@ pub enum Typed {
     Setting(super::project_settings::ProjectField),
     /// Of the n-th tile of the palette.
     Tile(usize, super::PaletteField),
+    /// Of an open tileset, by its number, or of the picture that is picked in it.
+    Tileset(u32, super::tileset_doc::TilesetField),
 }
 
 /// Replaces ~15 mutually-exclusive `bool`/`Option` fields that used to live
@@ -108,15 +110,13 @@ pub enum EditorMode {
     Prompt(super::windows::Prompt),
     /// Something is about to lose work: see editor/questions.rs.
     Question(super::questions::Question),
-    /// Step 8-2: the tileset importer dialog. Its in-progress state is
-    /// `EditorState::tileset_import` (edited every frame, so a field, not a
-    /// payload here — see this enum's own doc comment).
-    TilesetImport,
+    /// Step 8-2: the tilesets, which are in `EditorState::tileset`.
+    Tilesets,
     /// Step 8-3: the animation clip editor dialog. State lives in
-    /// `EditorState::clip_editor`, same reasoning as `TilesetImport`.
+    /// `EditorState::clip`.
     ClipEditor,
     /// Step 9-6: File > Project Settings. State lives in
-    /// `EditorState::project_settings`, same reasoning as `TilesetImport`.
+    /// `EditorState::settings`.
     ProjectSettings,
     /// Step 1-16: File > Open Level (`open_level.rs`).
     OpenLevel,

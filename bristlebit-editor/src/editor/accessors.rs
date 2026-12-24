@@ -234,9 +234,9 @@ impl EditorState {
     pub fn clip(&self) -> &super::clip_editor::ClipEditor {
         &self.clip
     }
-    /// The picture that is being cut into tiles.
-    pub fn tileset_import(&self) -> Option<&super::importer::TilesetImport> {
-        self.tileset_import.as_ref()
+    /// The tileset in front, if one is open.
+    pub fn tileset(&self) -> Option<&super::tileset_doc::TilesetDoc> {
+        self.tileset.front().map(|_| &*self.tileset)
     }
 
     /// Whether the picture changes by itself right now. While it does not, no

@@ -239,8 +239,20 @@ pub enum ToolbarAction {
     SaveAs,
     /// Step 1-15: every open file that has changes.
     SaveAll,
-    /// Step 8-2: a picture, and then the importer.
+    /// Step 8-2: a picture, and then the page of the tilesets with it.
     ImportTileset,
+    /// Step 1-17: that page, a tileset of the project by its name, one that is open
+    /// already, and closing one.
+    OpenTilesets,
+    ShowTileset(String),
+    ShowOpenTileset(u32),
+    CloseTileset(u32),
+    // On that page: a name that was typed, away with one, and into the palette.
+    NamePicture(crate::editor::tileset_doc::NewName),
+    RemovePicture,
+    AddPictures {
+        all: bool,
+    },
     /// Step 8-3: the clip editor.
     OpenClipEditor,
     /// Step 9-6.

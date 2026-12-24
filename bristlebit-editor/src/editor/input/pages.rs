@@ -5,7 +5,7 @@
 use super::super::impl_state::By;
 use super::super::pages::PageId;
 use super::super::panel::PanelId;
-use super::super::ui::ToolKind;
+use super::super::ui::{ToolKind, WidgetId};
 use super::super::{shortcuts, EditorMode, EditorState};
 use bristlebit::input::{InputManager, Key};
 use bristlebit::mouse::MouseState;
@@ -45,7 +45,7 @@ impl EditorState {
         }
         match self.mode {
             EditorMode::Script => self.handle_script_mode_input(input, mouse),
-            EditorMode::TilesetImport => self.handle_tileset_import_input(input, mouse),
+            EditorMode::Tilesets => self.handle_tileset_input(input, mouse),
             EditorMode::ClipEditor => self.handle_clip_editor_input(input, mouse),
             _ => {}
         }
@@ -77,6 +77,18 @@ impl EditorState {
             }
         }
         any
+    }
+
+    /// What the kit leaves over on the page of the tilesets.
+    fn handle_tileset_input(&mut self, input: &InputManager, mouse: &MouseState) {
+        if input.just_pressed(Key::Delete) {
+            self.remove_picture();
+        }
+        let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        let hit = self.ui_frame.hit(px, py).filter(|_| mouse.middle_just_pressed());
+        if let Some(WidgetId::TilesetTab(n)) = hit {
+            self.close_tileset(n);
+        }
     }
 
     /// "Type: pick a character", on the page of the tile editor while no field is

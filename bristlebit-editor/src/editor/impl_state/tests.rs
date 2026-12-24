@@ -182,7 +182,7 @@ fn flood_fill_batches_the_whole_enclosed_region_into_one_undo_step() {
 /// sprite, not their fallback glyph — `grass` and `grass_b` are both 'g'.
 #[test]
 fn r117_fill_tells_sprite_tiles_with_the_same_glyph_apart() {
-    use super::tileset_import::region_palette_entry;
+    use super::tileset_edit::region_palette_entry;
     use bristlebit_sim::tileset::SpriteRef;
     let mut editor = EditorState::new("unused.level");
     let lyr = editor.active_layer;

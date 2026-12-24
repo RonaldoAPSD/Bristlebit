@@ -89,19 +89,18 @@ impl EditorState {
     /// The inside of a panel, in `area`. Nothing it draws, and nothing that can
     /// be clicked in it, reaches outside (R162).
     pub(super) fn draw_contents(&mut self, painter: &mut UiPainter, id: PanelId, area: UiRect) {
-        match id {
-            PanelId::Viewport => {} // `draw_map`
-            PanelId::Inspector if self.page == PageId::Tiles => {
-                self.draw_tile_inspector(painter, area)
-            }
-            PanelId::Inspector => self.draw_inspector_panel(painter, area),
-            PanelId::Hierarchy if self.page == PageId::ProjectSettings => {
-                self.draw_settings_list(painter, area)
-            }
-            PanelId::Hierarchy => self.draw_hierarchy(painter, area),
-            PanelId::Palette => self.draw_palette(painter, area),
-            PanelId::FileBrowser => self.draw_files(painter, area),
-            PanelId::Console => self.draw_console(painter, area),
+        match (self.page, id) {
+            (_, PanelId::Viewport) => {} // `draw_work_area`
+            (PageId::ProjectSettings, PanelId::Hierarchy) => self.draw_settings_list(painter, area),
+            (PageId::Tilesets, PanelId::Hierarchy) => self.draw_tileset_list(painter, area),
+            (PageId::Tilesets, PanelId::Palette) => self.draw_picture_list(painter, area),
+            (PageId::Tilesets, PanelId::Inspector) => self.draw_tileset_inspector(painter, area),
+            (PageId::Tiles, PanelId::Inspector) => self.draw_tile_inspector(painter, area),
+            (_, PanelId::Inspector) => self.draw_inspector_panel(painter, area),
+            (_, PanelId::Hierarchy) => self.draw_hierarchy(painter, area),
+            (_, PanelId::Palette) => self.draw_palette(painter, area),
+            (_, PanelId::FileBrowser) => self.draw_files(painter, area),
+            (_, PanelId::Console) => self.draw_console(painter, area),
         }
     }
 }

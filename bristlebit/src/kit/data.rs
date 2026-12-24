@@ -56,6 +56,27 @@ pub struct Column<'t> {
     pub right: bool,
 }
 
+/// How a sheet of pictures is cut: into `across` by `down` cells, each this many
+/// pixels big, with pixels before the first one and between two.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grid {
+    pub across: u32,
+    pub down: u32,
+    pub cell: (f32, f32),
+    pub margin: f32,
+    pub spacing: f32,
+}
+
+impl Grid {
+    /// The part of the sheet that some cells are, with what lies between them.
+    pub fn source(&self, col: u32, row: u32, w: u32, h: u32) -> Rect {
+        let from = |n: u32, size: f32| self.margin + n as f32 * (size + self.spacing);
+        let long = |n: u32, size: f32| n as f32 * size + n.saturating_sub(1) as f32 * self.spacing;
+        let (cw, ch) = self.cell;
+        Rect::new(from(col, cw), from(row, ch), long(w, cw), long(h, ch))
+    }
+}
+
 impl Ui<'_, '_> {
     pub fn label(&mut self, text: &str) {
         let color = self.style.text;
@@ -431,42 +452,64 @@ impl Ui<'_, '_> {
         r
     }
 
-    /// A sheet of pictures with a grid over it, `across` by `down` cells, as
-    /// big as fits in `area`. `marks` are frames around some of them: column,
-    /// row, width and height in cells. Returns the cell under the mouse, and
-    /// what was done there.
+    /// A sheet of pictures with a grid over it, filling `area`. `marks` are frames
+    /// around some of them: column, row, width and height in cells. Returns the
+    /// cell under the mouse, and what was done there.
     #[allow(clippy::type_complexity)]
     pub fn sheet(
         &mut self,
         name: &str,
         area: Rect,
-        picture: &Picture,
-        (across, down): (u32, u32),
+        texture: &Texture,
+        grid: &Grid,
         marks: &[(u32, u32, u32, u32, Color)],
     ) -> (Option<(u32, u32)>, Response) {
-        let (across, down) = (across.max(1), down.max(1));
-        let cell = (area.w / across as f32).min(area.h / down as f32).floor().max(1.0);
-        let all = Rect::new(area.x, area.y, cell * across as f32, cell * down as f32);
+        let (across, down) = (grid.across.max(1), grid.down.max(1));
+        let (w, h) = (area.w / across as f32, area.h / down as f32);
         let id = self.id(name);
-        let r = self.touch(id, all, false);
+        let r = self.touch(id, area, false);
         let s = self.style;
-        self.fill(all, s.field);
-        self.picture_in(all, picture);
+        self.fill(area, s.field);
+        if grid.margin == 0.0 && grid.spacing == 0.0 {
+            let src = grid.source(0, 0, across, down);
+            self.stretch(area, texture, src);
+        } else {
+            // What lies between the cells is left out.
+            for (x, y) in (0..down).flat_map(|y| (0..across).map(move |x| (x, y))) {
+                let at = Rect::new(area.x + w * x as f32, area.y + h * y as f32, w, h);
+                if self.is_shown(at) {
+                    let src = grid.source(x, y, 1, 1);
+                    self.stretch(at, texture, src);
+                }
+            }
+        }
         for x in 0..=across {
-            self.fill_faint(Rect::new(all.x + cell * x as f32, all.y, 1.0, all.h), s.dim, 0.35);
+            let line = Rect::new(area.x + w * x as f32, area.y, 1.0, area.h);
+            self.fill_faint(line, s.dim, 0.35);
         }
         for y in 0..=down {
-            self.fill_faint(Rect::new(all.x, all.y + cell * y as f32, all.w, 1.0), s.dim, 0.35);
+            let line = Rect::new(area.x, area.y + h * y as f32, area.w, 1.0);
+            self.fill_faint(line, s.dim, 0.35);
         }
-        for &(x, y, w, h, color) in marks {
-            let at = Rect::new(all.x + cell * x as f32, all.y + cell * y as f32, 0.0, 0.0);
-            self.outline(Rect::new(at.x, at.y, cell * w as f32, cell * h as f32), color);
+        for mark in marks {
+            self.sheet_mark(area, grid, *mark);
         }
         let over = self.mouse_anywhere().filter(|_| r.hover || r.held).map(|(x, y)| {
-            let n = |v: f32, most: u32| ((v / cell).max(0.0) as u32).min(most - 1);
-            (n(x - all.x, across), n(y - all.y, down))
+            let n = |v: f32, size: f32, most: u32| ((v / size).max(0.0) as u32).min(most - 1);
+            (n(x - area.x, w, across), n(y - area.y, h, down))
         });
         (over, r)
+    }
+    /// A frame around some cells of the sheet that fills `area`.
+    pub fn sheet_mark(
+        &mut self,
+        area: Rect,
+        grid: &Grid,
+        (x, y, w, h, color): (u32, u32, u32, u32, Color),
+    ) {
+        let size = (area.w / grid.across.max(1) as f32, area.h / grid.down.max(1) as f32);
+        let at = (area.x + size.0 * x as f32, area.y + size.1 * y as f32);
+        self.outline(Rect::new(at.0, at.1, size.0 * w as f32, size.1 * h as f32), color);
     }
 
     /// A strip along the bottom: what the keys do. `lead` comes first, in

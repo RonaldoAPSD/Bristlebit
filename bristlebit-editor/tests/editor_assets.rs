@@ -249,7 +249,7 @@ fn a_multi_region_tileset_fills_the_palette_but_paints_nothing() {
     // The sheet image drags as its tileset — no second import.
     let to = palette_center(&h);
     drag_row_to(&mut h, "fx.png", to);
-    assert!(!matches!(h.state.mode(), EditorMode::TilesetImport));
+    assert!(!matches!(h.state.mode(), EditorMode::Tilesets));
     assert_eq!(palette_has(&h, |t| t.sprite.as_ref().is_some_and(|s| s.tileset == "fx")), 3);
 }
 
@@ -289,7 +289,7 @@ fn a_loose_image_dropped_on_a_tile_becomes_a_one_sprite_tileset_and_paints() {
     // On the palette, an un-imported image opens the importer on it.
     let to = palette_center(&h);
     drag_row_to(&mut h, "bad name.png", to);
-    assert!(matches!(h.state.mode(), EditorMode::TilesetImport));
+    assert!(matches!(h.state.mode(), EditorMode::Tilesets));
 }
 
 #[test]

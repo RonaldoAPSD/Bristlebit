@@ -96,7 +96,8 @@ cargo test --workspace
 | Animation clips | bristlebit-sim/src/clip_asset.rs, bristlebit-sim/src/simulation/tilesets.rs, bristlebit-editor/src/editor/clip_editor.rs, ui/panels/clip_editor_panel.rs |
 | Asset browser + drag-and-drop | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs, ui/panels/file_browser.rs |
 | Tile and colour editor | bristlebit-editor/src/editor/impl_render/tile_page.rs, tile_inspector.rs; tests: bristlebit-editor/tests/editor_tiles.rs |
-| Tilesets | bristlebit-sim/src/tileset.rs, bristlebit-sim/src/simulation/tilesets.rs (load-time resolution), bristlebit-editor/src/editor/{sprites,importer}.rs, ui/panels/importer_panel.rs |
+| Tilesets | bristlebit-sim/src/tileset.rs, bristlebit-sim/src/simulation/tilesets.rs (load-time resolution); the editor's: bristlebit-editor/src/editor/{sprites,tileset_doc}.rs, impl_state/tileset_edit.rs, impl_render/tileset_page.rs, tileset_inspector.rs; tests: bristlebit-editor/tests/editor_tilesets.rs |
+| Where a picture is used (`uses_of_picture`), for the question before it is renamed or deleted | bristlebit-editor/src/editor/uses.rs |
 | What a collider hits (`CollisionMask`), and layer names as bits | bristlebit-sim/src/layers.rs; tests: bristlebit/tests/hits_nothing.rs, collision_layers.rs |
 | Components | bristlebit-sim/src/components/ |
 | Renderer | bristlebit/src/renderer/ |

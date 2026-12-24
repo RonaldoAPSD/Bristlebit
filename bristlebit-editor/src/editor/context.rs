@@ -59,6 +59,7 @@ impl EditorState {
                 }
                 vec![vec![("Close", CloseLevel(n)), ("Close Others", CloseOtherLevels(n))]]
             }
+            Some(WidgetId::TilesetTab(n)) => vec![vec![("Close", CloseTileset(n))]],
             Some(WidgetId::FileBrowserRow(n)) => self.files_menu(Some(n)),
             Some(WidgetId::HierarchyRow(what)) => {
                 // The menu says what it is about: that line is marked.

@@ -12,6 +12,8 @@
 // documents/saving.rs.
 
 use super::documents::{short_name, DocId, Pending};
+use super::tileset_doc::NewName;
+use super::ui::ToolbarAction;
 use super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
 
@@ -30,9 +32,8 @@ pub enum AfterSave {
     CloseProject,
     /// The game is copied from the files, so they are saved first.
     Export,
-    /// The tileset importer is left. Unlike the other screens it cannot be
-    /// gone back to: File > Import Tileset begins with picking a picture.
-    CloseTileset,
+    /// A tab of the tilesets' page.
+    CloseTileset(u32),
     /// One level, by its number in `Open`, or all but that one.
     CloseLevel(u32),
     CloseOtherLevels(u32),
@@ -99,7 +100,20 @@ pub enum QuestionKind {
         path: String,
         is_open: bool,
     },
+    /// A picture of a tileset gets another name, or none, and is used under the
+    /// one it has.
+    PictureInUse {
+        picture: String,
+        uses: Vec<String>,
+        /// The tileset's number in `Open`.
+        n: u32,
+        /// `None`: its name is taken away.
+        rename: Option<NewName>,
+    },
 }
+
+/// How many places a question names. The rest is a number.
+const MOST_USES: usize = 8;
 
 /// How a button looks when it is not the amber one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -129,6 +143,10 @@ impl Question {
             }
             QuestionKind::ChangedOutside { .. } => "Changed by another program".into(),
             QuestionKind::Delete { path, .. } => format!("Delete {}?", file_name(path)),
+            QuestionKind::PictureInUse { picture, rename: Some(_), .. } => {
+                format!("Rename {picture}?")
+            }
+            QuestionKind::PictureInUse { picture, .. } => format!("Delete {picture}?"),
         }
     }
 
@@ -155,6 +173,18 @@ impl Question {
                 "since it was opened here. You have changes too.".to_string(),
             ],
             QuestionKind::Delete { .. } => vec!["This cannot be undone.".to_string()],
+            QuestionKind::PictureInUse { uses, .. } => {
+                let s = if uses.len() == 1 { "" } else { "s" };
+                let mut lines = vec![format!("It is used in {} place{s}:", uses.len())];
+                lines.extend(uses.iter().take(MOST_USES).map(|u| format!("  {u}")));
+                if uses.len() > MOST_USES {
+                    lines.push(format!("  and {} more", uses.len() - MOST_USES));
+                }
+                lines.push("They keep the old name, and lose this picture.".to_string());
+                lines.push("A script can put a name together itself, so".to_string());
+                lines.push("some uses may be missing here.".to_string());
+                lines
+            }
         };
         if let QuestionKind::NameTaken { is_open: true, .. }
         | QuestionKind::Delete { is_open: true, .. } = &self.kind
@@ -173,7 +203,9 @@ impl Question {
                 Some(file.strip_suffix(".level").unwrap_or(file))
             }
             QuestionKind::ChangedOutside { label, .. } => Some(label),
-            QuestionKind::Save { .. } | QuestionKind::Delete { .. } => None,
+            QuestionKind::Save { .. }
+            | QuestionKind::Delete { .. }
+            | QuestionKind::PictureInUse { .. } => None,
         }
     }
 
@@ -210,8 +242,11 @@ impl Question {
                 ("Keep mine".to_string(), Danger),
                 ("Take theirs".to_string(), Danger),
             ],
-            QuestionKind::Delete { .. } => {
+            QuestionKind::Delete { .. } | QuestionKind::PictureInUse { rename: None, .. } => {
                 vec![("Keep".to_string(), Plain), ("Delete".to_string(), Danger)]
+            }
+            QuestionKind::PictureInUse { picture, .. } => {
+                vec![(format!("Keep {picture}"), Plain), ("Rename".to_string(), Danger)]
             }
         }
     }
@@ -234,10 +269,14 @@ impl EditorState {
             }
         }
         self.finish_edits();
+        if matches!(self.asked, Some(ToolbarAction::NamePicture(_))) {
+            // A name was being typed that has to be asked about first.
+            return true;
+        }
         let mut docs = self.unsaved_docs();
         // Only what goes away is asked about.
         docs.retain(|d| match then {
-            AfterSave::CloseTileset => *d == DocId::Tileset,
+            AfterSave::CloseTileset(n) => *d == DocId::Tileset(n),
             AfterSave::CloseLevel(n) => *d == DocId::Level(n),
             AfterSave::CloseOtherLevels(n) => matches!(d, DocId::Level(m) if *m != n),
             _ => true,
@@ -318,6 +357,15 @@ impl EditorState {
             (QuestionKind::ChangedOutside { .. }, _) => {} // Cancel
             (QuestionKind::Delete { path, .. }, 1) => self.delete_file(&path),
             (QuestionKind::Delete { .. }, _) => {} // Keep
+            (QuestionKind::PictureInUse { rename: Some(new), .. }, 1) => {
+                self.set_picture_name(&new)
+            }
+            (QuestionKind::PictureInUse { picture, n, rename: None, .. }, 1) => {
+                if let Some(doc) = self.tileset.get_mut(n) {
+                    doc.remove(&picture);
+                }
+            }
+            (QuestionKind::PictureInUse { .. }, _) => {} // Keep
         }
     }
 
@@ -351,7 +399,7 @@ impl EditorState {
             AfterSave::CloseWindow => self.pending_transition = Some(Transition::Quit),
             AfterSave::CloseProject => self.pending_transition = Some(Transition::ToStart),
             AfterSave::Export => self.export_game(),
-            AfterSave::CloseTileset => self.close_tileset_import(),
+            AfterSave::CloseTileset(n) => self.tileset.close(n),
             AfterSave::CloseLevel(n) => self.close_levels(&[n]),
             AfterSave::CloseOtherLevels(n) => {
                 let others: Vec<u32> =

@@ -131,13 +131,19 @@ pub enum WidgetId {
     TileSave,
     TileCopy,
     TileDelete,
-    /// Step 8-2: the tileset importer's text fields (click to focus).
-    ImporterField(crate::editor::importer::ImportField),
-    /// Step 8-2: the importer's sheet preview — one continuous area;
-    /// the input side maps a click back to a cell.
-    ImporterSheet,
-    ImporterImport,
-    ImporterCancel,
+    /// The page of the tilesets: a line of each list, by its place in
+    /// `tileset_rows` and in the tileset's pictures, a tab, the sheet, the fields of
+    /// the Inspector, and the buttons.
+    TilesetRow(usize),
+    TilesetImport,
+    PictureRow(usize),
+    PicturesAddAll,
+    TilesetTab(u32),
+    TilesetSheet,
+    TilesetField(crate::editor::tileset_doc::TilesetField),
+    TilesetSave,
+    TilesetAdd,
+    TilesetRemove,
     /// Step 9-6: a row of the Project Settings dialog, and its Close.
     ProjectSettingsRow(crate::editor::project_settings::ProjectField),
     /// A line of the list beside them.
@@ -373,9 +379,9 @@ mod tests {
     #[test]
     fn rect_of_returns_the_exact_rect_a_widget_was_pushed_with() {
         let mut frame = UiFrame::new();
-        frame.push(WidgetId::ImporterSheet, UiRect::new(12.0, 34.0, 288.0, 20.0));
+        frame.push(WidgetId::TilesetSheet, UiRect::new(12.0, 34.0, 288.0, 20.0));
         assert_eq!(
-            frame.rect_of(WidgetId::ImporterSheet),
+            frame.rect_of(WidgetId::TilesetSheet),
             Some(UiRect::new(12.0, 34.0, 288.0, 20.0))
         );
     }

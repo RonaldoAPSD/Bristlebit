@@ -9,14 +9,16 @@
 use bristlebit::files::file_key;
 use bristlebit::level_source::UnsavedFiles;
 use bristlebit::project::ProjectData;
+use bristlebit::renderer::Texture;
 use bristlebit_sim::scripting::LogEntry;
 use bristlebit_sim::tileset::TilesetData;
 
 use super::super::clip_editor::{ClipEditor, ClipField};
-use super::super::importer::{ImportField, TilesetImport};
+use super::super::impl_state::tileset_text;
 use super::super::palette::TilePalette;
 use super::super::questions::{AfterSave, NameAction, Outside, QuestionKind};
 use super::super::sprites::SpriteAssets;
+use super::super::tileset_doc::{TilesetDoc, TilesetField};
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
 use super::{short_name, DocId, LevelDoc, ScriptDoc};
@@ -103,7 +105,7 @@ impl EditorState {
             if let Err(why) = self.write_doc(id) {
                 self.say(format!("Save FAILED: {label}: {why}"));
                 self.console_log.push(LogEntry::error(format!("Failed to save {label}: {why}")));
-                if matches!(id, DocId::Clip(_)) {
+                if matches!(id, DocId::Clip(_) | DocId::Tileset(_)) {
                     self.show_doc(id); // it says there what is missing
                 }
                 return false;
@@ -159,8 +161,7 @@ impl EditorState {
                 self.check_script_syntax();
             }
             DocId::Clip(n) => self.write_clip(n)?,
-            // Has more to do than write a file, also when it fails.
-            DocId::Tileset => return self.import_tileset(),
+            DocId::Tileset(n) => self.write_tileset_doc(n)?,
             DocId::Palette => {
                 let text = self.palette.to_ron()?;
                 self.palette_doc.disk.as_mut().ok_or("no project is open")?.write(&text)?;
@@ -200,8 +201,8 @@ impl EditorState {
                 is_taken(&name)
                     .then(|| (NameAction::Clip, name.clone(), free_name(&name, is_taken)))
             }
-            DocId::Tileset => {
-                let import = self.tileset_import.as_ref()?;
+            DocId::Tileset(n) => {
+                let import = self.tileset.get(n)?;
                 let name = import.to_tileset().ok()?.name;
                 let is_taken = |name: &str| {
                     let path = SpriteAssets::tileset_path(folder, name);
@@ -228,9 +229,11 @@ impl EditorState {
                     clip.name = name;
                 }
             }
-            DocId::Tileset => {
-                if let Some(import) = self.tileset_import.as_mut() {
-                    import.name = name;
+            DocId::Tileset(n) => {
+                if let Some(doc) = self.tileset.get_mut(n) {
+                    // Under another name it is another tileset, with a file of its own.
+                    doc.content.name = name;
+                    doc.disk = None;
                 }
             }
             _ => {}
@@ -245,11 +248,14 @@ impl EditorState {
                 self.clip.focus = Some(ClipField::Name);
                 self.mode = EditorMode::ClipEditor;
             }
-            DocId::Tileset => {
-                if let Some(import) = self.tileset_import.as_mut() {
-                    import.focus = Some(ImportField::Name);
-                    self.mode = EditorMode::TilesetImport;
+            DocId::Tileset(n) => {
+                self.tileset.show(n);
+                if self.tileset.new_sheet {
+                    // It is to be another tileset, with a name of its own.
+                    self.tileset.disk = None;
                 }
+                self.tileset.wanted = Some(TilesetField::Name);
+                self.mode = EditorMode::Tilesets;
             }
             DocId::Level(n) if self.level.get(n).is_some() => {
                 self.finish_edits();
@@ -316,13 +322,16 @@ impl EditorState {
                 let read = ClipEditor::open(clip, &folder);
                 *self.clip.get_mut(n).ok_or("it is not open")? = read;
             }
-            DocId::Tileset => {
+            DocId::Tileset(n) => {
                 let folder = self.project_folder.clone().ok_or("no project is open")?;
                 let text = bristlebit::files::read_text(&path)?;
                 let data: TilesetData = ron::de::from_str(&text).map_err(|e| e.to_string())?;
-                let old = self.tileset_import.take().ok_or("it is not open")?;
-                let read = TilesetImport::new(old.source, old.texture, Some((&data, &folder)));
-                self.tileset_import = Some(read);
+                data.validate()?;
+                let sheet = SpriteAssets::dir(&folder).join(&data.image);
+                let texture = Texture::load(&sheet)?;
+                self.reload_sprites();
+                let doc = self.tileset.get_mut(n).ok_or("it is not open")?;
+                *doc = TilesetDoc::open(&data, &folder, texture);
             }
         }
         Ok(())
@@ -470,8 +479,8 @@ impl EditorState {
                     d.watch.forget_saved();
                 }
             }
-            DocId::Tileset => {
-                if let Some(d) = self.tileset_import.as_mut() {
+            DocId::Tileset(n) => {
+                if let Some(d) = self.tileset.get_mut(n) {
                     d.watch.forget_saved();
                 }
             }
@@ -490,7 +499,8 @@ impl EditorState {
             DocId::Level(n) => self.level.close(n),
             DocId::Script(n) => self.script.close(n),
             DocId::Clip(n) => self.clip.close(n),
-            _ => {}
+            DocId::Tileset(n) => self.tileset.close(n),
+            DocId::Palette | DocId::Settings => {}
         }
     }
 
@@ -514,8 +524,8 @@ impl EditorState {
         for id in self.unsaved_docs() {
             let as_file = match id {
                 DocId::Level(n) if self.level.front() == Some(n) => continue,
-                // The game never reads these two.
-                DocId::Palette | DocId::Tileset => continue,
+                // The game never reads it.
+                DocId::Palette => continue,
                 _ => self.as_file(id),
             };
             match as_file {
@@ -549,7 +559,14 @@ impl EditorState {
                 let settings = &self.settings.as_ref().ok_or("they are not open")?.data;
                 Ok((path()?, settings.to_ron().map_err(|e| e.to_string())?))
             }
-            DocId::Palette | DocId::Tileset => Err("the game does not read it".into()),
+            DocId::Tileset(n) => {
+                let doc = self.tileset.get(n).ok_or("it is not open")?;
+                if doc.new_sheet || doc.disk.is_none() {
+                    return Err("its picture is not in the project yet".into());
+                }
+                Ok((path()?, tileset_text(&doc.to_tileset()?)?))
+            }
+            DocId::Palette => Err("the game does not read it".into()),
         }
     }
 

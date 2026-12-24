@@ -327,8 +327,9 @@ mod script_functions;
 mod viewport;
 
 // Step 8-2: the tileset importer's file side (picker, writing the tileset,
-// palette entries) — see `tileset_import.rs`'s own header comment.
-mod tileset_import;
+// palette entries) — see `tileset_edit.rs`'s own header comment.
+mod tileset_edit;
+pub(super) use tileset_edit::tileset_text;
 
 // Step 8-3: the clip editor's file side (save a clip, add it to the
 // palette) — see `clip_edit.rs`'s own header comment.

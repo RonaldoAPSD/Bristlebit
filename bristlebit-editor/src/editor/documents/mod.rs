@@ -12,7 +12,7 @@
 //   disk.rs    — the file, and whether another program has changed it
 //   open.rs    — several open files of one kind, one of them in front
 //   level.rs, script.rs — those two kinds. The others are too small for a file
-//                of their own: what they hold is in clip_editor.rs, importer.rs,
+//                of their own: what they hold is in clip_editor.rs, tileset_doc.rs,
 //                palette.rs and project_settings.rs
 //   saving.rs  — saves, reads again and deletes, and decides what happens on
 //                close and when a file is in the way
@@ -53,7 +53,7 @@ pub enum DocId {
     Level(u32),
     Script(u32),
     Clip(u32),
-    Tileset,
+    Tileset(u32),
     Palette,
     Settings,
 }
@@ -87,7 +87,7 @@ impl EditorState {
         let mut docs: Vec<DocId> = self.level.iter().map(|(n, _)| DocId::Level(n)).collect();
         docs.extend(self.script.iter().map(|(n, _)| DocId::Script(n)));
         docs.extend(self.clip.iter().map(|(n, _)| DocId::Clip(n)));
-        docs.extend(self.tileset_import.iter().map(|_| DocId::Tileset));
+        docs.extend(self.tileset.iter().map(|(n, _)| DocId::Tileset(n)));
         docs.push(DocId::Palette);
         docs.extend(self.settings.iter().map(|_| DocId::Settings));
         docs
@@ -103,7 +103,7 @@ impl EditorState {
             DocId::Level(n) => self.level.get(n).is_some_and(LevelDoc::is_unsaved),
             DocId::Script(n) => self.script.get(n).is_some_and(ScriptDoc::is_unsaved),
             DocId::Clip(n) => self.clip.get(n).is_some_and(|c| c.is_unsaved()),
-            DocId::Tileset => self.tileset_import.as_ref().is_some_and(|t| t.is_unsaved()),
+            DocId::Tileset(n) => self.tileset.get(n).is_some_and(|t| t.is_unsaved()),
             DocId::Palette => {
                 self.palette_doc.disk.is_some()
                     && self.palette_doc.watch.is_unsaved(&self.palette.tiles)
@@ -118,7 +118,7 @@ impl EditorState {
             DocId::Level(n) => self.level.get(n).map(|d| &d.disk),
             DocId::Script(n) => self.script.get(n).map(|d| &d.disk),
             DocId::Clip(n) => self.clip.get(n)?.disk.as_ref(),
-            DocId::Tileset => self.tileset_import.as_ref()?.disk.as_ref(),
+            DocId::Tileset(n) => self.tileset.get(n)?.disk.as_ref(),
             DocId::Palette => self.palette_doc.disk.as_ref(),
             DocId::Settings => self.settings.as_ref().map(|s| &s.disk),
         }
@@ -132,9 +132,9 @@ impl EditorState {
             DocId::Clip(n) => {
                 self.clip.get(n).map(|c| format!("{} clip", c.name)).unwrap_or_default()
             }
-            DocId::Tileset => {
-                let import = self.tileset_import.as_ref();
-                import.map(|t| format!("{} tileset", t.name)).unwrap_or_default()
+            DocId::Tileset(n) => {
+                let doc = self.tileset.get(n);
+                doc.map(|t| format!("{} tileset", t.content.name)).unwrap_or_default()
             }
             DocId::Palette => "tile palette".to_string(),
             DocId::Settings => "project settings".to_string(),
@@ -156,7 +156,7 @@ impl EditorState {
         match &self.mode {
             EditorMode::Script => DocId::Script(self.script.front().unwrap_or_default()),
             EditorMode::ClipEditor => DocId::Clip(self.clip.front().unwrap_or_default()),
-            EditorMode::TilesetImport => DocId::Tileset,
+            EditorMode::Tilesets => DocId::Tileset(self.tileset.front().unwrap_or_default()),
             EditorMode::ProjectSettings => DocId::Settings,
             EditorMode::PaletteEditor => DocId::Palette,
             EditorMode::Graph { .. } => level,
@@ -171,7 +171,7 @@ impl EditorState {
             DocId::Level(n) => self.level.get(n).map(|d| d.history.steps()),
             DocId::Script(n) => self.script.get(n).map(|d| d.history.steps()),
             DocId::Clip(n) => self.clip.get(n).map(|d| d.watch.steps()),
-            DocId::Tileset => self.tileset_import.as_ref().map(|d| d.watch.steps()),
+            DocId::Tileset(n) => self.tileset.get(n).map(|d| d.watch.steps()),
             DocId::Palette => Some(self.palette_doc.watch.steps()),
             DocId::Settings => self.settings.as_ref().map(|d| d.watch.steps()),
         }
@@ -234,11 +234,10 @@ impl EditorState {
                 let other = step(&mut self.clip.watch, &now, forward);
                 other.map(|c| self.clip.set_content(c)).is_some()
             }
-            DocId::Tileset => {
-                let Some(import) = self.tileset_import.as_mut() else { return };
-                let now = import.content();
-                let other = step(&mut import.watch, &now, forward);
-                other.map(|c| import.set_content(c)).is_some()
+            DocId::Tileset(_) => {
+                let doc = &mut *self.tileset;
+                let other = step(&mut doc.watch, &doc.content, forward);
+                other.map(|c| doc.content = c).is_some()
             }
             DocId::Palette => {
                 let other = step(&mut self.palette_doc.watch, &self.palette.tiles, forward);
@@ -274,8 +273,8 @@ impl EditorState {
         if matches!(self.mode, EditorMode::ClipEditor) {
             self.clip.look();
         }
-        if let Some(import) = self.tileset_import.as_mut() {
-            import.look();
+        if matches!(self.mode, EditorMode::Tilesets) {
+            self.tileset.look();
         }
     }
 

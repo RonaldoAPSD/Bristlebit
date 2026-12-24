@@ -144,11 +144,13 @@ impl EditorState {
                         let r = ui
                             .named(n.to_le_bytes(), |ui| ui.card(icon, &card.name, card.kind, on));
                         if r.pressed {
-                            pressed = Some((n, asset.clone()));
+                            pressed = Some((n, asset.clone(), r.double));
                         }
                         // By the press, and not when the button comes up: a
                         // folder has other cards in the same places by then.
-                        if (r.pressed || r.by_key) && asset.is_none() {
+                        // One that can be dragged opens with a double click, once it is
+                        // clear that it is no drag (`update_asset_drag`).
+                        if r.by_key || r.pressed && asset.is_none() {
                             opened = Some(n);
                         }
                         let about = match &asset {
@@ -171,13 +173,13 @@ impl EditorState {
             self.ui_frame.push(WidgetId::FileBrowserRow(n), self.to_ui_rect(rect));
         }
         self.ui_frame.clip(None);
-        if let Some((n, asset)) = pressed {
+        if let Some((n, asset, double)) = pressed {
             self.file_browser_cursor = n;
             // Step 8-4: a picture, a tileset or a clip may be dragged onto the
             // palette or the map (`impl_state/asset_drop.rs`).
             if let (Some(asset), Some(at)) = (asset, self.kit.mouse()) {
                 let unit = self.kit_unit();
-                self.begin_asset_drag(asset, at.0 * unit, at.1 * unit);
+                self.begin_asset_drag(asset, at.0 * unit, at.1 * unit, double);
             }
         }
         if let Some(n) = opened {

@@ -7,9 +7,10 @@
 // that painting makes, and the player through `Command::UpdatePlayer`.
 
 use super::super::commands::Command;
-use super::super::impl_render::set_tile_text;
+use super::super::impl_render::{set_tile_text, set_tileset_name, set_tileset_number};
 use super::super::project_settings::set_project_field;
-use super::super::ui::{set_text, Answers, Ask, Subject};
+use super::super::tileset_doc::{NewName, TilesetField};
+use super::super::ui::{set_text, Answers, Ask, Subject, ToolbarAction};
 use super::super::{EditorMode, EditorState, InspTarget, Typed};
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::level::{PlayerRecord, TileRecord};
@@ -104,6 +105,7 @@ impl EditorState {
                     set_tile_text(tile, field, &text);
                 }
             }
+            Typed::Tileset(n, field) => self.enter_tileset_text(n, field, &text),
             Typed::Setting(field) => {
                 let Some(settings) = self.settings.as_mut() else { return };
                 match set_project_field(&mut settings.data, field, &text) {
@@ -111,6 +113,27 @@ impl EditorState {
                     Err(why) => self.say(why),
                 }
             }
+        }
+    }
+
+    fn enter_tileset_text(&mut self, n: u32, field: TilesetField, text: &str) {
+        let Some(doc) = self.tileset.get_mut(n) else { return };
+        match field {
+            TilesetField::Name => {
+                if let Err(why) = set_tileset_name(doc, text) {
+                    self.say(why);
+                }
+            }
+            TilesetField::Picture => {
+                let to = text.trim().to_string();
+                let Some(picked) = doc.picked.clone().filter(|_| !to.is_empty()) else { return };
+                let from = doc.picked_at().map(|at| doc.content.pictures[at].name.clone());
+                let new = NewName { n, block: picked.block, from, to };
+                if !self.name_picture_unasked(&new) {
+                    self.asked = Some(ToolbarAction::NamePicture(new));
+                }
+            }
+            _ => set_tileset_number(doc, field, text),
         }
     }
 

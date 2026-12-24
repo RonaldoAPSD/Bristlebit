@@ -145,9 +145,28 @@ impl EditorState {
         }
     }
 
+    /// Lines as they fit in a window: a long one goes on in the next, and stays as
+    /// far in as it began. Empty ones are left out.
+    fn wrapped(&mut self, painter: &mut UiPainter, lines: &[String]) -> Vec<String> {
+        let style = Style::from_theme(&self.theme);
+        let mut painter = UiPainter::new(painter.surface(), self.kit_space);
+        let screen = painter.screen();
+        let mut ui =
+            Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "words", screen);
+        let mut out = Vec::new();
+        for line in lines.iter().filter(|line| !line.is_empty()) {
+            let text = line.trim_start();
+            let before = " ".repeat(line.len() - text.len());
+            let room = WIDE - 2.0 * (PAD + LINE) - ui.width(&before);
+            out.extend(ui.wrap(text, room).into_iter().map(|part| format!("{before}{part}")));
+        }
+        out
+    }
+
     fn draw_question(&mut self, painter: &mut UiPainter, q: &mut Question) {
         let title = q.title();
-        let (lines, name) = (q.lines(), q.name().map(str::to_string));
+        let lines = self.wrapped(painter, &q.lines());
+        let name = q.name().map(str::to_string);
         let look = |look: ButtonLook, n: usize| match look {
             ButtonLook::Danger => Look::Danger,
             ButtonLook::Plain if n == 0 => Look::Primary,
@@ -187,19 +206,8 @@ impl EditorState {
     fn draw_prompt(&mut self, painter: &mut UiPainter, p: &mut Prompt) {
         let folder = self.panel_detail(PanelId::FileBrowser).unwrap_or_default();
         let words = words(p, &folder);
-        let style = Style::from_theme(&self.theme);
-        // Notes go on over more lines when they are long.
-        let (note, problem) = {
-            let mut painter = UiPainter::new(painter.surface(), self.kit_space);
-            let screen = painter.screen();
-            let mut ui =
-                Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "words", screen);
-            let mut wrap = |text: &str| match text {
-                "" => Vec::new(),
-                text => ui.wrap(text, WIDE - 2.0 * (PAD + LINE)),
-            };
-            (wrap(&words.note), wrap(p.problem.as_deref().unwrap_or_default()))
-        };
+        let note = self.wrapped(painter, std::slice::from_ref(&words.note));
+        let problem = self.wrapped(painter, &[p.problem.clone().unwrap_or_default()]);
         let fields = u8::from(p.has_text()) + u8::from(p.has_size());
         let high = (ROW + GAP) * f32::from(fields) + ROW * (note.len() + problem.len()) as f32;
         let buttons = [

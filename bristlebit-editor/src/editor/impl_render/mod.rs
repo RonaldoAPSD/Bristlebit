@@ -34,6 +34,9 @@ mod tile_inspector;
 mod tile_page;
 pub(super) use tile_inspector::set_tile_text;
 pub(super) use tile_page::ColourMemory;
+mod tileset_inspector;
+mod tileset_page;
+pub(super) use tileset_inspector::{set_tileset_name, set_tileset_number};
 // Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;
 

@@ -64,7 +64,28 @@ When this file passes 20 entries, move the oldest into
 - **Part 4, still different from 13:** no `terrain`, `layer` and count of uses (3-2). Extra: "no colour" at the end of both rows, a choice of what the own
   colour is for, and the character ` at the end. The sprite stands on the tile's own colour and not on grass. The buttons of the Palette stay at
   the bottom, as on the map.
-- **Old tests that needed more than another key or row:** in part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
+- **Part 5, done:** the tilesets are a page (`tileset_page.rs`, `tileset_inspector.rs`), and each open one is a document (`tileset_doc.rs`) with
+  its own undo and a tab. Every tileset of the project can be opened again: with File > Tilesets, which is new, or a double click in
+  Files. A click names a picture and a drag picks several cells. Renaming or deleting one that is used asks, and lists the uses (`uses.rs`).
+  F5 plays unsaved tilesets too. Fixed: R213. The kit's `sheet` takes cells of any shape, margins and gaps.
+- **Part 5, decided without asking:** saving a tileset does not fill the palette any more. `[ Add to palette ]` adds one picture and `[ Add all
+  to palette ]` all, and they save the tileset first. A picture the grid does not reach any more stops the saving; it was left out without a word.
+  Only a tileset without a file can be given a name, because a rename would take the picture from every tile.
+- **Part 5, still different from 11:** no "When placed" (3-2) and no autotiles (5-5). Extra: `Tilesets...` in the File menu, `[ Take the name away ]`
+  beside the Del key, `[ Add all to palette ]`, and the name of a new tileset. A green frame is around every picture with a name.
+- **Stopped here, after part 5, with everything pushed.** Left: 6 clips (12), 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
+- **Parts 6 to 8 should know:**
+  - **6:** do it like part 5: `Open<ClipEditor>` is there, `Grid` and `sheet` of the kit draw the sheet (`grid_of`, `sheet_size`). R203 goes with the old list.
+    The page needs the tabs of the tilesets, the frames in the bottom panel, and `Typed` for name and speed. Then `draw_old_page`,
+    `overlays.rs`' dialogs, `ui/panels/clip_editor_panel.rs` and `chrome.rs` can go. A sheet's picture without a name cannot be a frame: say so.
+  - **7a:** the help comes from one lookup, name to text, out of the reference that is built in (`script_functions.rs`); write in design.md that 3-1
+    replaces it. The Script page has its Console and Files under the text. Scripts get tabs with `tab_strip`. `page_keys` skips an open search.
+  - **7b:** `has_history` in pages.rs says no for the graph, and `PAGES` in editor_pages.rs leaves it out: both change. Its page has no
+    menus and draws in `modes.rs`. `node.x` and `node.y` are text cells in the level file: keep them so, or the format changes.
+  - **8:** the tutorials still say Import adds to the palette, and `< Alternating >`, `Start level` and `View size`. The checklist has the old dialogs
+    in sections 6, 7 and 9 (lines about Step 8-2, 8-3, 9-6, 1-8). R193: the pictures. Then the "Done when" of the step, picture by picture.
+- **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
+  among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
   selection), `r132_…` (two fields for the size), `r202_…` (the window stays). In part 1 `r196_an_import_with_names_…` (Escape, as above); two that open the tile editor run one
   more frame; `script_editor_click_past_…` goes to the Script page first.

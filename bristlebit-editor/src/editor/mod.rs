@@ -19,7 +19,6 @@ pub mod helpers;
 mod hierarchy;
 mod impl_render;
 mod impl_state;
-pub mod importer;
 mod input;
 mod layers;
 mod mode;
@@ -30,6 +29,8 @@ pub mod questions;
 pub mod shortcuts;
 pub mod sprites;
 mod theme_loader;
+pub mod tileset_doc;
+mod uses;
 pub mod windows;
 
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
@@ -160,15 +161,16 @@ pub struct EditorState {
     pub(super) hierarchy_find: String,
     pub(super) hierarchy_folded: std::collections::BTreeSet<String>,
     /// The colour picker on the page of the tile editor.
-    pub(super) tile_colour: impl_render::ColourMemory,
+    tile_colour: impl_render::ColourMemory,
     /// Step 8-2 (docs/bristlebit-master-plan.md §5.7): the project's tilesets
     /// and their sheet images — what the canvas draws sprite tiles with and
     /// the palette draws thumbnails with. Reloaded with the palette on
     /// project open (`load_palette`) and after every import.
     pub(super) sprites: sprites::SpriteAssets,
-    /// Step 8-2: the tileset importer's in-progress state, `Some` exactly
-    /// while `mode == EditorMode::TilesetImport`.
-    pub(super) tileset_import: Option<importer::TilesetImport>,
+    /// The open tilesets. They stay open when the page is left.
+    pub(super) tileset: Open<tileset_doc::TilesetDoc>,
+    /// What is looked for in the list of its pictures.
+    pub(super) picture_find: String,
     /// Step 8-3: seconds of real (presentation) time since the editor
     /// started — the clock animated tiles, palette thumbnails and the clip
     /// editor's preview play against. Editor-only; never reaches the sim.
@@ -378,7 +380,8 @@ impl EditorState {
             hierarchy_folded: Default::default(),
             tile_colour: Default::default(),
             sprites: sprites::SpriteAssets::default(),
-            tileset_import: None,
+            tileset: Open::new(tileset_doc::TilesetDoc::blank()),
+            picture_find: String::new(),
             anim_time: 0.0,
             clip: Open::new(clip_editor::ClipEditor::new(None)),
             asset_drag: None,

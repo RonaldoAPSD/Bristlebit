@@ -117,8 +117,8 @@ fn go_to(h: &mut EditorHarness, dir: &Path, page: PageId) {
         PageId::Script => click_page(h, Page::Script),
         PageId::Tiles => press(h, WidgetId::PaletteEditBtn),
         // The picture is not asked for again when the import was not finished.
-        PageId::Tilesets if h.state.tileset_import().is_some() => {
-            pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::ImportTileset))
+        PageId::Tilesets if h.state.tileset().is_some() => {
+            pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenTilesets))
         }
         PageId::Tilesets => h.state.begin_tileset_import(&dir.join("new.png")).unwrap(),
         PageId::Clips => pick(h, MenuKind::File, |a| matches!(a, ToolbarAction::OpenClipEditor)),
@@ -152,7 +152,7 @@ fn everything(h: &EditorHarness, dir: &Path) -> BTreeMap<String, String> {
     let mut all = BTreeMap::new();
     files(dir, &mut all);
     let palette: Vec<_> = (0..s.palette_tile_count()).map(|n| s.palette_tile(n)).collect();
-    let import = s.tileset_import().map(|t| format!("{:?}", t.content()));
+    let import = s.tileset().map(|t| format!("{:?}", t.content));
     for (name, value) in [
         ("level", s.grid().to_level_data().to_ron().unwrap()),
         ("script", format!("{:?}", s.script_buffer())),
@@ -173,7 +173,7 @@ fn own(page: PageId) -> &'static [&'static str] {
     match page {
         PageId::Script => &["script", "file a.rhai"],
         PageId::Tiles => &["palette", "file project.palette.ron"],
-        PageId::Tilesets => &["tileset"],
+        PageId::Tilesets => &["tileset", "file new.ron", "file new.png"],
         PageId::Clips => &["clip", "file blink.ron"],
         PageId::ProjectSettings => &["settings", "file project.ron"],
         PageId::Map | PageId::Graph | PageId::EditorSettings => &[],
@@ -197,17 +197,9 @@ fn assert_only_its_own(
 
 /// These ask the system for a file or open the browser, which a test cannot
 /// answer, or are about more than one document by what they are.
-fn cannot_be_tried(h: &EditorHarness, action: &ToolbarAction, page: PageId) -> bool {
+fn cannot_be_tried(action: &ToolbarAction) -> bool {
     use ToolbarAction::*;
-    let importing = h.state.unsaved_labels().iter().any(|l| l.ends_with("tileset"));
-    match action {
-        Export | OpenDocs | SaveAll => true,
-        // It asks for a picture, unless there is an import to go back to.
-        ImportTileset => !importing,
-        // Importing adds the new pictures to the palette.
-        Save => page == PageId::Tilesets,
-        _ => false,
-    }
+    matches!(action, Export | OpenDocs | SaveAll | ImportTileset)
 }
 
 /// Goes away from whatever a line or a key has opened, without answering it.
@@ -232,7 +224,7 @@ fn no_line_of_a_menu_changes_what_the_page_does_not_show() {
         }
         for (kind, menu) in MENUS {
             for (n, line) in menu_entries(kind).into_iter().enumerate() {
-                if cannot_be_tried(&h, &line.action, page) {
+                if cannot_be_tried(&line.action) {
                     continue;
                 }
                 let before = everything(&h, &dir);
@@ -265,7 +257,7 @@ fn no_key_changes_what_the_page_does_not_show() {
         let (mut h, dir) = project(&format!("keys_{page:?}"));
         go_to(&mut h, &dir, page);
         for shortcut in SHORTCUTS {
-            if cannot_be_tried(&h, &shortcut.action, page) {
+            if cannot_be_tried(&shortcut.action) {
                 continue;
             }
             for chord in shortcut.keys {
@@ -321,9 +313,10 @@ fn change(h: &mut EditorHarness, page: PageId) {
         PageId::Script => h.type_text("x"),
         PageId::Tiles => press(h, WidgetId::TileField(PaletteField::Solid)),
         PageId::Tilesets => {
-            let (x, y) = middle_of(h, WidgetId::ImporterSheet);
+            let (x, y) = middle_of(h, WidgetId::TilesetSheet);
             h.click(x + 8.0, y);
             h.type_text("blue");
+            h.key(Key::Enter);
         }
         PageId::Clips => press(h, WidgetId::ClipLoop),
         PageId::ProjectSettings => press(h, WidgetId::ProjectSettingsRow(ProjectField::TurnBased)),
@@ -388,7 +381,9 @@ fn leaving_a_page_never_saves_and_never_loses_anything() {
 /// Undo, Redo and Save on a page are for what it shows.
 #[test]
 fn save_in_the_menu_saves_what_the_page_shows() {
-    for page in [PageId::Script, PageId::Tiles, PageId::Clips, PageId::ProjectSettings] {
+    let pages =
+        [PageId::Script, PageId::Tiles, PageId::Tilesets, PageId::Clips, PageId::ProjectSettings];
+    for page in pages {
         let (mut h, dir) = project(&format!("save_{page:?}"));
         go_to(&mut h, &dir, page);
         change(&mut h, page);

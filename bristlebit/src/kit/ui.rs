@@ -491,6 +491,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.painter.image(to, picture.texture, Some(picture.src), Color::White);
     }
 
+    /// A part of a picture, exactly as big as `r`.
+    pub(super) fn stretch(&mut self, r: Rect, texture: &crate::renderer::Texture, src: Rect) {
+        self.painter.image(r, texture, Some(src), Color::White);
+    }
+
     /// The line around the part that has the keyboard.
     pub(super) fn ring(&mut self, rect: Rect) {
         if self.state.ring {

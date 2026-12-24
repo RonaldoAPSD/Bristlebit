@@ -299,7 +299,7 @@ A page fills the window between the bars: the map, a script, the graph, the tile
 
 Everything open in the editor that has a file is a document (`bristlebit-editor/src/editor/documents/`, named by `DocId`).
 
-- **Several at once.** `Open<D>` holds the open levels, scripts and clips, one of them in front. It stands for the front one, so `self.level.grid` is the grid on the screen. Going to another asks nothing, because nothing is lost. Levels have tabs above the map; scripts and clips get theirs in 1-17.
+- **Several at once.** `Open<D>` holds the open levels, scripts and clips, one of them in front. It stands for the front one, so `self.level.grid` is the grid on the screen. Going to another asks nothing, because nothing is lost. Levels have tabs above the map, and tilesets above their sheet; scripts get theirs in 1-17's part 7a.
 - **What a tile was painted with is a guess.** A level does not say which palette entry a tile came from. `palette_entry` (`editor/names.rs`) takes the first entry that would paint the same tile. The Inspector, the Hierarchy and the names on the map all ask that one function, and step 3-2 replaces the guess with a real link to a definition.
 - **Groups** such as Ground and People are a word on each palette entry (`group` in `project.palette.ron`). The Palette and the Hierarchy use the same ones. What has none stands under Things.
 - **Hidden and locked layers** belong to the open level in the editor, like its scroll position, and never to its file (`editor/layers.rs`).
@@ -307,7 +307,8 @@ Everything open in the editor that has a file is a document (`bristlebit-editor/
 - **Noting changes.** A level's changes are `Command`s, noted with `level.record` or made with `level.change`. The palette, settings, clips and tilesets are looked at once after every update step, so no code can forget to say that it changed something.
 - **One place for files.** `documents/saving.rs` saves, reads again, replaces and deletes, and `naming.rs` beside it does New Level, Rename and Save As. `save_docs` takes a list and what to do afterwards. When it has to ask something, the rest of the list waits in the question (`Pending`).
 - **Other programs.** `DiskCopy` remembers what a file held. If that changed outside, a document without changes is read again when it is next opened, played or saved, and one with changes asks before it is saved.
-- **F5** plays what is on the screen. The level in front goes with the order to play, and the other unsaved files go in `UnsavedFiles`, which `ProjectFiles` looks in before the disk.
+- **F5** plays what is on the screen. The level in front goes with the order to play, and the other unsaved files, tilesets included, go in `UnsavedFiles`, which `ProjectFiles` looks in before the disk.
+- **Names other files use.** Tiles, palette entries, clips and scripts name a picture as `tileset:picture`, so a new name or none leaves them without it. `uses_of_picture` (`editor/uses.rs`) looks in open files as they are on the screen and in the others on the disk, and the question lists what it finds. A script can put a name together itself, which no search finds; the question says so. A tileset that has a file cannot be renamed yet. Both wait for "rename and update everywhere" in 5-11.
 - **Which one Undo means:** the document on the screen. With the map that is the one clicked in last, the map or the palette. When the palette has nothing left to undo, it is the map.
 
 ## Online play

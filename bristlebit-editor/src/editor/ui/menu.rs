@@ -75,7 +75,7 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuLine> {
     groups(match kind {
         File => vec![
             all(vec![NewLevel, NewScript, NewScene, OpenLevel, Save, SaveAs, SaveAll]),
-            all(vec![ImportTileset, OpenClipEditor]),
+            all(vec![ImportTileset, OpenTilesets, OpenClipEditor]),
             all(vec![ProjectSettings, Export]),
             all(vec![Play, PlayFromHere]),
             all(vec![CloseProject]),

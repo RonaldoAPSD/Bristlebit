@@ -57,9 +57,8 @@ impl EditorState {
         );
     }
 
-    /// The tileset importer or the clip editor, whichever page is there: also under
-    /// a question. They stand in the middle of a space that is `screen_h` high and
-    /// starts at `top`.
+    /// The clip editor, also under a question. It stands in the middle of a space
+    /// that is `screen_h` high and starts at `top`.
     pub(super) fn draw_asset_modals(
         &mut self,
         painter: &mut UiPainter,
@@ -67,21 +66,6 @@ impl EditorState {
         top: f32,
         screen_h: f32,
     ) {
-        // Step 8-2: the tileset importer — see ui/panels/importer_panel.rs.
-        if let (PageId::Tilesets, Some(imp)) = (self.page, &self.tileset_import) {
-            ui::draw_tileset_import_modal(
-                painter,
-                self.font.as_mut(),
-                &self.theme,
-                &self.theme_chrome_tex,
-                imp,
-                screen_w,
-                top,
-                screen_h,
-                &mut self.ui_frame,
-            );
-        }
-
         // Step 8-3: the clip editor — see ui/panels/clip_editor_panel.rs.
         if self.page == PageId::Clips {
             let rows = self.clip_rows();

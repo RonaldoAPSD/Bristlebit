@@ -3,7 +3,7 @@
 // and 30-moving-panels.png.
 
 use bristlebit::kit::style::{BAR, LINE, PAD, ROW};
-use bristlebit::kit::{Style, Ui};
+use bristlebit::kit::{Response, Style, Ui};
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
@@ -62,39 +62,17 @@ impl EditorState {
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         let mut ui = Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "map", area);
         ui.fill(area, style.panel);
-        let mut asked = None;
+        let mut asked;
         let mut places = Vec::new();
 
         // ── A tab for each level ──────────────────────────────────────────────
-        ui.inside(tabs, |ui| {
-            ui.row(BAR, |ui| {
-                let letter = ui.letters(1).max(1.0);
-                let plus = 2.0 * TAB_SIDE + letter;
-                let wide: f32 = levels.iter().map(|(_, n, _)| ui.width(n) + 2.0 * TAB_SIDE).sum();
-                // Too many for the strip: each name gets its share, so that all of
-                // them can still be clicked.
-                let room = (tabs.w - plus).max(0.0) / levels.len().max(1) as f32;
-                let most = ((room - 2.0 * TAB_SIDE) / letter).floor().max(1.0) as usize;
-                for (n, name, on) in &levels {
-                    let shown: String = if wide > tabs.w - plus {
-                        name.chars().take(most).collect()
-                    } else {
-                        name.clone()
-                    };
-                    let r = ui.named(n.to_le_bytes(), |ui| ui.tab(&shown, *on));
-                    if r.clicked && !on {
-                        asked = Some(ToolbarAction::ShowOpenLevel(*n));
-                    }
-                    places.push((WidgetId::LevelTab(*n), r.rect));
-                }
-                let r = ui.tab("+", false);
-                if r.clicked {
-                    asked = Some(ToolbarAction::NewLevel);
-                }
-                ui.help(r, "New level");
-                places.push((WidgetId::NewLevelTab, r.rect));
-            });
-        });
+        let (shown, plus, tab_places) = tab_strip(&mut ui, tabs, &levels, "New level");
+        asked = shown.map(ToolbarAction::ShowOpenLevel);
+        if plus.clicked {
+            asked = Some(ToolbarAction::NewLevel);
+        }
+        places.extend(tab_places.into_iter().map(|(n, r)| (WidgetId::LevelTab(n), r)));
+        places.push((WidgetId::NewLevelTab, plus.rect));
         // ── The tools ─────────────────────────────────────────────────────────
         let row = Rect::new(strip.x + PAD, strip.y + 3.0, (strip.w - 2.0 * PAD).max(0.0), ROW);
         let button = format!("[{} v]", layer_name(active));
@@ -155,6 +133,41 @@ impl EditorState {
         }
         self.asked = asked.or(self.asked.take());
     }
+}
+
+/// A tab for each open document, and a `+`. `tabs`: its number, its name, and
+/// whether it is in front. Returns the one that was chosen, what was done to the
+/// `+`, and where each tab is.
+pub(super) fn tab_strip(
+    ui: &mut Ui,
+    area: Rect,
+    tabs: &[(u32, String, bool)],
+    plus_help: &str,
+) -> (Option<u32>, Response, Vec<(u32, Rect)>) {
+    let (mut chosen, mut plus, mut places) = (None, Response::default(), Vec::new());
+    ui.inside(area, |ui| {
+        ui.row(BAR, |ui| {
+            let letter = ui.letters(1).max(1.0);
+            let room = area.w - 2.0 * TAB_SIDE - letter;
+            let wide: f32 = tabs.iter().map(|(_, n, _)| ui.width(n) + 2.0 * TAB_SIDE).sum();
+            // Too many for the strip: each name gets its share, so that all of them
+            // can still be clicked.
+            let share = room.max(0.0) / tabs.len().max(1) as f32;
+            let most = ((share - 2.0 * TAB_SIDE) / letter).floor().max(1.0) as usize;
+            for (n, name, on) in tabs {
+                let shown: String =
+                    if wide > room { name.chars().take(most).collect() } else { name.clone() };
+                let r = ui.named(n.to_le_bytes(), |ui| ui.tab(&shown, *on));
+                if r.clicked && !on {
+                    chosen = Some(*n);
+                }
+                places.push((*n, r.rect));
+            }
+            plus = ui.tab("+", false);
+            ui.help(plus, plus_help);
+        });
+    });
+    (chosen, plus, places)
 }
 
 /// One row for each layer. A press on the name works on that layer from then on.

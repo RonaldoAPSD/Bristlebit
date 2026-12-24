@@ -229,8 +229,19 @@ impl EditorState {
                 let is_open = self.is_file_unsaved(&bristlebit::files::file_key(&path));
                 self.ask(QuestionKind::Delete { path, is_open });
             }
-            // Step 8-2 — see impl_state/tileset_import.rs.
+            // Step 8-2 — see impl_state/tileset_edit.rs.
             ImportTileset => self.pick_and_begin_tileset_import(),
+            OpenTilesets => self.open_tilesets(),
+            ShowTileset(name) => self.show_tileset(&name),
+            ShowOpenTileset(n) => {
+                self.leave_tileset();
+                self.tileset.show(n);
+                self.refresh_doc(DocId::Tileset(n));
+            }
+            CloseTileset(n) => self.close_tileset(n),
+            NamePicture(new) => self.name_picture(new),
+            RemovePicture => self.remove_picture(),
+            AddPictures { all } => self.add_pictures(all),
             // Step 8-3 — see impl_state/clip_edit.rs.
             OpenClipEditor => self.open_clip_editor(),
             // Step 9-6 — see project_settings.rs.

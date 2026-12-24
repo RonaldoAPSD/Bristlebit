@@ -51,7 +51,7 @@ mod ui;
 
 pub use colour::Hsv;
 pub use controls::Look;
-pub use data::{Column, Icon, Picture, Row, PICTURE_ROW};
+pub use data::{Column, Grid, Icon, Picture, Row, PICTURE_ROW};
 pub use fields::tidy;
 pub use input::{KeyPress, KitInput, KitKey};
 pub use log::LogLine;

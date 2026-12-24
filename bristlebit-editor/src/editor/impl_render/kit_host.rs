@@ -57,7 +57,7 @@ impl EditorState {
                 | EditorMode::Paste
                 | EditorMode::Script
                 | EditorMode::PaletteEditor
-                | EditorMode::TilesetImport
+                | EditorMode::Tilesets
                 | EditorMode::ClipEditor
                 | EditorMode::ProjectSettings
                 | EditorMode::OpenLevel

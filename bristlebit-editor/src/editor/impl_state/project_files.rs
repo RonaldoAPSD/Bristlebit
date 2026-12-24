@@ -6,14 +6,15 @@
 // thumbnails — would otherwise have pushed that file past CLAUDE.md's
 // 750-line limit.
 
+use super::super::assets::{self, AssetRef};
 use super::super::EditorState;
 
 /// How many messages the Console keeps.
 const CONSOLE_KEEPS: usize = 1000;
 
 impl EditorState {
-    /// What a click on line `n` of the Files panel does. A picture, a tileset or
-    /// a clip has nothing to open: it is dragged from there.
+    /// What opening line `n` of the Files panel does. A picture has nothing to
+    /// open: it is dragged from there.
     pub(in crate::editor) fn open_file(&mut self, n: usize) {
         let Some(raw) = self.file_browser_files.get(n).cloned() else { return };
         self.file_browser_cursor = n;
@@ -30,6 +31,11 @@ impl EditorState {
             self.file_browser_cursor = 0;
             self.refresh_project_files();
             return;
+        }
+        match assets::classify(&self.current_folder, &raw) {
+            Some(AssetRef::Tileset(name)) => return self.show_tileset(&name),
+            Some(AssetRef::Clip(name)) => return self.show_clip_called(&name),
+            _ => {}
         }
         let name = raw.get(3..).unwrap_or_default().trim();
         let path = self.in_folder(name);

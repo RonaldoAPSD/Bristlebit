@@ -10,8 +10,6 @@ use bristlebit::engine::UpdateContext;
 
 mod canvas;
 mod graph;
-// Step 8-2: the tileset importer dialog — see that file's header comment.
-mod importer;
 mod inspector_edit;
 pub(in crate::editor) use inspector_edit::{parse_colour_input, parse_stat_input};
 mod kit_input;
@@ -84,7 +82,7 @@ impl EditorState {
             // first: everything asks `mode` which page this is.
             mode @ (EditorMode::Script
             | EditorMode::PaletteEditor
-            | EditorMode::TilesetImport
+            | EditorMode::Tilesets
             | EditorMode::ClipEditor
             | EditorMode::ProjectSettings
             | EditorMode::EditorSettings) => {

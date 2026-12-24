@@ -21,6 +21,7 @@
 use super::panel::{PanelId, PanelManager, Place};
 use super::ui::{Page, ToolKind, ToolbarAction, MAP_STRIPS};
 use super::{EditorMode, EditorState};
+use bristlebit::kit::style::BAR;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub enum PageId {
@@ -59,7 +60,7 @@ impl PageId {
             EditorMode::Script => PageId::Script,
             EditorMode::Graph { .. } => PageId::Graph,
             EditorMode::PaletteEditor => PageId::Tiles,
-            EditorMode::TilesetImport => PageId::Tilesets,
+            EditorMode::Tilesets => PageId::Tilesets,
             EditorMode::ClipEditor => PageId::Clips,
             EditorMode::ProjectSettings => PageId::ProjectSettings,
             EditorMode::EditorSettings => PageId::EditorSettings,
@@ -111,24 +112,40 @@ impl PageId {
                 (PanelId::Palette, "Palette", Place::LeftTop),
                 (PanelId::Inspector, "Inspector", Place::RightTop),
             ],
+            PageId::Tilesets => &[
+                (PanelId::Hierarchy, "Tilesets", Place::LeftTop),
+                (PanelId::Palette, "Pictures", Place::LeftBottom),
+                (PanelId::Inspector, "Inspector", Place::RightTop),
+            ],
             PageId::ProjectSettings => &[(PanelId::Hierarchy, "Project settings", Place::LeftTop)],
             _ => &[],
         }
     }
 
+    /// How much of the left side its upper panel gets at first, from 0 to 1.
+    pub fn left_split(self) -> f32 {
+        match self {
+            PageId::Tilesets => 0.22,
+            _ => 0.415,
+        }
+    }
+
     /// How much of the work area its own tabs and tools take, at the top.
     pub fn strips(self) -> f32 {
-        if self == PageId::Map {
-            MAP_STRIPS
-        } else {
-            0.0
+        match self {
+            PageId::Map => MAP_STRIPS,
+            PageId::Tilesets => BAR,
+            _ => 0.0,
         }
     }
 
     /// Whether the work area is made of the UI kit. The map and the text of a
     /// script are not, and take the mouse and the keyboard themselves.
     pub fn is_kit(self) -> bool {
-        matches!(self, PageId::EditorSettings | PageId::ProjectSettings | PageId::Tiles)
+        matches!(
+            self,
+            PageId::EditorSettings | PageId::ProjectSettings | PageId::Tiles | PageId::Tilesets
+        )
     }
 }
 
@@ -148,12 +165,8 @@ impl EditorState {
         self.layers_open = false;
         self.tile_colour = Default::default();
         self.clip.focus = None;
-        if let Some(import) = self.tileset_import.as_mut() {
-            import.focus = None;
-            if !import.is_unsaved() && page != PageId::Tilesets {
-                // Nothing was done to it, so there is nothing to come back to.
-                self.tileset_import = None;
-            }
+        if self.page == PageId::Tilesets {
+            self.leave_tileset();
         }
         self.panels.cancel_drag();
         self.remember_layout();
@@ -234,6 +247,12 @@ impl EditorState {
             CopyTile | NewGroup => self.page == PageId::Tiles,
             DeleteTile => self.page == PageId::Tiles && self.palette.len() > 1,
 
+            // ── About the pictures of a tileset ──────────────────────────────
+            NamePicture(_) | AddPictures { .. } | ShowOpenTileset(_) | CloseTileset(_) => {
+                self.page == PageId::Tilesets
+            }
+            RemovePicture => self.page == PageId::Tilesets && self.tileset.picked_at().is_some(),
+
             // ── About the panels of this page ────────────────────────────────
             ToggleInspector => self.panels.has(PanelId::Inspector),
             ToggleConsole | ClearConsole => self.panels.has(PanelId::Console),
@@ -249,9 +268,11 @@ impl EditorState {
 
             // ── These go to what they are about, or ask in a window ──────────
             ShowMap | ShowGraph | ShowScript | EditorSettings | ProjectSettings | ImportTileset
-            | OpenClipEditor | OpenLevel | OpenFile(_) | ShowLevel(_) | ShowOpenLevel(_)
-            | NewLevel | NewScript | NewScene | NewFolder | DeleteFile(_) | SaveAll | Export
-            | Play | CloseProject | OpenDocs | ToggleHelp => true,
+            | OpenTilesets | ShowTileset(_) | OpenClipEditor | OpenLevel | OpenFile(_)
+            | ShowLevel(_) | ShowOpenLevel(_) | NewLevel | NewScript | NewScene | NewFolder
+            | DeleteFile(_) | SaveAll | Export | Play | CloseProject | OpenDocs | ToggleHelp => {
+                true
+            }
 
             // ── The page they are on is the only place that asks for them ────
             SetTheme(_) | SetUiScale(_) => self.page == PageId::EditorSettings,

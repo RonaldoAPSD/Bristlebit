@@ -320,49 +320,6 @@ fn r196_a_clip_with_changes_is_kept_and_asked_about() {
     assert_eq!(clip.frames, ["a", "b", "c"]);
 }
 
-/// R196, the other half: names given to a sheet's pictures were lost by Escape.
-#[test]
-fn r196_an_import_with_names_asks_before_it_is_dropped() {
-    let (mut h, dir) = project("r196_import");
-    let ron = dir.join("assets/tilesets/loose.ron");
-    let begin = |h: &mut EditorHarness| {
-        h.state.begin_tileset_import(&dir.join("loose.png")).unwrap();
-        h.frame();
-    };
-    begin(&mut h);
-    h.key(Key::Escape);
-    assert!(question(&h).is_none(), "nothing was named, so nothing is lost");
-    begin(&mut h);
-    click_sheet(&mut h, WidgetId::ImporterSheet, 0.0, 2.0);
-    h.type_text("rock");
-    // Leaving the page drops nothing, and the menu leads back to it.
-    h.key(Key::Escape);
-    assert!(question(&h).is_none() && matches!(h.state.mode(), EditorMode::Paint(_)));
-    assert_eq!(h.state.unsaved_labels(), ["loose tileset"]);
-    pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::ImportTileset));
-    assert!(matches!(h.state.mode(), EditorMode::TilesetImport));
-
-    click_widget(&mut h, WidgetId::ImporterCancel);
-    assert!(question(&h).is_some());
-    h.key(Key::Escape);
-    assert!(matches!(h.state.mode(), EditorMode::TilesetImport), "Cancel goes back to it");
-    assert_eq!(h.state.unsaved_labels(), ["loose tileset"]);
-
-    click_widget(&mut h, WidgetId::ImporterCancel);
-    h.key(Key::Tab); // Do not save
-    h.key(Key::Enter);
-    assert!(matches!(h.state.mode(), EditorMode::Paint(_)));
-    assert!(!ron.exists());
-
-    begin(&mut h);
-    click_sheet(&mut h, WidgetId::ImporterSheet, 0.0, 2.0);
-    h.type_text("rock");
-    assert!(!close_window(&mut h), "closing the window asks too");
-    h.key(Key::Enter);
-    assert!(matches!(h.state.take_transition(), Some(Transition::Quit)));
-    assert!(read(ron).contains("rock"));
-}
-
 /// R197: a change to the palette marked the level as changed, and went in the
 /// level's undo.
 #[test]
@@ -495,18 +452,18 @@ fn r200_a_clip_never_takes_another_ones_name_without_asking() {
 /// R200, the same for an import.
 #[test]
 fn r200_an_import_never_takes_another_tilesets_name_without_asking() {
-    use bristlebit_editor::editor::importer::ImportField;
+    use bristlebit_editor::editor::tileset_doc::TilesetField;
     let (mut h, dir) = project("r200_tileset");
     let (ron, sheet) = (dir.join("assets/tilesets/fx.ron"), dir.join("assets/tilesets/fx.png"));
     let before = (read(&ron), std::fs::read(&sheet).unwrap());
     h.state.begin_tileset_import(&dir.join("loose.png")).unwrap();
     h.frame();
-    click_widget(&mut h, WidgetId::ImporterField(ImportField::Name));
+    click_widget(&mut h, WidgetId::TilesetField(TilesetField::Name));
     for _ in 0..8 {
         h.key(Key::Backspace);
     }
     h.type_text("fx");
-    click_widget(&mut h, WidgetId::ImporterImport);
+    click_widget(&mut h, WidgetId::TilesetSave);
     assert_eq!(question(&h).expect("it asks").0, "That name is taken");
     assert_eq!((read(&ron), std::fs::read(&sheet).unwrap()), before);
     h.key(Key::Enter);
@@ -729,10 +686,13 @@ fn r205_another_picture_never_replaces_a_tilesets_own_without_asking() {
     let (mut h, dir) = project("r205");
     let sheet = dir.join("assets/tilesets/fx.png");
     let before = std::fs::read(&sheet).unwrap();
-    std::fs::copy(dir.join("loose.png"), dir.join("fx.png")).unwrap();
+    let old = image::open(&sheet).unwrap();
+    image::RgbaImage::from_pixel(old.width(), old.height(), image::Rgba([1, 2, 3, 255]))
+        .save(dir.join("fx.png"))
+        .unwrap();
     h.state.begin_tileset_import(&dir.join("fx.png")).unwrap();
     h.frame();
-    click_widget(&mut h, WidgetId::ImporterImport);
+    click_widget(&mut h, WidgetId::TilesetSave);
     assert_eq!(question(&h).expect("it asks").0, "That name is taken");
     assert_eq!(std::fs::read(&sheet).unwrap(), before);
     h.key(Key::Escape);
@@ -742,7 +702,7 @@ fn r205_another_picture_never_replaces_a_tilesets_own_without_asking() {
     std::fs::copy(&sheet, dir.join("fx.png")).unwrap();
     h.state.begin_tileset_import(&dir.join("fx.png")).unwrap();
     h.frame();
-    click_widget(&mut h, WidgetId::ImporterImport);
+    click_widget(&mut h, WidgetId::TilesetSave);
     assert!(question(&h).is_none());
-    assert!(matches!(h.state.mode(), EditorMode::Paint(_)));
+    assert!(h.state.unsaved_labels().is_empty());
 }
