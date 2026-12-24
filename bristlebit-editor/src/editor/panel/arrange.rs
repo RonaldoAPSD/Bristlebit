@@ -31,15 +31,7 @@ pub struct Sizes {
 
 impl Default for Sizes {
     fn default() -> Self {
-        Sizes {
-            left: 272.0,
-            right: 344.0,
-            // 176 in the picture. The Files panel still has its old rows, which
-            // are higher, and would show only two of them (until step 1-16).
-            bottom: 240.0,
-            left_split: 0.415,
-            right_split: 0.5,
-        }
+        Sizes { left: 272.0, right: 344.0, bottom: 176.0, left_split: 0.415, right_split: 0.5 }
     }
 }
 

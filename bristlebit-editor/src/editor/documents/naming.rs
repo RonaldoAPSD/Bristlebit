@@ -99,6 +99,38 @@ impl EditorState {
         }
     }
 
+    /// Makes a folder in the one the Files panel shows, and goes into it (R202).
+    pub(in crate::editor) fn make_folder(&mut self, name: &str) {
+        let Some(root) = self.project_folder.clone() else {
+            return self.say("There is no project to make a folder in.");
+        };
+        if name.is_empty() {
+            return;
+        }
+        // Nothing that would lead somewhere else, or that Windows cannot have.
+        let bad = |c: char| c.is_control() || "/\\:*?\"<>|".contains(c);
+        if name.starts_with('.') || name.ends_with('.') || name.contains(bad) {
+            return self.say(format!("A folder cannot be called {name}."));
+        }
+        let inside = self.in_folder(name);
+        let path = Path::new(&root).join(&inside);
+        if path.exists() {
+            return self.say(format!("There is already something called {name} here."));
+        }
+        match std::fs::create_dir(&path) {
+            Ok(()) => {
+                self.current_folder = inside;
+                self.file_browser_cursor = 0;
+                self.refresh_project_files();
+                self.say(format!("New folder: {name}"));
+            }
+            Err(e) => {
+                self.console_log.push(LogEntry::error(format!("New folder {name}: {e}")));
+                self.say(format!("The folder {name} could not be made: {e}"));
+            }
+        }
+    }
+
     /// Starts an empty level at `path` and shows it. The one that was in front
     /// stays open.
     fn create_level(&mut self, name: String, path: &str) -> Result<(), String> {

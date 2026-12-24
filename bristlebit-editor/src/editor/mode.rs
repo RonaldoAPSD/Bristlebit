@@ -55,6 +55,8 @@ pub enum TextInputPurpose {
     PaletteBgCustom,
     /// Step 9-6: File > New Scene's name.
     NewSceneName,
+    /// Step 1-16: a folder in the one the Files panel shows.
+    NewFolderName,
     /// Step 9-6: a Project Settings value row — returns to the dialog.
     ProjectSetting(super::project_settings::ProjectField),
 }

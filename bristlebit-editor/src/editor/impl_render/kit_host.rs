@@ -2,9 +2,7 @@
 // which part of the screen its mouse and keyboard are in.
 //
 // The kit's units are the pixels of the agreed pictures, and at the usual scale
-// two of them make one old unit. `kit_rect` goes from old to new. The panels in
-// `KIT_PANELS` are made of the kit. The others still have the old look and the
-// old units; step 1-16 moves them over one by one.
+// two of them make one old unit. `kit_rect` goes from old to new.
 
 use bristlebit::mouse::MouseState;
 use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
@@ -13,8 +11,6 @@ use bristlebit_sim::math::Rect;
 use super::super::panel::PanelId;
 use super::super::ui::{UiRect, STATUS_BAR, TOP_BARS};
 use super::super::{EditorMode, EditorState};
-
-const KIT_PANELS: [PanelId; 3] = [PanelId::Inspector, PanelId::Hierarchy, PanelId::Palette];
 
 /// What the kit calls the inside of a panel (`KitState::zone`).
 pub(in crate::editor) fn zone_name(id: PanelId) -> &'static str {
@@ -63,11 +59,11 @@ impl EditorState {
         )
     }
 
-    /// The panel made of the kit that is on top at this place, in points. The
-    /// one answer to "whose is this press", for drawing and for input.
+    /// The panel that is on top at this place, in points, if it is made of the
+    /// kit there: every panel is, and of the map only the strips above it. The one
+    /// answer to "whose is this press", for drawing and for input.
     pub(in crate::editor) fn kit_panel_at(&self, px: f32, py: f32) -> Option<PanelId> {
-        let on_strips = self.is_on_map_strips(px, py);
-        let is_kit = |id: &PanelId| KIT_PANELS.contains(id) || on_strips;
+        let is_kit = |id: &PanelId| *id != PanelId::Viewport || self.is_on_map_strips(px, py);
         self.panels.panel_at(px, py).filter(is_kit)
     }
     /// The level tabs and the tools are the map panel's, but they are not the map.

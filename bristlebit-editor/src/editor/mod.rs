@@ -36,6 +36,7 @@ use bristlebit_sim::level::TileRecord;
 use bristlebit_sim::scripting::LogEntry;
 use documents::{DiskCopy, LevelDoc, Open, PaletteDoc, ScriptDoc, SettingsDoc, Watched};
 use grid::LevelGrid;
+pub use impl_render::ConsoleFilter;
 pub use impl_state::ClipRow;
 pub use mode::{EditorMode, InspTarget, TextInputPurpose};
 use palette::TilePalette;
@@ -198,7 +199,6 @@ pub struct EditorState {
     /// `file_key` of each of those, to find out which are open and unsaved.
     pub(super) file_browser_keys: Vec<String>,
     pub(super) file_browser_cursor: usize,
-    pub(super) file_browser_scroll: usize,
     pub(super) current_folder: String,
     /// The open scripts. `self.script` is the one in front; its blank stands in
     /// when none is open.
@@ -228,6 +228,7 @@ pub struct EditorState {
     pub project_folder: Option<String>,
     pub project_name: Option<String>,
     pub(super) console_log: Vec<LogEntry>,
+    pub(super) console_filter: ConsoleFilter,
     pub(super) inspected_pos: Option<(i32, i32)>,
     pub(super) selected_pos: Option<(i32, i32)>,
     pub(super) hierarchy_sel: Option<HierarchySelection>,
@@ -384,7 +385,6 @@ impl EditorState {
             file_browser_files: Vec::new(),
             file_browser_keys: Vec::new(),
             file_browser_cursor: 0,
-            file_browser_scroll: 0,
             current_folder: ".".to_string(),
             script: Open::new(ScriptDoc::blank()),
             script_clipboard: String::new(),
@@ -394,6 +394,7 @@ impl EditorState {
             project_folder: None,
             project_name: None,
             console_log: Vec::new(),
+            console_filter: ConsoleFilter::default(),
             inspected_pos: None,
             selected_pos: None,
             hierarchy_sel: None,
@@ -602,6 +603,7 @@ impl GameState for EditorState {
     fn update(&mut self, ctx: UpdateContext) {
         self.handle_update(ctx);
         self.look_at_documents();
+        self.trim_console();
         self.remember_layout();
     }
     fn render(&mut self, ctx: RenderContext) {

@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-16 The main screen, started 2026-12-24, in progress: 4 of 8 parts done
+### 1-16 The main screen, started 2026-12-24, in progress: 5 of 8 parts done
 
 - **The eight parts,** one commit each: 1 the kit serves every panel; 2 title bar, menus, page tabs, status bar; 3 level
   tabs, tool strip, layer list, map; 4 Hierarchy and Palette with groups; 5 Files and Console; 6 shortcuts, right-click
@@ -60,10 +60,17 @@ When this file passes 20 entries, move the oldest into
   Fixed: R160, and R219, found on the way: a black line between two rows of tiles while scrolling.
 - **Part 4, still different from 01:** exits are called after the file they lead to, `inn` and not `Inn`, because the name of a level is only in
   its own file. The player is a character on the map, not a picture: the RPG's script gives it its sprite.
+- **Part 5, done:** Files shows cards (`bottom.rs`), folders first, with one to go up and `rpg / scripts` at the right of its tab. What the
+  preview said stands beside the mouse. The Console has Problems, Log, All and Clear, shows whole messages, scrolls back, and stays there
+  when more comes (the kit's `log`). It keeps 1000 messages. The bottom is 176 high; a saved layout keeps its own height until
+  Ctrl+0. Every panel is made of the kit now. Fixed: R161, R202 (New Folder), and R100 (grid over the tiles, a scroll bar in Files).
+- **Part 5, still different from 01 and 07:** folders, palette and settings are cards too, and Clear is extra.
 - **Old tests that needed more than another key or row:** in `panel/tests.rs` five numbers, because the bars are 20 units
   lower now (68 and 862, as in the picture); `the_theme_menu_lists_one_entry_per_available_theme`, because the line between two groups is no
   entry of its own any more; `r88_…`, because the status bar shows whole cells. `click_menu_item` runs one more frame. Part 3: none. Part 4: only
-  `r95_every_palette_rows_…`, which looks for letters the kit wrote, because the old drawing of characters is gone.
+  `r95_every_palette_rows_…`, which looks for letters the kit wrote, because the old drawing of characters is gone. Part 5:
+  `the_file_browser_lists_thumbnails_and_previews_…`, because the preview is help beside the mouse now; `r72_the_file_browser_wheel_…` runs one
+  more frame; and the bottom's height in one layout test (176).
 
 ### R210 A collider that hits nothing, 2026-12-24, done
 

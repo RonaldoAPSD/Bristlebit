@@ -422,13 +422,23 @@ impl DrawSurface for NullRenderer {
     #[allow(clippy::too_many_arguments)]
     fn draw_char_sized_pixels(
         &mut self,
-        _px: i32,
-        _py: i32,
-        _ch: char,
+        px: i32,
+        py: i32,
+        ch: char,
         _fg: Color,
         _bg: Color,
-        _size: [f32; 2],
+        size: [f32; 2],
     ) {
+        // A tile on the editor's map. A space is only a way to clear a cell.
+        if self.recording && ch != ' ' {
+            let pos = Vec2::new(px as f32, py as f32);
+            self.ops.push(DrawOp::Char { pos, ch, scale: size[1] });
+        }
+    }
+    fn fill_rect_faint_px(&mut self, rect: Rect, _color: Color, _alpha: f32) {
+        if self.recording {
+            self.ops.push(DrawOp::Fill(rect));
+        }
     }
     fn draw_char_px(&mut self, pos: Vec2, ch: char, _fg: Color, _bg: Color, scale: f32) {
         if self.recording {

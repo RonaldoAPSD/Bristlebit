@@ -238,6 +238,8 @@ pub enum ToolbarAction {
     NewScene,
     /// The window that asks which level.
     OpenLevel,
+    /// A line of the Files panel: goes into a folder, or opens a level or script.
+    OpenFile(usize),
     /// The level in this file, opened if it was not.
     ShowLevel(String),
     /// One that is open already, by its number in `Open`.

@@ -261,7 +261,7 @@ fn a_gap_follows_the_mouse_and_leaves_both_sides_usable() {
         (units(&pm, PanelId::Hierarchy), units(&pm, PanelId::Viewport))
     };
     assert_eq!(pull(Gap::Left, (40.0, 0.0)).0 .2, 312.0);
-    assert_eq!(pull(Gap::Bottom, (0.0, -30.0)).1 .3, 794.0 - 240.0 - 30.0 - 8.0);
+    assert_eq!(pull(Gap::Bottom, (0.0, -30.0)).1 .3, 794.0 - 176.0 - 30.0 - 8.0);
     let before = pull(Gap::LeftSplit, (0.0, 0.0)).0 .3;
     assert!((pull(Gap::LeftSplit, (0.0, 25.0)).0 .3 - before - 25.0).abs() <= 1.0);
     for far in [-9000.0, 9000.0] {

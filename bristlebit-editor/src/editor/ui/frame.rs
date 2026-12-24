@@ -202,6 +202,8 @@ pub enum WidgetId {
     /// 7C-1: one row of the File Browser panel, by index into
     /// `EditorState::file_browser_files`.
     FileBrowserRow(usize),
+    ConsoleShow(crate::editor::ConsoleFilter),
+    ConsoleClear,
     /// 7C-1: `StartScreen`'s main menu, by index into `MENU_LABELS`.
     StartMenuItem(usize),
     /// 7C-1: `StartScreen`'s new-project folder browser, by absolute index

@@ -128,6 +128,7 @@ impl EditorState {
                         self.create_project_file(&format!("scenes/{name}.rhai"), &text);
                     }
                 }
+                TextInputPurpose::NewFolderName => self.make_folder(buffer.trim()),
                 TextInputPurpose::PaletteName => {
                     let sel = self.palette.selected;
                     self.palette.tiles[sel].name = buffer;

@@ -84,6 +84,11 @@ impl Ui<'_, '_> {
         let text = self.style.text;
         self.bracketed(&format!("[{label}]"), text).clicked
     }
+    /// The same, in amber while it is the one in use: `[All]`.
+    pub fn small_on(&mut self, label: &str, on: bool) -> bool {
+        let color = if on { self.style.accent } else { self.style.text };
+        self.bracketed(&format!("[{label}]"), color).clicked
+    }
     fn bracketed(&mut self, text: &str, color: crate::renderer::Color) -> Response {
         let w = self.width(text);
         let rect = self.place(Some(w), ROW);

@@ -179,8 +179,8 @@ fn the_file_browser_lists_thumbnails_and_previews_project_assets() {
         assert_eq!(textures_inside(&h, logical), 1, "{needle}'s row draws one thumbnail");
     }
 
-    // A click (no drag) on an asset row selects it and the panel previews
-    // it: one more image than the row thumbnails alone.
+    // A click (no drag) on an asset row selects it. What the preview pane said
+    // about it stands beside the mouse since step 1-16, when it rests there.
     let (x, y) = {
         let i = row_index(&h, "fx.ron");
         row_center(&mut h, i)
@@ -189,10 +189,11 @@ fn the_file_browser_lists_thumbnails_and_previews_project_assets() {
     h.frame();
     assert_eq!(h.state.file_browser_cursor(), row_index(&h, "fx.ron"));
     assert!(h.state.asset_drag().is_none(), "a click is not a drag");
-    h.start_recording();
-    h.frame();
-    let images = h.draw_ops().iter().filter(|op| matches!(op, DrawOp::Texture { .. })).count();
-    assert_eq!(images, 3, "two row thumbnails + the preview");
+    for _ in 0..40 {
+        h.frame();
+    }
+    let about = |op: &DrawOp| matches!(op, DrawOp::Text { text, .. } if text.contains("regions"));
+    assert!(h.draw_ops().iter().any(about), "how many regions it has");
 
     // The clips folder lists the clip, its thumbnail playing a frame.
     let up = row_index(&h, "[UP]");

@@ -17,6 +17,8 @@ use super::EditorState;
 use super::TextInputPurpose;
 
 mod bars;
+mod bottom;
+pub use bottom::ConsoleFilter;
 mod contents;
 mod frames;
 mod help_page;
@@ -196,6 +198,7 @@ impl EditorState {
                 TextInputPurpose::PaletteName => "Palette item name",
                 TextInputPurpose::NewScriptName => "New script name (e.g. scripts/ai.rhai)",
                 TextInputPurpose::NewSceneName => "Scene name (e.g. pause, inventory)",
+                TextInputPurpose::NewFolderName => "New folder name",
                 TextInputPurpose::PaletteFgCustom => "Custom FG Hex (e.g. #FF8C00)",
                 TextInputPurpose::PaletteBgCustom => "Custom BG Hex (e.g. #222222)",
                 TextInputPurpose::ProjectSetting(field) => field.prompt(),

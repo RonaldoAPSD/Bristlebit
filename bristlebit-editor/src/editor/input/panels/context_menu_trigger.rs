@@ -11,7 +11,7 @@
 
 use super::super::super::panel::{DockSide, PanelId};
 use super::super::super::ui::WidgetId;
-use super::super::super::ui::{self, ChromeMetrics, HierarchySelection};
+use super::super::super::ui::{self, HierarchySelection};
 use super::super::super::EditorMode;
 use super::super::super::EditorState;
 
@@ -70,9 +70,8 @@ impl EditorState {
             // content rect (`content_rect`, not the cell-rounded
             // `content_y()` this step replaced) rather than a specific row.
             if let Some(PanelId::FileBrowser) = self.panels.panel_at(px, py) {
-                let metrics = ChromeMetrics::from_theme(&self.theme);
                 let content = self.panels.get(PanelId::FileBrowser).content_rect();
-                if py > content.y + metrics.row_h {
+                if content.contains(px, py) {
                     self.mode = EditorMode::ContextMenu(ui::ContextMenu {
                         x: col,
                         y: row,

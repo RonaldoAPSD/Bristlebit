@@ -59,15 +59,12 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R154 | S3 | Projects go in `Projects/` under the folder the program was started from, not the user's Documents | `start_screen/logic.rs`, `default_projects_dir` | 1-18 |
 | R155 | S3 | When a project cannot be made or opened, the start screen comes back with no message | `bristlebit-app/src/main.rs`, `run_start_screen` | 1-18 |
 | R156 | S3 | Fast typing in the project name loses capitals and swaps letters; the field polls keys instead of reading typed text | `start_screen/logic.rs`, `NewName`, `NewFolder` | 1-18 |
-| R161 | S4 | The Console cannot scroll back and cuts long messages | `ui/panels/dock.rs`, `draw_console` | 1-16 |
 | R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
 | R81 | S4 | Menus can open partly off-screen | `ui/menu.rs`, `ui/panels/chrome.rs` | 5-6 |
 | R83 | S4 | The context menu stores its position in cells, not pixels | `ui/panels/chrome.rs` | 5-6 |
 | R168 | S3 | `bristlebit --editor` with no file opens an unnamed level that saves to `level.level` in the current folder. Since 1-15 it asks before it replaces a file that is there. The help text says it opens the start screen | `bristlebit-app/src/main.rs`; `EditorState::new` | 1-18 |
 | R97 | S4 | Shortcut help: the closing hint covers a heading | `ui/panels/modals.rs` | 5-6 |
-| R100 | S4 | The grid is hidden under tiles, and the Files panel gives no hint that it scrolls | `impl_render/mod.rs` | 5-6 |
 | R107 | S4 | Small layout faults in the palette, title bar, Add Node menu and context menus | `ui/` | 5-6 |
-| R202 | S3 | Right-click > New Folder in the Files panel does nothing, and says nothing | `input/context_menu.rs`, `NewFolder` | 1-16 |
 | R203 | S3 | The clip editor lists six clips at most and does not scroll, so the others cannot be opened | `ui/panels/clip_editor_panel.rs`, `max_rows` | 1-17 |
 | R213 | S4 | Importing a sheet again keeps only one of two regions that start in the same cell, such as a tree and its trunk. The importer cannot make those, only a tileset file edited by hand has them (read in the code) | `importer.rs`, `names` | 1-17 |
 | R216 | S4 | Saving over a `project.palette.ron` that cannot be read asks "That name is taken ... it was not made here", which is not what is wrong. "Take theirs" then only says that it cannot be read | `questions.rs`, `ChangedOutside`; `DiskCopy::unread` | 1-17 |

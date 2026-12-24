@@ -260,6 +260,10 @@ impl KitState {
         self.set_focus(None);
         self.popup = None;
     }
+    /// Where the mouse is, in the frame being drawn or drawn last.
+    pub fn mouse(&self) -> Option<(f32, f32)> {
+        self.input.mouse
+    }
     /// Whether the part with the keyboard is in this zone.
     pub fn has_focus_in(&self, zone: &str) -> bool {
         let zone = Id::ROOT.with(zone);

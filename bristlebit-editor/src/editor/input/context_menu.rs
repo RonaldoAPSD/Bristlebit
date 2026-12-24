@@ -73,7 +73,7 @@ impl EditorState {
                 self.start_text_input(crate::editor::TextInputPurpose::NewScriptName);
             }
             ContextMenuAction::NewFolder => {
-                // TODO: folder creation
+                self.start_text_input(crate::editor::TextInputPurpose::NewFolderName);
             }
             ContextMenuAction::DeleteFile(path) => {
                 let is_open = self.is_file_unsaved(&bristlebit::files::file_key(&path));

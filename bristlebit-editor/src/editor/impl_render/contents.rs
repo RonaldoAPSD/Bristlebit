@@ -1,13 +1,8 @@
 // editor/impl_render/contents.rs — what is inside each panel, and the map between
 // them. The frames around it (titles, tabs, gaps) are drawn by `frames.rs`.
-//
-// The Hierarchy, Palette, Files and Console panels still have their old insides,
-// in points, until step 1-16. The Inspector is made of the UI kit
-// (`inspector.rs`).
 
 use bristlebit::renderer::{color::Color, UiPainter};
 
-use super::super::assets;
 use super::super::panel::PanelId;
 use super::super::ui::{self, UiRect};
 use super::super::{EditorMode, EditorState};
@@ -94,65 +89,12 @@ impl EditorState {
     /// be clicked in it, reaches outside (R162).
     pub(super) fn draw_contents(&mut self, painter: &mut UiPainter, id: PanelId, area: UiRect) {
         match id {
-            PanelId::Inspector => return self.draw_inspector_panel(painter, area),
-            PanelId::Hierarchy => return self.draw_hierarchy(painter, area),
-            PanelId::Palette => return self.draw_palette(painter, area),
-            _ => {}
+            PanelId::Viewport => {} // `draw_map`
+            PanelId::Inspector => self.draw_inspector_panel(painter, area),
+            PanelId::Hierarchy => self.draw_hierarchy(painter, area),
+            PanelId::Palette => self.draw_palette(painter, area),
+            PanelId::FileBrowser => self.draw_files(painter, area),
+            PanelId::Console => self.draw_console(painter, area),
         }
-        self.cut_to(painter, area);
-        self.ui_frame.clip(Some(area));
-        match id {
-            PanelId::Console => {
-                ui::draw_console(
-                    painter,
-                    self.font.as_mut(),
-                    &self.theme,
-                    &self.console_log,
-                    area.into(),
-                );
-            }
-            PanelId::FileBrowser => {
-                // Step 8-4: each row's thumbnail and the selected
-                // asset's preview, resolved here (see `editor/assets.rs`)
-                // so the panel itself only draws.
-                let t = self.anim_time;
-                let rows: Vec<_> = self
-                    .file_browser_files
-                    .iter()
-                    .map(|f| assets::classify(&self.current_folder, f))
-                    .collect();
-                let thumb = |a: &assets::AssetRef| {
-                    assets::thumbnail(a, &self.sprites, &self.file_thumbs, t)
-                };
-                let thumbs: Vec<_> = rows.iter().map(|a| a.as_ref().and_then(thumb)).collect();
-                let preview =
-                    rows.get(self.file_browser_cursor).and_then(Option::as_ref).map(|a| {
-                        ui::FilePreview {
-                            title: a.label(),
-                            info: assets::describe(a, &self.sprites, &self.file_thumbs),
-                            image: thumb(a),
-                        }
-                    });
-                let unsaved: Vec<bool> =
-                    self.file_browser_keys.iter().map(|key| self.is_file_unsaved(key)).collect();
-                ui::draw_file_browser_panel(
-                    painter,
-                    self.font.as_mut(),
-                    &self.theme,
-                    &self.file_browser_files,
-                    &unsaved,
-                    &thumbs,
-                    preview.as_ref(),
-                    self.file_browser_cursor,
-                    self.file_browser_scroll,
-                    &self.current_folder,
-                    area.into(),
-                    &mut self.ui_frame,
-                );
-            }
-            _ => {}
-        }
-        self.ui_frame.clip(None);
-        painter.clip(None);
     }
 }

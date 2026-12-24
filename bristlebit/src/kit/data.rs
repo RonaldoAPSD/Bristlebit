@@ -28,6 +28,9 @@ pub enum Icon<'t> {
     /// One character in a dark box, as big as a picture: a tile without one.
     Boxed(char, Color, Color),
     Picture(Picture<'t>),
+    /// Two big letters: `fn` for a script, `Lv` for a level.
+    Word(&'t str, Color),
+    Folder(Color),
 }
 
 /// One row of a list.
@@ -153,6 +156,11 @@ impl Ui<'_, '_> {
             Icon::Picture(picture) => {
                 let size = rect.h - 8.0;
                 self.picture_in(Rect::new(x, rect.y + 4.0, size, size), &picture);
+                x += size + 12.0;
+            }
+            Icon::Word(..) | Icon::Folder(_) => {
+                let size = rect.h - 8.0;
+                self.icon_in(Rect::new(x, rect.y + 4.0, size, size), row.icon);
                 x += size + 12.0;
             }
             Icon::Boxed(ch, color, back) => {
@@ -370,6 +378,19 @@ impl Ui<'_, '_> {
                 self.big_letter(rect, ch, (rect.h * 0.7).min(72.0), color);
             }
             Icon::Picture(picture) => self.picture_in(rect, &picture),
+            Icon::Word(word, color) => {
+                const SIZE: f32 = 34.0;
+                let w = self.width_sized(word, SIZE);
+                let x = rect.x + (rect.w - w) / 2.0;
+                let y = rect.y + rect.h / 2.0 - ROW / 2.0 + 6.0;
+                self.text_sized(Rect::new(x, y, w + 1.0, ROW), word, SIZE, color);
+            }
+            Icon::Folder(color) => {
+                let (w, h) = ((rect.h * 0.8).min(rect.w), rect.h * 0.55);
+                let (x, y) = (rect.x + (rect.w - w) / 2.0, rect.y + (rect.h - h) / 2.0);
+                self.fill(Rect::new(x, y, w * 0.45, h * 0.3), color);
+                self.fill(Rect::new(x, y + h * 0.18, w, h * 0.82), color);
+            }
         }
     }
 

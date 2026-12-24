@@ -96,7 +96,7 @@ fn closing_a_tab_asks_about_that_level_only() {
     click_cell(&mut h, 4, 4);
     // Another one goes without a question: it has no changes.
     middle(&mut h, 2);
-    assert!(!shows(&mut h, "Inn"));
+    assert!(h.state.ui_frame().rect_of(WidgetId::LevelTab(2)).is_none());
     assert_eq!(h.state.grid().name, "Field", "the one in front stays");
     middle(&mut h, 3);
     let EditorMode::Question(q) = h.state.mode() else { panic!("it has changes") };

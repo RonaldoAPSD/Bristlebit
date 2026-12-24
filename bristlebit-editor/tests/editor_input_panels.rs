@@ -150,6 +150,7 @@ fn r72_the_file_browser_wheel_can_scroll_all_the_way_to_the_last_file() {
     // Scroll far past the real ceiling — `handle_file_browser_click` must
     // clamp to it, not to a smaller, cell-rounded approximation of it.
     h.wheel(content.x + 1.0, content.y + 1.0, -100.0);
+    h.frame(); // what scrolls shows it one frame later, as everywhere in the kit
 
     let last_idx = h.state.file_browser_files().len() - 1;
     assert!(

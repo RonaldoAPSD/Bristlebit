@@ -33,6 +33,8 @@ pub struct Response {
     pub held: bool,
     /// Pressed and let go on it, or Enter or Space while it has the keyboard.
     pub clicked: bool,
+    /// It was Enter or Space.
+    pub by_key: bool,
     pub double: bool,
     pub right_clicked: bool,
     /// It has the keyboard.
@@ -47,6 +49,7 @@ impl Default for Response {
             hover: false,
             held: false,
             clicked: false,
+            by_key: false,
             double: false,
             right_clicked: false,
             focused: false,
@@ -402,7 +405,8 @@ impl<'a, 'p> Ui<'a, 'p> {
         let mut r = self.touch(id, rect, true);
         if r.focused {
             let input = &mut self.state.input;
-            r.clicked |= input.take_key(KitKey::Confirm) || input.take_key(KitKey::Space);
+            r.by_key = input.take_key(KitKey::Confirm) || input.take_key(KitKey::Space);
+            r.clicked |= r.by_key;
             self.leave_by_arrows(rect);
         }
         r

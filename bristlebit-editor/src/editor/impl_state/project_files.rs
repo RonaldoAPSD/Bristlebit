@@ -8,7 +8,55 @@
 
 use super::super::EditorState;
 
+/// How many messages the Console keeps.
+const CONSOLE_KEEPS: usize = 1000;
+
 impl EditorState {
+    /// What a click on line `n` of the Files panel does. A picture, a tileset or
+    /// a clip has nothing to open: it is dragged from there.
+    pub(in crate::editor) fn open_file(&mut self, n: usize) {
+        let Some(raw) = self.file_browser_files.get(n).cloned() else { return };
+        self.file_browser_cursor = n;
+        let folder = match (raw.contains("[UP]"), raw.strip_prefix("/ ")) {
+            (true, _) => {
+                let parent = std::path::Path::new(&self.current_folder).parent();
+                Some(parent.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default())
+            }
+            (false, Some(name)) => Some(self.in_folder(name.trim())),
+            _ => None,
+        };
+        if let Some(folder) = folder {
+            self.current_folder = if folder.is_empty() { ".".to_string() } else { folder };
+            self.file_browser_cursor = 0;
+            self.refresh_project_files();
+            return;
+        }
+        let name = raw.get(3..).unwrap_or_default().trim();
+        let path = self.in_folder(name);
+        if name.ends_with(".rhai") {
+            self.open_script(&path);
+        } else if name.ends_with(".level") {
+            if let Some(root) = &self.project_folder {
+                self.open_level(&format!("{root}/{path}"));
+            }
+        }
+    }
+
+    /// `name` in the folder the Files panel shows, as the project names it.
+    pub(in crate::editor) fn in_folder(&self, name: &str) -> String {
+        if self.current_folder == "." {
+            name.to_string()
+        } else {
+            format!("{}/{name}", self.current_folder)
+        }
+    }
+
+    /// Keeps the newest messages. After every step, because many places add one.
+    pub(in crate::editor) fn trim_console(&mut self) {
+        let too_many = self.console_log.len().saturating_sub(CONSOLE_KEEPS);
+        self.console_log.drain(..too_many);
+    }
+
     pub(in crate::editor) fn refresh_project_files(&mut self) {
         // For the Inspector's lists of levels and scripts.
         let root = self.project_folder.clone();

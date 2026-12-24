@@ -31,6 +31,7 @@
 //   text_edit.rs   a cursor and a selection
 //   data.rs        text, lists, trees, tables, pictures, cards
 //   tree.rs        rows in branches that fold
+//   log.rs         messages, the newest at the bottom
 //   colour.rs      picking a colour or a character
 //   overlay.rs     dropdowns, menus, windows, help, messages
 
@@ -39,6 +40,7 @@ mod controls;
 mod data;
 mod fields;
 mod input;
+mod log;
 mod overlay;
 mod panels;
 mod state;
@@ -52,6 +54,7 @@ pub use controls::Look;
 pub use data::{Column, Icon, Picture, Row, PICTURE_ROW};
 pub use fields::tidy;
 pub use input::{KeyPress, KitInput, KitKey};
+pub use log::LogLine;
 pub use overlay::{Item, Mark, News};
 pub use panels::{Side, Title};
 pub use state::{Id, KitState};

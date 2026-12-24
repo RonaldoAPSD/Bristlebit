@@ -67,6 +67,7 @@ impl EditorState {
         self.ui_frame.push(WidgetId::PanelBody(id), rect);
         let all = self.kit_rect(rect);
         let hot = self.hot;
+        let detail = self.panel_detail(id).unwrap_or_default();
         self.with_kit(painter, all, |ui, s| {
             let mut places = Vec::new();
             let bar = Rect::new(all.x, all.y, all.w, BAR.min(all.h));
@@ -94,11 +95,16 @@ impl EditorState {
                     places.push((WidgetId::Tab(*tab), place));
                     x += place.w;
                 }
+                let room = (bar.x + bar.w - PAD - x - TAB_SIDE).max(0.0);
+                ui.text_right(Rect::new(x + TAB_SIDE, bar.y, room, bar.h), &detail, s.dim);
             } else {
                 ui.fill(bar, s.title);
                 let close = Rect::new(bar.x + bar.w - BAR, bar.y, BAR, bar.h);
                 let room = (bar.w - PAD - BAR).max(0.0);
                 ui.text(Rect::new(bar.x + PAD, bar.y, room, bar.h), &title, s.text);
+                let after = ui.width(&title) + 2.0 * PAD;
+                let left = Rect::new(bar.x + after, bar.y, (room - after).max(0.0), bar.h);
+                ui.text_right(left, &detail, s.dim);
                 let on_x = hot == Some(WidgetId::CloseBtn(id));
                 let x = Rect::new(close.x, close.y, BAR - PAD, close.h);
                 ui.text_right(x, "X", if on_x { s.accent } else { s.text });

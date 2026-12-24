@@ -316,10 +316,7 @@ impl EditorState {
 
     pub fn receive_log(&mut self, entries: Vec<LogEntry>) {
         self.console_log.extend(entries);
-        if self.console_log.len() > 200 {
-            let drain = self.console_log.len() - 200;
-            self.console_log.drain(..drain);
-        }
+        self.trim_console();
     }
 }
 

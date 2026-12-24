@@ -187,6 +187,7 @@ impl EditorState {
             SaveAll => self.save_all(),
             SaveAs => self.start_text_input(TextInputPurpose::SaveAs),
             OpenLevel => self.start_open_level(),
+            OpenFile(n) => self.open_file(n),
             ShowLevel(path) => {
                 self.mode = EditorMode::Paint(ToolKind::Paint);
                 self.open_level(&path);
