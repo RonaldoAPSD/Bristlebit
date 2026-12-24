@@ -37,7 +37,8 @@ When this file passes 20 entries, move the oldest into
     scripts, also in open files that are not saved, and says that a script can put a name together itself, so some may be missing.
   - The tile editor says that tiles already placed keep their old look, until 3-2.
   - Fields with nothing behind them are left out. Each is written under the step that adds it (roadmap, docs/ui/README.md).
-  - Pichu looks at Project Settings and one question after part 3. After part 5 the rest may go to a fresh chat.
+  - Pichu saw Project Settings and the questions after part 3, with the three names of the turn orders, and said to go on (2026-12-24).
+    After part 5 the rest may go to a fresh chat. Pichu has not said anything yet about what part 5 decided without asking.
 - **Part 1, done:** `pages.rs`. Every page has its own panels and layout, the bars, and one path for drawing and input (`draw_work_area`,
   `update_page`); only the graph still has the window to itself. The Script page has the Console and Files under the text. `can_do` lists every
   action. The menus' keys with Ctrl and F1 to F12 now work on every page. Save saves what the page shows; it saved the level.
