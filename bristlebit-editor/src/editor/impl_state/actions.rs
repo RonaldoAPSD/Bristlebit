@@ -23,8 +23,43 @@ pub(in crate::editor) enum By {
 }
 
 impl EditorState {
+    /// Whether the map is on the screen and can be worked on, which it is not on
+    /// the pages of a script, a graph or the settings, and under a window.
+    fn is_on_map(&self) -> bool {
+        matches!(
+            self.mode,
+            EditorMode::Paint(_)
+                | EditorMode::Inspect
+                | EditorMode::Select { .. }
+                | EditorMode::Paste
+        )
+    }
+
+    /// Whether a line of the menus would do anything now. Those that would not
+    /// are grey. What changes the level works only where the map can be seen
+    /// (R221).
+    pub(in crate::editor) fn can_do(&self, action: &ToolbarAction) -> bool {
+        use ToolbarAction::*;
+        let map = self.is_on_map();
+        // On the page of a script these are for the script.
+        let has_history = map || matches!(self.mode, EditorMode::Script);
+        match action {
+            Undo => has_history && self.undo_len() > 0,
+            Redo => has_history && self.redo_len() > 0,
+            EnterPaste => map && !self.clipboard.is_empty(),
+            Duplicate | Delete => map && self.selected_thing().is_some(),
+            EnterCopy | EnterCut | SetSpawn | AddNamedSpawn | RenameLevel | ResizeLevel
+            | CollisionLayers => map,
+            _ => true,
+        }
+    }
+
     pub(in crate::editor) fn run_action(&mut self, action: ToolbarAction, by: By) {
         use ToolbarAction::*;
+        // A key says why it does nothing, below. It only comes here on the map.
+        if by == By::Click && !self.can_do(&action) {
+            return;
+        }
         let by_key = by != By::Click;
         let cell = match by {
             By::Click => None,
@@ -58,10 +93,21 @@ impl EditorState {
             // ── Edit ─────────────────────────────────────────────────────────
             Undo => self.undo(),
             Redo => self.redo(),
-            Delete => match (self.selected_thing(), cell) {
-                (Some(what), _) => self.remove(what),
-                (None, Some((x, y))) => self.erase_brush(x, y),
-                (None, None) => {}
+            Duplicate => match self.selected_thing() {
+                Some(what) => self.duplicate(what),
+                None => self.say_why_not("duplicated"),
+            },
+            Delete => match self.selected_thing() {
+                Some(what) => self.remove(what),
+                // Only a tool that draws is about the cell under the mouse (R220).
+                None if self.hierarchy_sel.is_none()
+                    && matches!(self.mode, EditorMode::Paint(_)) =>
+                {
+                    if let Some((x, y)) = cell {
+                        self.erase_brush(x, y);
+                    }
+                }
+                None => self.say_why_not("deleted"),
             },
             ToggleSolid => self.edit_cell_at(cell, |t| t.solid = !t.solid),
             ToggleTrigger => self.edit_cell_at(cell, |t| t.trigger = !t.trigger),
@@ -83,7 +129,7 @@ impl EditorState {
                     self.center_on(x, y);
                 }
             }
-            Duplicate(what) => self.duplicate(what),
+            DuplicateOf(what) => self.duplicate(what),
             Remove(what) => self.remove(what),
             StartAt(x, y) => self.start_player_at(x, y),
             AddSpawnAt(x, y) => self.ask_spawn_name(x, y),

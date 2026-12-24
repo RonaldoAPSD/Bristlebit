@@ -118,9 +118,6 @@ impl Page {
 
 /// What the menus have to know to show what is on, and what can be done.
 pub struct MenuState {
-    pub can_undo: bool,
-    pub can_redo: bool,
-    pub clipboard_full: bool,
     pub show_palette: bool,
     pub show_grid: bool,
     pub show_hierarchy: bool,
@@ -128,8 +125,6 @@ pub struct MenuState {
     pub show_console: bool,
     pub show_file_browser: bool,
     pub show_physics: bool,
-    /// Whether Delete has something to delete.
-    pub something_selected: bool,
 }
 
 /// Something the user can ask for with a menu, a tab, a button or a key.
@@ -159,8 +154,11 @@ pub enum ToolbarAction {
     // Edit
     Undo,
     Redo,
-    /// The selected tile, or else what the mouse is on.
+    /// What is selected. With a drawing tool and nothing selected, the key erases
+    /// what the mouse is on.
     Delete,
+    /// A copy of what is selected.
+    Duplicate,
     ToggleSolid,
     ToggleTrigger,
     EditTag,
@@ -170,7 +168,7 @@ pub enum ToolbarAction {
     EditScriptOf(HierarchySelection),
     EditGraphOf(HierarchySelection),
     FocusOn(HierarchySelection),
-    Duplicate(HierarchySelection),
+    DuplicateOf(HierarchySelection),
     Remove(HierarchySelection),
     // A cell of the map, from the menu of the ground
     StartAt(i32, i32),

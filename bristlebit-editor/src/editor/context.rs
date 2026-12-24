@@ -153,7 +153,7 @@ impl EditorState {
         }
         let mut rest = vec![("Focus Camera", FocusOn(what))];
         if what != HierarchySelection::Player {
-            rest.extend([("Duplicate", Duplicate(what)), ("Delete", Remove(what))]);
+            rest.extend([("Duplicate", DuplicateOf(what)), ("Delete", Remove(what))]);
         }
         vec![edits, rest]
     }

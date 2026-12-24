@@ -109,7 +109,7 @@ cargo test --workspace
 | Font system | bristlebit/src/renderer/font/ |
 | Editor core | bristlebit-editor/src/editor/mod.rs, impl_state/mod.rs |
 | Every key of the map, in one table (menus, status bar and "?" page read it) | bristlebit-editor/src/editor/shortcuts.rs |
-| What a menu, tab or key does (`run_action`) | bristlebit-editor/src/editor/impl_state/actions.rs |
+| What a menu, tab or key does (`run_action`), and which menu lines are grey (`can_do`) | bristlebit-editor/src/editor/impl_state/actions.rs; Delete and Duplicate: impl_state/objects.rs; tests: bristlebit-editor/tests/editor_selection.rs |
 | Title bar, menus, page tabs, status bar | bristlebit-editor/src/editor/impl_render/bars.rs, ui/menu.rs; tests: bristlebit-editor/tests/editor_bars.rs |
 | Level tabs, tool strip, layer list; grid, frames and names over the tiles | bristlebit-editor/src/editor/impl_render/map_strips.rs, map_marks.rs; tests: bristlebit-editor/tests/editor_map.rs |
 | Hidden and locked layers (`may_change_layer`); what a tile is called (`tile_name`) | bristlebit-editor/src/editor/layers.rs, names.rs |

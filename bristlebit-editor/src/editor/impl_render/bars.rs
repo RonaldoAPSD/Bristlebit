@@ -15,8 +15,8 @@ use super::super::layers::layer_name;
 use super::super::panel::PanelId;
 use super::super::shortcuts;
 use super::super::ui::{
-    menu_entries, MenuState, Page, ToolKind, ToolbarAction, WidgetId, MENUS, MENU_BAR, STATUS_BAR,
-    TOP_BARS,
+    menu_entries, MenuLine, MenuState, Page, ToolKind, ToolbarAction, WidgetId, MENUS, MENU_BAR,
+    STATUS_BAR, TOP_BARS,
 };
 use super::super::{EditorMode, EditorState};
 
@@ -39,7 +39,10 @@ impl EditorState {
         let menus: Vec<(&str, Vec<Item>)> = MENUS
             .iter()
             .zip(&lines)
-            .map(|((_, name), lines)| (*name, lines.iter().map(|l| l.item(&now)).collect()))
+            .map(|((_, name), lines)| {
+                let item = |l: &MenuLine| l.item(&now, self.can_do(&l.action));
+                (*name, lines.iter().map(item).collect())
+            })
             .collect();
         let page = self.page();
         let has_graph = page == Some(Page::Graph) || self.graph_target().is_some();
@@ -142,10 +145,6 @@ impl EditorState {
 
     fn menu_state(&self) -> MenuState {
         MenuState {
-            can_undo: self.undo_len() > 0,
-            can_redo: self.redo_len() > 0,
-            clipboard_full: !self.clipboard.is_empty(),
-            something_selected: self.selected_thing().is_some(),
             show_palette: self.panels.is_drawn(PanelId::Palette),
             show_grid: self.show_grid,
             show_hierarchy: self.panels.is_drawn(PanelId::Hierarchy),

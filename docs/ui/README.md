@@ -53,4 +53,5 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 ## Still to decide
 
 - **Save Layout (09)** is left out, settled by Pichu in step 1-13: the layout saves itself.
+- **The main screen (01, 09, 10, 18, 30)** still differs in the ways the log lists under 1-16. Pichu accepted them on 2026-12-24.
 - **Shortcuts (18)** are in the editor since 1-16, chosen by Pichu. Changing them comes in 5-11.

@@ -22,12 +22,11 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-16 The main screen, 2026-12-24, all 8 parts built, in progress until Pichu has seen the comparison
+### 1-16 The main screen, 2026-12-24, done
 
 - **The eight parts,** one commit each: 1 the kit serves every panel; 2 title bar, menus, page tabs, status bar; 3 level
   tabs, tool strip, layer list, map; 4 Hierarchy and Palette with groups; 5 Files and Console; 6 shortcuts, right-click
-  menus, Editor Settings; 7 the old code deleted; 8 tutorials, checklist and "?" page. **After part 2: stop, and show
-  Pichu a screenshot beside picture 01.**
+  menus, Editor Settings; 7 the old code deleted; 8 tutorials and checklist. Then the fixes below, in a commit of their own.
 - **Decided (Pichu):**
   - The shortcuts of picture 18. One table holds every map key, and the key handling, menus, status bar and "?" page read it.
   - An optional `group` for each tile in the palette file, written only when it is set. Finding a tile's palette entry is a
@@ -36,23 +35,25 @@ When this file passes 20 entries, move the oldest into
   - Editor Settings starts as the "Look" box of picture 18, with theme and size. 5-11 adds the rest to it.
   - Hidden and locked layers are the editor's only: saving, F5 and export still have them.
   - Old tests change only in the key or row they use. Any that need more are listed here.
+  - The differences from the pictures below are accepted. H stays as it is: the Hierarchy, and turning the piece over while pasting.
+  - Duplicate has Ctrl+D and stands between Paste and Delete. It never uses the cell under the mouse.
 - **Part 1, done:** `KitState::zone` gives each panel its own mouse and Tab key, so that parts under a floating panel stay
   dark. `kit_panel_at` is the one answer to "whose is this press". **Fixed on the way:** R218, the press that closed an open
   list over the map went on to paint when the mouse moved. 994 tests passed and 1 ignored.
 - **Part 2, done:** title bar, menus, page tabs and status bar on the kit, also over the Script screen. `shortcuts.rs` is the
-  one table of keys, still with the old keys until part 6. `run_action` (impl_state/actions.rs) does what a menu, tab or key
+  one table of keys. `run_action` (impl_state/actions.rs) does what a menu, tab or key
   asks for, in the step after the frame. Alt opens the menus. File > Open Level (Ctrl+O) is new. Fixed: R99 (Script
   Functions opens the reference, which is built into the program) and R215.
-- **Part 2, still different from 01 and 09:** letters 3% narrower, as in 1-11. The Layers and Theme menus are there until
-  parts 3 and 6. The Graph screen has its own top lines until 1-17. Save messages show where the project's name is.
-- **Part 2, one key with two meanings:** H is the Hierarchy, and turns the piece over while pasting. The test allows only that
-  one. Pichu was asked and did not object, so it stays; K is free if it has to move.
+- **Part 2, still different from 01:** letters 3% narrower, as in 1-11. The Graph screen has its own top lines until 1-17. Save
+  messages show where the project's name is.
 - **Part 3, done:** level tabs (`map_strips.rs`; right-click or middle-click closes one, and only that level is asked about),
   the tool strip with Erase and one size for the brush and the eraser, the layer list, and grid, frames and names over the tiles
   (`map_marks.rs`). `layers.rs` says whether a layer may be changed; every tool, key, drop and the Inspector ask it. Saving, F5
   and export are tested with hidden and locked layers. `names.rs` is the one guess of a tile's palette entry. Fixed: R214.
 - **Part 3, decided without asking:** other layers are not dimmed any more, because the pictures show them bright; hide or
   lock them instead. The right button now erases for as long as it is held, at every size. No ASCII/Sprites switch until 2-1.
+- **Still different from 10:** the map keeps the game's own letters and cell size until 2-1. Select comes first on the strip, Exits and Spawns are
+  two groups, and the Palette has its List and Pictures line, all as in 01.
 - **Part 4, done:** the Hierarchy lists every object (`hierarchy.rs`; the rule is `TileRecord::is_static`, as in the game), and
   the Palette has groups, List and Pictures. Both use the kit's new `tree`. `group` is an optional field of the palette file, typed in
   the tile editor and written only when set. The RPG and tactics palettes have groups, and the RPG one has the Elder and the Shopkeeper.
@@ -70,18 +71,36 @@ When this file passes 20 entries, move the oldest into
   Select: on an object, a spawn or the ground. With a drawing tool the right button erases, as before. Closing a menu keeps the tool that was in use.
   Edit > Editor Settings is a page with the "Look" box at its place in picture 18 (`settings_page.rs`); the Theme menu is gone.
   Fixed: R81 and R83, which were for 5-6.
-- **Part 6, still different from 09 and 18:** Rename, Show In Folder and Where Is It Used are left out until their steps. The swatches
+- **Still not in the menus of 09,** until their steps. File: New Event, Import Sound, Back Up Project. Edit: History, Find Anything, Find In
+  Files. Level: Level Settings, Add Exit, Add Area, Backgrounds (Rename, Resize and Collision Layers stay there until 2-8). View: Watch, Events,
+  Move ranges, Sprites and ASCII. Tools: Autotile, Test Online, Check Project. Help: all but Script Functions and Shortcuts. Right-click: Edit
+  Events, Save As Enemy, Add Object, Rename, Show In Folder, Where Is It Used.
+- **Part 6, still different from 18:** the swatches
   have no blue, because the theme has none, and the sizes have 1.5x.
 - **Part 7, done:** what was left of the old drawing and clicking for these panels is gone, and comments that spoke of it are rewritten.
   The old look is left only in the dialogs, the script editor's inside, the node graph (1-17) and the start screen (1-18).
 - **Part 8, done:** tutorials, theming guide and checklist have the new keys and menu names; the checklist has "Step 1-16" lines in
   sections 4 to 9. The tutorials' pictures of the editor wait for 1-17 (R193). Fixed on the way: Enter pressed together with the last
   letters in Open Level opened the wrong level.
-- **Checked:** 1056 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. On Windows, by screenshot at
-  1440 by 900, on copies: beside pictures 01, 09, 10, 18 and 30. An idle editor uses about 1.5% of one processor core. **Linux was not tested.**
+- **Fixed after Pichu's review,** each with a test that failed first (`editor_selection.rs`):
+  - R220: with Select, Del erased what was under the mouse when the player, the ground or nothing was selected. Now it changes nothing and says
+    why. While copying or pasting an area it does not erase either; only drawing tools do.
+  - R221: Edit > Delete on the Script page deleted a spawn nobody saw. `can_do` is the one rule for grey lines. Copy, Cut, Paste, Duplicate,
+    Delete and the whole Level menu need the map. Undo and Redo were wrong too in Editor Settings, where they changed the level behind it.
+  - R222: a copied spawn was called `gate Copy` every time and could stand in a wall or outside the level. Now it is `gate 2`, `gate 3`, in the
+    nearest cell without a wall, an object, an exit or another spawn, and it is selected. An object in the last corner can be copied now too.
+- **Checked:** 1066 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. On Windows, by screenshot at
+  1440 by 900, on copies: beside pictures 01, 09, 10, 18 and 30, and Ctrl+D twice. An idle editor uses about 1.5% of one processor core.
+  Linux passed at 9eca37c (1057 tests, Rust 1.97). **The fixes after it were not tested there.**
 - **Try by hand:** the "Step 1-16" lines of the checklist, sections 4 to 9.
-- **Next chat should know:** what a menu, tab, button or key asks for goes through `ToolbarAction` and `run_action`; add new ones there and
-  in `shortcuts.rs`. Panels answer while they are drawn. In a test, what was asked for is done one frame after the click.
+- **Not done:** Tools and View are not grey on the Script page. Choosing a tool there goes to the map, as before; it changes nothing in the level.
+- **1-17 should know:**
+  - What a menu, tab, button or key asks for goes through `ToolbarAction` and `run_action`. Add new ones there, in `shortcuts.rs`, and in `can_do`
+    if they need the map. A page that gets the menus is without the map unless `is_on_map` names its mode.
+  - Panels answer while they are drawn, and what was asked for is done one step later. In a test, that is one frame after the click.
+  - Still drawn the old way: the dialogs and text boxes, the inside of the script editor, and the whole Graph screen, which has no menus yet.
+  - The Palette's `[ + Tile ]` and `[ Edit ]` wait for the new tile editor. R193, R203, R213 and R216 are for 1-17, and the
+    tutorials' pictures are taken again there.
 - **Old tests that needed more than another key or row:** in `panel/tests.rs` five numbers, because the bars are 20 units
   lower now (68 and 862, as in the picture); `the_theme_menu_lists_one_entry_per_available_theme`, because the line between two groups is no
   entry of its own any more; `r88_…`, because the status bar shows whole cells. `click_menu_item` runs one more frame. Part 3: none. Part 4: only

@@ -229,6 +229,12 @@ editor's is checked in §8.)*
       it on the map. Find, fold, and the arrow keys
 - [ ] Step 1-16: right-click a panel's title, a level's tab, a file, a line of the Hierarchy, and with
       Select an object, a spawn and the ground. Try each line, also close to the edge of the window
+- [ ] Step 1-16: Edit > Duplicate and Ctrl+D copy what is selected, an object or a spawn, and select the copy.
+      Twice in a row makes two. With the player, the ground or nothing selected the line is grey
+- [ ] Step 1-16: with Select, Del deletes only what is selected, and says why when it does nothing. With a
+      drawing tool and nothing selected it erases under the mouse
+- [ ] Step 1-16: on the Script page and in Editor Settings, the lines of Edit and Level that are about the map
+      are grey. Undo and Redo on the Script page are for the script
 - [ ] Step 1-16: Help > Script Functions opens the reference in the browser, also without the docs folder
 - [ ] Step 1-16: File > Open Level (Ctrl+O): type a part of a name, Enter. One Escape closes it
 - [ ] Edit > Editor Settings: a theme and each size take effect at once and are there after a restart.

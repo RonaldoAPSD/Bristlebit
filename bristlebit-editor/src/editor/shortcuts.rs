@@ -120,6 +120,7 @@ pub static SHORTCUTS: &[Shortcut] = &[
     row(Group::Edit, EnterCopy, "Copy Area", &[key(Key::C)]),
     row(Group::Edit, EnterCut, "Cut Area", &[key(Key::X)]),
     row(Group::Edit, EnterPaste, "Paste", &[key(Key::V)]),
+    row(Group::Edit, Duplicate, "Duplicate", &[ctrl(Key::D)]),
     row(Group::Edit, Delete, "Delete", &[key(Key::Delete)]),
     row(Group::Edit, EditTag, "Tag...", &[key(Key::I)]),
     row(Group::Edit, AttachScript, "Script...", &[key(Key::T)]),

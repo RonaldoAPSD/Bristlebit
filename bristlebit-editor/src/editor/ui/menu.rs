@@ -41,9 +41,10 @@ impl MenuLine {
         }
     }
 
-    /// The line as the kit shows it.
-    pub fn item(&self, now: &MenuState) -> Item {
-        let item = Item::new(&*self.label).key(&self.key).off_if(!now.allows(&self.action));
+    /// The line as the kit shows it: grey when it would do nothing now
+    /// (`EditorState::can_do`).
+    pub fn item(&self, now: &MenuState, works: bool) -> Item {
+        let item = Item::new(&*self.label).key(&self.key).off_if(!works);
         let item = match now.mark(&self.action) {
             Some(mark) => item.mark(mark),
             None => item,
@@ -81,7 +82,7 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuLine> {
         ],
         Edit => vec![
             all(vec![Undo, Redo]),
-            all(vec![EnterCopy, EnterCut, EnterPaste, Delete]),
+            all(vec![EnterCopy, EnterCut, EnterPaste, Duplicate, Delete]),
             all(vec![EditorSettings]),
         ],
         // Rename, Resize and Collision Layers go to Level Settings with 2-8.
@@ -125,17 +126,6 @@ impl MenuState {
             TogglePhysics => Mark::Tick(self.show_physics),
             _ => return None,
         })
-    }
-
-    /// Whether it would do anything now.
-    fn allows(&self, action: &ToolbarAction) -> bool {
-        match action {
-            Undo => self.can_undo,
-            Redo => self.can_redo,
-            EnterPaste => self.clipboard_full,
-            Delete => self.something_selected,
-            _ => true,
-        }
     }
 }
 
