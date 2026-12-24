@@ -417,7 +417,7 @@ fn a_node_being_dragged_is_not_lost() {
 
 #[test]
 fn a_value_being_typed_is_not_lost() {
-    for way in ["save", "F5", "Escape", "the Script tab", "a node", "closing", "Hierarchy"] {
+    for way in ["save", "F5", "the Script tab", "a node", "closing", "Hierarchy"] {
         let (mut h, path) = open(&format!("typed_{}", way.len()));
         type_value(&mut h, "typed");
         assert_eq!(value(&h, 2), "under it", "not before it is entered");
@@ -435,10 +435,6 @@ fn a_value_being_typed_is_not_lost() {
                 h.key(Key::F5);
                 assert!(matches!(h.state.take_transition(), Some(Transition::ToPlay(_))));
             }
-            "Escape" => {
-                h.key(Key::Escape);
-                assert_eq!(h.state.page(), PageId::Graph, "it only left the field");
-            }
             "the Script tab" => click_page(&mut h, Page::Script),
             "a node" => click_node(&mut h, 0),
             "closing" => assert!(!h.state.close_requested(), "it asks to save"),
@@ -451,6 +447,29 @@ fn a_value_being_typed_is_not_lost() {
         }
         assert_eq!(h.state.undo_len(), 1, "{way}");
     }
+}
+
+/// As in every other field of the editor: Escape gives up what was typed.
+#[test]
+fn escape_gives_up_a_value_and_the_node_keeps_the_old_one() {
+    let (mut h, path) = open("typed_escape");
+    let before = std::fs::read_to_string(&path).unwrap();
+    type_value(&mut h, "typed");
+    h.key(Key::Escape);
+    h.frame();
+    assert_eq!(h.state.page(), PageId::Graph, "it only left the field");
+    assert_eq!(value(&h, 2), "under it");
+    // Nothing of it is left to be entered later, by a save or on another page.
+    h.ctrl(Key::S);
+    click_page(&mut h, Page::Script);
+    click_page(&mut h, Page::Graph);
+    assert_eq!(value(&h, 2), "under it");
+    assert_eq!(h.state.undo_len(), 0, "there is nothing to undo");
+    let same = |text: &str| text.contains("under it") && !text.contains("typed");
+    assert!(same(&before) && same(&std::fs::read_to_string(&path).unwrap()));
+    // The next Escape leaves the page.
+    h.key(Key::Escape);
+    assert_eq!(h.state.page(), PageId::Map);
 }
 
 // ── A graph that is gone ─────────────────────────────────────────────────────

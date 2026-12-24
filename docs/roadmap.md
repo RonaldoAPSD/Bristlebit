@@ -242,3 +242,5 @@ Not part of any step. Promote an idea to a step or delete it.
 - Dropping image files from the desktop into the editor.
 - Skipping collision checks between two objects that never move.
 - `Back and forth` for animation clips (picture 12): play to the last frame and back again.
+- Panels and buttons with edges from the picture of a theme. The files can have them (`slices`), but since 1-17
+  nothing draws them. Pichu wants to come back to it; 5-11, which has the themes, is a good place.

@@ -114,8 +114,8 @@ When this file passes 20 entries, move the oldest into
   the bars, the panels and the size of the rest. It belongs to one tile in one level (`GraphAt`). A click only selects a node; its value is typed in the Inspector and
   starts with what it has. Wires are dragged, or clicked at both ends as before. A click in the list Nodes, a right click or Space adds a node.
   Undo and Redo take only steps that changed this graph and nothing else; for any other they change nothing and say so, the step that made the graph included.
-  When the tile or its graph is gone, the page goes to the map and says why, also in the Console. Save, F5, Escape, another page and closing the window all keep a node
-  that is being dragged and a value that is being typed: Escape enters the value here. Fixed: R79 and R177.
+  When the tile or its graph is gone, the page goes to the map and says why, also in the Console. Save, F5, another page and closing the window all keep a node
+  that is being dragged and a value that is being typed. Escape keeps the node where it was dragged to, and gives up the value (Pichu, after the step was closed; it entered it first). Fixed: R79 and R177.
 - **Old graphs:** no node had to move. A node in the file has its place in cells, as before. A cell is 10 by 24 units on the page now, and a new node always fits where the old one was: narrower
   than 20 cells, and never higher. `a_node_fits_where_the_old_one_was` checks it for every kind. The view starts at the upper left node, which can be left of nothing.
 - **Part 7b, still different from 03:** no parts that fold, `As events`, `As script`, outputs and help (5-4), Watch (5-10), counts like `3 ev` (3-5) and no small map (5-4, decided by Pichu). The nodes are
@@ -132,7 +132,7 @@ When this file passes 20 entries, move the oldest into
 - **Found, not fixed:** R224 and R225.
 - **"Done when", gone through on 2026-12-24 after part 8:** 03, 07, 11, 12, 13, 14 and 19, each looked at again at 1440 by 900 beside its picture. Those of parts 2 to 6 are as they were.
   Each matches but for the differences listed above. Nothing in the editor is drawn the old way but the start screen, which is 1-18.
-- **Checked, on Windows:** 1166 tests passed, 0 failed, 1 ignored (12 fewer than 7b, which only tested deleted functions, and 2 new); `check.ps1`; replay three times; no clippy warnings that were not there at 0a751ab.
+- **Checked, on Windows:** 1167 tests passed, 0 failed, 1 ignored (12 fewer than 7b, which only tested deleted functions, and 3 new); `check.ps1`; replay three times; no clippy warnings that were not there at 0a751ab.
 - **Linux** passed at 0a751ab (1135 tests, 1 ignored, Rust 1.97), which is part 6. Nothing after it was tested there: not 7a, 7b and 8.
 - **Not done:** nothing of 1-17.
 - **Try by hand,** all of 1-17 in one list. The checklist has the same with more detail ("Step 1-17", sections 6 to 10):
@@ -146,7 +146,7 @@ When this file passes 20 entries, move the oldest into
      take the name of a used picture away and look at the clip.
   7. Script: three scripts open, each with its own cursor, place and undo. Close one with changes. Type a mistake: the functions at the left stay. The help on `get_path`, on a function
      of your own and on a word in a comment. Find something far down. Scripts of a folder that is folded.
-  8. Graph: make a counter (On Update, Get Variable + 1, Set Variable, Draw HUD) and play it. Drag a node and press Ctrl+S, F5 or Escape with the button down. Paint a tile, come back and
+  8. Graph: make a counter (On Update, Get Variable + 1, Set Variable, Draw HUD) and play it. Drag a node and press Ctrl+S, F5 or Escape with the button down. Type a value and press Escape: the old one stays. Paint a tile, come back and
      press Ctrl+Z: it says why nothing happens. Take the tile out of the file with another program and press Ctrl+S. An older graph of yours, if there is one.
   9. All of it once at 3x in Editor Settings, and once in a small window.
   10. Drag a clip and a picture from Files to the map and to the palette: what follows the mouse is readable and never over the place to drop it.

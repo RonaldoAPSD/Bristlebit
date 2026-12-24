@@ -287,8 +287,8 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
       without a `*`
 - [ ] Step 1-17: Ctrl+Z and Ctrl+Y there. Paint a tile, go back to the graph, Ctrl+Z: nothing changes, and it
       says why (R177)
-- [ ] Step 1-17: drag a node, and with the button still down press Ctrl+S, F5 or Escape. The same while typing a
-      value. Nothing is lost
+- [ ] Step 1-17: drag a node, and with the button still down press Ctrl+S, F5 or Escape: it stays where it
+      is. While typing a value, Ctrl+S and F5 enter it, and Escape gives it up: the node keeps the old one
 - [ ] Step 1-17: with a graph open, take its tile out of the level in another program and press Ctrl+S here: the map,
       and the reason
 - [ ] Step 1-17: the graph at 1x, 2x and 3x in Edit > Editor Settings (R79)
