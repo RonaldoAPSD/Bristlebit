@@ -12,15 +12,16 @@
 //
 // `Simulation::tick` does both, for a game with everyone at one computer.
 //
-// Keys, the mouse and the screen are not in here, because they mean nothing
-// on another computer. An aimed shot is a command with the target in it.
+// The keyboard and mouse go along as well (step 1-10). A script may read them
+// outside `on_input`, in `on_update` or in a scene, and then every computer has
+// to give it the same answer (R182). What the screen shows does not go along.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::command::Command;
-use crate::ui::{MenuKeys, UiOp};
+use crate::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
+use crate::ui::{MenuKeys, Players, UiOp};
 use crate::world::EntityId;
 
 /// How many players a game can have: they are numbered 0 to 7.
@@ -43,4 +44,27 @@ pub struct PlayerOrders {
     /// The actor whose `on_input` stopped with an error. An error stops a
     /// script for good, so every computer has to stop it.
     pub failed: Option<EntityId>,
+    /// What is pressed at this player's computer. Players who share a computer
+    /// share this too: it goes with the lowest-numbered of them.
+    #[serde(default)]
+    pub devices: Option<Devices>,
+}
+
+impl PlayerOrders {
+    /// Whether the player did something in this tick, other than sitting at a
+    /// computer where keys can be pressed.
+    pub fn is_idle(&self) -> bool {
+        *self == PlayerOrders { devices: self.devices.clone(), ..Default::default() }
+    }
+}
+
+/// The keyboard, mouse and gamepads of one computer during one tick, without
+/// the keys that an open menu took.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Devices {
+    /// Who sits there.
+    pub players: Players,
+    pub keys: InputSnapshot,
+    pub mouse: MouseSnapshot,
+    pub gamepad: GamepadSnapshot,
 }

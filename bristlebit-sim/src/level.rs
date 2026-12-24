@@ -424,7 +424,9 @@ impl TileRecord {
 /// check would have refused anyway.
 /// Version 8 is step 1-4: `TileRecord::graph` is saved. An older engine would
 /// open the level, then drop every graph the first time it was saved.
-pub const LEVEL_FORMAT_VERSION: u32 = 8;
+/// Version 9 is step 1-10: the graph nodes Add to Global and Add to Persistent,
+/// which an older engine does not know.
+pub const LEVEL_FORMAT_VERSION: u32 = 9;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LevelData {

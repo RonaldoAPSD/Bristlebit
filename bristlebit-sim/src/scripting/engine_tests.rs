@@ -70,9 +70,7 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -96,7 +94,7 @@ fn a_script_that_errors_is_disabled_and_stops_being_called() {
 
     run_scripts_once(&mut engine, &mut state, &mut log);
     assert!(
-        engine.is_script_stopped(&state, &path),
+        engine.is_stopped(&state, entity, &path),
         "a script that throws must be disabled after its first error"
     );
     let errors_after_first_call = log.iter().filter(|e| e.level == LogLevel::Error).count();
@@ -115,12 +113,12 @@ fn a_script_that_errors_is_disabled_and_stops_being_called() {
     // Saved again as it was, it gets another chance (and fails once more, but
     // that is not run here).
     engine.reload(&path, source, &mut state, &mut log);
-    assert!(!engine.is_script_stopped(&state, &path), "saving the file again is a new try");
+    assert!(!engine.is_stopped(&state, entity, &path), "saving the file again is a new try");
 
     engine.reload(&path, "fn on_update(id, ctx) {}\n", &mut state, &mut log);
     run_scripts_once(&mut engine, &mut state, &mut log);
     assert!(
-        !engine.is_script_stopped(&state, &path),
+        !engine.is_stopped(&state, entity, &path),
         "a fixed script must re-enable itself once it hot-reloads successfully"
     );
     let errors_after_fix = log.iter().filter(|e| e.level == LogLevel::Error).count();
@@ -464,9 +462,7 @@ fn clip_finished_reports_true_for_entities_whose_animator_just_finished_this_tic
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -513,9 +509,7 @@ fn run_source_reporting_is_animating(
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -582,9 +576,7 @@ fn get_spawn_point_resolves_through_the_snapshots_extra_spawns() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &spawns,
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),

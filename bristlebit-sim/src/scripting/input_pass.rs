@@ -17,6 +17,7 @@
 // A scene's `on_input` is not one of these: scenes belong to the whole game,
 // and run in `run_scene_pass`.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use crate::command::Command;
@@ -29,6 +30,7 @@ use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
 use super::state::{PassArgs, ScriptState, WorldSnapshot};
 use super::types::*;
+use super::writes::{MapOp, StackOp, Write};
 
 /// What one player's `on_input` came to.
 #[derive(Default)]
@@ -66,28 +68,15 @@ impl ScriptEngine {
 
         // A script that fails is stopped by the tick, on every computer
         // alike, and not here.
-        let was_running = !self.is_script_stopped(state, &path);
-        let stopped_before = state.stopped_scripts.get(&path).copied();
         let entity_ctx = ctx.with_entity(actor as i64);
         let args = (actor as i64, entity_ctx);
-        self.call_lifecycle_fn(state, &path, "on_input", "on_input", args, log);
-        let failed = was_running && self.is_script_stopped(state, &path);
-        if failed {
-            match stopped_before {
-                Some(print) => state.stopped_scripts.insert(path.clone(), print),
-                None => state.stopped_scripts.remove(&path),
-            };
-        }
+        let failed = self.call(state, actor, &path, "on_input", "on_input", args, log).is_err();
 
-        let mut pass = ctx.inner.borrow_mut();
-        // Everything the pass was lent goes back, unchanged.
-        state.globals = std::mem::take(&mut pass.globals);
-        state.clips = std::mem::take(&mut pass.clips);
-        state.persistent = std::mem::take(&mut pass.persistent);
-        state.timers = std::mem::take(&mut pass.timers);
-
-        for call in refused_calls(&pass, &state.random) {
-            if self.refusals_logged.insert((path.clone(), call)) {
+        let mut guard = ctx.inner.borrow_mut();
+        let pass = &mut *guard;
+        pass.give_back(state);
+        for call in refused_calls(pass, &state.random) {
+            if self.say_once(&path, call) {
                 log.push(LogEntry::warn(format!(
                     "on_input '{path}': {call} does nothing in on_input. Send a command with \
                      submit() instead, and do this in on_turn or on_update, where \
@@ -95,26 +84,17 @@ impl ScriptEngine {
                 )));
             }
         }
-        for text in std::mem::take(&mut pass.players.warnings) {
-            log.push(LogEntry::warn(text));
-        }
-        for text in std::mem::take(&mut pass.pending_logs) {
-            log.push(LogEntry::info(text));
-        }
-        if pass.clear_hud {
-            self.pending_hud_draws.clear();
-        }
-        self.pending_hud_draws.append(&mut pass.pending_hud_draws);
-        self.pending_sounds.append(&mut pass.pending_sounds);
-        self.pending_spatial_sounds.append(&mut pass.pending_spatial_sounds);
-        if pass.pending_music.is_some() {
-            self.pending_music = pass.pending_music.take();
-        }
-        self.stop_music |= pass.stop_music;
+        // Said already, just above: here the value is not stored either way.
+        pass.warn_once.clear();
+        self.show_and_play(pass, log);
+        let ui_ops = std::mem::take(&mut pass.stack_ops).into_iter().filter_map(|op| match op {
+            StackOp::Ui(op) => Some(op),
+            StackOp::Scene(_) => None,
+        });
 
         InputPass {
             commands: std::mem::take(&mut pass.pending_commands),
-            ui_ops: std::mem::take(&mut pass.ui.ops),
+            ui_ops: ui_ops.collect(),
             failed,
             camera: std::mem::take(&mut pass.pending_camera),
             shake_state: pass.pending_shake.take(),
@@ -126,58 +106,28 @@ impl ScriptEngine {
 
 /// The calls this `on_input` made that would have changed the game, by the
 /// name a script author knows them by.
-fn refused_calls(pass: &ScriptState, random_before: &RandomStream) -> Vec<&'static str> {
-    let made = [
-        ("set_var() or another _var call", !pass.pending_vars.is_empty()),
+fn refused_calls(pass: &ScriptState, random_before: &RandomStream) -> BTreeSet<&'static str> {
+    let changes = pass.writes.iter().map(Write::call);
+    let maps = pass.map_ops.iter().map(|op| match op {
+        MapOp::Tile(_) => "a tile call",
+        MapOp::Fov(_) => "a field-of-view call",
+    });
+    let scenes = pass.stack_ops.iter().any(|op| matches!(op, StackOp::Scene(_)));
+    let others = [
         ("set_global() or another _global call", !pass.pending_globals.is_empty()),
         (
             "set_persistent() or another _persistent call",
             !pass.pending_persistent.is_empty() || pass.pending_persistent_clear_all,
         ),
         ("a random_ call", pass.random != *random_before),
-        ("a timer call", !pass.pending_timers.is_empty()),
-        ("set_velocity()", !pass.pending_velocities.is_empty()),
-        ("set_position()", !pass.pending_positions.is_empty()),
-        ("set_parent()", !pass.pending_parents.is_empty()),
-        ("spawn_entity()", !pass.spawn_queue.is_empty()),
-        ("despawn()", !pass.despawn_queue.is_empty()),
         ("load_level()", pass.pending_level.is_some()),
         ("save_game()", pass.pending_save.is_some()),
         ("load_game()", pass.pending_load.is_some()),
         ("save_data()", !pass.pending_data_saves.is_empty()),
-        ("push_scene() or pop_scene()", !pass.scene.ops.is_empty()),
-        ("set_script()", !pass.pending_set_script.is_empty()),
-        ("set_tag()", !pass.pending_tags.is_empty()),
-        ("set_glyph()", !pass.pending_glyphs.is_empty()),
-        ("set_tint()", !pass.pending_colors.is_empty()),
-        ("set_texture()", !pass.pending_textures.is_empty()),
-        ("set_visible()", !pass.pending_visibility.is_empty()),
-        ("set_layer_order()", !pass.pending_z_order.is_empty()),
-        ("a sprite call", !pass.sprite_ops.is_empty()),
-        ("a tile call", !pass.tile_ops.is_empty()),
-        ("a field-of-view call", !pass.fov_ops.is_empty()),
-        (
-            "an animation clip call",
-            !(pass.pending_clip_defs.is_empty()
-                && pass.pending_play_clip.is_empty()
-                && pass.pending_stop_clip.is_empty()
-                && pass.pending_clip_speed.is_empty()
-                && pass.pending_set_frame.is_empty()),
-        ),
-        ("an animate_ call", !pass.pending_animations.is_empty()),
-        (
-            "a set_collider_ call",
-            !(pass.pending_collider_size.is_empty()
-                && pass.pending_collider_solid.is_empty()
-                && pass.pending_collider_layer.is_empty()
-                && pass.pending_collider_locked.is_empty()
-                && pass.pending_collider_mask.is_empty()),
-        ),
-        ("make_actor()", !pass.pending_actors.is_empty()),
-        ("set_controller()", !pass.players.pending.is_empty()),
-        ("set_speed()", !pass.pending_speed.is_empty()),
+        ("push_scene() or pop_scene()", scenes),
         ("act()", pass.pending_act_cost.is_some()),
         ("hold_turn()", pass.players.hold_turn),
     ];
-    made.into_iter().filter(|(_, was_made)| *was_made).map(|(name, _)| name).collect()
+    let others = others.into_iter().filter(|(_, made)| *made).map(|(name, _)| name);
+    changes.chain(maps).chain(others).collect()
 }

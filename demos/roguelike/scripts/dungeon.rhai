@@ -27,6 +27,8 @@
 // floors 1, 10 and 20 of a seed directly). Tiles are placed with the tile
 // API (`tile_def`/`tile_fill`), not as entities: a floor is 3,440 cells.
 
+import "scripts/common.rhai" as common;
+
 fn map_w() { 80 }
 fn map_h() { 43 }
 fn last_depth() { 20 }
@@ -281,17 +283,12 @@ fn draw_stats(ctx, row) {
     let need = 100 + level * 150;
     ctx.draw_hud(1, row + 1, "Level " + level + "  XP " + ctx.get_persistent("xp").to_int() + "/" + need, "#e0d080", "#0c0c14");
     ctx.draw_hud(1, row + 2, "Depth " + ctx.get_persistent("depth").to_int(), "#a0c0ff", "#0c0c14");
-    let weapon = gear(ctx, "weapon");
-    let armour = gear(ctx, "armour");
+    let weapon = common::gear(ctx, "weapon");
+    let armour = common::gear(ctx, "armour");
     let power = ctx.get_persistent("power") + weapon.bonus;
     let defense = ctx.get_persistent("defense") + armour.bonus;
     ctx.draw_hud(1, row + 3, "Power " + power.to_int() + "  Defense " + defense.to_int(), "#c0c0c0", "#0c0c14");
     ctx.draw_hud(1, row + 4, weapon.name + ", " + armour.name, "#808898", "#0c0c14");
-}
-
-/// An equipment slot, or bare hands for a run that has none yet.
-fn gear(ctx, slot) {
-    if ctx.has_persistent(slot) { ctx.get_persistent(slot) } else { #{ kind: "none", name: "nothing", bonus: 0 } }
 }
 
 /// The newest messages, wrapped to the panel's width, newest at the

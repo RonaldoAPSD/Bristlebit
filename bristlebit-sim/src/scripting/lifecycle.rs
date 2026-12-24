@@ -7,6 +7,7 @@
 // about either method changed, only location.
 
 use crate::state::SimState;
+use crate::world::EntityId;
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
@@ -39,6 +40,7 @@ impl ScriptEngine {
             let entity_ctx = ctx.with_entity(*entity_id);
             self.call_lifecycle_fn(
                 state,
+                *entity_id as EntityId,
                 path,
                 "on_start",
                 "on_start",
@@ -78,6 +80,7 @@ impl ScriptEngine {
             let entity_ctx = ctx.with_entity(*entity_id);
             self.call_lifecycle_fn(
                 state,
+                *entity_id as EntityId,
                 path,
                 "on_load",
                 "on_load",

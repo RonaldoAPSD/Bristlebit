@@ -22,7 +22,6 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use crate::components::{Actor, Collider, Script, Sprite, Tag, Transform};
 use crate::level::LevelData;
 use crate::math::Vec2;
@@ -342,9 +341,7 @@ fn start_args(
     PassArgs {
         delta_time: 0.0,
         elapsed,
-        input: InputSnapshot::default(),
-        mouse: MouseSnapshot::default(),
-        gamepad: GamepadSnapshot::default(),
+        devices: Default::default(),
         spawns: &level.spawns,
         camera_pos,
         commands: BTreeMap::new(),

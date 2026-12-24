@@ -158,8 +158,10 @@ pub fn apply_param_edit(kind: &mut NodeKind, buf: &str) {
 
         NodeKind::GetGlobal { name } => *name = buf.to_string(),
         NodeKind::SetGlobal { name } => *name = buf.to_string(),
+        NodeKind::AddGlobal { name } => *name = buf.to_string(),
         NodeKind::GetPersistent { name } => *name = buf.to_string(),
         NodeKind::SetPersistent { name } => *name = buf.to_string(),
+        NodeKind::AddPersistent { name } => *name = buf.to_string(),
         NodeKind::StartTimer { name } => *name = buf.to_string(),
         NodeKind::TimerDone { name } => *name = buf.to_string(),
         NodeKind::CancelTimer { name } => *name = buf.to_string(),
@@ -194,8 +196,10 @@ pub fn param_default_for(kind: &NodeKind) -> String {
 
         NodeKind::GetGlobal { name } => name.clone(),
         NodeKind::SetGlobal { name } => name.clone(),
+        NodeKind::AddGlobal { name } => name.clone(),
         NodeKind::GetPersistent { name } => name.clone(),
         NodeKind::SetPersistent { name } => name.clone(),
+        NodeKind::AddPersistent { name } => name.clone(),
         NodeKind::StartTimer { name } => name.clone(),
         NodeKind::TimerDone { name } => name.clone(),
         NodeKind::CancelTimer { name } => name.clone(),

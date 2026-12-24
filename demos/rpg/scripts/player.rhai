@@ -2,25 +2,14 @@
 // walking one tile at a time, facing, talking to whoever is in front, and
 // meeting monsters in tall grass.
 //
-// The party, gold and potions live in PERSISTENT state (they survive level
-// changes and save files); `new_game` below seeds them when a level is
-// started directly from the editor (F5) rather than from the title screen —
-// the same seeding `title.rhai` does. Rhai here has no modules (master plan
-// decision 7.4), so the two copies are kept identical by hand.
+// The party, gold and potions are persistent: they stay when the level changes
+// and go into saved games. New Game on the title screen sets them up; a level
+// started straight from the editor (F5) does it here (`party.rhai`).
+
+import "scripts/party.rhai" as party;
 
 fn step_time() { 0.14 }        // seconds per tile while an arrow is held
 fn encounter_odds() { 7 }      // 1 in this many steps on tall grass
-
-fn new_game(ctx) {
-    ctx.set_persistent("party", [
-        #{ name: "Ash", hp: 24, max: 24, atk: 5, def: 1, mag: 0 },
-        #{ name: "Lyra", hp: 16, max: 16, atk: 2, def: 0, mag: 6 },
-    ]);
-    ctx.set_persistent("gold", 20);
-    ctx.set_persistent("potions", 2);
-    ctx.set_persistent("quest", "");
-    ctx.set_persistent("boss_done", false);
-}
 
 fn on_start(id, ctx) {
     ctx.play_project_clip(id, "hero_walk");
@@ -30,7 +19,7 @@ fn on_start(id, ctx) {
     ctx.set_var(id, "fy", 1);
     ctx.set_var(id, "wait", 0.0);
     if !ctx.has_persistent("party") {
-        new_game(ctx);
+        party::new_game(ctx);
     }
 }
 

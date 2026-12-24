@@ -32,7 +32,6 @@ pub const DIALOGUE_MARGIN_COLS: usize = 4;
 #[derive(Default)]
 pub struct UiCtx {
     pub(super) view: Rc<UiModel>,
-    pub(super) ops: Vec<UiOp>,
     pub(super) next_id: i64,
     /// Set in `on_input`: the one player whose widgets it may touch.
     pub(super) only: Option<u8>,
@@ -46,12 +45,7 @@ impl ScriptEngine {
     }
 
     pub(super) fn ui_ctx(&self) -> UiCtx {
-        UiCtx {
-            view: self.ui_view.clone(),
-            ops: Vec::new(),
-            next_id: self.ui_view.next_id,
-            only: None,
-        }
+        UiCtx { view: self.ui_view.clone(), next_id: self.ui_view.next_id, only: None }
     }
 }
 
@@ -116,7 +110,7 @@ impl ScriptCtx {
             player,
         };
         let id = self.next_ui_id();
-        self.inner.borrow_mut().ui.ops.push(UiOp::OpenMenu(id, menu));
+        self.inner.borrow_mut().push_ui(UiOp::OpenMenu(id, menu));
         id
     }
 
@@ -133,7 +127,7 @@ impl ScriptCtx {
 
     /// Close (or forget) a menu.
     pub fn menu_close(&mut self, id: i64) {
-        self.inner.borrow_mut().ui.ops.push(UiOp::CloseMenu(id));
+        self.inner.borrow_mut().push_ui(UiOp::CloseMenu(id));
     }
 
     /// Show `text` in the dialogue box under `speaker` (may be `""`);
@@ -165,7 +159,7 @@ impl ScriptCtx {
         let owner = self.entity_id;
         let pages = paginate(&text, width);
         let dialogue = Dialogue { id, speaker, pages, text, page: 0, done: false, owner, player };
-        self.inner.borrow_mut().ui.ops.push(UiOp::OpenDialogue(dialogue));
+        self.inner.borrow_mut().push_ui(UiOp::OpenDialogue(dialogue));
         id
     }
 
@@ -174,7 +168,7 @@ impl ScriptCtx {
     pub fn dialogue_advance(&mut self) {
         let mut state = self.inner.borrow_mut();
         let whose = state.ui.only;
-        state.ui.ops.push(UiOp::AdvanceDialogue(whose));
+        state.push_ui(UiOp::AdvanceDialogue(whose));
     }
 
     /// True while a dialogue box is showing to anyone; in `on_input`, to the
@@ -203,7 +197,7 @@ impl ScriptCtx {
     pub fn close_dialogue(&mut self) {
         let mut state = self.inner.borrow_mut();
         let whose = state.ui.only;
-        state.ui.ops.push(UiOp::CloseDialogue(whose));
+        state.push_ui(UiOp::CloseDialogue(whose));
     }
 
     /// `text` word-wrapped to `width` characters — an array of lines.

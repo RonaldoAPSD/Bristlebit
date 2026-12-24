@@ -2,6 +2,7 @@
 
 use super::state::ScriptState;
 use super::types::*;
+use super::writes::Write;
 use crate::color::Color;
 use crate::command::Command;
 use rhai::{Array, Dynamic};
@@ -17,6 +18,20 @@ pub struct ScriptCtx {
 impl ScriptCtx {
     pub(super) fn new(state: ScriptState) -> Self {
         ScriptCtx { inner: Rc::new(RefCell::new(state)), entity_id: -1 }
+    }
+
+    /// Adds a change to the end of the pass's list (writes.rs).
+    pub(super) fn write(&self, write: Write) {
+        self.inner.borrow_mut().writes.push_back(write);
+    }
+
+    /// Whether a saved game can hold `value` (values.rs). If not, says so once.
+    pub(super) fn can_keep(&self, call: &str, name: &str, value: &Dynamic) -> bool {
+        let Some(kind) = super::values::cannot_keep(value) else { return true };
+        self.inner.borrow_mut().warn_once.push(format!(
+            "{call}(\"{name}\"): the value was not stored, because a saved game cannot hold {kind}"
+        ));
+        false
     }
 
     pub(super) fn with_entity(&self, id: i64) -> Self {
@@ -58,23 +73,23 @@ impl ScriptCtx {
         self.inner.borrow_mut().tags.get(&id).map(|t| t.to_string()).unwrap_or_default()
     }
     pub fn set_tag(&mut self, id: i64, tag: String) {
-        self.inner.borrow_mut().pending_tags.push((id, tag));
+        self.write(Write::Tag(id, tag));
     }
     pub fn has_tag(&mut self, id: i64, name: String) -> bool {
         self.inner.borrow_mut().tags.get(&id).map(|t| **t == name).unwrap_or(false)
     }
 
     /// Attaches (or replaces) `id`'s script (Step 7.5-5, docs/bristlebit-
-    /// master-plan.md §5.6). Deferred like every other setter — see
-    /// `pending_set_script`'s own doc comment (scripting/state.rs) for why
-    /// `on_start` doesn't run until the step *after* this one. Lets a
+    /// master-plan.md §5.6). Deferred like every other setter, and its
+    /// `on_start` runs at the beginning of the next step: this pass had
+    /// already decided which scripts it runs. Lets a
     /// script give an entity it just spawned its own `on_update`/
     /// `on_collide`, which `spawn_entity` alone never could — see
     /// `demos/shooter/scripts/director.rhai`'s pre-7.5-5 header comment for
     /// why that gap forced every enemy/bullet to be driven by hand from one
     /// script instead of scripts of their own.
     pub fn set_script(&mut self, id: i64, path: String) {
-        self.inner.borrow_mut().pending_set_script.push((id, path));
+        self.write(Write::Script(id, path));
     }
 
     pub fn get_glyph(&mut self, id: i64) -> String {
@@ -114,20 +129,6 @@ impl ScriptCtx {
             .into_iter()
             .map(Dynamic::from)
             .collect()
-    }
-
-    /// Kept registered for compatibility (Step 5e, docs/bristlebit-phase5-plan.md)
-    /// but no longer replay-safe: real key state is engine-side wall-clock
-    /// input, not part of a recorded command stream, so a script that reads
-    /// it outside `on_input` will diverge between a live run and a replay
-    /// of the same commands. `on_input` is the only place a script should
-    /// read raw input at all — everywhere else, read `command_action`/
-    /// `command_param` instead.
-    pub fn is_held(&mut self, key: String) -> bool {
-        self.inner.borrow_mut().input.is_held(&key)
-    }
-    pub fn just_pressed(&mut self, key: String) -> bool {
-        self.inner.borrow_mut().input.just_pressed(&key)
     }
 
     // ── Step 5e: the command boundary ─────────────────────────────────────────
@@ -227,7 +228,7 @@ impl ScriptCtx {
         self.inner.borrow_mut().actor_speeds.get(&id).copied().unwrap_or(0) as f64
     }
     pub fn set_speed(&mut self, id: i64, n: f64) {
-        self.inner.borrow_mut().pending_speed.push((id, n.max(0.0) as u32));
+        self.write(Write::Speed(id, n.max(0.0) as u32));
     }
     /// Step 9.5-3: make `id` (usually just spawned) an AI actor that takes
     /// turns at `speed` — its script's `on_turn` runs whenever the turn
@@ -237,7 +238,7 @@ impl ScriptCtx {
     /// already an actor (use `set_speed`) or doesn't exist.
     pub fn make_actor(&mut self, id: i64, speed: i64) {
         let speed = speed.clamp(1, u32::MAX as i64) as u32;
-        self.inner.borrow_mut().pending_actors.push((id, speed));
+        self.write(Write::MakeActor(id, speed));
     }
     pub fn make_actor_f(&mut self, id: i64, speed: f64) {
         self.make_actor(id, if speed.is_finite() { speed as i64 } else { 100 });
@@ -290,7 +291,7 @@ impl ScriptCtx {
     }
 
     pub fn set_velocity(&mut self, id: i64, vx: f64, vy: f64) {
-        self.inner.borrow_mut().pending_velocities.push((id, vx as f32, vy as f32));
+        self.write(Write::Velocity(id, vx as f32, vy as f32));
     }
     /// `i64` overload — same reasoning as `draw_hud_f` above.
     pub fn set_velocity_i(&mut self, id: i64, vx: i64, vy: i64) {
@@ -306,7 +307,7 @@ impl ScriptCtx {
         if !x.is_finite() || !y.is_finite() {
             return;
         }
-        self.inner.borrow_mut().pending_positions.push((id, x as f32, y as f32));
+        self.write(Write::Position(id, x as f32, y as f32));
     }
     /// `i64` overload — same reasoning as `draw_hud_f` above. An `i64` is
     /// always finite, so this never hits `set_position`'s own NaN guard.
@@ -315,7 +316,7 @@ impl ScriptCtx {
     }
     pub fn set_glyph(&mut self, id: i64, glyph_str: String) {
         if let Some(ch) = glyph_str.chars().next() {
-            self.inner.borrow_mut().pending_glyphs.push((id, ch));
+            self.write(Write::Glyph(id, ch));
         }
     }
     /// Step 3e: was `set_color`. Still takes color names (`"Red"`) or, since
@@ -344,17 +345,19 @@ impl ScriptCtx {
             s.log_bad_color_once(&bg);
         }
         if fg_ok && bg_ok {
-            s.pending_colors.push((id, fg, bg));
+            s.writes.push_back(Write::Tint(id, parse_color(&fg), parse_color(&bg)));
         }
     }
 
     pub fn set_texture(&mut self, id: i64, path: String) {
-        let p = if path.is_empty() { None } else { Some(path) };
-        self.inner.borrow_mut().pending_textures.push((id, p));
+        // Nothing to go back to: a sprite does not remember its character.
+        if !path.is_empty() {
+            self.write(Write::Texture(id, path));
+        }
     }
 
     pub fn despawn(&mut self, id: i64) {
-        self.inner.borrow_mut().despawn_queue.push(id);
+        self.write(Write::Despawn(id));
     }
 
     /// Spawn an entity with just a glyph, position, and tag. Appearance and
@@ -408,7 +411,7 @@ impl ScriptCtx {
         let mut s = self.inner.borrow_mut();
         let id = s.next_spawn_id;
         s.next_spawn_id += 1;
-        s.spawn_queue.push(SpawnRequest {
+        s.writes.push_back(Write::Spawn(Box::new(SpawnRequest {
             id,
             glyph,
             x: x as f32,
@@ -421,7 +424,7 @@ impl ScriptCtx {
             w: w as f32,
             h: h as f32,
             layer,
-        });
+        })));
         id as i64
     }
     /// `i64` overload — same reasoning as `draw_hud_f` above. `z` was
@@ -587,7 +590,10 @@ impl ScriptCtx {
         self.inner.borrow_mut().pending_music = Some(path);
     }
     pub fn stop_music(&mut self) {
-        self.inner.borrow_mut().stop_music = true;
+        let mut s = self.inner.borrow_mut();
+        // Not the music a script starts after this.
+        s.pending_music = None;
+        s.stop_music = true;
     }
 
     pub fn emit_particles(&mut self, x: f64, y: f64, glyph_str: String, fg: String) {

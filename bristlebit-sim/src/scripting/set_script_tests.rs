@@ -31,9 +31,7 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -118,8 +116,7 @@ fn set_script_attaches_this_pass_but_on_start_waits_for_the_next_one() {
     );
 }
 
-/// R10-style ghost-component guard (mirrored from `pending_tags`'s own,
-/// 7A-1): `set_script` on an entity nothing else spawned this pass must not
+/// R10-style ghost-component guard (7A-1, `exists` in writes.rs): `set_script` on an entity nothing else spawned this pass must not
 /// create a `Script` component out of nowhere.
 #[test]
 fn set_script_on_a_nonexistent_entity_is_a_no_op() {

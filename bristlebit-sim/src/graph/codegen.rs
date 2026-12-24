@@ -453,9 +453,19 @@ impl<'a> Gen<'a> {
                 let (key, name) = (mem_key("g", name), escape_rhai_string(name));
                 format!("mem[{key}] = {0}; ctx.set_global({name}, {0});", a[0])
             }
+            NodeKind::AddGlobal { name } => {
+                // Gives back the new total, for the nodes after this one.
+                let (key, name) = (mem_key("g", name), escape_rhai_string(name));
+                format!("mem[{key}] = ctx.add_global({name}, {});", a[0])
+            }
             NodeKind::SetPersistent { name } => {
                 let (key, name) = (mem_key("p", name), escape_rhai_string(name));
                 format!("mem[{key}] = {0}; ctx.set_persistent({name}, {0});", a[0])
+            }
+            NodeKind::AddPersistent { name } => {
+                // Gives back the new total, for the nodes after this one.
+                let (key, name) = (mem_key("p", name), escape_rhai_string(name));
+                format!("mem[{key}] = ctx.add_persistent({name}, {});", a[0])
             }
             NodeKind::SetCamera => format!("ctx.set_camera({}, {});", a[0], a[1]),
             NodeKind::ShakeCamera => format!("ctx.shake_camera({}, {});", a[0], a[1]),

@@ -236,8 +236,10 @@ Select** (or press **Q**), click the tile, and in the Inspector:
 - set **script** to `scripts/npc.rhai`.
 
 One script serves everyone: it reads the tile's tag to know who it is.
-Rhai scripts can't import each other here, so shared code lives in one
-file.
+(Two different scripts can share code too. `player.rhai` and `title.rhai`
+both start a new game, so the finished demo keeps that in
+`scripts/party.rhai`, and each of them begins with
+`import "scripts/party.rhai" as party;`.)
 
 **Starting a conversation (player side).** When Space is pressed, look at
 the tile the hero faces. If it's someone you can talk to, tell everyone

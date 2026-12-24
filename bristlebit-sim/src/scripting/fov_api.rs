@@ -3,10 +3,9 @@
 //
 // Step 9.5-2 (docs/bristlebit-master-plan.md §5.8.5). The algorithm and the
 // map it fills are `crate::fov`; this is the script surface. Writes queue
-// a `FovOp` and travel back in `ScriptUpdateResult::fov_ops`, applied by
-// `Simulation` (simulation/tiles.rs) AFTER the same pass's tile ops — so a
-// script that carves a floor and computes the view in one `on_start` gets
-// a view of the floor it just carved. Reads see the view as it was at the
+// a `FovOp` in one list with the tile calls (`MapOp`), carried out in order by
+// `Simulation` (simulation/tiles.rs). So a script that carves a floor and then
+// computes the view in one `on_start` gets a view of the floor it just carved. Reads see the view as it was at the
 // start of the pass, like every other read.
 //
 // Fog of war is opt-in: nothing happens until a script calls
@@ -49,7 +48,7 @@ impl ScriptCtx {
     /// tilemap cells) blocking sight. Turns fog of war on; call it again
     /// whenever the viewer moves.
     pub fn compute_fov(&mut self, x: i64, y: i64, radius: i64) {
-        self.inner.borrow_mut().fov_ops.push(FovOp::Compute(x, y, radius));
+        self.inner.borrow_mut().push_fov(FovOp::Compute(x, y, radius));
     }
     fn compute_fov_f(&mut self, x: f64, y: f64, radius: f64) {
         self.compute_fov(cell(x), cell(y), cell(radius));
@@ -83,17 +82,17 @@ impl ScriptCtx {
         }
         let mut s = self.inner.borrow_mut();
         if bad > 0 {
-            s.fov_ops.push(FovOp::Bad(format!(
+            s.push_fov(FovOp::Bad(format!(
                 "compute_fov_from: {bad} viewer(s) skipped — each one is [x, y, radius]"
             )));
         }
-        s.fov_ops.push(FovOp::ComputeMany(list));
+        s.push_fov(FovOp::ComputeMany(list));
     }
 
     /// Step 9.6-2: terrain fog — the map always drawn (dimmed out of view),
     /// only units outside the view hidden. Turns fog of war on.
     pub fn set_fov_terrain(&mut self, on: bool) {
-        self.inner.borrow_mut().fov_ops.push(FovOp::Terrain(on));
+        self.inner.borrow_mut().push_fov(FovOp::Terrain(on));
     }
 
     /// Is (x, y) in view? `true` everywhere while fog of war is off.
@@ -126,7 +125,7 @@ impl ScriptCtx {
     /// Forget what's been explored and turn fog of war off (until the next
     /// `compute_fov`).
     pub fn fov_reset(&mut self) {
-        self.inner.borrow_mut().fov_ops.push(FovOp::Reset);
+        self.inner.borrow_mut().push_fov(FovOp::Reset);
     }
 
     /// How `id` is drawn while it's out of view: `"hide"` (not at all),
@@ -140,7 +139,7 @@ impl ScriptCtx {
                 "set_fov_visibility: '{mode}' — use \"hide\", \"remember\" or \"always\""
             )),
         };
-        self.inner.borrow_mut().fov_ops.push(op);
+        self.inner.borrow_mut().push_fov(op);
     }
 }
 

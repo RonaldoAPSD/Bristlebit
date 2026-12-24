@@ -59,6 +59,7 @@ impl ScriptEngine {
             let entity_ctx = ctx.with_entity(entity_id);
             self.call_lifecycle_fn(
                 state,
+                entity_id as EntityId,
                 &path,
                 "on_collide",
                 "on_collide",

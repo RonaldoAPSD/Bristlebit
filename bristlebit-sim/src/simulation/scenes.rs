@@ -35,7 +35,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::components::Transform;
 use crate::scripting::{
-    HudDraw, LogEntry, SceneInfo, SceneOp, WorldSnapshot, BUILTIN_PAUSE_KEY, BUILTIN_PAUSE_SOURCE,
+    HudDraw, LogEntry, SceneInfo, SceneOp, StackOp, WorldSnapshot, BUILTIN_PAUSE_KEY,
+    BUILTIN_PAUSE_SOURCE,
 };
 use crate::world::EntityId;
 
@@ -124,31 +125,48 @@ impl Simulation {
         self.script_engine.set_scene_view(view, self.editor_preview);
     }
 
-    /// Applies one pass's `push_scene`/`pop_scene` requests, in order.
-    pub(super) fn apply_scene_ops(&mut self, ops: Vec<SceneOp>, logs: &mut Vec<LogEntry>) {
+    /// Carries out one pass's scene, menu and dialogue calls, in order.
+    pub(super) fn apply_stack_ops(&mut self, ops: Vec<StackOp>, logs: &mut Vec<LogEntry>) {
+        let mut closed = Vec::new();
         for op in ops {
             match op {
-                SceneOp::Push { name, script, pauses_world, data } => {
+                StackOp::Scene(SceneOp::Push { name, script, pauses_world, data }) => {
                     self.push_scene_frame(name, script, pauses_world, data, logs);
                 }
-                SceneOp::Pop => {
-                    if !self.state.scenes.is_empty() {
-                        self.remove_scene_at(self.state.scenes.len() - 1);
+                StackOp::Scene(SceneOp::Pop) => {
+                    if let Some(top) = self.state.scenes.len().checked_sub(1) {
+                        closed.push(self.remove_scene_at(top));
                     }
                 }
+                StackOp::Ui(op) => self.state.ui.apply(vec![op]),
             }
         }
+        // A menu a scene opened after closing itself would have nobody to
+        // answer it, and would keep the keyboard for good.
+        for scene in closed {
+            self.state.ui.close_owned_by(scene as i64);
+        }
         self.sync_scene_view();
+        self.script_engine.set_ui_view(self.state.ui.clone());
     }
 
     /// Removes the scene at `index`: despawns its entity and closes the
     /// menus/dialogue its script opened (Step 9-3). The caller syncs the
-    /// scene view.
-    fn remove_scene_at(&mut self, index: usize) {
+    /// scene view. Returns the entity.
+    fn remove_scene_at(&mut self, index: usize) -> EntityId {
         let frame = self.state.scenes.remove(index);
         self.state.world.despawn(frame.entity);
+        self.state.forget_entity(frame.entity);
         self.state.ui.close_owned_by(frame.entity as i64);
         self.script_engine.set_ui_view(self.state.ui.clone());
+        frame.entity
+    }
+
+    /// The scenes that are running: the topmost one that pauses the world, and
+    /// whatever is on top of it. The ones below are paused like the level.
+    pub(super) fn active_scenes(&self) -> &[SceneFrame] {
+        let first = self.state.scenes.iter().rposition(|s| s.pauses_world).unwrap_or(0);
+        &self.state.scenes[first..]
     }
 
     /// Finds and compiles scene `name`'s script and pushes it. Logs a
@@ -193,7 +211,7 @@ impl Simulation {
     pub(super) fn run_scene_step(
         &mut self,
         snapshot: Rc<WorldSnapshot>,
-        info: &PassInfo<'_>,
+        info: &PassInfo,
         logs: &mut Vec<LogEntry>,
         outcome: &mut TickOutput,
     ) {
@@ -217,10 +235,7 @@ impl Simulation {
                 calls.push((top.entity, top.script.clone(), "on_input"));
             }
         }
-        let first_active = self.state.scenes.iter().rposition(|s| s.pauses_world).unwrap_or(0);
-        for frame in
-            self.state.scenes[first_active..].iter().filter(|f| !starting.contains(&f.entity))
-        {
+        for frame in self.active_scenes().iter().filter(|f| !starting.contains(&f.entity)) {
             calls.push((frame.entity, frame.script.clone(), "on_update"));
         }
 
@@ -236,7 +251,10 @@ impl Simulation {
         // R111: drop every scene whose script is now disabled, top first.
         let mut removed = false;
         for i in (0..self.state.scenes.len()).rev() {
-            if self.script_engine.is_script_stopped(&self.state, &self.state.scenes[i].script) {
+            let SceneFrame { entity, script, .. } = &self.state.scenes[i];
+            if self.script_engine.is_stopped(&self.state, *entity, script) {
+                // Opened again, it is to say again what is wrong.
+                self.script_engine.forget_messages(script);
                 logs.push(LogEntry::error(format!(
                     "Scene '{}' closed: its script failed (see the error above)",
                     self.state.scenes[i].name

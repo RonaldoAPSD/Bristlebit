@@ -6,11 +6,16 @@ mod api_ext;
 mod api_spatial;
 mod apply;
 mod collisions;
+mod compile;
+mod devices;
 mod engine;
 // Step 1-7: `on_input`, and what a script may do in it.
 mod input_pass;
 mod lifecycle;
 mod registry;
+mod shared_files;
+mod values;
+mod writes;
 // Step 9-1: the scene stack's scripting half — see that file's header.
 mod scene;
 // Step 9-2: the script-drivable camera — see that file's header.
@@ -40,6 +45,8 @@ pub use sprite::SpriteOp;
 pub use tiles::TileOp;
 pub use types::*;
 pub use widgets::DIALOGUE_MARGIN_COLS;
+pub(crate) use writes::Write;
+pub use writes::{MapOp, StackOp};
 // `WorldSnapshot` itself stays otherwise internal (`pub(super)` within this
 // module) — this one re-export is just so `play.rs` can build one once per
 // step and share it across `on_input`/`on_update`/`on_turn` (Step 5f's

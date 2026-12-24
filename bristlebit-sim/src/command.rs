@@ -21,10 +21,11 @@
 // both can move into the eventual `bristlebit-sim` crate (plan §5.5, step 5i)
 // without dragging a window dependency with them.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::orders::Devices;
 use crate::world::EntityId;
 
 /// One actor's requested action for a step. `action` is a script-chosen
@@ -51,7 +52,7 @@ pub struct Command {
 /// means whatever `InputManager::just_pressed` already means: buffered
 /// until consumed, true for exactly the one simulation step that claims a
 /// physical press (see `input::INPUT_BUFFER_WINDOW`).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct InputSnapshot {
     pub held: BTreeSet<String>,
     pub pressed: BTreeSet<String>,
@@ -74,7 +75,7 @@ impl InputSnapshot {
 /// `&MouseState` directly (as it did before Step 5i) would have dragged
 /// winit into `bristlebit-sim`'s dependency tree. `MouseState::snapshot`
 /// (mouse.rs) is where the conversion happens.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct MouseSnapshot {
     /// (column, row) under the cursor, in character cells of the view.
     pub cell: (f32, f32),
@@ -92,15 +93,13 @@ pub struct MouseSnapshot {
 /// `GamepadState` (gamepad.rs) owns a live `gilrs::Gilrs` handle directly,
 /// so `scripting` referencing it by reference would have dragged gilrs into
 /// `bristlebit-sim` too. `GamepadState::snapshot` (gamepad.rs) builds this.
-/// `HashSet`/`HashMap`, not `BTree*` — every read here is `.contains(&id)`/
-/// `.get(&id)` against a known `(gamepad_id, name)` key, never iterated as
-/// a whole (see `scripting/state.rs`'s own header comment on this
-/// distinction), so there's no order to make deterministic.
-#[derive(Debug, Clone, Default)]
+/// Sorted, because it is written out as part of a player's orders, and the
+/// same buttons must always be written the same way.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct GamepadSnapshot {
-    pub held: HashSet<(usize, String)>,
-    pub pressed: HashSet<(usize, String)>,
-    pub axes: HashMap<(usize, String), f32>,
+    pub held: BTreeSet<(usize, String)>,
+    pub pressed: BTreeSet<(usize, String)>,
+    pub axes: BTreeMap<(usize, String), f32>,
 }
 
 /// Presses made while the next turn was waiting for an animation, kept for the
@@ -119,24 +118,18 @@ pub struct WaitingPresses {
 }
 
 impl WaitingPresses {
-    pub fn add(&mut self, keys: &InputSnapshot, mouse: MouseSnapshot, gamepad: &GamepadSnapshot) {
-        self.keys.extend(keys.pressed.iter().cloned());
-        self.mouse.0 |= mouse.pressed.0;
-        self.mouse.1 |= mouse.pressed.1;
-        // Out of a `HashSet` in any order, into a set that sorts them.
-        self.gamepad.extend(gamepad.pressed.iter().cloned());
+    pub fn add(&mut self, now: &Devices) {
+        self.keys.extend(now.keys.pressed.iter().cloned());
+        self.mouse.0 |= now.mouse.pressed.0;
+        self.mouse.1 |= now.mouse.pressed.1;
+        self.gamepad.extend(now.gamepad.pressed.iter().cloned());
     }
 
     /// Adds these presses to what is pressed now.
-    pub fn give_to(
-        self,
-        keys: &mut InputSnapshot,
-        mouse: &mut MouseSnapshot,
-        gamepad: &mut GamepadSnapshot,
-    ) {
-        keys.pressed.extend(self.keys);
-        mouse.pressed.0 |= self.mouse.0;
-        mouse.pressed.1 |= self.mouse.1;
-        gamepad.pressed.extend(self.gamepad);
+    pub fn give_to(self, now: &mut Devices) {
+        now.keys.pressed.extend(self.keys);
+        now.mouse.pressed.0 |= self.mouse.0;
+        now.mouse.pressed.1 |= self.mouse.1;
+        now.gamepad.pressed.extend(self.gamepad);
     }
 }

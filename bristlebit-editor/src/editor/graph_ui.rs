@@ -410,8 +410,10 @@ pub fn palette_entries() -> Vec<(&'static str, &'static str)> {
         ("SetVar", "Set Variable"),
         ("GetGlobal", "Get Global"),
         ("SetGlobal", "Set Global"),
+        ("AddGlobal", "Add to Global"),
         ("GetPersistent", "Get Persist"),
         ("SetPersistent", "Set Persist"),
+        ("AddPersistent", "Add to Persist"),
     ]
 }
 
@@ -446,8 +448,10 @@ pub fn palette_make(key: &str) -> Option<NodeKind> {
 
         "GetGlobal" => NodeKind::GetGlobal { name: "score".into() },
         "SetGlobal" => NodeKind::SetGlobal { name: "score".into() },
+        "AddGlobal" => NodeKind::AddGlobal { name: "score".into() },
         "GetPersistent" => NodeKind::GetPersistent { name: "gold".into() },
         "SetPersistent" => NodeKind::SetPersistent { name: "gold".into() },
+        "AddPersistent" => NodeKind::AddPersistent { name: "gold".into() },
         "GetMousePos" => NodeKind::GetMousePos,
         "IsSolidAt" => NodeKind::IsSolidAt,
         "GetEntityAt" => NodeKind::GetEntityAt,

@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::color::Color;
+use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use crate::level::{LevelData, TileRecord};
 use crate::level_source::LevelSource;
 use crate::save::SaveState;

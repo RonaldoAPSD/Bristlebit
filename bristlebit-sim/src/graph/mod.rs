@@ -16,108 +16,40 @@
 use serde::{Deserialize, Serialize};
 
 mod codegen;
+mod ops;
 
 pub use codegen::*;
+pub use ops::*;
 
 pub type NodeId = u32;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CmpOp {
-    Gt,
-    Lt,
-    Eq,
-    Ne,
-    Ge,
-    Le,
-}
-
-impl CmpOp {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            CmpOp::Gt => ">",
-            CmpOp::Lt => "<",
-            CmpOp::Eq => "==",
-            CmpOp::Ne => "!=",
-            CmpOp::Ge => ">=",
-            CmpOp::Le => "<=",
-        }
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            CmpOp::Gt => "GT",
-            CmpOp::Lt => "LT",
-            CmpOp::Eq => "EQ",
-            CmpOp::Ne => "NE",
-            CmpOp::Ge => "GE",
-            CmpOp::Le => "LE",
-        }
-    }
-    /// Reads what the author typed into the node: a sign, or the label above.
-    pub fn parse(text: &str) -> Option<Self> {
-        Some(match text.trim().to_ascii_uppercase().as_str() {
-            ">" | "GT" => CmpOp::Gt,
-            "<" | "LT" => CmpOp::Lt,
-            "=" | "==" | "EQ" => CmpOp::Eq,
-            "!=" | "<>" | "NE" => CmpOp::Ne,
-            ">=" | "GE" => CmpOp::Ge,
-            "<=" | "LE" => CmpOp::Le,
-            _ => return None,
-        })
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MathOp {
-    Add,
-    Sub,
-    Mul,
-    Div,
-}
-
-impl MathOp {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            MathOp::Add => "+",
-            MathOp::Sub => "-",
-            MathOp::Mul => "*",
-            MathOp::Div => "/",
-        }
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            MathOp::Add => "Add",
-            MathOp::Sub => "Sub",
-            MathOp::Mul => "Mul",
-            MathOp::Div => "Div",
-        }
-    }
-    /// Reads what the author typed into the node: a sign, or the label above.
-    pub fn parse(text: &str) -> Option<Self> {
-        Some(match text.trim().to_ascii_uppercase().as_str() {
-            "+" | "ADD" => MathOp::Add,
-            "-" | "SUB" => MathOp::Sub,
-            "*" | "X" | "MUL" => MathOp::Mul,
-            "/" | "DIV" => MathOp::Div,
-            _ => return None,
-        })
-    }
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum NodeKind {
     OnStart,
     OnUpdate,
-    OnKeyHeld { key: String },
-    OnKeyPress { key: String },
-    OnCollide { tag_filter: String },
+    OnKeyHeld {
+        key: String,
+    },
+    OnKeyPress {
+        key: String,
+    },
+    OnCollide {
+        tag_filter: String,
+    },
     Branch,
-    Sequence { outputs: usize },
+    Sequence {
+        outputs: usize,
+    },
     SetVelocity,
     SetPosition,
     Despawn,
     Spawn,
-    LoadLevel { path: String },
-    PlaySound { path: String },
+    LoadLevel {
+        path: String,
+    },
+    PlaySound {
+        path: String,
+    },
     Log,
     SetGlyph,
     DrawHUD,
@@ -125,18 +57,46 @@ pub enum NodeKind {
     GetVelocity,
     GetTag,
     GetDelta,
-    FloatLit { value: f64 },
-    StringLit { value: String },
-    CompareFloat { op: CmpOp },
-    MathOp { op: MathOp },
-    GetVar { name: String },
-    SetVar { name: String },
+    FloatLit {
+        value: f64,
+    },
+    StringLit {
+        value: String,
+    },
+    CompareFloat {
+        op: CmpOp,
+    },
+    MathOp {
+        op: MathOp,
+    },
+    GetVar {
+        name: String,
+    },
+    SetVar {
+        name: String,
+    },
 
     // V0.4 Additions
-    GetGlobal { name: String },
-    SetGlobal { name: String },
-    GetPersistent { name: String },
-    SetPersistent { name: String },
+    GetGlobal {
+        name: String,
+    },
+    SetGlobal {
+        name: String,
+    },
+    /// Adds a number, so that two objects doing it in one step both count
+    /// (R178). Set Global writes a total, and the last one wins.
+    AddGlobal {
+        name: String,
+    },
+    GetPersistent {
+        name: String,
+    },
+    SetPersistent {
+        name: String,
+    },
+    AddPersistent {
+        name: String,
+    },
     GetMousePos,
     IsSolidAt,
     GetEntityAt,
@@ -144,14 +104,22 @@ pub enum NodeKind {
     GetAngleTo,
     SetCamera,
     ShakeCamera,
-    StartTimer { name: String },
-    TimerDone { name: String },
-    CancelTimer { name: String },
+    StartTimer {
+        name: String,
+    },
+    TimerDone {
+        name: String,
+    },
+    CancelTimer {
+        name: String,
+    },
     SetVisible,
     SetZOrder,
 
     // Final Parity Additions
-    PlayMusic { path: String },
+    PlayMusic {
+        path: String,
+    },
     StopMusic,
     SetColor,
     DrawBox,
@@ -206,8 +174,10 @@ impl NodeKind {
 
             NodeKind::GetGlobal { name } => format!("Get Global [{}]", name),
             NodeKind::SetGlobal { name } => format!("Set Global [{}]", name),
+            NodeKind::AddGlobal { name } => format!("Add to Global [{}]", name),
             NodeKind::GetPersistent { name } => format!("Get Persist [{}]", name),
             NodeKind::SetPersistent { name } => format!("Set Persist [{}]", name),
+            NodeKind::AddPersistent { name } => format!("Add to Persist [{}]", name),
             NodeKind::GetMousePos => "Mouse Pos".into(),
             NodeKind::IsSolidAt => "Is Solid At".into(),
             NodeKind::GetEntityAt => "Get Entity At".into(),
@@ -413,6 +383,9 @@ pub fn ports_for(kind: &NodeKind) -> Vec<PortSpec> {
         NodeKind::GetGlobal { .. } | NodeKind::GetPersistent { .. } => vec![P::data_out("Value")],
         NodeKind::SetVar { .. } | NodeKind::SetGlobal { .. } | NodeKind::SetPersistent { .. } => {
             vec![P::exec_in("In"), P::data_in_typed("Value", DataType::Any), P::exec_out("Out")]
+        }
+        NodeKind::AddGlobal { .. } | NodeKind::AddPersistent { .. } => {
+            vec![P::exec_in("In"), P::data_in("Amount"), P::exec_out("Out")]
         }
         NodeKind::GetMousePos => vec![P::data_out("X"), P::data_out("Y")],
         NodeKind::IsSolidAt => vec![P::data_in("X"), P::data_in("Y"), P::data_out("Bool")],

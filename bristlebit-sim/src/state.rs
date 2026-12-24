@@ -32,6 +32,7 @@ use crate::math::Vec2;
 use crate::random::RandomStream;
 use crate::scheduler::TurnScheduler;
 use crate::scripting::{AnimationEvent, CameraSettings, TimerState};
+use crate::simulation::graph_scripts::graph_key;
 use crate::simulation::scenes::SceneFrame;
 use crate::simulation::SIM_DT;
 use crate::ui::UiModel;
@@ -75,9 +76,13 @@ pub struct SimState {
     /// beginning of the next step. A list, not a set: `set_script` twice in
     /// one pass means two calls.
     pub waiting_for_on_start: Vec<EntityId>,
-    /// Scripts that stopped with an error and are not called any more (D9),
-    /// each with the fingerprint of the text that failed. A script whose file
-    /// has changed since gets another chance.
+    /// Objects whose script stopped with an error and is not run for them any
+    /// more (R137), each with a number for the text that failed. A script that
+    /// has been corrected since gets another chance.
+    #[serde(default)]
+    pub stopped_entities: BTreeMap<EntityId, u64>,
+    /// Scripts that stopped for every object, by path (D9): the ones that ran
+    /// for too long. Before save format 3, every error did this.
     pub stopped_scripts: BTreeMap<String, u64>,
     /// The scripts made from the level's node graphs, by script name (R127).
     pub graph_scripts: BTreeMap<String, GraphScript>,
@@ -124,6 +129,7 @@ impl SimState {
             timers: BTreeMap::new(),
             animations: BTreeMap::new(),
             waiting_for_on_start: Vec::new(),
+            stopped_entities: BTreeMap::new(),
             stopped_scripts: BTreeMap::new(),
             graph_scripts: BTreeMap::new(),
             scenes: Vec::new(),
@@ -132,6 +138,16 @@ impl SimState {
             camera_entity: None,
             camera_position: None,
         }
+    }
+
+    /// Drops what is kept about `id` outside the world, once it is gone from
+    /// there. Left in the turn order, it would go on having turns.
+    pub(crate) fn forget_entity(&mut self, id: EntityId) {
+        self.scheduler.remove(id);
+        self.graph_scripts.remove(&graph_key(id));
+        self.timers.remove(&id);
+        self.animations.remove(&id);
+        self.stopped_entities.remove(&id);
     }
 
     /// Whether an `animate_…` of `id` is still playing: `is_animating(id)`.
@@ -159,8 +175,16 @@ impl SimState {
 
     /// Moves every running timer on by `seconds`. One that reaches zero has
     /// fired, and stays that way until a script asks `timer_done` (D22).
-    pub(crate) fn count_down_timers(&mut self, seconds: f32) {
-        for timer in self.timers.values_mut().flat_map(|of_entity| of_entity.values_mut()) {
+    ///
+    /// While a scene holds up the world, only the scenes that are running have
+    /// time: `whose` names their entities (R181). `None` is everyone.
+    pub(crate) fn count_down_timers(&mut self, seconds: f32, whose: Option<&[EntityId]>) {
+        let timers = self
+            .timers
+            .iter_mut()
+            .filter(|(id, _)| whose.is_none_or(|whose| whose.contains(id)))
+            .flat_map(|(_, of_entity)| of_entity.values_mut());
+        for timer in timers {
             if let TimerState::Running(left) = timer {
                 *left -= seconds;
                 if *left <= 0.0 {

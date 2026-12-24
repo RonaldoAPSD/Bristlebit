@@ -19,7 +19,7 @@ const GRAPH_KEY_PREFIX: &str = "__script_";
 
 /// The script name an object's graph is compiled under. `ScriptEngine` never
 /// looks for a changed file behind a name that starts this way.
-pub(super) fn graph_key(id: EntityId) -> String {
+pub(crate) fn graph_key(id: EntityId) -> String {
     format!("{GRAPH_KEY_PREFIX}{id}")
 }
 

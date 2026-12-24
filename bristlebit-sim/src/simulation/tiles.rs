@@ -4,7 +4,7 @@
 //
 // Step 9.5-1 (docs/bristlebit-master-plan.md §5.8.5). The script engine queues
 // them (`scripting/tiles.rs`, whose header says what a script sees and
-// when) and hands them back in `ScriptUpdateResult::tile_ops`. They're
+// when) and hands them back in `ScriptUpdateResult::map_ops`. They're
 // applied here, in call order, because two things they need live on
 // `Simulation`: the `LayerRegistry` a solid cell's collision bits come
 // from, and the tileset loader a `sprite:` tile is resolved through (the
@@ -24,14 +24,14 @@ use std::rc::Rc;
 use crate::components::tilemap::MAX_TILEMAP_CELLS;
 use crate::components::{Tilemap, Transform};
 use crate::fov::FovMap;
-use crate::scripting::{FovOp, LogEntry, TileOp};
+use crate::scripting::{FovOp, LogEntry, MapOp, TileOp};
 use crate::world::EntityId;
 
 use super::tilesets::TilesetResolver;
 use super::Simulation;
 
 impl Simulation {
-    pub(super) fn apply_tile_ops(&mut self, ops: Vec<TileOp>, logs: &mut Vec<LogEntry>) {
+    fn apply_tile_ops(&mut self, ops: Vec<TileOp>, logs: &mut Vec<LogEntry>) {
         if ops.is_empty() {
             return;
         }
@@ -158,28 +158,39 @@ impl Simulation {
         }
     }
 
-    /// Step 9.5-2: `compute_fov`/`fov_reset`/`set_fov_visibility`; Step
-    /// 9.6-2: `compute_fov_from` (an army's view) and `set_fov_terrain`.
-    /// The view covers the level's tilemap grid (or the level, with no
-    /// map); see `ensure_fov`.
-    pub(super) fn apply_fov_ops(&mut self, ops: Vec<FovOp>, logs: &mut Vec<LogEntry>) {
+    /// Carries out one pass's tile and field-of-view calls, in order: a view
+    /// computed after the floor was carved sees that floor. Tile calls in a row
+    /// go together, because working out a changed map again takes the longest.
+    pub(super) fn apply_map_ops(&mut self, ops: Vec<MapOp>, logs: &mut Vec<LogEntry>) {
+        let mut tiles = Vec::new();
         for op in ops {
             match op {
-                FovOp::Bad(why) => logs.push(LogEntry::warn(why)),
-                FovOp::Reset => self.state.world.fov = None,
-                FovOp::Visibility(id, v) => {
-                    let id = id as EntityId;
-                    if self.state.world.transforms.contains_key(&id) {
-                        self.state.world.fov_visibility.insert(id, v);
-                    }
+                MapOp::Tile(op) => tiles.push(op),
+                MapOp::Fov(op) => {
+                    self.apply_tile_ops(std::mem::take(&mut tiles), logs);
+                    self.apply_fov_op(op, logs);
                 }
-                FovOp::Compute(x, y, r) => self.fov_compute(&[(x, y, r)]),
-                FovOp::ComputeMany(viewers) => self.fov_compute(&viewers),
-                FovOp::Terrain(on) => {
-                    self.ensure_fov();
-                    if let Some(fov) = self.state.world.fov.as_mut() {
-                        Rc::make_mut(fov).set_terrain_shown(on);
-                    }
+            }
+        }
+        self.apply_tile_ops(tiles, logs);
+    }
+
+    fn apply_fov_op(&mut self, op: FovOp, logs: &mut Vec<LogEntry>) {
+        match op {
+            FovOp::Bad(why) => logs.push(LogEntry::warn(why)),
+            FovOp::Reset => self.state.world.fov = None,
+            FovOp::Visibility(id, v) => {
+                let id = id as EntityId;
+                if self.state.world.transforms.contains_key(&id) {
+                    self.state.world.fov_visibility.insert(id, v);
+                }
+            }
+            FovOp::Compute(x, y, r) => self.fov_compute(&[(x, y, r)]),
+            FovOp::ComputeMany(viewers) => self.fov_compute(&viewers),
+            FovOp::Terrain(on) => {
+                self.ensure_fov();
+                if let Some(fov) = self.state.world.fov.as_mut() {
+                    Rc::make_mut(fov).set_terrain_shown(on);
                 }
             }
         }

@@ -23,7 +23,9 @@ use super::api::ScriptCtx;
 impl ScriptCtx {
     /// Store `value` in the file at `path` (written after this pass).
     pub fn save_data(&mut self, path: String, value: Dynamic) {
-        self.inner.borrow_mut().pending_data_saves.push((path, value));
+        if self.can_keep("save_data", &path, &value) {
+            self.inner.borrow_mut().pending_data_saves.push((path, value));
+        }
     }
 
     /// The value stored at `path`, or `()` if there's none (or it can't be

@@ -10,18 +10,18 @@
 // all needed one of these.
 //
 // Everything queues a `SpriteOp`, like every other deferred write. Size,
-// flip and y-sort are plain `World` writes, applied in `apply_ctx`. A
+// flip and y-sort are plain `World` writes (`apply_sprite_op`). A
 // region or a project clip has to be FOUND first (a tileset or clip file,
 // read through the simulation's `LevelSource`), which the script engine
-// can't do, so those two travel back in `ScriptUpdateResult::sprite_requests`
-// and `Simulation` resolves them (simulation/sprites.rs) with the same
-// loader level load uses.
+// can't do, so there it stops, and `Simulation` does that one with the same loader
+// level load uses, and then goes on with the rest (simulation/sprites.rs).
 
 use crate::math::Vec2;
 use crate::tileset::SpriteRef;
 use crate::world::{EntityId, World};
 
 use super::api::ScriptCtx;
+use super::writes::Write;
 
 /// One sprite request from a script.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,28 +36,24 @@ pub enum SpriteOp {
     YSort(bool),
 }
 
-/// Applies the ops that need nothing but `World`; returns the rest (the
-/// ones that need a file found) in call order.
-pub(super) fn apply_sprite_ops(world: &mut World, ops: Vec<SpriteOp>) -> Vec<SpriteOp> {
-    let mut deferred = Vec::new();
-    for op in ops {
-        match op {
-            SpriteOp::Size(id, size) => {
-                if let Some(sp) = world.sprites.get_mut(&(id as EntityId)) {
-                    sp.size = size;
-                }
+/// Carries out `op`, if it needs nothing but the world. `Simulation` does the
+/// others (simulation/sprites.rs).
+pub(super) fn apply_sprite_op(world: &mut World, op: SpriteOp) {
+    match op {
+        SpriteOp::Size(id, size) => {
+            if let Some(sp) = world.sprites.get_mut(&(id as EntityId)) {
+                sp.size = size;
             }
-            SpriteOp::Flip(id, fx, fy) => {
-                if let Some(sp) = world.sprites.get_mut(&(id as EntityId)) {
-                    sp.flip_x = fx;
-                    sp.flip_y = fy;
-                }
-            }
-            SpriteOp::YSort(on) => world.y_sort = on,
-            other => deferred.push(other),
         }
+        SpriteOp::Flip(id, fx, fy) => {
+            if let Some(sp) = world.sprites.get_mut(&(id as EntityId)) {
+                sp.flip_x = fx;
+                sp.flip_y = fy;
+            }
+        }
+        SpriteOp::YSort(on) => world.y_sort = on,
+        SpriteOp::Region(..) | SpriteOp::ProjectClip(..) => {}
     }
-    deferred
 }
 
 impl ScriptCtx {
@@ -66,7 +62,7 @@ impl ScriptCtx {
     pub fn set_size(&mut self, id: i64, w: f64, h: f64) {
         let ok = w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0;
         let size = ok.then(|| Vec2::new(w as f32, h as f32));
-        self.inner.borrow_mut().sprite_ops.push(SpriteOp::Size(id, size));
+        self.write(Write::Sprite(SpriteOp::Size(id, size)));
     }
     // Whole numbers and mixed ones too (`set_size(id, 2, 1.5)`) — Rhai
     // matches an overload by exact argument types.
@@ -83,7 +79,7 @@ impl ScriptCtx {
     /// Mirror `id`'s image left-right (`fx`) and/or upside down (`fy`).
     /// Images and clip frames only — a glyph draws as it is.
     pub fn set_flip(&mut self, id: i64, fx: bool, fy: bool) {
-        self.inner.borrow_mut().sprite_ops.push(SpriteOp::Flip(id, fx, fy));
+        self.write(Write::Sprite(SpriteOp::Flip(id, fx, fy)));
     }
 
     /// Draw `id` as region `region` of the project tileset `tileset`, one
@@ -92,7 +88,7 @@ impl ScriptCtx {
     /// and leaves the sprite alone.
     pub fn set_sprite(&mut self, id: i64, tileset: String, region: String) {
         let op = SpriteOp::Region(id, SpriteRef::new(tileset, region));
-        self.inner.borrow_mut().sprite_ops.push(op);
+        self.write(Write::Sprite(op));
     }
 
     /// Loop the project clip `name` (`assets/clips/<name>.ron`, built in
@@ -100,19 +96,19 @@ impl ScriptCtx {
     /// `play_clip`, which only knows clips registered by a script or used
     /// by a tile.
     pub fn play_project_clip(&mut self, id: i64, name: String) {
-        self.inner.borrow_mut().sprite_ops.push(SpriteOp::ProjectClip(id, name, false));
+        self.write(Write::Sprite(SpriteOp::ProjectClip(id, name, false)));
     }
 
     /// `play_project_clip`, once, stopping on the last frame.
     pub fn play_project_clip_once(&mut self, id: i64, name: String) {
-        self.inner.borrow_mut().sprite_ops.push(SpriteOp::ProjectClip(id, name, true));
+        self.write(Write::Sprite(SpriteOp::ProjectClip(id, name, true)));
     }
 
     /// Turn y-sorting on or off for this level: among sprites with the same
     /// layer order, whichever sits lower on screen draws in front — what a
     /// top-down game wants for characters walking past each other.
     pub fn set_y_sort(&mut self, on: bool) {
-        self.inner.borrow_mut().sprite_ops.push(SpriteOp::YSort(on));
+        self.write(Write::Sprite(SpriteOp::YSort(on)));
     }
 }
 

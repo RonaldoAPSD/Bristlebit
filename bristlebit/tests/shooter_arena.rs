@@ -13,8 +13,8 @@
 // ── WHAT THIS IS ACTUALLY GUARDING ──────────────────────────────────────────
 //
 // The demo is ~600 lines of Rhai, and a Rhai mistake is a *runtime* error: the
-// script logs an error, `ScriptEngine` adds it to `SimState::stopped_scripts`, and the
-// game silently continues with that entity doing nothing forever. Nothing
+// script logs an error, `ScriptEngine` adds the object to `SimState::stopped_entities`, and
+// the game silently continues with that object doing nothing forever. Nothing
 // about that fails a build. `assert_no_script_errors` is therefore the single
 // most valuable assertion here — a typo'd function name or an int/float
 // mismatch anywhere in either script surfaces as a test failure instead of as

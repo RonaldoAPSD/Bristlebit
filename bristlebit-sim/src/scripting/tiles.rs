@@ -11,9 +11,9 @@
 // Like every other write, a call only QUEUES a `TileOp`, in call order.
 // Applying one needs things the script engine doesn't have — the layer
 // registry (a solid cell's collision bits) and, for a sprite tile, the
-// tileset file — so the ops travel back in `ScriptUpdateResult::tile_ops`
-// and `Simulation` applies them (simulation/tiles.rs), after the pass, the
-// way 9-7's sprite requests go. Consequences a script can see:
+// tileset file — so the ops travel back in `ScriptUpdateResult::map_ops`
+// and `Simulation` applies them (simulation/tiles.rs), after the pass.
+// Consequences a script can see:
 //   - collision (physics, `move_toward`'s solid checks later in the same
 //     step) sees the new cells at once;
 //   - a script's own reads (`is_solid_at`, `get_tile`, `get_tile_tag`,
@@ -29,6 +29,7 @@ use crate::tileset::SpriteRef;
 
 use super::api::ScriptCtx;
 use super::types::try_parse_color;
+use super::writes::MapOp;
 
 /// One tile request from a script, in call order.
 #[derive(Debug, Clone, PartialEq)]
@@ -140,7 +141,7 @@ fn cell(v: f64) -> i64 {
 
 impl ScriptCtx {
     fn push_tile(&mut self, op: TileOp) {
-        self.inner.borrow_mut().tile_ops.push(op);
+        self.inner.borrow_mut().map_ops.push(MapOp::Tile(op));
     }
 
     /// Declare tile `name`: `#{ glyph, fg, bg, solid, tag, layer, sprite,

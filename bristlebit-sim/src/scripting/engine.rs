@@ -1,13 +1,15 @@
 // scripting/engine.rs — ScriptState and ScriptEngine core.
 
-use rhai::{Engine, Scope, AST};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rhai::{Engine, Scope};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use crate::state::SimState;
 use crate::world::EntityId;
 
 use super::api::ScriptCtx;
+use super::compile::Compiled;
+use super::shared_files::{Resolver, SharedFiles};
 use super::types::*;
 
 // ScriptState (the per-frame snapshot + write-queue scripts see through
@@ -16,28 +18,26 @@ use super::types::*;
 // header comment for why it was split out of engine.rs.
 use super::state::{PassArgs, ScriptState, WorldSnapshot};
 
+/// How much stops after an error.
+pub(super) enum Stop {
+    /// Only the object it happened to.
+    Object,
+    /// Every object with that script. Only when it ran for too long, an endless
+    /// loop for example: giving each of a hundred objects its own turn at that
+    /// would freeze the game for a hundred times as long.
+    Script,
+}
+
 pub struct ScriptEngine {
     /// `pub(super)` (not private) since `lifecycle.rs`'s `run_on_start_all`/
     /// `run_on_load_all` and `collisions.rs`'s `run_collisions` — second
     /// `impl ScriptEngine` blocks in sibling files, Steps 7.5-5/7.5-8 — call
     /// `call_lifecycle_fn` on it directly.
     pub(super) engine: Engine,
-    /// `pub(super)`, same reasoning as `engine` immediately above.
-    pub(super) ast_cache: HashMap<String, AST>,
-    /// Step 9.5-5: which lifecycle functions (`on_update`, `on_collide`, ...)
-    /// each cached script defines, by path — kept in step with `ast_cache`
-    /// by `cache_ast`. `call_lifecycle_fn` skips a function a script doesn't
-    /// define instead of asking Rhai and getting a "function not found"
-    /// error back: that miss built an error value every time, for every
-    /// entity, every step — a stress level's hundred `on_collide`-only
-    /// bullets paid it a hundred times a frame. A `BTreeMap` like
-    /// everything new in this crate, though it's only looked up by key.
-    lifecycle_fns: BTreeMap<String, Vec<String>>,
-    /// A number made from each cached script's text, by path — kept in step
-    /// with `ast_cache` by `cache_ast`. `SimState::stopped_scripts` stores it
-    /// for a script that failed, so that a loaded game can tell a script that
-    /// would only fail again from one that has been corrected.
-    fingerprints: BTreeMap<String, u64>,
+    /// Every compiled script, by path (compile.rs).
+    pub(super) scripts: BTreeMap<String, Compiled>,
+    /// The files scripts import, which Rhai asks for by itself (shared_files.rs).
+    pub(super) shared: Rc<SharedFiles>,
     /// Phase 6 Step 7 (docs/bristlebit-phase6-plan.md): this engine's own copy
     /// of the level's layer name<->bit table — needed by `apply_ctx`'s
     /// `set_collider_layer`/`set_collider_mask` handling and by every
@@ -79,9 +79,9 @@ pub struct ScriptEngine {
     pub pending_spatial_sounds: Vec<(String, f32, f32)>,
     pub pending_music: Option<String>,
     pub stop_music: bool,
-    /// Calls `on_input` was told do nothing there, by script, so that each is
-    /// reported once and not 60 times a second (input_pass.rs).
-    pub(super) refusals_logged: BTreeSet<(String, &'static str)>,
+    /// Messages already given, by script: one that comes back every step, or
+    /// from every one of a hundred objects, is worth one line.
+    pub(super) said: BTreeSet<(String, String)>,
 }
 
 /// R116 (Step 9-8, docs/bristlebit-master-plan.md §5.8): the script limits
@@ -102,13 +102,19 @@ pub fn apply_script_limits(engine: &mut Engine) {
     engine.set_max_call_levels(64);
 }
 
-/// A number for a script's text (64-bit FNV-1a): the same text gives the same
-/// number on every machine and in every run, which the standard library's
-/// hasher does not promise.
-fn fingerprint(source: &str) -> u64 {
-    source.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    })
+/// Puts an error in the place of Rhai's own `timestamp()` and `sleep()` (R180).
+/// The first read this computer's clock, which no other computer in a match
+/// has. The second froze the whole program, the editor too, and the limit on
+/// how long a script may run did not see it.
+fn refuse_clocks(rhai: &mut Engine) {
+    type Refusal = Result<(), Box<rhai::EvalAltResult>>;
+    const WAIT: &str = "sleep() is not available, because it would stop the whole game. \
+                        Use ctx.start_timer(name, seconds) and ctx.timer_done(name)";
+    const CLOCK: &str = "timestamp() is not available, because it differs from computer to \
+                         computer. Use ctx.get_elapsed()";
+    rhai.register_fn("sleep", |_: i64| -> Refusal { Err(WAIT.into()) });
+    rhai.register_fn("sleep", |_: f64| -> Refusal { Err(WAIT.into()) });
+    rhai.register_fn("timestamp", || -> Refusal { Err(CLOCK.into()) });
 }
 
 impl ScriptEngine {
@@ -135,12 +141,14 @@ impl ScriptEngine {
         // into its own file since it's pure mechanical wiring, same calls,
         // same order, same section comments, nothing renamed.
         super::registry::register_all(&mut engine);
+        refuse_clocks(&mut engine);
+        let shared = Rc::new(SharedFiles::default());
+        engine.set_module_resolver(Resolver(Rc::clone(&shared)));
 
         ScriptEngine {
             engine,
-            ast_cache: HashMap::new(),
-            lifecycle_fns: BTreeMap::new(),
-            fingerprints: BTreeMap::new(),
+            scripts: BTreeMap::new(),
+            shared,
             layers,
             locals: Default::default(),
             pending_hud_draws: Vec::new(),
@@ -155,103 +163,8 @@ impl ScriptEngine {
             pending_spatial_sounds: Vec::new(),
             pending_music: None,
             stop_music: false,
-            refusals_logged: BTreeSet::new(),
+            said: BTreeSet::new(),
         }
-    }
-
-    pub fn compile_str(&mut self, key: &str, source: &str, log: &mut Vec<LogEntry>) -> bool {
-        if self.ast_cache.contains_key(key) {
-            return true;
-        }
-        match self.engine.compile(source) {
-            Ok(ast) => {
-                self.cache_ast(key.to_string(), ast, fingerprint(source));
-                true
-            }
-            Err(e) => {
-                log.push(LogEntry::error(format!("Compile rules '{}': {}", key, e)));
-                false
-            }
-        }
-    }
-
-    /// Compiles the script file at `path`, unless that is done already. The
-    /// text comes from the `LevelSource` (R141). Without a source there are no
-    /// files, and this fails like any other missing script.
-    pub fn compile(&mut self, path: &str, log: &mut Vec<LogEntry>) -> bool {
-        if self.ast_cache.contains_key(path) {
-            return true;
-        }
-        let text = match &self.path_base {
-            Some((_, files)) => files.read_to_string(path),
-            None => Err("no LevelSource was given".to_string()),
-        };
-        let compiled = text
-            .map_err(|e| format!("Cannot open script file '{path}': {e}"))
-            .and_then(|text| self.compile_file_text(path, &text));
-        match compiled {
-            Ok(()) => true,
-            Err(e) => {
-                log.push(LogEntry::error(format!("Compile '{path}': {e}")));
-                false
-            }
-        }
-    }
-
-    /// Compiles `text`, which is what the file at `path` holds, and keeps the
-    /// result. On an error, whatever was compiled before stays. R121: some
-    /// editors begin a file with a byte-order mark, which Rhai does not accept.
-    fn compile_file_text(&mut self, path: &str, text: &str) -> Result<(), String> {
-        let mut ast =
-            self.engine.compile(crate::level_source::strip_bom(text)).map_err(|e| e.to_string())?;
-        ast.set_source(path);
-        self.cache_ast(path.to_string(), ast, fingerprint(text));
-        Ok(())
-    }
-
-    /// The script files in use, sorted. A node graph's script is not one: it
-    /// is compiled under a made-up name (simulation/graph_scripts.rs). Nor is the
-    /// built-in pause menu.
-    pub fn script_files(&self) -> Vec<String> {
-        // `fingerprints` has the same keys as `ast_cache`, in order.
-        self.fingerprints
-            .keys()
-            .filter(|k| !k.starts_with("__script_") && *k != super::scene::BUILTIN_PAUSE_KEY)
-            .cloned()
-            .collect()
-    }
-
-    /// Whether the script file at `path` was compiled from exactly this text.
-    pub fn is_compiled_from(&self, path: &str, text: &str) -> bool {
-        self.fingerprints.get(path) == Some(&fingerprint(text))
-    }
-
-    /// Puts a corrected script file into the running game: `text` is what the
-    /// file at `path` holds now. Text that does not compile is reported, and
-    /// the script goes on as it was.
-    pub fn reload(
-        &mut self,
-        path: &str,
-        text: &str,
-        state: &mut SimState,
-        log: &mut Vec<LogEntry>,
-    ) {
-        if let Err(e) = self.compile_file_text(path, text) {
-            log.push(LogEntry::error(format!("Reload '{path}': {e}")));
-            return;
-        }
-        // Defect D9: a script stopped by an error gets another chance. Changed
-        // text gives it one by itself (`is_script_stopped`); this is for a file
-        // saved again as it was, because the mistake was somewhere else.
-        state.stopped_scripts.remove(path);
-        // Defect D8: only entities running this script lose their timers.
-        // The new text may not know the names the old one used.
-        for (id, script) in &state.world.scripts {
-            if script.path == path {
-                state.timers.remove(id);
-            }
-        }
-        log.push(LogEntry::info(format!("Hot-reloaded: {path}")));
     }
 
     /// True only if `err` is Rhai's report that the optional lifecycle
@@ -283,95 +196,114 @@ impl ScriptEngine {
         matches!(err, rhai::EvalAltResult::ErrorFunctionNotFound(sig, _) if sig.as_str() == fn_name)
     }
 
-    /// Step 9.5-5: caches `ast` under `path`, with the names of the
-    /// lifecycle functions it defines (`lifecycle_fns`) and its text's
-    /// fingerprint. Every insertion into `ast_cache` goes through here, so the
-    /// three can't disagree.
-    fn cache_ast(&mut self, path: String, ast: AST, print: u64) {
-        const LIFECYCLE: [&str; 6] =
-            ["on_start", "on_update", "on_collide", "on_input", "on_turn", "on_load"];
-        let defined: Vec<String> = ast
-            .iter_functions()
-            .map(|f| f.name)
-            .filter(|n| LIFECYCLE.contains(n))
-            .map(str::to_string)
-            .collect();
-        self.refusals_logged.retain(|(script, _)| *script != path);
-        self.lifecycle_fns.insert(path.clone(), defined);
-        self.fingerprints.insert(path.clone(), print);
-        self.ast_cache.insert(path, ast);
-    }
-
-    /// Whether the script at `path` stopped with an error and its text is
-    /// still the text that failed. One that has been changed since, between a
-    /// save and its loading, counts as running again.
-    pub fn is_script_stopped(&self, state: &SimState, path: &str) -> bool {
-        match (state.stopped_scripts.get(path), self.fingerprints.get(path)) {
-            (Some(failed), Some(now)) => failed == now,
-            (stopped, _) => stopped.is_some(),
+    /// Whether this may be logged: true the first time `text` comes from
+    /// `script`. Forgets everything now and then, so that a script making up
+    /// new messages cannot fill the memory.
+    pub(super) fn say_once(&mut self, script: &str, text: &str) -> bool {
+        if self.said.len() >= 1000 {
+            self.said.clear();
         }
+        self.said.insert((script.to_string(), text.to_string()))
     }
 
-    /// Calls `fn_name` on the script at `path`, applying every call site's
-    /// identical error handling: a genuinely missing optional lifecycle
-    /// function (`is_missing_optional_fn`) is skipped silently; any other
-    /// error logs under `log_label` and stops the script (D9). Step
-    /// 7.5-10 (docs/bristlebit-master-plan.md §5.6, R22) replaces five
-    /// near-identical `call_fn` blocks that used to differ only in the
-    /// label they logged under (`on_update`'s is historically "Runtime",
-    /// not "on_update" — preserved here via the separate `log_label`
-    /// parameter) and the argument tuple they passed (`on_collide`'s
-    /// `(id, other_id, ctx)` vs. every other lifecycle function's plain
-    /// `(id, ctx)`, which is why `args` is generic rather than a fixed
-    /// tuple). Takes a fresh, throwaway `Scope::new()` per call rather than
-    /// a stored per-entity one — a
-    /// `Scope` passed to `call_fn` never keeps anything written into it
-    /// past that same call anyway, since rhai's default `CallFnOptions`
-    /// rewinds it on the way out, so persisting one across calls bought
-    /// nothing.
+    /// Lets the errors of the script at `path` be logged again.
+    pub(crate) fn forget_messages(&mut self, path: &str) {
+        self.said.retain(|(script, _)| script != path);
+    }
+
+    /// Whether the script at `path` is not run for object `id` any more,
+    /// because of an error. Once its text is not the text that failed, it runs
+    /// again, for instance when it was corrected between a save and its loading.
+    pub fn is_stopped(&self, state: &SimState, id: EntityId, path: &str) -> bool {
+        let now = self.scripts.get(path).map(|s| s.print);
+        let failed = |print: &u64| now.is_none_or(|now| now == *print);
+        state.stopped_entities.get(&id).is_some_and(failed)
+            || state.stopped_scripts.get(path).is_some_and(failed)
+    }
+
+    /// Calls `fn_name` of the script at `path` for object `id`. An error is
+    /// logged under `log_label` and stops the script for that object only; the
+    /// others that use it go on (R137). See `Stop` for the one exception.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn call_lifecycle_fn(
         &mut self,
         state: &mut SimState,
+        id: EntityId,
         path: &str,
         fn_name: &str,
         log_label: &str,
         args: impl rhai::FuncArgs,
         log: &mut Vec<LogEntry>,
     ) {
-        if self.is_script_stopped(state, path) {
-            return;
-        }
-        let Some(ast) = self.ast_cache.get(path) else { return };
-        // Step 9.5-5: a function this script doesn't define isn't called.
-        if !self.lifecycle_fns.get(path).is_some_and(|fns| fns.iter().any(|f| f == fn_name)) {
-            return;
-        }
-        let mut scope = Scope::new();
-        // R119: whatever the function returns is ignored. A Rhai function
-        // returns its last expression's value, so `on_collide` ending in
-        // `if hit { ctx.add_global("coins", 1); }` returns a number — and
-        // `call_fn::<()>` used to reject that as "Output type incorrect"
-        // and disable the script, after its side effects had already been
-        // queued. No lifecycle function has a result the engine reads.
-        if let Err(e) = self.engine.call_fn::<rhai::Dynamic>(&mut scope, ast, fn_name, args) {
-            if !Self::is_missing_optional_fn(&e, fn_name) {
-                log.push(LogEntry::error(format!("{} '{}': {}", log_label, path, e)));
-                self.stop_script(state, path);
+        match self.call(state, id, path, fn_name, log_label, args, log) {
+            Ok(()) => {}
+            Err(Stop::Object) => self.stop_object(state, id, path),
+            Err(Stop::Script) => {
+                state.stopped_scripts.insert(path.to_string(), self.print_of(path));
             }
         }
     }
 
-    /// Stops the script at `path` until its text changes (D9).
-    fn stop_script(&self, state: &mut SimState, path: &str) {
-        let print = self.fingerprints.get(path).copied().unwrap_or_default();
-        state.stopped_scripts.insert(path.to_string(), print);
+    /// The same, but leaves the stopping to the caller. A function the script
+    /// does not define is not an error, and is not called. A script that is
+    /// stopped already is not called either.
+    ///
+    /// Whatever the function returns is ignored (R119): a Rhai function returns
+    /// its last expression's value, whether its author meant that or not.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn call(
+        &mut self,
+        state: &SimState,
+        id: EntityId,
+        path: &str,
+        fn_name: &str,
+        log_label: &str,
+        args: impl rhai::FuncArgs,
+        log: &mut Vec<LogEntry>,
+    ) -> Result<(), Stop> {
+        if self.is_stopped(state, id, path) {
+            return Ok(());
+        }
+        let Some(script) = self.scripts.get(path).filter(|s| s.defines(fn_name)) else {
+            return Ok(());
+        };
+        // A new `Scope` each time: nothing a script declares lasts longer than
+        // the call, which is what `set_var` is for.
+        let result =
+            self.engine.call_fn::<rhai::Dynamic>(&mut Scope::new(), &script.ast, fn_name, args);
+        let Err(e) = result else { return Ok(()) };
+        if Self::is_missing_optional_fn(&e, fn_name) {
+            return Ok(());
+        }
+        // `on_input` runs for one object at a time, so there it is no worse
+        // than any other error.
+        let ran_too_long = fn_name != "on_input"
+            && matches!(e.unwrap_inner(), rhai::EvalAltResult::ErrorTooManyOperations(_));
+        let (stop, what) = match ran_too_long {
+            true => (Stop::Script, "It stops for every object that uses it".to_string()),
+            false => (Stop::Object, format!("It stops for object {id} only")),
+        };
+        // A hundred bullets with one mistake make one line.
+        if self.say_once(path, &e.to_string()) {
+            log.push(LogEntry::error(format!("{log_label} '{path}': {e}\n{what}")));
+        }
+        Err(stop)
+    }
+
+    fn print_of(&self, path: &str) -> u64 {
+        self.scripts.get(path).map(|s| s.print).unwrap_or_default()
+    }
+
+    /// Stops the script at `path` for object `id`, until its text changes.
+    fn stop_object(&self, state: &mut SimState, id: EntityId, path: &str) {
+        state.stopped_entities.insert(id, self.print_of(path));
     }
 
     /// Stops the script of `actor`, whose `on_input` failed on the computer
     /// its player sits at (`PlayerOrders::failed`).
     pub fn stop_script_of(&self, state: &mut SimState, actor: EntityId) {
         if let Some(path) = state.world.scripts.get(&actor).map(|s| s.path.clone()) {
-            self.stop_script(state, &path);
+            self.stop_object(state, actor, &path);
         }
     }
 
@@ -414,6 +346,7 @@ impl ScriptEngine {
             let entity_ctx = ctx.with_entity(actor_id as i64);
             self.call_lifecycle_fn(
                 state,
+                actor_id,
                 &path,
                 "on_turn",
                 "on_turn",
@@ -466,6 +399,7 @@ impl ScriptEngine {
             let entity_ctx = ctx.with_entity(entity_id as i64);
             self.call_lifecycle_fn(
                 state,
+                entity_id,
                 &path,
                 "on_start",
                 "on_start",
@@ -477,6 +411,7 @@ impl ScriptEngine {
             let entity_ctx = ctx.with_entity(entity_id);
             self.call_lifecycle_fn(
                 state,
+                entity_id as EntityId,
                 &path,
                 "on_update",
                 "Runtime",

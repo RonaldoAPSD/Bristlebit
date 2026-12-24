@@ -37,9 +37,7 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -271,9 +269,7 @@ fn clear_all_persistent_empties_a_populated_store() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -292,9 +288,7 @@ fn clear_all_persistent_empties_a_populated_store() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),

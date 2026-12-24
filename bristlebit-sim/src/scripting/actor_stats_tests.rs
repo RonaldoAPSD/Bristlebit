@@ -39,9 +39,7 @@ fn run_source_with_actor(name: &str, actor: Actor, source: &str) -> (SimState, V
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -112,9 +110,7 @@ fn get_stat_on_a_non_actor_entity_returns_zero() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -177,9 +173,7 @@ fn get_tint_on_a_non_actor_entity_returns_reset() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),

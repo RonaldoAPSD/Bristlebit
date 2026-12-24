@@ -1,7 +1,7 @@
 # Bristlebit design
 
 How the engine is built, what is changing, and the rules it must keep.
-**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6 and steps 1-5 to 1-9. When a step changes the
+**Written:** 2026-12-22, against `842701f` (v0.5.11). Updated 2026-12-23 for Phase 9.6 and steps 1-5 to 1-10. When a step changes the
 design, update this file in the same commit.
 
 - "Today" sections describe the code as it is.
@@ -33,7 +33,7 @@ flowchart TD
 Three ideas carry the engine:
 
 - **Games are data plus scripts.** A project is a folder of levels, Rhai scripts, tilesets and clips. No engine code knows which genre it is running.
-- **Scripts never touch the world directly.** They read a snapshot and queue changes, which are applied after the pass. Every script in a pass therefore sees the same world.
+- **Scripts never touch the world directly.** They read a snapshot and queue changes, which are applied after the pass, in the order of the calls. Every script in a pass therefore sees the same world.
 - **The simulation is repeatable.** The same level, seed and input give the same result, and the replay test checks it.
 
 ## How one step runs
@@ -64,7 +64,8 @@ flowchart TD
   level and into saved games, for the editor's preview, a level file and an exported game alike. The three
   differ in two answers, in `Launch`: is there an editor to go back to, and are changed scripts picked up.
 - **Players change the game only through orders** (step 1-7). `read_players` turns the keyboard and
-  mouse of this computer into `PlayerOrders`: menu keys, menus opened, and commands. It runs `on_input`,
+  mouse of this computer into `PlayerOrders`: menu keys, menus opened, commands, and what is pressed.
+  Scripts may read keys outside `on_input`, so everyone's go along (step 1-10, `Devices`). It runs `on_input`,
   which can only submit, handle its own menus and change the screen. `tick_with` carries out everyone's
   orders, sorted by player, and cannot tell where they came from. `tick` does both.
 - **Two time modes, one order.** Real time runs all of it. Turn-based games skip physics, and look for
@@ -91,7 +92,7 @@ Since step 1-5 a running game is one struct, `SimState` (`bristlebit-sim/src/sta
 | Globals, persistent values, clips | Compiled scripts, and the copies scripts read | Built again from `SimState` |
 | Scheduler, turn number, step count, waiting commands | `set_local` values, such as a cursor | They belong to one screen and never affect the rules |
 | Random stream, timers, scripts waiting for `on_start`, how long turns wait for animations | HUD drawings, sounds, particles, shake, where a player's own `on_input` has moved the camera | Presentation |
-| Scripts stopped by an error, scripts made from node graphs | How far an animation has been drawn (`PlayState`), key presses that are not orders yet, which players sit here | Presentation, input, and what differs between two computers |
+| Objects whose script stopped with an error, scripts made from node graphs | How far an animation has been drawn (`PlayState`), key presses that are not orders yet, which players sit here | Presentation, input, and what differs between two computers |
 | Scenes, every player's menus and dialogue, the camera's settings and place | | |
 
 - **Passes borrow, then give back.** A script pass takes the maps out of `SimState`, and `apply_ctx` puts them back. `ScriptEngine` keeps nothing of the game between passes.
@@ -107,7 +108,11 @@ Since step 1-5 a running game is one struct, `SimState` (`bristlebit-sim/src/sta
 A script call reads and writes in two halves:
 
 - **Reads** come from a `WorldSnapshot`, rebuilt each step and again for each extra AI turn in that step.
-- **Writes** go into 43 separate `pending_…` fields. They are applied one kind at a time: all spawns, then all velocities, then all positions, and so on. The order a script made its calls in is lost between kinds.
+- **Writes** go into one list, `Write` (`scripting/writes.rs`), and are carried out in the order of the calls (step 1-10). Before, they went into 43 separate fields, applied one kind at a time. Three things have lists of their own, because they never affect the rest: tiles with the field of view, scenes with menus, and what only the screen or the speakers get. Of a global or persistent value, only the last one counts.
+
+**Scripts share files** with Rhai's own `import` (step 1-10, `scripting/shared_files.rs`). The files are read through the `LevelSource` and compiled into the script that uses them, so a mistake in one shows when the level loads.
+
+**An error stops one object** (step 1-10). A script that runs for too long stops for all of them, since a hundred objects each trying an endless loop would freeze the game.
 
 ## Where the design strains
 
@@ -153,7 +158,7 @@ flowchart TD
 
 **6. Entity definitions.** One named record describes a thing: sprite, collider, script, stats, team. A placed tile, the player start and `ctx.spawn("goblin", x, y)` all point at it, with optional overrides. This is the unit catalogue and most of prefabs.
 
-**7. A script contract worth freezing.** Put all writes in one ordered list, so calls apply in the order they were made. Allow shared script files, so one damage formula serves the forecast, the attack and the enemy AI. One script error stops that entity, not every entity using the script. *Closes R137.*
+**7. A script contract worth freezing.** Put all writes in one ordered list, so calls apply in the order they were made. Allow shared script files, so one damage formula serves the forecast, the attack and the enemy AI. One script error stops that entity, not every entity using the script. *Done in step 1-10; closed R137 and R149, and R178 to R182.* `bristlebit/tests/script_contract.rs` checks all of it.
 
 **8. Editor documents.** Level, script, palette and project settings each become a document with a path, an unsaved flag, undo and a save. Closing, renaming and overwriting are then checked in one place. Step 1-2 already added the questions themselves.
 
@@ -283,10 +288,11 @@ Three rules keep the two choices the same underneath:
 2. **The server never runs the game.** It gives out codes, can list open games, and passes messages along. One server program works for every Bristlebit game, and it stays small.
 3. **The network code stays out of the simulation.** It lives on the host side, beside the window and the files.
 
-Step 1-7 built the seam for this: `read_players` on each computer, the orders sent across, then `tick_with` with everyone's. Three things are left for Phase 6:
+Step 1-7 built the seam for this: `read_players` on each computer, the orders sent across, then `tick_with` with everyone's. Four things are left for Phase 6:
 
 - **Delay.** Orders are read and carried out in the same tick today. With some ticks between, a menu opened in `on_input` needs an id that nothing else can have taken meanwhile.
-- **Trust.** A player can only touch their own menus, but a command is not checked against who sent it.
+- **Trust.** A player can only touch their own menus, but a command is not checked against who sent it, nor whose keys the `Devices` in an order say they are.
+- **Size.** Every order holds the mouse and the keys that are down, so there is one every tick. Send only what changed.
 - **Scenes** are shared, and Escape opens the pause menu on one computer only (R183).
 
 Both refuse to connect players whose game versions differ. Both treat everything that arrives as untrusted: a command is checked against the rules before it runs. Codes run out when a game ends, and the server limits how fast anyone can guess them.
@@ -336,7 +342,7 @@ Step 1-4 fixed the bugs that made simple graphs fail. A counter, a score and a d
 
 - **The level file keeps the graph.** When the level starts, the graph becomes a Rhai script, joined with the object's own script file if it has one. They cannot both define the same event function; that is reported by name.
 - **Variables belong to the object.** They are stored with `set_var`, start at 0, last between steps and go into saved games. Globals and persistent values that were never set also count as 0.
-- **An action sees what the actions before it stored,** although the engine applies a script's writes after the script ends. This covers one event of one object. Two objects adding to the same global in the same step still lose one of the two (R178), as `set_global` does in scripts.
+- **An action sees what the actions before it stored,** although the engine applies a script's writes after the script ends. This covers one event of one object. Two objects that change the same global in one step use Add to Global or Add to Persist, as scripts use `add_global`: with Set Global one of the two is lost (R178).
 - **Values convert on the way in.** Numbers fit whole-number inputs (the fraction is dropped), text inputs (5 shows as "5") and conditions (0 is false). Text plus a number joins them.
 - **A random node rolls once per event,** however many wires leave it.
 - **Several wires may lead to one action, and several may leave one output.** They run in the order drawn. Drawing the same wire again removes it.
@@ -345,7 +351,7 @@ Step 1-4 fixed the bugs that made simple graphs fail. A counter, a score and a d
 
 ### Missing
 
-There are 63 kinds of node, which reach about 55 of the 206 differently named script functions. Nothing covers sprites, animation clips, turns, tiles, menus, scenes, gamepads or pathfinding. There are no loops or reusable functions, and actions such as Set Position only affect the graph's own entity.
+There are 65 kinds of node, which reach about 55 of the 206 differently named script functions. Nothing covers sprites, animation clips, turns, tiles, menus, scenes, gamepads or pathfinding. There are no loops or reusable functions, and actions such as Set Position only affect the graph's own entity.
 
 ### Proposed redesign
 
@@ -370,11 +376,11 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 | --- | --- |
 | No looping over a `HashMap` or `HashSet`; lookups are fine | `bristlebit-sim/clippy.toml`, review |
 | Random numbers come only from the seeded generator | `bristlebit-sim/Cargo.toml` leaves out system randomness |
-| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; no file in the crate is exempt since 1-9. Scripts can still call `timestamp()` and `sleep()` until 1-10 (R180) |
+| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; no file in the crate is exempt since 1-9. For scripts, `timestamp()` and `sleep()` are errors (`refuse_clocks`, R180) |
 | No `sin`, `cos`, `atan2`, `exp` or `powf`; use `math::atan2_approx` | Review |
 | Sort floats with `total_cmp` | Review |
 | Drawing never affects the rules | `TickInput` has no window or camera in it; `bristlebit/tests/camera_script.rs` |
-| A player changes the game only through orders | `scripting/input_pass.rs`, `bristlebit/tests/player_slots.rs`; keys read outside `on_input` still break it (R182) |
+| A player changes the game only through orders | `scripting/input_pass.rs`, `bristlebit/tests/player_slots.rs` |
 | The game runs at the same speed on every screen | `bristlebit/tests/one_clock.rs` |
 | Every value that affects the game is in `SimState` | `bristlebit/tests/save_and_continue.rs`, review |
 

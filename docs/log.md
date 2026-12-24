@@ -22,6 +22,37 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-10 The script API settled, 2026-12-23, done
+
+- **Changed:** script calls are carried out in the order they were made (R149). An error stops one object, not all
+  that share its script (R137). Scripts share files with `import`; the RPG and the roguelike do. Values a save
+  cannot hold are refused (R179), `sleep()` and `timestamp()` are errors (R180), and a pausing scene's timers run
+  (R181). Graphs have Add to Global and Add to Persist (R178). R94 was closed: the generators it names are gone.
+- **Decided (Pichu):** keys keep working everywhere (R182). Each player's keys and mouse go along with their orders;
+  an object a player controls sees only that player's, and everything else sees everyone's. `API_VERSION` 10,
+  save format 3, level format 9.
+- **Also decided:** a script that never ends still stops for every object, or a hundred of them would freeze the
+  game. Tiles and views keep their own order, apart from the rest, because generated floors set thousands.
+- **Found on the way:** the RPG's walking and the graph's key nodes read keys in `on_update`, which R182 had missed.
+- **Checked:** 889 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings, and 11 fewer in the
+  simulation. `script_contract.rs` holds most of the new tests; `player_slots.rs` compares two computers whose scripts
+  read keys. Breaking any one of nine parts makes a test fail (one needed a better test first). Pichu's two old saves
+  opened and played on for 300 ticks, automatically. **Great War is about 3% slower:** 1.04 ms a tick, from 1.01,
+  measured three times against the old code; the roguelike and the shooter's stress test are unchanged.
+  On Windows, by screenshot, on copies: all four demos start, the RPG walks and opens its menu, and the running
+  roguelike took over an edited shared file and refused a broken one. Not tried by hand: the graph nodes in the editor,
+  an export, and Continue in the program itself. **Linux was not tested.**
+- **Try by hand** (also in the checklist, sections 10 and 13, "Step 1-10"):
+  1. Play the RPG and the roguelike from New Game.
+  2. Change `scripts/common.rhai` while the roguelike runs from F5, once with a mistake in it.
+  3. Two objects with a graph that adds to one global: it climbs by 2 a step.
+  4. Continue your old roguelike and RPG games.
+- **Not done:** nothing.
+- **Next chat should know:** 1-11 is next. A new call that changes the world is a new `Write` (`scripting/writes.rs`), and
+  `on_input` then refuses it by itself. bristlebit, bristlebit-sim and bristlebit-editor must ask for the same `rhai`
+  features. `TickInput`'s keys count only in `read_players` and `tick`; `tick_with` takes them from the orders.
+  Orders now exist in every tick, so ask `PlayerOrders::is_idle` whether a player did something.
+
 ### 1-9 One play session, 2026-12-23, done
 
 - **Changed:** F5, a level file and an exported game all run on one object, `PlaySession`. The simulation opens

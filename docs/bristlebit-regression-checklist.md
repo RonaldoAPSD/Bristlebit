@@ -217,6 +217,8 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 - [ ] A counter: On Update > Set Variable > Draw HUD, with Get Variable + 1 wired
       into Set Variable. The number climbs and shows without ".0" (R143, R171, R172)
 - [ ] A score: Key Press > Set Global, with Get Global + 1. It starts at 0 (R144)
+- [ ] Step 1-10: two objects with the same graph, On Update > Add to Global: the total
+      climbs by 2 a step (R178)
 - [ ] A dice roll: Random Int with number nodes 1 and 6. Show it and store it:
       both get the same number (R146)
 - [ ] Two events wired to one action both run it (R145), and two wires from one
@@ -540,6 +542,13 @@ this step, not on a script explicitly flagging one.
 - [ ] Step 1-9: edit a script while the game runs from F5: it changes within half a
       second. A mistake in it is reported once. An exported game does not change
 - [ ] Step 1-9: export a demo, play it, save, close it and Continue
+- [ ] Step 1-10: play the RPG and the roguelike from New Game: their scripts share files now
+- [ ] Step 1-10: while the roguelike runs from F5, change `log.push(m)` in
+      `scripts/common.rhai` to `log.push(["! " + m[0], m[1]])` and press G: the new
+      message begins with "!". A mistake in that file is reported, and the game goes on
+- [ ] Step 1-10: make a mistake in one object's part of a shared script: only that
+      object stops, and the Console says which
+- [ ] Step 1-10: `sleep(5)` in a script gives an error at once, and nothing freezes
 - [ ] `save_game` writes a `.ron`; `load_game` restores world + persistent state
 - [ ] Loading a save resumes at the right level with entities intact, including per-entity global state (`hp_<id>`, `aware_<id>`, etc.) — **D17 fixed in Phase 5 Step 5c** (docs/bristlebit-phase5-plan.md): `SaveState` now carries `globals`/`clips` too, restored directly by `PlayState::from_save` without re-running any script's `on_start`. Automated: `tests/save_load_globals.rs`.
 - [ ] `on_start`, `on_input`, `on_update`, `on_turn`, `on_collide` all fire; missing ones don't error

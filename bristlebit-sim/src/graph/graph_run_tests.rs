@@ -408,3 +408,46 @@ fn absurd_graphs_from_a_damaged_file_do_not_overflow_the_stack() {
     let result = generate_graph(&g);
     assert_eq!(result.warnings.len(), 2, "both limits are reported: {:?}", result.warnings);
 }
+
+/// Two objects with the same graph, each adding 1 to a global and a persistent
+/// value every step. With Set Global one of the two was lost.
+#[test]
+fn r178_two_objects_can_add_to_one_global_in_the_same_step() {
+    let mut g = NodeGraph::default();
+    let update = node(&mut g, NodeKind::OnUpdate);
+    let one = num(&mut g, 1.0);
+    let add = node(&mut g, NodeKind::AddGlobal { name: "score".into() });
+    let keep = node(&mut g, NodeKind::AddPersistent { name: "score".into() });
+    wire(&mut g, update, "Out", add, "In");
+    wire(&mut g, one, "Value", add, "Amount");
+    wire(&mut g, add, "Out", keep, "In");
+    wire(&mut g, one, "Value", keep, "Amount");
+    // A node after it sees the new total.
+    let get = node(&mut g, NodeKind::GetGlobal { name: "score".into() });
+    let log = log_of(&mut g, get, "Value");
+    wire(&mut g, keep, "Out", log, "In");
+
+    let mut level = LevelData::empty(10, 10);
+    for x in [2, 4] {
+        let mut tile =
+            TileRecord::new(x, 2, 0, 'n', Color::White, Color::Reset, false, true, "npc");
+        tile.graph = Some(g.clone());
+        level.tiles.push(tile);
+    }
+    let text = ron::to_string(&level).unwrap();
+    let mut sim = Simulation::new(LevelData::from_ron("saved.level", &text).unwrap());
+    sim.on_start();
+    let mut logs = Vec::new();
+    for _ in 0..3 {
+        let out = sim.tick(TickInput {
+            input: &InputSnapshot::default(),
+            mouse: MouseSnapshot::default(),
+            gamepad: &GamepadSnapshot::default(),
+            external_commands: &[],
+        });
+        logs.extend(out.logs.into_iter().map(|l| l.text));
+    }
+    assert_eq!(logs, ["1", "2", "3", "4", "5", "6"]);
+    assert_eq!(sim.globals().get("score").and_then(number), Some(6.0));
+    assert_eq!(sim.state.persistent.get("score").and_then(number), Some(6.0));
+}

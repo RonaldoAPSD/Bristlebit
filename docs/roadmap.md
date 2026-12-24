@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-10. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-11. Skip two steps that wait for Pichu: 1-0 (two renames done at home) and 1-14 (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -80,7 +80,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-7** | Player slots that mean the same on every computer, with menus per player: R142, R147. `on_input` can only give orders (`API_VERSION` 8, save format 2) | Two simulations with the slots swapped stay identical |
 | `[x]` **1-8** | Fixed view size with whole-number scaling, and a camera that is part of the game (`API_VERSION` 9). F11 fills the screen in games | A 640×360 project shows the same area at 720p, 1080p, 1440p and 4K |
 | `[x]` **1-9** | One `PlaySession`; files handled outside the simulation: R141, and four more: R186 to R189. Saves go in the project's folder | The editor preview and the exported game share the same code |
-| `[ ]` **1-10** | Script API settled: writes in order, errors stop one entity, shared script files: R137, R149 | The four demos run on the new API version |
+| `[x]` **1-10** | Script API settled (`API_VERSION` 10, save format 3, level format 9): writes in order, errors stop one entity, shared script files, and keys that read the same on every computer: R137, R149, R178 to R182 | The four demos run on the new API version |
 | `[ ]` **1-11** | A small UI kit for the editor and for games, with the Inspector rebuilt on it | The Inspector works by mouse and keyboard, and an idle editor draws nothing |
 | `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-13** | The panel system: five places around the work area, two panels stacked on one side, a preview while dragging, panels that shrink to the edge, and a saved layout. Stats is removed. Needs 1-11 (R98, R158, R159, R162) | A dropped panel is always visible, and closing and reopening the editor brings back the same layout |

@@ -16,6 +16,7 @@ use rhai::{Array, Dynamic};
 
 use super::api::ScriptCtx;
 use super::types::*;
+use super::writes::Write;
 
 /// Shared by `add_global`/`add_persistent`: reads a `Dynamic` as `f64`,
 /// treating anything that isn't a number — including the `UNIT` a
@@ -30,7 +31,9 @@ fn dynamic_as_f64_or_zero(v: &Dynamic) -> f64 {
 impl ScriptCtx {
     // 1. Shared Global State
     pub fn set_global(&mut self, key: String, value: Dynamic) {
-        self.inner.borrow_mut().pending_globals.insert(key, PendingWrite::Set(value));
+        if self.can_keep("set_global", &key, &value) {
+            self.inner.borrow_mut().pending_globals.insert(key, PendingWrite::Set(value));
+        }
     }
     pub fn get_global(&mut self, key: String) -> Dynamic {
         self.inner.borrow_mut().globals.get(&key).cloned().unwrap_or(Dynamic::UNIT)
@@ -137,7 +140,7 @@ impl ScriptCtx {
         self.inner.borrow_mut().colliders.get(&id).map(|c| c.1 as f64).unwrap_or(0.0)
     }
     pub fn set_collider_size(&mut self, id: i64, w: f64, h: f64) {
-        self.inner.borrow_mut().pending_collider_size.push((id, w as f32, h as f32));
+        self.write(Write::ColliderSize(id, w as f32, h as f32));
     }
     /// `i64` overload — see `registry.rs`'s own note on why every
     /// coordinate/size/layer-order function gets one (7.5-1, R31).
@@ -148,13 +151,13 @@ impl ScriptCtx {
         self.inner.borrow_mut().colliders.get(&id).map(|c| c.2).unwrap_or(false)
     }
     pub fn set_collider_solid(&mut self, id: i64, solid: bool) {
-        self.inner.borrow_mut().pending_collider_solid.push((id, solid));
+        self.write(Write::ColliderSolid(id, solid));
     }
     pub fn is_visible(&mut self, id: i64) -> bool {
         self.inner.borrow_mut().visibility.get(&id).copied().unwrap_or(false)
     }
     pub fn set_visible(&mut self, id: i64, visible: bool) {
-        self.inner.borrow_mut().pending_visibility.push((id, visible));
+        self.write(Write::Visible(id, visible));
     }
     /// Step 3e: was `get_z_order`/`set_z_order` — renamed to match `Sprite`'s
     /// own field, `layer` (itself renamed from `z_order` in Step 3b).
@@ -162,43 +165,11 @@ impl ScriptCtx {
         self.inner.borrow_mut().z_orders.get(&id).copied().unwrap_or(0) as i64
     }
     pub fn set_layer_order(&mut self, id: i64, z: i64) {
-        self.inner.borrow_mut().pending_z_order.push((id, z as i32));
+        self.write(Write::LayerOrder(id, z as i32));
     }
     /// `f64` overload — same reasoning as `set_collider_size_i` above.
     pub fn set_layer_order_f(&mut self, id: i64, z: f64) {
         self.set_layer_order(id, z as i64)
-    }
-
-    // 5. Mouse Input
-    pub fn get_mouse_x(&mut self) -> f64 {
-        self.inner.borrow_mut().mouse_pos.0 as f64
-    }
-    pub fn get_mouse_y(&mut self) -> f64 {
-        self.inner.borrow_mut().mouse_pos.1 as f64
-    }
-
-    /// The point in the world under the mouse, exactly, on the camera as this
-    /// player last saw it (`MouseSnapshot::world`). It used to be worked out
-    /// here from whole cells and a rounded camera, which could name the cell
-    /// beside the one pointed at.
-    pub fn get_mouse_world_x(&mut self) -> f64 {
-        self.inner.borrow_mut().mouse_world.0 as f64
-    }
-    pub fn get_mouse_world_y(&mut self) -> f64 {
-        self.inner.borrow_mut().mouse_world.1 as f64
-    }
-
-    pub fn mouse_left_pressed(&mut self) -> bool {
-        self.inner.borrow_mut().mouse_pressed.0
-    }
-    pub fn mouse_right_pressed(&mut self) -> bool {
-        self.inner.borrow_mut().mouse_pressed.1
-    }
-    pub fn mouse_left_held(&mut self) -> bool {
-        self.inner.borrow_mut().mouse_held.0
-    }
-    pub fn mouse_right_held(&mut self) -> bool {
-        self.inner.borrow_mut().mouse_held.1
     }
 
     // 6. Camera Control
@@ -226,7 +197,9 @@ impl ScriptCtx {
 
     // 7. Cross-Level Persistence
     pub fn set_persistent(&mut self, key: String, value: Dynamic) {
-        self.inner.borrow_mut().pending_persistent.insert(key, PendingWrite::Set(value));
+        if self.can_keep("set_persistent", &key, &value) {
+            self.inner.borrow_mut().pending_persistent.insert(key, PendingWrite::Set(value));
+        }
     }
     pub fn get_persistent(&mut self, key: String) -> Dynamic {
         self.inner.borrow_mut().persistent.get(&key).cloned().unwrap_or(Dynamic::UNIT)
@@ -239,20 +212,13 @@ impl ScriptCtx {
     pub fn clear_persistent(&mut self, key: String) {
         self.inner.borrow_mut().pending_persistent.insert(key, PendingWrite::Remove);
     }
-    /// R9 (7A-1): this used to `.clear()` `pending_persistent` — the
-    /// not-yet-applied write *queue* for this pass, which is almost always
-    /// empty at the point a script calls this, not `persistent` itself (the
-    /// actual store, held on `ScriptState` and rebuilt fresh each pass from
-    /// `Simulation`'s copy — see that field's own doc comment). The net
-    /// effect was a no-op that silently discarded whatever this same pass
-    /// had already queued via `set_persistent`, while the store lived on
-    /// untouched. Fixed by requesting the clear on `ScriptState` instead —
-    /// `apply_ctx` clears the real store first, then applies any
-    /// `pending_persistent` writes this same pass queued on top (so
-    /// `clear_all_persistent(); set_persistent("x", 1);` in one pass leaves
-    /// exactly `x = 1`, not an empty store).
+    /// Removes every persistent value, those this pass has set so far
+    /// included. What is set after it stays (R9, R149):
+    /// `clear_all_persistent(); set_persistent("x", 1);` leaves exactly `x`.
     pub fn clear_all_persistent(&mut self) {
-        self.inner.borrow_mut().pending_persistent_clear_all = true;
+        let mut s = self.inner.borrow_mut();
+        s.pending_persistent.clear();
+        s.pending_persistent_clear_all = true;
     }
     /// Mirrors `add_global` above, against `pending_persistent`/
     /// `persistent` instead. Also has to account for `clear_all_persistent`
@@ -362,11 +328,8 @@ impl ScriptCtx {
     // `TimerState`'s own doc comment, scripting/types.rs, for why)
     pub fn start_timer(&mut self, name: String, duration: f64) {
         if self.entity_id != -1 {
-            self.inner.borrow_mut().pending_timers.push((
-                self.entity_id as crate::world::EntityId,
-                name,
-                TimerWrite::Start(duration as f32),
-            ));
+            let change = TimerWrite::Start(duration as f32);
+            self.write(Write::Timer(self.entity_id as crate::world::EntityId, name, change));
         }
     }
     /// Reads `true` exactly once per `start_timer` call — `Fired` is the
@@ -377,11 +340,8 @@ impl ScriptCtx {
         let mut s = self.inner.borrow_mut();
         if let Some(entity_timers) = s.timers.get(&(self.entity_id as crate::world::EntityId)) {
             if entity_timers.get(&name) == Some(&TimerState::Fired) {
-                s.pending_timers.push((
-                    self.entity_id as crate::world::EntityId,
-                    name,
-                    TimerWrite::Consume,
-                ));
+                let id = self.entity_id as crate::world::EntityId;
+                s.writes.push_back(Write::Timer(id, name, TimerWrite::Consume));
                 return true;
             }
         }
@@ -389,11 +349,8 @@ impl ScriptCtx {
     }
     pub fn cancel_timer(&mut self, name: String) {
         if self.entity_id != -1 {
-            self.inner.borrow_mut().pending_timers.push((
-                self.entity_id as crate::world::EntityId,
-                name,
-                TimerWrite::Cancel,
-            ));
+            let change = TimerWrite::Cancel;
+            self.write(Write::Timer(self.entity_id as crate::world::EntityId, name, change));
         }
     }
 
@@ -402,7 +359,7 @@ impl ScriptCtx {
         self.inner.borrow_mut().colliders.get(&id).map(|c| c.3.clone()).unwrap_or_default()
     }
     pub fn set_collider_layer(&mut self, id: i64, layer: String) {
-        self.inner.borrow_mut().pending_collider_layer.push((id, layer));
+        self.write(Write::ColliderLayer(id, layer));
     }
 
     pub fn get_collider_mask(&mut self, id: i64) -> Array {
@@ -415,7 +372,7 @@ impl ScriptCtx {
     }
     pub fn set_collider_mask(&mut self, id: i64, mask: Array) {
         let mask_vec: Vec<String> = mask.into_iter().map(|d| d.to_string()).collect();
-        self.inner.borrow_mut().pending_collider_mask.push((id, mask_vec));
+        self.write(Write::ColliderMask(id, mask_vec));
     }
 
     /// Defect D12: exits used to check `get_collider_layer(id) == "locked"`,
@@ -426,7 +383,7 @@ impl ScriptCtx {
         self.inner.borrow_mut().colliders.get(&id).map(|c| c.5).unwrap_or(false)
     }
     pub fn set_collider_locked(&mut self, id: i64, locked: bool) {
-        self.inner.borrow_mut().pending_collider_locked.push((id, locked));
+        self.write(Write::ColliderLocked(id, locked));
     }
 
     // ── Step 7.5-3: per-entity variables ────────────────────────────────────────
@@ -437,7 +394,9 @@ impl ScriptCtx {
     // reason (`docs/bristlebit-scripting-api.md`'s own note on `get_global`).
 
     pub fn set_var(&mut self, id: i64, key: String, value: Dynamic) {
-        self.inner.borrow_mut().pending_vars.push((id, key, PendingWrite::Set(value)));
+        if self.can_keep("set_var", &key, &value) {
+            self.write(Write::Var(id, key, PendingWrite::Set(value)));
+        }
     }
     pub fn get_var(&mut self, id: i64, key: String) -> Dynamic {
         self.inner
@@ -452,30 +411,30 @@ impl ScriptCtx {
         self.inner.borrow_mut().vars.get(&id).is_some_and(|m| m.contains_key(&key))
     }
     pub fn remove_var(&mut self, id: i64, key: String) {
-        self.inner.borrow_mut().pending_vars.push((id, key, PendingWrite::Remove));
+        self.write(Write::Var(id, key, PendingWrite::Remove));
     }
     /// Mirrors `add_global` (7.5-2, docs/bristlebit-master-plan.md §5.6)
     /// against per-entity `Vars` instead — needed the moment `Vars` takes
     /// over a per-entity HP total like director.rhai's old `"ehp_" + id`
     /// global, or the exact same-pass-duplicate-write hazard `add_global`
     /// exists to close would just reopen at the `Vars` layer instead.
-    /// Reads the CURRENT value for `(id, key)` — the last matching entry
-    /// already queued in `pending_vars` this pass, if any (scanned in
-    /// reverse: `pending_vars` is a flat `Vec`, applied in push order, so
-    /// the LAST entry for a key is the one that wins), else the resolved
-    /// snapshot, else `0.0`.
+    /// Reads the CURRENT value for `(id, key)`: the last one this pass has
+    /// asked for (writes.rs), else the one in the snapshot, else `0.0`.
     pub fn add_var(&mut self, id: i64, key: String, delta: f64) -> f64 {
         let mut s = self.inner.borrow_mut();
-        let pending = s.pending_vars.iter().rev().find(|(eid, k, _)| *eid == id && *k == key);
+        let pending = s.writes.iter().rev().find_map(|w| match w {
+            Write::Var(of, k, value) if *of == id && *k == key => Some(value),
+            _ => None,
+        });
         let current = match pending {
-            Some((_, _, PendingWrite::Set(v))) => dynamic_as_f64_or_zero(v),
-            Some((_, _, PendingWrite::Remove)) => 0.0,
+            Some(PendingWrite::Set(v)) => dynamic_as_f64_or_zero(v),
+            Some(PendingWrite::Remove) => 0.0,
             None => {
                 s.vars.get(&id).and_then(|m| m.get(&key)).map(dynamic_as_f64_or_zero).unwrap_or(0.0)
             }
         };
         let new_value = current + delta;
-        s.pending_vars.push((id, key, PendingWrite::Set(Dynamic::from(new_value))));
+        s.writes.push_back(Write::Var(id, key, PendingWrite::Set(Dynamic::from(new_value))));
         new_value
     }
     /// `i64` overload — mirrors `add_global_i`.
@@ -489,10 +448,10 @@ impl ScriptCtx {
         self.inner.borrow_mut().parents.get(&id).copied().unwrap_or(-1)
     }
     pub fn set_parent(&mut self, id: i64, parent_id: i64) {
-        self.inner.borrow_mut().pending_parents.push((id, parent_id, false));
+        self.write(Write::Parent(id, parent_id, false));
     }
     pub fn set_parent_keep_world(&mut self, id: i64, parent_id: i64) {
-        self.inner.borrow_mut().pending_parents.push((id, parent_id, true));
+        self.write(Write::Parent(id, parent_id, true));
     }
 
     pub fn get_world_x(&mut self, id: i64) -> f64 {
@@ -529,19 +488,6 @@ impl ScriptCtx {
         y
     }
 
-    pub fn gp_is_held(&mut self, gp_id: i64, btn: String) -> bool {
-        self.inner.borrow_mut().gamepad_held.contains(&(gp_id as usize, btn))
-    }
-
-    pub fn gp_just_pressed(&mut self, gp_id: i64, btn: String) -> bool {
-        self.inner.borrow_mut().gamepad_pressed.contains(&(gp_id as usize, btn))
-    }
-
-    pub fn gp_axis(&mut self, gp_id: i64, axis: String) -> f64 {
-        self.inner.borrow_mut().gamepad_axes.get(&(gp_id as usize, axis)).copied().unwrap_or(0.0)
-            as f64
-    }
-
     // ── Phase 3: named animation clips ──────────────────────────────────────
 
     /// Define (or redefine) a named clip from a string of glyphs, cycled at
@@ -554,29 +500,29 @@ impl ScriptCtx {
             fps: fps as f32,
             looping,
         };
-        self.inner.borrow_mut().pending_clip_defs.push((name, clip));
+        self.write(Write::DefineClip(name, clip));
     }
 
     /// Play `name` from frame 0, respecting the clip's own `looping` flag.
     pub fn play_clip(&mut self, id: i64, name: String) {
-        self.inner.borrow_mut().pending_play_clip.push((id, name, false));
+        self.write(Write::PlayClip(id, name, false));
     }
     /// Play `name` from frame 0, stopping at its last frame even if the
     /// clip itself was registered as looping.
     pub fn play_clip_once(&mut self, id: i64, name: String) {
-        self.inner.borrow_mut().pending_play_clip.push((id, name, true));
+        self.write(Write::PlayClip(id, name, true));
     }
     pub fn stop_clip(&mut self, id: i64) {
-        self.inner.borrow_mut().pending_stop_clip.push(id);
+        self.write(Write::StopClip(id));
     }
     pub fn set_clip_speed(&mut self, id: i64, speed: f64) {
-        self.inner.borrow_mut().pending_clip_speed.push((id, speed as f32));
+        self.write(Write::ClipSpeed(id, speed as f32));
     }
     pub fn get_frame(&mut self, id: i64) -> i64 {
         self.inner.borrow_mut().animator_frames.get(&id).copied().unwrap_or(0) as i64
     }
     pub fn set_frame(&mut self, id: i64, frame: i64) {
-        self.inner.borrow_mut().pending_set_frame.push((id, frame.max(0) as usize));
+        self.write(Write::Frame(id, frame.max(0) as usize));
     }
     /// True for exactly the frame a non-looping (or `play_clip_once`)
     /// playback reaches its last frame — see `Animator::just_finished`.

@@ -24,9 +24,7 @@ fn run_scripts_once(engine: &mut ScriptEngine, state: &mut SimState, log: &mut V
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -78,9 +76,7 @@ fn run_source_with_result(name: &str, source: &str) -> (SimState, Vec<LogEntry>)
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -269,8 +265,7 @@ fn add_var_after_remove_var_in_the_same_pass_starts_over_from_zero() {
     assert_eq!(hp, -1.0, "add_var after remove_var must start over from 0, not resurrect 5");
 }
 
-/// R10-style ghost-component guard (7A-1, mirrored from `pending_tags`'s
-/// own): `set_var` on an entity nothing else spawned this pass must not
+/// R10-style ghost-component guard (7A-1, `exists` in writes.rs): `set_var` on an entity nothing else spawned this pass must not
 /// create a `Vars` component out of nowhere.
 #[test]
 fn set_var_on_a_nonexistent_entity_is_a_no_op() {

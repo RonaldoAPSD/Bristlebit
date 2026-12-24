@@ -4,7 +4,7 @@ use crate::input::INPUT_BUFFER_WINDOW;
 use crate::press_buffer::PressBuffer;
 use gilrs::{Axis, Button, Event, EventType, Gilrs};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A backend-agnostic representation of a gamepad button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -200,9 +200,9 @@ impl GamepadState {
     /// comment (command.rs, Step 5i) for why scripting reads this instead
     /// of `&GamepadState` directly (which owns a live `gilrs::Gilrs` handle).
     pub fn snapshot(&self) -> bristlebit_sim::command::GamepadSnapshot {
-        let mut held = HashSet::new();
-        let mut pressed = HashSet::new();
-        let mut axes = HashMap::new();
+        let mut held = BTreeSet::new();
+        let mut pressed = BTreeSet::new();
+        let mut axes = BTreeMap::new();
         for &(id, btn) in self.buffer.iter_held() {
             held.insert((id, btn.to_string()));
         }

@@ -4,7 +4,9 @@ use crate::color::Color;
 use crate::command::Command;
 use crate::world::EntityId;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
+
+use super::writes::{MapOp, StackOp, Write};
 
 /// The scripting API's breaking-change generation, returned by
 /// `ctx.api_version()`. See `docs/bristlebit-scripting-api.md` §6's changelog
@@ -40,7 +42,7 @@ use std::collections::BTreeMap;
 /// 8 -> 9 at step 1-8: camera calls made in a player's `on_input` move only
 /// that player's screen, and only while the script goes on making them.
 /// `get_camera_x/y` are exact, where they used to be rounded to whole cells.
-pub const API_VERSION: i64 = 9;
+pub const API_VERSION: i64 = 10;
 
 // ── Console log types (used by editor console panel) ─────────────────────────
 
@@ -71,6 +73,16 @@ impl LogEntry {
 
 #[derive(Default)]
 pub struct ScriptUpdateResult {
+    /// The changes to the world that are left, because the first of them takes
+    /// a tileset or clip file: `Simulation::apply_writes` goes on from there.
+    /// The ones before it have been carried out.
+    pub(crate) writes: VecDeque<Write>,
+    /// Tiles and the field of view, in the order of the calls
+    /// (simulation/tiles.rs).
+    pub map_ops: Vec<MapOp>,
+    /// Scenes, menus and dialogue, in the order of the calls
+    /// (simulation/scenes.rs).
+    pub stack_ops: Vec<StackOp>,
     pub pending_level: Option<String>,
     pub pending_save: Option<String>,
     pub pending_load: Option<String>,
@@ -99,12 +111,6 @@ pub struct ScriptUpdateResult {
     /// — see `docs/bristlebit-scripting-api.md`'s changelog for why `ctx.act`
     /// took over `ctx.trigger_turn`'s old job.
     pub act_cost: Option<f64>,
-    /// Entities `ctx.despawn()` queued this pass, so a caller that tracks
-    /// per-entity state outside `World` (`SimState::scheduler`) can clean
-    /// up too — added alongside the turn scheduler (Step 5f), since a
-    /// despawned actor left in `TurnScheduler`'s queue would otherwise
-    /// cycle a dead turn slot forever (harmless, but a leak).
-    pub despawned: Vec<EntityId>,
     /// Visual events `ctx.animate_move`/`animate_flash`/`animate_shake`
     /// queued this pass (Phase 5.5 Part 3, docs/bristlebit-phase5.5-plan.md).
     /// `bristlebit::play::PlayState` is the only consumer — grid state has
@@ -113,30 +119,8 @@ pub struct ScriptUpdateResult {
     /// "here's what to show while the player catches up," played back over
     /// real frames, never fed back into simulation state.
     pub animations: Vec<AnimationEvent>,
-    /// Step 9-1 (docs/bristlebit-master-plan.md §5.8): `push_scene`/
-    /// `pop_scene` requests this pass, in call order — `Simulation` applies
-    /// them (`simulation/scenes.rs`).
-    pub scene_ops: Vec<super::scene::SceneOp>,
     /// Step 9-1: `quit_game`/`return_to_editor`, last call wins.
     pub flow: Option<super::scene::FlowRequest>,
-    /// Step 9-3: menu/dialogue requests this pass, in call order.
-    pub ui_ops: Vec<crate::ui::UiOp>,
-    /// Step 9-7: `set_sprite`/`play_project_clip` requests, which need a
-    /// file found — `Simulation` resolves them (simulation/sprites.rs).
-    pub sprite_requests: Vec<super::sprite::SpriteOp>,
-    /// Step 9.5-1: `tile_def`/`tile_set`/`tile_fill`/`tile_clear`/
-    /// `tilemap_resize`, in call order — `Simulation` applies them
-    /// (simulation/tiles.rs).
-    pub tile_ops: Vec<super::tiles::TileOp>,
-    /// Step 9.5-2: `compute_fov`/`fov_reset`/`set_fov_visibility`, in call
-    /// order — applied after `tile_ops` (simulation/tiles.rs).
-    pub fov_ops: Vec<super::fov_api::FovOp>,
-    /// Step 9.5-3: entities `make_actor` just made actors — `Simulation`
-    /// adds them to its turn scheduler.
-    pub actors_added: Vec<EntityId>,
-    /// Step 9.6-1: actors whose controller `set_controller` changed —
-    /// `Simulation` re-ranks them in its turn scheduler.
-    pub controllers_changed: Vec<(EntityId, crate::components::Controller)>,
     /// Step 9.6-1: `hold_turn()` was called — an AI actor's `on_turn`
     /// doesn't end its turn (players.rs).
     pub hold_turn: bool,
@@ -313,7 +297,8 @@ pub enum HudDraw {
 
 // ── SpawnRequest ──────────────────────────────────────────────────────────────
 
-pub(super) struct SpawnRequest {
+#[derive(Debug)]
+pub(crate) struct SpawnRequest {
     pub id: EntityId,
     pub glyph: char,
     pub x: f32,

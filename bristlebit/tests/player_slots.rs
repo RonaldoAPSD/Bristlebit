@@ -100,7 +100,7 @@ impl Match {
             let orders = computer.with_input(|sim, input| sim.read_players(&input));
             assert_eq!(before, computer.game(), "reading a player changed the game");
             assert!(orders.keys().all(|&p| usize::from(p) == player), "only their own orders");
-            self.ordered[player] += orders.len();
+            self.ordered[player] += orders.values().filter(|o| !o.is_idle()).count();
             let sent = ron::to_string(&orders).unwrap();
             everyone.extend(ron::from_str::<Orders>(&sent).unwrap());
         }
@@ -526,7 +526,7 @@ fn an_error_in_on_input_stops_the_script_on_every_computer() {
     game.tick([&["x"], &[]]);
     game.tick([&[], &[]]);
     for computer in &game.computers {
-        assert_eq!(computer.sim.state.stopped_scripts.len(), 1);
+        assert_eq!(computer.sim.state.stopped_entities.len(), 1);
     }
     assert_eq!(game.global("updates"), "1.0", "it runs no more, on either");
 }
@@ -625,4 +625,70 @@ fn a_save_in_format_1_opens_and_its_menus_are_player_0s() {
     // Saved again, it is a save of today's.
     let again = SaveState::from_ron(&c.sim.save().to_ron().unwrap()).unwrap();
     assert_eq!(again.version, bristlebit_sim::save::SAVE_FORMAT_VERSION);
+}
+
+// ── Keys outside `on_input` (step 1-10) ─────────────────────────────────
+
+/// Scripts may read keys and the mouse anywhere, and get the same answer at
+/// both computers. An object a player controls sees only that player's.
+#[test]
+fn r182_keys_read_outside_on_input_are_the_same_on_every_computer() {
+    let script = r#"
+    fn on_start(id, ctx) {
+        let other = ctx.spawn_entity("o", 5.0, 5.0, "other");
+        ctx.make_actor(other, 100);
+        ctx.set_controller(other, "player", 1);
+        ctx.set_script(other, "reader.rhai");
+        let rock = ctx.spawn_entity("r", 6.0, 5.0, "rock");
+        ctx.set_script(rock, "reader.rhai");
+    }
+    "#;
+    let reader = r#"
+    fn on_update(id, ctx) {
+        let seen = "";
+        for key in ["a", "b"] { if ctx.just_pressed(key) { seen += key; } }
+        if ctx.is_held("a") { seen += "+"; }
+        ctx.set_global(ctx.get_tag(id), seen);
+        ctx.set_global(ctx.get_tag(id) + "_mouse", ctx.get_mouse_x());
+    }
+    "#;
+    for gameplay_loop in [GameplayLoop::TurnBased, GameplayLoop::RealTime] {
+        let data = level("shared_keys", script);
+        let folder = std::path::Path::new(&data.path).parent().unwrap().to_path_buf();
+        std::fs::write(folder.join("reader.rhai"), reader).unwrap();
+        let mut game = Match::new(|| start(data.clone(), gameplay_loop));
+        for (keys, other, rock) in [
+            ([&["a"][..], &["b"][..]], "b", "ab+"),
+            ([&[][..], &["a"][..]], "a+", "a+"),
+            ([&["b"][..], &[][..]], "", "b"),
+        ] {
+            game.tick([&[], &[]]); // the scripts are attached one tick later
+            game.tick(keys);
+            assert_eq!(
+                (game.global("other").as_str(), game.global("rock").as_str()),
+                (other, rock)
+            );
+        }
+        // Player 1's object follows player 1's mouse, which is at 10.
+        assert_eq!(game.global("other_mouse"), "10.0");
+        assert_eq!(game.global("rock_mouse"), "3.0", "the first player's, for everyone else");
+        game.clean();
+    }
+}
+
+/// A scene belongs to the whole game, so anyone's key works in it.
+#[test]
+fn r182_a_scene_answers_to_either_players_keys() {
+    let script = r#"fn on_start(id, ctx) { ctx.push_scene("ask"); }"#;
+    let data = level("scene_keys", script);
+    let folder = std::path::Path::new(&data.path).parent().unwrap().join("scenes");
+    std::fs::create_dir_all(&folder).unwrap();
+    let ask = r#"fn on_input(id, ctx) { if ctx.just_pressed("y") { ctx.pop_scene(); } }"#;
+    std::fs::write(folder.join("ask.rhai"), ask).unwrap();
+    let mut game = Match::new(|| start(data.clone(), GameplayLoop::TurnBased));
+    game.tick([&[], &[]]);
+    game.tick([&[], &[]]);
+    assert_eq!(game.computers[0].sim.scene_names(), ["ask"]);
+    game.tick([&[], &["y"]]);
+    assert!(game.computers.iter().all(|c| c.sim.scene_names().is_empty()));
 }

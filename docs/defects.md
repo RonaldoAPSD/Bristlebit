@@ -4,8 +4,9 @@ Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
 number is **R190**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
-R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 and R180 were found in step 1-5, R181 in step 1-6, R182 and R183 in step 1-7, and R184 in step 1-8.
-R185 was found in step 1-9, where R186 to R189 were found and fixed. R121 and
+R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 to R182 were found in steps 1-5 to 1-7 and fixed in 1-10. R183 was found in step 1-7, and R184 in step 1-8.
+R185 was found in step 1-9, where R186 to R189 were found and fixed. Step 1-10 fixed
+the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -17,24 +18,11 @@ in today's code before fixing it. File and line numbers may have moved too.
 **S1** loses work or crashes · **S2** wrong behaviour a player notices ·
 **S3** rarer, or a gap in the contract · **S4** cosmetic or internal
 
-## Phase 1
-
-| # | Sev | Problem | Where | Step |
-| --- | --- | --- | --- | --- |
-| R137 | S3 | One script error disables that script for every entity using it | `scripting/engine.rs:353` | 1-10 |
-| R149 | S3 | Script writes apply by kind, not in the order they were made | `scripting/apply.rs` | 1-10 |
-| R178 | S3 | When two objects' graphs add to the same global in one step, one of the two is lost: Set Global writes a total, not an amount. Scripts have `add_global` for this; graphs have no such node | `graph/codegen.rs`, Set Global and Set Persistent | 1-10 |
-| R179 | S3 | Three rare kinds of script value turn into text in a save: blobs, timestamps and function pointers. A script that keeps one in a global, a persistent value or a `set_var` gets a different kind of value back after loading | `rhai`'s own saving of `Dynamic`; `state.rs` | 1-10 |
-| R180 | S2 | A script can call Rhai's own `timestamp()` and `sleep(seconds)`. The first reads the computer's clock, so two machines can differ. The second freezes the whole program for as long as it says, the editor included, and the operation limit does not stop it | `scripting/engine.rs`, `ScriptEngine::new` | 1-10 |
-| R182 | S3 | Scripts can still read the keyboard, mouse and gamepad outside a player's `on_input`: in `on_update`, and in a scene. Only one computer in a match has those keys, so the two would part ways. The menus of the RPG and the pause scenes are safe, because they use engine menus | `simulation/tick.rs`, `PassInfo::args`; `scripting/scene.rs` | 1-10 |
-| R181 | S3 | A scene that pauses the world has timers that never move, so `start_timer` in a pause menu or a battle never fires. All timers stop while the world is paused, and the scene's own should not | `simulation/tick.rs`, `pass_time` | 1-10 |
-
 ## Repository
 
 | # | Sev | Problem | Step |
 | --- | --- | --- | --- |
 | R150 | S4 | CI cannot pass on Linux: `ci.yml` does not install the ALSA, D-Bus and udev packages the build needs. Automatic runs are off meanwhile, because a GitHub billing lock stops every job. The test that compared Windows paths was fixed in 1-1 | 1-14 |
-| R94 | S4 | Regenerating the demos changes files nobody edited | 1-10 |
 | R47 | S4 | Unused helpers in `bristlebit/tests/common/mod.rs` | 7-7 |
 | R91 | S4 | About 66 lookup-only `HashMap` uses lack the annotation clippy wants | 7-7 |
 

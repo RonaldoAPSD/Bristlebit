@@ -20,7 +20,7 @@
 //   7. The camera, now that whatever it follows has moved.
 //   8. Saving and loading, last, once everything above is part of the game.
 //
-// A scene that pauses the world leaves out the level's half: timers and clips
+// A scene that pauses the world leaves out the level's half: its timers and clips
 // in 2, and everything from the level's scripts to 6. Turn-based games never
 // move things by velocity, and look for collisions only when a turn was taken.
 //
@@ -29,14 +29,13 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use crate::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
+use crate::command::Command;
 use crate::event::EventBus;
 use crate::math::Vec2;
-use crate::orders::Orders;
+use crate::orders::{Devices, Orders};
 use crate::save::SaveState;
 use crate::scheduler::GameplayLoop;
 use crate::scripting::{LogEntry, PassArgs, WorldSnapshot};
-use crate::ui::without_menu_keys;
 use crate::world::EntityId;
 
 use super::{
@@ -44,10 +43,9 @@ use super::{
 };
 
 /// What every script pass of one tick is told about the world outside.
-pub(super) struct PassInfo<'a> {
-    pub input: &'a InputSnapshot,
-    pub mouse: MouseSnapshot,
-    pub gamepad: &'a GamepadSnapshot,
+pub(super) struct PassInfo {
+    /// What everyone presses, one entry per computer (scripting/devices.rs).
+    pub devices: Rc<Vec<Devices>>,
     /// The top-left corner of the game's view, and its size in whole cells.
     pub camera_pos: Vec2,
     pub viewport: (usize, usize),
@@ -55,37 +53,27 @@ pub(super) struct PassInfo<'a> {
     pub elapsed: f32,
 }
 
-impl<'a> PassInfo<'a> {
-    /// `keys` is what menus left of `input`'s keys.
-    pub(super) fn new(sim: &Simulation, input: &TickInput<'a>, keys: &'a InputSnapshot) -> Self {
+impl PassInfo {
+    pub(super) fn new(sim: &Simulation, devices: Vec<Devices>) -> Self {
         PassInfo {
-            input: keys,
-            mouse: input.mouse,
-            gamepad: input.gamepad,
+            devices: Rc::new(devices),
             camera_pos: sim.camera_top_left(),
             viewport: sim.view_cells(),
             elapsed: sim.elapsed(),
         }
     }
-}
 
-impl PassInfo<'_> {
     /// For a pass that may read the keyboard, mouse and gamepads.
     pub(super) fn args<'l>(
         &self,
         spawns: &'l BTreeMap<String, (f32, f32)>,
         commands: BTreeMap<i64, Command>,
     ) -> PassArgs<'l> {
-        PassArgs {
-            input: self.input.clone(),
-            mouse: self.mouse,
-            gamepad: self.gamepad.clone(),
-            ..self.args_without_input(spawns, commands)
-        }
+        PassArgs { devices: Rc::clone(&self.devices), ..self.args_without_input(spawns, commands) }
     }
 
     /// For `on_turn` and `on_collide`, which must not read input: a turn is
-    /// decided by commands alone, so that it can be replayed or sent.
+    /// decided by commands alone.
     pub(super) fn args_without_input<'l>(
         &self,
         spawns: &'l BTreeMap<String, (f32, f32)>,
@@ -94,9 +82,7 @@ impl PassInfo<'_> {
         PassArgs {
             delta_time: SIM_DT,
             elapsed: self.elapsed,
-            input: InputSnapshot::default(),
-            mouse: MouseSnapshot::default(),
-            gamepad: GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns,
             camera_pos: self.camera_pos,
             commands,
@@ -143,12 +129,10 @@ impl Simulation {
             self.state.world.snapshot_positions_into(&mut self.prev_positions);
         }
 
-        // Step 9-3: open menus and the dialogue box get the keyboard first;
-        // the keys they use are removed from what scripts see. Asked before
-        // the orders, which may close the menu that takes the key.
-        let widget = self.state.ui.read_keys(&self.local_players, input.input);
-        let left = widget.map(|_| without_menu_keys(input.input));
-        let info = PassInfo::new(self, &input, left.as_ref().unwrap_or(input.input));
+        // What everyone presses comes with their orders. The keys an open menu
+        // takes were left out of it there (`read_players`).
+        let devices = orders.values().filter_map(|o| o.devices.clone()).collect();
+        let info = PassInfo::new(self, devices);
         self.state.step_count += 1; // R16. After `info`, which has the time.
         self.begin_orders(orders);
 
@@ -191,9 +175,12 @@ impl Simulation {
         // pause menu, so the wait for it goes on too.
         self.state.count_down_animations();
         if paused {
+            // R181: a menu or a battle on top of the level has its own time.
+            let running: Vec<_> = self.active_scenes().iter().map(|s| s.entity).collect();
+            self.state.count_down_timers(SIM_DT, Some(&running));
             return;
         }
-        self.state.count_down_timers(SIM_DT);
+        self.state.count_down_timers(SIM_DT, None);
         for animator in self.state.world.animators.values_mut() {
             if let Some(clip) = self.state.clips.get(&animator.clip) {
                 animator.advance(clip, SIM_DT);
@@ -218,7 +205,7 @@ impl Simulation {
     /// Steps 5 and 6 of a tick: things move and touch, and scripts hear of it.
     fn run_physics_and_collisions(
         &mut self,
-        info: &PassInfo<'_>,
+        info: &PassInfo,
         logs: &mut Vec<LogEntry>,
         out: &mut TickOutput,
     ) {

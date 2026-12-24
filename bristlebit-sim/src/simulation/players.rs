@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::components::Controller;
-use crate::orders::{Orders, MAX_PLAYERS};
+use crate::orders::{Devices, Orders, PlayerOrders, MAX_PLAYERS};
 use crate::scripting::WorldSnapshot;
 use crate::ui::{without_menu_keys, MenuKeys, Players};
 use crate::world::EntityId;
@@ -50,6 +50,17 @@ impl Simulation {
     ) -> (Orders, Option<Rc<WorldSnapshot>>) {
         let mut orders = Orders::new();
         let widget = self.state.ui.read_keys(&self.local_players, input.input);
+        // Step 9-3: an open menu or dialogue box gets the keyboard first. The
+        // keys it uses are not there for scripts.
+        let devices = Devices {
+            players: self.local_players.clone(),
+            keys: widget.map_or_else(|| input.input.clone(), |_| without_menu_keys(input.input)),
+            mouse: input.mouse,
+            gamepad: input.gamepad.clone(),
+        };
+        if let Some(&first) = self.local_players.first() {
+            orders.entry(first).or_default().devices = Some(devices.clone());
+        }
         if let Some((player, keys)) = widget.filter(|(_, keys)| *keys != MenuKeys::default()) {
             orders.entry(player).or_default().menu_keys = keys;
             // `on_input` already sees what those keys do to the menu.
@@ -71,8 +82,6 @@ impl Simulation {
         // still being shown (below), it was not asked, so nothing changes.
         let asked = std::mem::take(&mut self.screen_camera);
         let Some(actor) = self.state.scheduler.peek() else { return (orders, None) };
-        let left = widget.map(|_| without_menu_keys(input.input));
-        let info = PassInfo::new(self, input, left.as_ref().unwrap_or(input.input));
         let player = self.player_of(actor);
         if player.is_some_and(|p| !self.local_players.contains(&p)) {
             // Someone at another computer is playing. Whatever is pressed here
@@ -82,19 +91,17 @@ impl Simulation {
         }
         if self.will_wait_for_animation(actor) {
             // D19: a key tapped meanwhile is for the turn that is coming.
-            self.waiting_presses.add(info.input, info.mouse, info.gamepad);
+            self.waiting_presses.add(&devices);
             self.screen_camera = asked;
             return (orders, None);
         }
         let Some(player) = player else { return (orders, None) };
 
         let snapshot = self.world_snapshot();
-        let mut args = info.args(&self.level.spawns, BTreeMap::new());
-        std::mem::take(&mut self.waiting_presses).give_to(
-            &mut args.input,
-            &mut args.mouse,
-            &mut args.gamepad,
-        );
+        let mut devices = devices;
+        std::mem::take(&mut self.waiting_presses).give_to(&mut devices);
+        let info = PassInfo::new(self, vec![devices]);
+        let args = info.args(&self.level.spawns, BTreeMap::new());
         // The tick that follows hands these over as its own.
         let out = &mut self.early_output;
         let pass = self.script_engine.run_on_input(
@@ -128,7 +135,9 @@ impl Simulation {
                 self.script_engine.stop_script_of(&mut self.state, actor);
             }
         }
-        if !orders.is_empty() {
+        let menus_touched =
+            |o: &PlayerOrders| o.menu_keys != MenuKeys::default() || !o.ui.is_empty();
+        if orders.values().any(menus_touched) {
             self.script_engine.set_ui_view(self.state.ui.clone());
         }
     }

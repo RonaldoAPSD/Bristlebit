@@ -52,7 +52,7 @@ ron = "0.8"
 # rhai: `PlayState`/`Engine` carry `rhai::Dynamic` globals/persistent maps
 # straight from the scripting engine (bristlebit-sim), so this crate needs the
 # type even though the interpreter itself lives in bristlebit-sim.
-rhai = { version = "1", features = ["no_module", "no_closure", "serde"] }
+rhai = { version = "1", features = ["no_closure", "no_time", "serde"] }
 
 # kira: a game-focused audio library with first-class support for looping,
 # fading, and pausing. Pure Rust — no C dependencies, builds on all platforms.

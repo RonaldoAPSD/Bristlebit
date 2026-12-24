@@ -14,7 +14,7 @@
 //   (0-7; the Player is player 0). `on_input` then runs for it whenever
 //   it's due, like the Player's. `set_controller(id, "ai")` hands it back
 //   to the computer: its `on_turn` runs unprompted. Deferred like every
-//   write, and applied after the same pass's `make_actor`, so one pass can
+//   write, in the order of the calls: `make_actor` first, and one pass can
 //   spawn an actor and give it to a player. An entity that isn't an actor
 //   is left alone.
 // - `get_controller(id)` reads `"player"`, `"ai"` or `""` (not an actor); `get_player_slot(id)` the player number, or -1.
@@ -30,6 +30,7 @@
 use crate::components::Controller;
 
 use super::api::ScriptCtx;
+use super::writes::Write;
 
 /// Player numbers a script can name: 0 to `MAX_PLAYERS - 1`.
 const MAX_PLAYERS: i64 = crate::orders::MAX_PLAYERS as i64;
@@ -42,8 +43,6 @@ pub(super) fn player_number(slot: i64) -> Option<u8> {
 /// This pass's controller requests and its turn hold.
 #[derive(Debug, Default)]
 pub(super) struct PlayersState {
-    /// `set_controller` requests, in call order.
-    pub(super) pending: Vec<(i64, Controller)>,
     /// `hold_turn()` was called this pass.
     pub(super) hold_turn: bool,
     /// Requests refused at call time, logged as warnings when applied.
@@ -77,7 +76,7 @@ impl ScriptCtx {
     pub fn set_controller(&mut self, id: i64, kind: String, slot: i64) {
         let mut s = self.inner.borrow_mut();
         match parse_controller(&kind, slot) {
-            Ok(c) => s.players.pending.push((id, c)),
+            Ok(c) => s.writes.push_back(Write::Controller(id, c)),
             Err(e) => s.players.warnings.push(e),
         }
     }

@@ -29,7 +29,7 @@ impl ScriptCtx {
     pub fn animate_move(&mut self, id: i64, to_x: f64, to_y: f64, duration: f64) {
         let mut state = self.inner.borrow_mut();
         let (from_x, from_y) = state.positions.get(&id).copied().unwrap_or((0.0, 0.0));
-        state.pending_animations.push(AnimationEvent::Move {
+        state.animate(AnimationEvent::Move {
             entity: id as crate::world::EntityId,
             from: crate::math::Vec2::new(from_x, from_y),
             to: crate::math::Vec2::new(to_x as f32, to_y as f32),
@@ -44,7 +44,7 @@ impl ScriptCtx {
     }
 
     pub fn animate_flash(&mut self, id: i64, color: String, duration: f64) {
-        self.inner.borrow_mut().pending_animations.push(AnimationEvent::Flash {
+        self.inner.borrow_mut().animate(AnimationEvent::Flash {
             entity: id as crate::world::EntityId,
             color: super::types::parse_color(&color),
             duration: duration as f32,
@@ -52,7 +52,7 @@ impl ScriptCtx {
     }
 
     pub fn animate_shake(&mut self, id: i64, duration: f64) {
-        self.inner.borrow_mut().pending_animations.push(AnimationEvent::Shake {
+        self.inner.borrow_mut().animate(AnimationEvent::Shake {
             entity: id as crate::world::EntityId,
             duration: duration as f32,
         });

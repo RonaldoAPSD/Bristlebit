@@ -32,6 +32,8 @@
 // caller writes them to the log once (`say`): persistent writes are
 // deferred, so two writes in one pass would lose the first.
 
+import "scripts/common.rhai" as common;
+
 fn sight() { 8 }   // field-of-view radius
 
 fn new_run(ctx, seed) {
@@ -231,8 +233,8 @@ fn close_sheet(id, ctx) {
 
 fn character_sheet(ctx) {
     let level = ctx.get_persistent("level").to_int();
-    let weapon = gear(ctx, "weapon");
-    let armour = gear(ctx, "armour");
+    let weapon = common::gear(ctx, "weapon");
+    let armour = common::gear(ctx, "armour");
     let s = "Level " + level + ", experience " + ctx.get_persistent("xp").to_int();
     s += " (next level at " + xp_to_next(level) + ").  Max HP " + ctx.get_persistent("max_hp").to_int();
     s += ", power " + ctx.get_persistent("power").to_int() + " + " + weapon.bonus + " (" + weapon.name + ")";
@@ -270,7 +272,7 @@ fn on_turn(id, ctx) {
         "sheet_read" => close_sheet(id, ctx),
         _ => #{ turn: false, msgs: [] },
     };
-    say(ctx, r.msgs);
+    common::say(ctx, r.msgs);
     if r.turn { ctx.act(100.0); }
 }
 
@@ -323,7 +325,7 @@ fn hurt(ctx, target, amount, how) {
 }
 
 fn attack(ctx, target) {
-    let damage = ctx.get_persistent("power") + gear(ctx, "weapon").bonus - ctx.get_var(target, "defense");
+    let damage = ctx.get_persistent("power") + common::gear(ctx, "weapon").bonus - ctx.get_var(target, "defense");
     ctx.play_sound("audio/hurt.ogg");
     if damage <= 0 {
         return #{ turn: true, msgs: [["You attack the " + ctx.get_var(target, "name") + " but do no damage.", "#c0c0c0"]] };
@@ -347,11 +349,6 @@ fn do_stairs(id, ctx) {
     ctx.set_persistent("depth", ctx.get_persistent("depth") + 1);
     ctx.load_level("dungeon.level");
     #{ turn: true, msgs: [] }
-}
-
-/// An equipment slot, or bare hands for a run that has none yet.
-fn gear(ctx, slot) {
-    if ctx.has_persistent(slot) { ctx.get_persistent(slot) } else { #{ kind: "none", name: "nothing", bonus: 0 } }
 }
 
 fn has_item(ctx, kind) {
@@ -414,7 +411,7 @@ fn do_use(id, ctx, slot, tx, ty) {
         pack.remove(slot);
         if info.effect == "equip" {
             // Whatever was in the slot goes back in the pack.
-            let old = gear(ctx, info.slot);
+            let old = common::gear(ctx, info.slot);
             if old.kind != "none" { pack.push(#{ kind: old.kind, name: old.name }); }
         }
         ctx.set_persistent("inventory", pack);
@@ -503,12 +500,4 @@ fn do_levelup(ctx, pick) {
         "Your movements are getting swifter."
     };
     #{ turn: false, msgs: [["Welcome to level " + (level + 1) + "! " + what, "#ffff80"]] }
-}
-
-fn say(ctx, msgs) {
-    if msgs.len() == 0 { return; }
-    let log = if ctx.has_persistent("log") { ctx.get_persistent("log") } else { [] };
-    for m in msgs { log.push(m); }
-    while log.len() > 60 { log.remove(0); }
-    ctx.set_persistent("log", log);
 }

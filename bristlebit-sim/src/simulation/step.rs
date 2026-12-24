@@ -22,7 +22,7 @@ impl Simulation {
     pub(super) fn run_level_scripts<'a>(
         &mut self,
         snapshot: Rc<WorldSnapshot>,
-        info: &PassInfo<'_>,
+        info: &PassInfo,
         commands: impl Iterator<Item = &'a Command>,
         logs: &mut Vec<LogEntry>,
         out: &mut TickOutput,
@@ -126,7 +126,7 @@ impl Simulation {
         actor: EntityId,
         has_player: bool,
         commands: BTreeMap<i64, Command>,
-        info: &PassInfo<'_>,
+        info: &PassInfo,
         logs: &mut Vec<LogEntry>,
         out: &mut TickOutput,
     ) -> bool {
@@ -203,37 +203,12 @@ impl Simulation {
         logs: &mut Vec<LogEntry>,
         out: &mut TickOutput,
     ) {
-        // Step 9-1: scene requests and flow requests from this pass.
-        if !res.scene_ops.is_empty() {
-            let ops = std::mem::take(&mut res.scene_ops);
-            self.apply_scene_ops(ops, logs);
+        self.apply_writes(std::mem::take(&mut res.writes), logs);
+        if !res.stack_ops.is_empty() {
+            self.apply_stack_ops(std::mem::take(&mut res.stack_ops), logs);
         }
         if res.flow.is_some() {
             out.flow = res.flow;
-        }
-        // Step 9-3: menu/dialogue requests.
-        if !res.ui_ops.is_empty() {
-            self.state.ui.apply(std::mem::take(&mut res.ui_ops));
-            self.script_engine.set_ui_view(self.state.ui.clone());
-        }
-        // A despawned actor must not keep cycling a dead turn slot forever.
-        for &id in &res.despawned {
-            self.state.scheduler.remove(id);
-            self.state.graph_scripts.remove(&super::graph_scripts::graph_key(id));
-        }
-        // Step 9.5-3: a `make_actor` joins the turn order — due now, like
-        // every actor at level start. Step 9.6-1: under whoever controls it
-        // by now (a `set_controller` in the same pass already applied), and
-        // an actor that changed hands keeps its place but not its rank.
-        for &id in &res.actors_added {
-            let c =
-                self.state.world.actors.get(&id).map(|a| a.controller).unwrap_or(Controller::Ai);
-            self.state.scheduler.insert(id, c);
-        }
-        for &(id, c) in &res.controllers_changed {
-            if !res.actors_added.contains(&id) {
-                self.state.scheduler.set_controller(id, c);
-            }
         }
         if let Some(level_path) = res.pending_level {
             match self.load_transition(&level_path) {
@@ -245,17 +220,8 @@ impl Simulation {
                 }
             }
         }
-        // Step 9-7: regions and project clips, which need a file found.
-        let sprite_requests = std::mem::take(&mut res.sprite_requests);
-        self.apply_sprite_requests(sprite_requests, logs);
-        // Step 9.5-1: tile placements, applied to the level's tilemap now,
-        // so this step's physics already collides with them.
-        let tile_ops = std::mem::take(&mut res.tile_ops);
-        self.apply_tile_ops(tile_ops, logs);
-        // Step 9.5-2: after the tiles, so a view computed in the same pass
-        // that carved the floor sees that floor.
-        let fov_ops = std::mem::take(&mut res.fov_ops);
-        self.apply_fov_ops(fov_ops, logs);
+        // Now, so that this tick's physics already collides with the new tiles.
+        self.apply_map_ops(std::mem::take(&mut res.map_ops), logs);
         // Added to those already waiting: an order given to an actor that is
         // still being animated must not be lost to a pass that gives none.
         self.state.commands.extend(res.commands);
@@ -285,11 +251,8 @@ impl Simulation {
             out.shake_state = Some(shake);
         }
         out.particles.extend(res.particles);
-        // R148: counted in the game's own state, so the wait is the same on
-        // every machine. Drawing the animation is up to the host.
-        for animation in &res.animations {
-            self.state.start_animation(animation);
-        }
+        // For drawing. The wait for them is counted in the game's own state, so
+        // that it is the same on every machine (R148, `Write::Animate`).
         out.animations.extend(res.animations);
     }
 }

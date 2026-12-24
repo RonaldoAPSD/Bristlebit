@@ -6,16 +6,18 @@
 // 600-line hard limit (CLAUDE.md) — Step 3c's clip/animator wiring pushed
 // it over. Pure relocation: nothing here changed behavior, only location.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use crate::color::Color;
-use crate::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
+use crate::command::Command;
 use crate::components::{AnimationClip, SpriteSource};
+use crate::orders::Devices;
 use crate::state::SimState;
 use crate::world::World;
 
 use super::types::*;
+use super::writes::{MapOp, StackOp, Write};
 
 // Step 5b (docs/bristlebit-phase5-plan.md, §5.2 H1): the maps below that are
 // ever iterated as a whole — rather than only looked up by a single known
@@ -145,8 +147,8 @@ pub struct WorldSnapshot {
     /// Read-only per-entity `Vars` snapshot (Step 7.5-3, docs/bristlebit-
     /// master-plan.md §5.6) backing `ctx.get_var`/`has_var` — frozen at the
     /// start of the pass, same as every other field here, so a `set_var`
-    /// this pass is invisible to a `get_var` later in the SAME pass (see
-    /// `ScriptState.pending_vars`'s own doc comment). An entity with no
+    /// this pass is invisible to a `get_var` later in the SAME pass (it
+    /// waits in `ScriptState::writes`). An entity with no
     /// `Vars` component at all (never had `set_var` called on it) simply
     /// has no entry here — `get_var` treats that the same as an entry with
     /// no matching key.
@@ -351,25 +353,20 @@ pub(super) struct ScriptState {
     pub(super) delta_time: f32,
     pub(super) elapsed: f32,
     pub(super) next_spawn_id: crate::world::EntityId,
-    /// Was two separate `HashSet<String>` fields (`held_keys`/
-    /// `just_pressed_keys`) until Step 5e (docs/bristlebit-phase5-plan.md)
-    /// introduced the sim-safe `InputSnapshot` type — see that type's own
-    /// doc comment (command.rs) for why raw input is now this shape.
-    pub(super) input: InputSnapshot,
-    // The level's spawn points used to live here, rebuilt on every
-    // `ScriptState` construction — Step 7.5-10 (docs/bristlebit-master-plan.md
-    // §5.6) moved them onto `WorldSnapshot` instead (see that field's own
-    // doc comment), built once per step and shared the same way every other
-    // snapshot field is. `self.spawns` (api.rs's `get_spawn_point`) still
-    // resolves — `ScriptState` derefs to `WorldSnapshot`.
-    pub(super) mouse_pos: (f32, f32),
-    pub(super) mouse_world: (f32, f32),
-    pub(super) mouse_held: (bool, bool),
-    pub(super) mouse_pressed: (bool, bool),
 
-    pub(super) gamepad_held: HashSet<(usize, String)>,
-    pub(super) gamepad_pressed: HashSet<(usize, String)>,
-    pub(super) gamepad_axes: HashMap<(usize, String), f32>,
+    /// The keyboards, mice and gamepads this pass may read (devices.rs). None
+    /// for `on_turn` and `on_collide`.
+    pub(super) devices: Rc<Vec<Devices>>,
+
+    /// Every change to the world this pass has asked for, in the order of the
+    /// calls (writes.rs).
+    pub(super) writes: VecDeque<Write>,
+    /// Tiles and the field of view, in the order of the calls.
+    pub(super) map_ops: Vec<MapOp>,
+    /// Scenes, menus and dialogue, in the order of the calls.
+    pub(super) stack_ops: Vec<StackOp>,
+    /// Warnings to give once per script, not once per step.
+    pub(super) warn_once: Vec<String>,
 
     pub(super) globals: BTreeMap<String, rhai::Dynamic>,
     /// Script-registered animation definitions (Step 3c), threaded through
@@ -409,19 +406,11 @@ pub(super) struct ScriptState {
     pub(super) turn_number: i64,
     pub(super) camera_pos: (f32, f32),
     pub(super) viewport_size: (usize, usize),
-    pub(super) pending_velocities: Vec<(i64, f32, f32)>,
-    pub(super) pending_positions: Vec<(i64, f32, f32)>,
-    pub(super) pending_parents: Vec<(i64, i64, bool)>,
-    pub(super) pending_glyphs: Vec<(i64, char)>,
-    pub(super) pending_colors: Vec<(i64, String, String)>,
-    pub(super) pending_textures: Vec<(i64, Option<String>)>,
     pub(super) pending_hud_draws: Vec<HudDraw>,
     /// Step 9.6-3: `highlight_cell`/`draw_world` (overlay.rs).
     pub(super) pending_overlays: Vec<super::overlay::WorldOverlay>,
     pub(super) pending_particles: Vec<ParticleRequest>,
     pub(super) clear_hud: bool,
-    pub(super) despawn_queue: Vec<i64>,
-    pub(super) spawn_queue: Vec<SpawnRequest>,
     pub(super) pending_level: Option<String>,
     pub(super) pending_save: Option<String>,
     pub(super) pending_load: Option<String>,
@@ -435,16 +424,6 @@ pub(super) struct ScriptState {
     /// a real `Set`/`Remove` distinction replaced writing `Dynamic::UNIT`
     /// to mean "delete."
     pub(super) pending_globals: BTreeMap<String, PendingWrite>,
-    /// `register_clip` writes here rather than into `clips` directly, so a
-    /// clip a script registers this frame only becomes visible (to that
-    /// script or any other) starting next frame — the same "writes settle
-    /// at frame end" convention every other pending_* queue follows.
-    pub(super) pending_clip_defs: Vec<(String, AnimationClip)>,
-    /// (id, clip name, oneshot) — `play_clip`/`play_clip_once`.
-    pub(super) pending_play_clip: Vec<(i64, String, bool)>,
-    pub(super) pending_stop_clip: Vec<i64>,
-    pub(super) pending_clip_speed: Vec<(i64, f32)>,
-    pub(super) pending_set_frame: Vec<(i64, usize)>,
     /// `PendingWrite`, same reasoning as `pending_globals` above.
     pub(super) pending_persistent: BTreeMap<String, PendingWrite>,
     /// Step 9-2 (docs/bristlebit-master-plan.md §5.8): this pass's camera
@@ -458,48 +437,12 @@ pub(super) struct ScriptState {
     /// Step 9-3 (docs/bristlebit-master-plan.md §5.8): menus and dialogue as
     /// they stood when this pass began, plus this pass's widget requests.
     pub(super) ui: super::widgets::UiCtx,
-    /// Step 9-7: this pass's sprite requests, in call order (`sprite.rs`).
-    pub(super) sprite_ops: Vec<super::sprite::SpriteOp>,
-    /// Step 9.5-1: this pass's tile requests, in call order (`tiles.rs`).
-    pub(super) tile_ops: Vec<super::tiles::TileOp>,
-    /// Step 9.5-2: this pass's field-of-view requests (`fov_api.rs`).
-    pub(super) fov_ops: Vec<super::fov_api::FovOp>,
     /// Step 9.5-5: `save_data` requests, and where `load_data` reads.
     pub(super) pending_data_saves: Vec<(String, rhai::Dynamic)>,
     pub(super) data_source: Option<Rc<dyn crate::level_source::LevelSource>>,
     /// Step 9.6-4: this screen's locals (locals.rs), shared with the engine.
     pub(super) locals: super::locals::LocalStore,
     pub(super) pending_shake: Option<ShakeState>,
-    pub(super) pending_visibility: Vec<(i64, bool)>,
-    pub(super) pending_z_order: Vec<(i64, i32)>,
-    pub(super) pending_tags: Vec<(i64, String)>,
-    /// `ctx.set_script`'s write queue (Step 7.5-5, docs/bristlebit-master-
-    /// plan.md §5.6) — `(entity id, script path)`. Applied in `apply_ctx`
-    /// with the same ghost-component guard `pending_tags` uses (R10): no
-    /// `Script` for an entity nothing else spawned this pass. A successful
-    /// attach also queues the entity onto `SimState::waiting_for_on_start`
-    /// so its `on_start` runs at the next step boundary, not this one —
-    /// this pass's own `scripted` list (in whichever `run_*` queued this
-    /// write) was already snapshotted before the attach lands.
-    pub(super) pending_set_script: Vec<(i64, String)>,
-    pub(super) pending_collider_size: Vec<(i64, f32, f32)>,
-    pub(super) pending_collider_solid: Vec<(i64, bool)>,
-    pub(super) pending_collider_layer: Vec<(i64, String)>,
-    pub(super) pending_collider_locked: Vec<(i64, bool)>,
-    pub(super) pending_collider_mask: Vec<(i64, Vec<String>)>,
-    /// `ctx.start_timer`/`cancel_timer`/`timer_done`'s write queue — Step
-    /// 7.5-8 (D22 fix): `TimerWrite`, not a raw `f64` sentinel. See that
-    /// type's own doc comment (types.rs) for the ambiguity it replaces.
-    pub(super) pending_timers: Vec<(crate::world::EntityId, String, TimerWrite)>,
-    /// `ctx.set_var`/`remove_var`'s write queue (Step 7.5-3) — `(entity id,
-    /// key, write)`. Applied in `apply_ctx` directly onto `World::vars`,
-    /// guarded against a nonexistent entity the same way `pending_tags`
-    /// already is (R10, 7A-1) — no `Vars` for an entity nothing else
-    /// spawned this pass either. `PendingWrite`, not a raw `Dynamic`, same
-    /// `Set`/`Remove` distinction `pending_globals`/`pending_persistent`
-    /// use (7.5-1, R32) — `set_var(id, "k", ())` must store unit, not alias
-    /// `remove_var(id, "k")`.
-    pub(super) pending_vars: Vec<(i64, String, PendingWrite)>,
     /// `SimState::timers`, lent to this pass — see `from_snapshot`.
     pub(super) timers: BTreeMap<crate::world::EntityId, BTreeMap<String, TimerState>>,
     /// `ctx.submit()`'s write queue (Step 5e, docs/bristlebit-phase5-plan.md)
@@ -509,9 +452,6 @@ pub(super) struct ScriptState {
     /// `ctx.act()`'s write queue (Step 5f) — see `ScriptUpdateResult::act_cost`'s
     /// doc comment for what this means and who reads it.
     pub(super) pending_act_cost: Option<f64>,
-    pub(super) pending_speed: Vec<(i64, u32)>,
-    /// Step 9.5-3: `make_actor` requests, in call order.
-    pub(super) pending_actors: Vec<(i64, u32)>,
     /// Step 9.6-1: `set_controller` requests and `hold_turn` (players.rs).
     pub(super) players: super::players::PlayersState,
     /// `ctx.animate_move`/`animate_flash`/`animate_shake`'s write queue
@@ -545,9 +485,8 @@ impl std::ops::Deref for ScriptState {
 pub struct PassArgs<'a> {
     pub delta_time: f32,
     pub elapsed: f32,
-    pub input: InputSnapshot,
-    pub mouse: MouseSnapshot,
-    pub gamepad: GamepadSnapshot,
+    /// The keyboards, mice and gamepads scripts may read, one per computer.
+    pub devices: Rc<Vec<Devices>>,
     pub spawns: &'a BTreeMap<String, (f32, f32)>,
     pub camera_pos: crate::math::Vec2,
     pub commands: BTreeMap<i64, Command>,
@@ -593,37 +532,19 @@ impl ScriptState {
         // comment) and read back through `ScriptState`'s `Deref`, not
         // rebuilt per pass. `..` drops `spawns` along with `args`'s other
         // now-consumed fields.
-        let PassArgs {
-            delta_time,
-            elapsed,
-            input,
-            mouse,
-            gamepad,
-            camera_pos,
-            commands,
-            viewport_size,
-            ..
-        } = args;
-        let mouse_pos = mouse.cell;
-        let mouse_world = mouse.world;
-        let mouse_held = mouse.held;
-        let mouse_pressed = mouse.pressed;
-        let GamepadSnapshot { held: gamepad_held, pressed: gamepad_pressed, axes: gamepad_axes } =
-            gamepad;
+        let PassArgs { delta_time, elapsed, devices, camera_pos, commands, viewport_size, .. } =
+            args;
 
         ScriptState {
             snapshot,
             delta_time,
             elapsed,
             next_spawn_id: state.world.next_id,
-            input,
-            mouse_pos,
-            mouse_world,
-            mouse_held,
-            mouse_pressed,
-            gamepad_held,
-            gamepad_pressed,
-            gamepad_axes,
+            devices,
+            writes: VecDeque::new(),
+            map_ops: Vec::new(),
+            stack_ops: Vec::new(),
+            warn_once: Vec::new(),
             globals: std::mem::take(&mut state.globals),
             clips: std::mem::take(&mut state.clips),
             persistent: std::mem::take(&mut state.persistent),
@@ -634,18 +555,10 @@ impl ScriptState {
             turn_number: state.turn_number,
             camera_pos: (camera_pos.x, camera_pos.y),
             viewport_size,
-            pending_velocities: Vec::new(),
-            pending_positions: Vec::new(),
-            pending_parents: Vec::new(),
-            pending_glyphs: Vec::new(),
-            pending_colors: Vec::new(),
-            pending_textures: Vec::new(),
             pending_hud_draws: Vec::new(),
             pending_overlays: Vec::new(),
             pending_particles: Vec::new(),
             clear_hud: false,
-            despawn_queue: Vec::new(),
-            spawn_queue: Vec::new(),
             pending_level: None,
             pending_save: None,
             pending_load: None,
@@ -655,39 +568,18 @@ impl ScriptState {
             pending_music: None,
             stop_music: false,
             pending_globals: BTreeMap::new(),
-            pending_clip_defs: Vec::new(),
-            pending_play_clip: Vec::new(),
-            pending_stop_clip: Vec::new(),
-            pending_clip_speed: Vec::new(),
-            pending_set_frame: Vec::new(),
             pending_persistent: BTreeMap::new(),
             pending_camera: Default::default(),
             camera_view: state.camera,
             level_size: (0, 0),
             ui: Default::default(),
-            sprite_ops: Vec::new(),
-            tile_ops: Vec::new(),
-            fov_ops: Vec::new(),
             pending_data_saves: Vec::new(),
             data_source: None,
             locals: Default::default(),
             pending_shake: None,
-            pending_visibility: Vec::new(),
-            pending_z_order: Vec::new(),
-            pending_tags: Vec::new(),
-            pending_set_script: Vec::new(),
-            pending_collider_size: Vec::new(),
-            pending_collider_solid: Vec::new(),
-            pending_collider_layer: Vec::new(),
-            pending_collider_mask: Vec::new(),
-            pending_collider_locked: Vec::new(),
-            pending_timers: Vec::new(),
-            pending_vars: Vec::new(),
             timers: std::mem::take(&mut state.timers),
             pending_commands: Vec::new(),
             pending_act_cost: None,
-            pending_speed: Vec::new(),
-            pending_actors: Vec::new(),
             players: Default::default(),
             pending_animations: Vec::new(),
             animating: state.animations.keys().map(|&id| id as i64).collect(),
@@ -698,6 +590,19 @@ impl ScriptState {
     /// R4 (7A-1): records `bad` into a plain info log entry the first time
     /// this pass sees it, via `logged_bad_colors`'s own doc comment above —
     /// silent after that, for the rest of this pass.
+    pub(super) fn push_fov(&mut self, op: super::fov_api::FovOp) {
+        self.map_ops.push(MapOp::Fov(op));
+    }
+    pub(super) fn push_ui(&mut self, op: crate::ui::UiOp) {
+        self.stack_ops.push(StackOp::Ui(op));
+    }
+
+    /// An `animate_…`: the game waits for it, and the screen draws it.
+    pub(super) fn animate(&mut self, event: AnimationEvent) {
+        self.writes.push_back(Write::Animate(event.clone()));
+        self.pending_animations.push(event);
+    }
+
     pub(super) fn log_bad_color_once(&mut self, bad: &str) {
         let trimmed = bad.trim().to_string();
         if self.logged_bad_colors.insert(trimmed.clone()) {

@@ -35,6 +35,7 @@ code and point to the finished scripts, which are commented throughout:
 | `scripts/player.rhai` | the controls, combat, items, aiming, levelling, stairs |
 | `scripts/monster.rhai` | every monster's turn |
 | `scripts/title.rhai` | the title screen |
+| `scripts/common.rhai` | what the other scripts share: the message log and equipment slots |
 | `scenes/pause.rhai` | the Escape menu: save and quit |
 
 ---
@@ -260,6 +261,10 @@ fn say(ctx, msgs) {
     ctx.set_persistent("log", log);
 }
 ```
+
+Monsters need `say` too, so the finished demo keeps it in a file of its own,
+`scripts/common.rhai`. Each script that needs it begins with
+`import "scripts/common.rhai" as common;` and calls `common::say(ctx, msgs)`.
 
 **Two Rhai lessons are hiding in here.**
 

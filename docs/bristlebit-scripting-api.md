@@ -68,8 +68,43 @@ very first turn reads pre-init values.
 ### Deferred mutation
 Writes queue and apply after all scripts run. Consequences:
 - `set_position` isn't visible to a later `get_x` in the same pass.
-- Two scripts writing the same field: last write wins, order unspecified.
 - `spawn_entity` returns a usable id immediately, but the entity doesn't exist until the queue drains.
+
+**In the order you wrote them** (step 1-10, API 10, R149). When the pass is over,
+calls are carried out in the order they were made, one script after the other,
+lowest entity id first. So `set_tint` after `set_sprite` colours the picture,
+and `clear_hud()`, `stop_music()` and `clear_all_persistent()` remove only what
+came before them. Two scripts writing the same thing: the later one wins.
+Something done to an entity after `despawn` does nothing. Before, calls were
+grouped by kind and their order was lost between two kinds.
+
+Scenes and menus are carried out after changes to entities, and tiles and the
+field of view after those. Within each group the order is kept, and nothing in
+one group changes what a call in another does.
+
+### Shared files
+Scripts can use each other's functions (step 1-10):
+```rhai
+import "scripts/rules.rhai" as rules;
+
+fn on_turn(id, ctx) {
+    let hurt = rules::damage(5, 1);
+}
+```
+- Put `import` at the top of the file. The path is project-relative, like every
+  other path, and the name after `as` is yours to choose.
+- A shared file is an ordinary `.rhai` file with functions in it. Give it `ctx` as
+  an argument when a function needs it. Its functions cannot see those of the
+  file that imports it. Mark one `private fn` to keep it to the file.
+- For a number both need, write `export const BONUS = 10;` and use
+  `rules::BONUS` in the other file, or a small function: `fn bonus() { 10 }`. The
+  functions of the shared file itself see only the second.
+- A shared file can import others. Two files that import each other are an
+  error.
+- `on_start`, `on_update` and so on in a shared file are not called by themselves.
+- A missing file or a mistake in one is reported when the level loads, with the
+  names of both files. While you test, a change to a shared file reaches every
+  script that uses it.
 
 This is the foundation Phase 5's command layer builds on.
 
@@ -459,9 +494,9 @@ Fog of war, opt-in.
   the pass. While fog is off (before the first `compute_fov`, or after
   `fov_reset()`) they answer `true` everywhere, so a monster's "can I see
   the player?" works the same in a level without fog.
-- **Ordering.** `compute_fov` is applied after the same pass's tile
-  requests, so carving a floor and computing the view in one `on_start`
-  sees the new floor. Like every write it's deferred: compute from the
+- **Ordering.** `compute_fov` and tile calls are carried out in the order
+  they were made (step 1-10; before, tiles always came first). So carve the
+  floor, then compute the view, and one `on_start` sees the new floor. Like every write it's deferred: compute from the
   position you're moving *to*, since `get_x` still reads the old one
   this pass.
 - **Grid and saves.** The view covers the level's tilemap grid. A
@@ -499,14 +534,14 @@ The buffer window is ~100–150ms, which also gives you input forgiveness for fr
 
 > Before Phase 1 the behaviour is broken in both directions: a press can fire on several sub-steps in one frame, or be dropped entirely on a light frame (defect D1).
 
-> **Not replay-safe outside `on_input` (Step 5e, docs/bristlebit-phase5-plan.md).**
-> `is_held`/`just_pressed` read real engine-side key state, not a recorded
-> command stream — a replay of the same commands won't reproduce the same
-> raw key state on every machine/run. `on_input` is the one place a script
-> should read either function; everywhere else (`on_update`, `on_collide`),
-> read `command_action()`/`command_param()` instead. Both functions stay
-> registered and still work anywhere for compatibility, but only `on_input`
-> gets this guarantee.
+**Whose keys** (step 1-10, API 10, R182). Keys, mouse and gamepads can be read in
+`on_input`, in `on_update`, and in every function of a scene, and in a match on two
+computers they read the same on both. An object a player controls sees only
+that player's. Any other object, and every scene, sees what anyone presses, and
+the mouse of the lowest-numbered player. `on_turn`, `on_collide`, `on_start` and
+`on_load` see nothing pressed. `on_input` with a command is still the way to
+steer a turn: only it keeps a key tapped a moment too early, and only its
+commands can be recorded and played again on their own.
 
 **The command boundary.** `on_input` runs once per step, for the player's
 actor whose turn it is, and only on the computer that player sits at. Inside
@@ -623,7 +658,7 @@ a whole side:
   player sits, because the answer would not (step 1-7).
   `set_controller(id, "ai")` hands it back to the computer.
   `set_controller(id, kind)` means player 0 for `"player"`. Deferred,
-  applied after the same pass's `make_actor`, so
+  carried out in the order of the calls, `make_actor` first, so
   `make_actor(b, 100); set_controller(b, "player", 1);` in one pass works.
   An entity that isn't an actor is left alone; an unknown kind or a slot
   out of range is a warning.
@@ -731,9 +766,8 @@ Mouse: `get_mouse_x()` · `get_mouse_y()` (cells) · `get_mouse_world_x()` · `g
 
 `get_mouse_x/y` are the text cell of the view under the mouse, for menus and
 other HUD drawings. `get_mouse_world_x/y` are the exact point in the world under
-it, wherever the camera is (since step 1-8; use `.floor()` for the cell). Only
-the computer the mouse is plugged into knows either of them, so put them in the
-command you `submit` and never read them anywhere else.
+it, wherever the camera is (since step 1-8; use `.floor()` for the cell). They
+work wherever keys do (see "Whose keys" above).
 
 ### Camera
 `get_camera_x()` · `get_camera_y()` · `set_camera(x,y)` · `shake_camera(intensity,duration)` · `set_camera_target(id)` · `set_camera_target(x,y)` · `clear_camera_target()` · `set_camera_zoom(z)` · `get_camera_zoom()` → float · `set_camera_bounds(x,y,w,h)` · `clear_camera_bounds()` · `set_camera_speed(s)`
@@ -856,8 +890,9 @@ Timers count game time, and since step 1-6 that is the same as real time on
 every screen: a step is always 1/60 of a second and 60 of them run a second, in
 turn-based games too. Before, turn-based games ran one step for every drawn
 frame, so a 5-second timer took 2 seconds at 144 Hz (R125). All timers move on
-at the start of a step, before any script runs. They stop while a scene pauses
-the world, and so do the pausing scene's own (R181).
+at the start of a step, before any script runs. While a scene pauses the world
+the level's timers stop. The timers of the pausing scene, and of any scene on top
+of it, go on (step 1-10, R181).
 
 **Saved with the game** since step 1-5: a timer with two seconds left still
 has two seconds left after a load. They used to be lost.
@@ -1057,8 +1092,11 @@ Saves have a version number. Older saves open, with what they did not hold
 starting afresh. `load_game` of a save made by a newer version of the engine
 logs an error, and the game that is running carries on.
 
-Values come back as they were, except for three kinds that turn into text:
-blobs, timestamps and function pointers (R179).
+Values come back exactly as they were. A save can hold numbers, text, `true` and
+`false`, `()`, and arrays and maps of those, up to 48 deep. Anything else, such as
+a blob, a function pointer, a range or `ctx`, is refused by `set_global`,
+`set_persistent`, `set_var`, `save_data` and a scene's `data`: nothing is stored,
+and a warning says so once (step 1-10, R179). `set_local` takes anything.
 
 **Spawn points and level transitions** (Step 9-4). A level's spawn points
 are one set of names (format v7's `spawns`): `"player"` is where the
@@ -1137,7 +1175,9 @@ fn on_update(id, ctx) {
 
 **Naming.** `get_*` reads, `set_*` writes (deferred), `is_*`/`has_*` return bool, `find_*` returns an id or -1, array returns are `[]` on failure.
 
-**Failure is quiet.** Setters on missing entities do nothing; getters return zero values. A script error disables that script rather than killing the game — **defect D9, fixed in Phase 1** (docs/bristlebit-refactor-plan.md §3): a runtime error used to only suppress its own repeated log message while the script kept being called (and kept failing) every frame; now the script stops being invoked at all until it hot-reloads successfully. Changed script files are picked up while a game runs from the editor or from a level file, not in an exported game (step 1-9).
+**Failure is quiet.** Setters on missing entities do nothing; getters return zero values. A script error stops that script for the object it happened to, and never the game. Other objects with the same script go on (step 1-10, R137; before, one error stopped it for all of them). What the script asked for before the error still happens. The one exception is a script that runs for too long, such as an endless loop: it stops for every object that uses it, because letting each of them try would freeze the game. A stopped script runs again when its text changes, or a file it imports does, or `set_script` gives the object a script. The same mistake is logged once.
+
+**No clocks.** `timestamp()` and `sleep()`, which Rhai has by itself, are errors here (R180). Use `get_elapsed()` and timers. Changed script files are picked up while a game runs from the editor or from a level file, not in an exported game (step 1-9).
 
 **Sentinels.** `-1` means "no entity". Never `0` — that's the reserved null id.
 
@@ -1193,6 +1233,7 @@ Rhai (`go` is one) and can't name a function.
 | 1-7 | A level script's `on_input` can only submit commands, open its own player's menus and dialogue, and change this screen. Calls that change the game do nothing there and log a warning once. Menus and dialogue belong to a player: `menu_open`'s `player` option, `draw_dialogue(text, speaker, player)`, `dialogue_open(player)`. `get_controller` never gives `"remote"`. A `submit` from another function waits for the next step instead of being lost | **Yes** (API 8) — move the change into `on_turn` or `on_update` and send what it needs with `submit`; see "What `on_input` may do". `is_held` and `just_pressed` still work in `on_update` for a game at one computer. |
 | 1-8 | Camera calls in a level script's `on_input` move only that player's screen, and only while they go on. `get_camera_x/y` are exact and are the game's own camera, where they used to be the drawn one, rounded to whole cells. `get_mouse_world_x/y` are exact. `get_viewport_width/height` are the project's view and no longer the window's. Saves hold the camera's place | **Yes** — `API_VERSION` 9. A camera call made once in `on_input`, such as a zoom on a key press, now lasts one step: submit a command and make the call in `on_turn` or `on_update`, or repeat it every step. Put `.floor()` around `get_camera_x()` where a whole cell is needed. |
 | 1-9 | `save_game` and `save_data` write in the project's folder, not in the one the program was started from; `load_game` and `load_data` look in both, the project's first. Exported games no longer pick up changes to script files while they run. In an editor preview, `load_level` and `load_game` of the level being edited use what is in the editor, saved or not | **No bump** — names and inputs are the same, exported games already saved in their own folder, and older saves are still found. |
+| 1-10 | Calls are carried out in the order they were made (R149). An error stops the script for one object instead of all that use it (R137). `import` shares script files. `set_global`, `set_persistent`, `set_var`, `save_data` and a scene's `data` refuse values a save cannot hold (R179), and `timestamp()` and `sleep()` are errors (R180). A pausing scene's timers run (R181). Keys and the mouse read the same on every computer, wherever they are read (R182) | **Yes** (API 10). If two calls about one thing are in the wrong order, swap them: `make_actor` before `set_controller` and `set_speed`, `set_sprite` or `play_project_clip` before `set_tint`, `tile_set` before `compute_fov`. A script that relied on an error in one object stopping the others has to stop them itself. Older saves open: a script stopped in one stays stopped for all its objects |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |
@@ -1214,7 +1255,7 @@ Step 5f. Phase 7.5-1 is the next break after it; 7.5-2 and 7.5-3 (the two
 rows directly above) are both additive and do not bump it further.
 
 `api_version()` was added in Step 3e (deferred from the original Phase 1 plan) —
-it currently returns `9`: `1` was the pre-refactor baseline, `2` covers Phase 2's
+it currently returns `10`: `1` was the pre-refactor baseline, `2` covers Phase 2's
 row above (informational only — nothing script-visible actually changed), `3`
 covers Phase 3's breaking renames (`set_color`/`set_z_order`/`set_animation`),
 `4` covers Step 4g's `get_mouse_world_y` change, `5` covers Step 5e's command
@@ -1226,8 +1267,8 @@ unit storage, `load_level` last-wins) — Step 7.5-2's `add_global`/
 `add_persistent` row, Step 7.5-3's `set_var`/`get_var`/`has_var`/
 `remove_var`/`add_var` row, and Step 7.5-4's `get_stat`/`get_tint_aware`/
 `get_tint_asleep` row all shipped after `7` without needing an `8`/`9`/`10`,
-being additive. `8` covers step 1-7's `on_input` rule, and `9` covers step 1-8's
-camera. Bump it at every future "yes" above.
+being additive. `8` covers step 1-7's `on_input` rule, `9` covers step 1-8's
+camera, and `10` covers step 1-10's order of calls, errors and refused values. Bump it at every future "yes" above.
 
 ---
 

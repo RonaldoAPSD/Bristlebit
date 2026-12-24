@@ -1,5 +1,5 @@
 (
-    version: 8,
+    version: 9,
     name: "Ember Assault",
     width: 160,
     height: 60,

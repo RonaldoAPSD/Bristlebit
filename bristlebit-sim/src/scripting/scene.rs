@@ -37,6 +37,7 @@ use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
 use super::state::{PassArgs, ScriptState, WorldSnapshot};
 use super::types::*;
+use super::writes::StackOp;
 
 /// The built-in pause scene's script, compiled under `BUILTIN_PAUSE_KEY`
 /// when a project has no `scenes/pause.rhai` of its own.
@@ -81,7 +82,6 @@ pub struct SceneInfo {
 pub struct SceneCtx {
     pub(super) stack: Rc<Vec<SceneInfo>>,
     pub(super) editor_preview: bool,
-    pub(super) ops: Vec<SceneOp>,
     pub(super) flow: Option<FlowRequest>,
 }
 
@@ -95,12 +95,7 @@ impl ScriptEngine {
     }
 
     pub(super) fn scene_ctx(&self) -> SceneCtx {
-        SceneCtx {
-            stack: self.scene_view.clone(),
-            editor_preview: self.editor_preview,
-            ops: Vec::new(),
-            flow: None,
-        }
+        SceneCtx { stack: self.scene_view.clone(), editor_preview: self.editor_preview, flow: None }
     }
 
     /// Runs one batch of scene-script calls — `(entity, script key,
@@ -127,7 +122,7 @@ impl ScriptEngine {
         let ctx = ScriptCtx::new(ctx_state);
         for (entity, key, f) in calls {
             let entity_ctx = ctx.with_entity(*entity as i64);
-            self.call_lifecycle_fn(state, key, f, f, (*entity as i64, entity_ctx), log);
+            self.call_lifecycle_fn(state, *entity, key, f, f, (*entity as i64, entity_ctx), log);
         }
         // The level's HUD queue is set aside while `apply_ctx` appends this
         // pass's draws, then restored — scene draws land in their own queue.
@@ -162,11 +157,16 @@ impl ScriptCtx {
     }
     /// Push scene `name` with options — see `push_op`.
     pub fn push_scene_with(&mut self, name: String, opts: Map) {
-        self.inner.borrow_mut().scene.ops.push(push_op(name, &opts));
+        let mut opts = opts;
+        if opts.get("data").is_some_and(|data| !self.can_keep("push_scene", &name, data)) {
+            opts.remove("data");
+        }
+        let op = StackOp::Scene(push_op(name, &opts));
+        self.inner.borrow_mut().stack_ops.push(op);
     }
     /// Pop the top scene (a no-op with none on the stack).
     pub fn pop_scene(&mut self) {
-        self.inner.borrow_mut().scene.ops.push(SceneOp::Pop);
+        self.inner.borrow_mut().stack_ops.push(StackOp::Scene(SceneOp::Pop));
     }
     /// The top scene's name, or `""` when only the level is running.
     pub fn current_scene(&mut self) -> String {

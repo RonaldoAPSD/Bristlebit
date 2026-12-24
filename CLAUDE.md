@@ -57,8 +57,8 @@ cargo test --workspace
 
 `scripts/doc-check.ps1` fails if these fall behind the code.
 
-- Level format: `LEVEL_FORMAT_VERSION` (currently 8), in `bristlebit-sim/src/level.rs`
-- Scripting: 270 registered functions, `API_VERSION` 9
+- Level format: `LEVEL_FORMAT_VERSION` (currently 9), in `bristlebit-sim/src/level.rs`
+- Scripting: 270 registered functions, `API_VERSION` 10
 
 ## Key Source Locations
 
@@ -66,12 +66,15 @@ cargo test --workspace
 |------|------|
 | Core engine loop | bristlebit/src/engine.rs |
 | The whole running game, `SimState` | bristlebit-sim/src/state.rs |
-| Saves: `SaveState`, `SAVE_FORMAT_VERSION` (2), older saves | bristlebit-sim/src/save.rs; "goes on as if never saved": bristlebit/tests/save_and_continue.rs |
+| Saves: `SaveState`, `SAVE_FORMAT_VERSION` (3), older saves | bristlebit-sim/src/save.rs; "goes on as if never saved": bristlebit/tests/save_and_continue.rs |
 | Random numbers | bristlebit-sim/src/random.rs |
 | One tick, in order: `Simulation::tick` | bristlebit-sim/src/simulation/tick.rs; scripts and turns within it: simulation/step.rs |
 | How many ticks a drawn frame runs (`run_frame`, `StepClock`) | bristlebit/src/sim.rs, bristlebit/tests/one_clock.rs |
 | What a player did in a tick (`PlayerOrders`), who sits here | bristlebit-sim/src/orders.rs, bristlebit-sim/src/simulation/players.rs; a match on two computers: bristlebit/tests/player_slots.rs |
 | What `on_input` may do | bristlebit-sim/src/scripting/input_pass.rs |
+| Script calls in order (`Write`), and what a script can count on | bristlebit-sim/src/scripting/writes.rs, apply.rs; bristlebit/tests/script_contract.rs |
+| Compiling scripts, shared files (`import`), hot reload | bristlebit-sim/src/scripting/compile.rs, shared_files.rs |
+| Keys and mouse for scripts (`Devices`) | bristlebit-sim/src/scripting/devices.rs, bristlebit-sim/src/orders.rs |
 | Turn scheduler | bristlebit-sim/src/scheduler.rs |
 | Tactics demo, Ember Front (Steps 9.6-4/9.6-5) + its tests | demos/tactics/ (scripts/game.rhai the director, scripts/commander.rhai the cursor, orders and the computer player, scripts/title.rhai, scenes/pause.rhai; skirmish.level, the 60x40 great_war.level), bristlebit/tests/tactics_demo.rs, tactics_ai.rs (a computer match replayed from its orders), shared harness bristlebit/tests/tactics/mod.rs; locals: bristlebit-sim/src/scripting/locals.rs |
 | World overlays (Step 9.6-3) | bristlebit-sim/src/scripting/overlay.rs, bristlebit/src/play/overlay_draw.rs, bristlebit/src/renderer/overlay.rs |
@@ -164,7 +167,7 @@ Saves, replays and online play all need identical results on every machine.
 - A value that can change what happens in the game goes in `SimState` (`state.rs`),
   nowhere else. That is what makes it part of a save.
 - A value that differs between two computers in one match, such as who sits here
-  or what is pressed, stays out of `SimState`. Players change the game only through
+  or what is pressed, stays out of `SimState`. What is pressed goes in `PlayerOrders`. Players change the game only through
   `PlayerOrders`.
 - No looping over a `HashMap` or `HashSet`. Use a `BTreeMap`, or sort by `EntityId`.
 - No clocks, files or printing, and no random numbers except the seeded generator.

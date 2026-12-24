@@ -103,6 +103,7 @@ impl ScriptEngine {
         level_path: String,
         source: std::rc::Rc<dyn crate::level_source::LevelSource>,
     ) {
+        self.shared.set_base(level_path.clone(), std::rc::Rc::clone(&source));
         self.path_base = Some((level_path, source));
     }
 

@@ -25,7 +25,7 @@ mod players;
 mod step;
 mod tick;
 // R127: the scripts made from node graphs — see that file's header comment.
-mod graph_scripts;
+pub(crate) mod graph_scripts;
 // Step 9-1: the scene stack — see that file's header comment.
 pub mod scenes;
 // Step 8-2: tileset-region sprite resolution for `do_on_start` — see that

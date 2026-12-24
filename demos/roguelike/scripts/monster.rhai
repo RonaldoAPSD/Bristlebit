@@ -15,6 +15,8 @@
 // Messages go to the log in persistent state. A monster's turn is its own
 // script pass, so its one log write can't race another monster's.
 
+import "scripts/common.rhai" as common;
+
 fn on_turn(id, ctx) {
     if !ctx.has_var(id, "hp") || ctx.get_var(id, "hp") <= 0 { return; }
     let player = ctx.find_by_tag("player");
@@ -34,7 +36,7 @@ fn on_turn(id, ctx) {
         let ny = my + d[1];
         if !(nx == px && ny == py) && !blocked(ctx, nx, ny, id) { ctx.set_position(id, nx, ny); }
         if left == 0 { msgs.push(["The " + ctx.get_var(id, "name") + " is no longer confused.", "#c080ff"]); }
-        say(ctx, msgs);
+        common::say(ctx, msgs);
         return;
     }
 
@@ -53,7 +55,7 @@ fn on_turn(id, ctx) {
             if !blocked(ctx, nx, ny, id) { ctx.set_position(id, nx, ny); }
         }
     }
-    say(ctx, msgs);
+    common::say(ctx, msgs);
 }
 
 /// Is (x, y) a wall or another monster's cell? (Every entity in the cell
@@ -100,16 +102,4 @@ fn bonus(ctx, slot) {
     if !ctx.has_persistent(slot) { return 0; }
     let item = ctx.get_persistent(slot);
     if item.contains("bonus") { item.bonus } else { 0 }
-}
-
-/// Append `msgs` to the message log (persistent "log", newest last, the
-/// last 60 kept). One write per pass: a second `say` in the same pass
-/// would read the log as it was before the first (writes are deferred),
-/// so callers collect their lines and say them once.
-fn say(ctx, msgs) {
-    if msgs.len() == 0 { return; }
-    let log = if ctx.has_persistent("log") { ctx.get_persistent("log") } else { [] };
-    for m in msgs { log.push(m); }
-    while log.len() > 60 { log.remove(0); }
-    ctx.set_persistent("log", log);
 }

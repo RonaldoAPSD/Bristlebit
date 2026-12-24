@@ -480,7 +480,7 @@ impl EditorState {
     /// NOT `bristlebit-sim`'s `ScriptEngine::compile_str`: that one caches an
     /// AST by key, so re-checking the same path after an in-place edit
     /// would just keep returning the FIRST compile's cached result forever
-    /// (see `ScriptEngine::compile_str`'s own `ast_cache` check). This only
+    /// (`compile_str` compiles each key only once). This only
     /// ever needs a parse result, never a cached AST to actually run, so a
     /// disposable `Engine` sidesteps that entirely. Also needs
     /// `rhai::ParseError`'s structured `Position` (line/column) directly —

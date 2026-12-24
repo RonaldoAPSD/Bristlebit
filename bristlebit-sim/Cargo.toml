@@ -26,7 +26,10 @@ serde = { version = "1", features = ["derive", "rc"] }
 ron = "0.8"
 
 # rhai: the scripting engine. Pure Rust, no window/GPU dependency of its own.
-rhai = { version = "1", features = ["no_module", "no_closure", "serde"] }
+# `no_time` leaves out its clock (R180). Modules are on, because scripts import
+# files (scripting/shared_files.rs). bristlebit and bristlebit-editor must ask
+# for the same features: Cargo gives all of them whatever any of them asks for.
+rhai = { version = "1", features = ["no_closure", "no_time", "serde"] }
 
 # rand: level seeds (level.rs) and every script random_* call
 # (scripting/engine.rs) — SmallRng only, no OS-entropy dependency at runtime

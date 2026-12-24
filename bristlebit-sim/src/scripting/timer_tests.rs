@@ -62,7 +62,7 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
     let snapshot1 =
         Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
     // A tick moves timers on just before its scripts run (simulation/tick.rs).
-    state.count_down_timers(1.0 / 60.0);
+    state.count_down_timers(1.0 / 60.0, None);
     engine.run_scripts(
         &mut state,
         snapshot1,
@@ -70,9 +70,7 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -87,7 +85,7 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
 
     let snapshot2 =
         Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
-    state.count_down_timers(1.0 / 60.0);
+    state.count_down_timers(1.0 / 60.0, None);
     engine.run_scripts(
         &mut state,
         snapshot2,
@@ -95,9 +93,7 @@ fn a_timer_reports_done_only_once_decay_carries_it_to_zero_or_below() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -133,9 +129,7 @@ fn despawn_removes_the_entitys_timers() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
@@ -210,9 +204,7 @@ fn timer_done_returns_true_exactly_once_not_forever() {
             PassArgs {
                 delta_time: 1.0 / 60.0,
                 elapsed: 0.0,
-                input: crate::command::InputSnapshot::default(),
-                mouse: crate::command::MouseSnapshot::default(),
-                gamepad: crate::command::GamepadSnapshot::default(),
+                devices: Default::default(),
                 spawns: &Default::default(),
                 camera_pos: crate::math::Vec2::ZERO,
                 commands: BTreeMap::new(),
@@ -264,9 +256,7 @@ fn cancel_timer_prevents_timer_done_from_ever_firing() {
         PassArgs {
             delta_time: 1.0 / 60.0,
             elapsed: 0.0,
-            input: crate::command::InputSnapshot::default(),
-            mouse: crate::command::MouseSnapshot::default(),
-            gamepad: crate::command::GamepadSnapshot::default(),
+            devices: Default::default(),
             spawns: &Default::default(),
             camera_pos: crate::math::Vec2::ZERO,
             commands: BTreeMap::new(),
