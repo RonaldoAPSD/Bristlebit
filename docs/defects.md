@@ -2,11 +2,11 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R193**. Rows R123 to R142 come from the December 2026 review
+number is **R195**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
 R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 to R182 were found in steps 1-5 to 1-7 and fixed in 1-10. R183 was found in step 1-7, and R184 in step 1-8.
 R185 was found in step 1-9, where R186 to R189 were found and fixed. Step 1-10 fixed
-the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there. R121 and
+the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there, and R193 and R194 in step 1-11. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 

@@ -147,7 +147,8 @@ completely separate system — checked in §8 instead.)*
       tile gets the tag, the second does not
 - [ ] Step 1-11: an open list or colour box takes the click; the map under it does not
 - [ ] Step 1-11: leave the editor alone: Task Manager shows no graphics use for it
-- [ ] Step 1-11: `cargo run --example ui_kit`: F1 beside docs/ui/04-ui-kit.png, then F2, F3
+- [ ] Step 1-11: `cargo run --example ui_kit`: F1 beside docs/ui/04-ui-kit.png, then F2, F3.
+      Also with a gamepad: cross and shoulder buttons move, South presses, East leaves
 - [ ] Step 1-8: Project Settings > View size takes `640,360`, refuses `5,5` with
       a reason in the Console, and shows at the next F5
 - [✓] Step 9-6: File > New Scene writes `scenes/<name>.rhai` and opens it;

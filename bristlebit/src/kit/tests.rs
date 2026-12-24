@@ -115,6 +115,61 @@ fn tab_goes_round_and_enter_and_space_press() {
     assert!(!rig.kit.has_focus());
 }
 
+/// The same with a gamepad: the shoulder buttons and the cross go round.
+#[test]
+fn a_gamepad_moves_and_presses() {
+    use crate::gamepad::GamepadButton as Button;
+    let mut rig = Rig::new();
+    let mut ticks = [false; 3];
+    let mut show = |rig: &mut Rig, button: Option<Button>| {
+        rig.kit.waiting.gather_buttons(|b| Some(b) == button);
+        rig.frame(|ui| {
+            for (n, on) in ticks.iter_mut().enumerate() {
+                ui.checkbox(["a", "b", "c"][n], on);
+            }
+        });
+        ticks
+    };
+    rig.kit.focus_first();
+    show(&mut rig, None);
+    show(&mut rig, Some(Button::DPadDown));
+    assert_eq!(show(&mut rig, Some(Button::South)), [false, true, false]);
+    show(&mut rig, Some(Button::RightTrigger));
+    assert_eq!(show(&mut rig, Some(Button::South)), [false, true, true]);
+    show(&mut rig, Some(Button::LeftTrigger));
+    assert_eq!(show(&mut rig, Some(Button::South)), [false, false, true]);
+    show(&mut rig, Some(Button::East));
+    assert!(!rig.kit.has_focus());
+}
+
+/// The line around the part with the keyboard is not drawn through its letters.
+#[test]
+fn the_ring_stands_beside_the_letters() {
+    let mut rig = Rig::new();
+    let mut on = false;
+    rig.kit.focus_first();
+    rig.frame(|ui| ui.checkbox("Solid", &mut on));
+    let mut surface = NullRenderer::new(400, 300);
+    surface.start_recording();
+    let mut font = BitmapFont::new();
+    let mut painter = UiPainter::new(&mut surface, UiSpace::identity((400.0, 300.0)));
+    rig.kit.begin(true);
+    let area = Rect::new(20.0, 0.0, 380.0, 300.0);
+    let mut ui = Ui::new(&mut painter, &mut font, Style::default(), &mut rig.kit, "test", area);
+    ui.checkbox("Solid", &mut on);
+    let part = ui.last();
+    rig.kit.finish(&mut painter, &mut font);
+    let upright = surface.ops().iter().filter_map(|op| match op {
+        DrawOp::Fill(r) if r.w <= 2.0 && r.h > 10.0 => Some(*r),
+        _ => None,
+    });
+    let upright: Vec<Rect> = upright.collect();
+    assert_eq!(upright.len(), 2, "the left and the right side");
+    for line in upright {
+        assert!(line.x + line.w <= part.x || line.x >= part.x + part.w, "{line:?} in {part:?}");
+    }
+}
+
 #[test]
 fn a_field_hands_over_its_text_once_however_it_is_left() {
     for leave in ["enter", "tab", "click"] {

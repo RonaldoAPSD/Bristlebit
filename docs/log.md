@@ -30,10 +30,11 @@ When this file passes 20 entries, move the oldest into
   a strip narrower than one letter could stay black at the edge.
 - **Decided:** the plan changed first (`3ef2399`): the editor's new look moved from Phase 5 to Phase 1. Speed stays 120 and
   not the picture's 1.2, because scripts and tutorials use that number.
-- **Checked:** 907 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. The kit page
+- **Checked:** 909 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. The kit page
   differs from picture 04 in 1.26% of its pixels, mostly because two controls are in use there. An untouched editor
-  drew 0 frames in 11 seconds. The kit adds 145 KB to a finished program. On Windows, by screenshot: the Inspector, its lists and
-  colour box, scale 1.5 and 3, menus, Palette, graph, script, F5 and start screen. **Linux was not tested.**
+  drew 0 frames in 11 seconds, with a tile selected and without. The kit adds 145 KB to a finished program. On Windows, by screenshot: the Inspector, its lists and
+  colour box, scale 1.5 and 3, menus, Palette, graph, script, F5 and start screen; and two boxes ticked and
+  undone with the keyboard alone. **Linux was not tested**, and no real gamepad: only the kit's part of it has a test.
 - **Differences from the pictures** (01 and 10, the Inspector):
   1. Pictures 01 and 10 are drawn in another font than 04. The editor uses 04's, Cascadia Mono, which is 3% narrower.
   2. The two pictures disagree: 01 leaves out colour, layer, hits and Turns, and has a wider gap at the top. All
@@ -41,8 +42,17 @@ When this file passes 20 entries, move the oldest into
   3. No feature yet: moves, Events and + Page (3-5, 3-6), team (4-1), "changed from 3" with its Undo (3-2). The node
      graph has a part of its own where Events will come, and "played by" is there because it exists today.
   4. Size is only on the player, because tiles have none. "No colour" is a crossed box, not black.
-  5. Everything around the Inspector is still the old editor (1-13, 1-16).
-- **Try by hand:** checklist section 6, "Step 1-11".
+  5. Glyph and sprite are in brackets, as in 10. Stats are in alphabetical order, all in brackets, since all can be
+     edited. A long Inspector gets a scroll bar, because the old bars above it leave less room.
+  6. Everything around the Inspector is still the old editor (1-13, 1-16).
+- **Found in the close-out, fixed:** the line around the part with the keyboard ran through its last letter.
+- **Try by hand** (also in the checklist, section 6, "Step 1-11"):
+  1. Press Q, click a tile, and change every field once with the mouse. U takes each change back in one step.
+  2. The same without a mouse: F2, then Tab, arrows, Space, Enter and Escape.
+  3. Type a tag, then click another tile without pressing Enter: only the first tile gets it.
+  4. Open a list or the colour box over the map and click in it: the map under it does not change.
+  5. Leave the editor alone, and see in Task Manager that it uses no graphics.
+  6. `cargo run --example ui_kit`: F1 beside `docs/ui/04-ui-kit.png`, then F2 and F3, also with a gamepad.
 - **Not done:** nothing. Left: R193 (tutorial pictures, for 1-17) and R194 (two old comments in demo scripts).
 - **Next chat should know:** 1-13 is next. One kit unit is one pixel of the pictures; measures are in `kit/style.rs`. The
   kit answers while drawing, so the editor takes the answers in the next step (`inspector_edit.rs`). Anything

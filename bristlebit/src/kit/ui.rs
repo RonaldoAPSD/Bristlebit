@@ -497,6 +497,12 @@ impl<'a, 'p> Ui<'a, 'p> {
         }
     }
 
+    /// The same for a part that is only letters, such as `[x] Solid`. It stands
+    /// a little beside them, or it would run through the last one.
+    pub(super) fn ring_beside(&mut self, rect: Rect) {
+        self.ring_inside(Rect::new(rect.x - 4.0, rect.y, rect.w + 8.0, rect.h));
+    }
+
     // ── Drawing on top of everything ───────────────────────────────────────
 
     pub(super) fn screen(&self) -> Rect {

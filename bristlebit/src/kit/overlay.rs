@@ -318,7 +318,7 @@ impl Ui<'_, '_> {
             self.text(end, "v]", edge);
         }
         if r.focused && !self.popup_open(id) {
-            self.ring_inside(rect);
+            self.ring_beside(rect);
         }
         self.popup(id, rect, items, DROPDOWN, false).filter(|n| Some(*n) != at)
     }
@@ -344,7 +344,7 @@ impl Ui<'_, '_> {
         self.text(inner, shown, s.text);
         self.text(Rect::new(rect.x + w - 2.0 * letter, rect.y, 2.0 * letter, ROW), "v]", edge);
         if r.focused && !self.popup_open(id) {
-            self.ring_inside(rect);
+            self.ring_beside(rect);
         }
         self.popup(id, rect, items, DROPDOWN, true)
     }

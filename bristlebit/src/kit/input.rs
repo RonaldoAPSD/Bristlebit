@@ -147,8 +147,11 @@ impl KitInput {
 
     /// Adds the buttons of every gamepad, which move the focus and press.
     pub fn gather_gamepad(&mut self, gamepad: &GamepadState) {
+        self.gather_buttons(|button| gamepad.just_pressed_any(button));
+    }
+    pub(super) fn gather_buttons(&mut self, pressed: impl Fn(GamepadButton) -> bool) {
         for (button, key) in BUTTONS {
-            if gamepad.just_pressed_any(button) {
+            if pressed(button) {
                 self.keys.push(KeyPress { key, shift: false, ctrl: false });
             }
         }

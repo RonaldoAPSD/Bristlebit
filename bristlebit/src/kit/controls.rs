@@ -96,7 +96,7 @@ impl Ui<'_, '_> {
         };
         self.text(rect, text, color);
         if r.focused {
-            self.ring_inside(rect);
+            self.ring_beside(rect);
         }
         r
     }
@@ -126,7 +126,7 @@ impl Ui<'_, '_> {
             self.fill_faint(Rect::new(rect.x, rect.y + 3.0, mark, ROW - 6.0), s.text, 0.12);
         }
         if r.focused {
-            self.ring_inside(rect);
+            self.ring_beside(rect);
         }
         r
     }
@@ -236,7 +236,7 @@ impl Ui<'_, '_> {
         let accent = self.style.accent;
         self.bar_in(rect, *value / most.max(f32::MIN_POSITIVE), accent);
         if r.focused {
-            self.ring_inside(rect);
+            self.ring_beside(rect);
         }
         *value != before
     }
