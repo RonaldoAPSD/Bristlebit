@@ -111,8 +111,7 @@ impl UiScaleChoice {
 pub struct EditorPrefs {
     pub ui_scale: UiScaleChoice,
     pub theme: String,
-    /// Where the panels are, by the page they belong to. Only "map" so far:
-    /// each other page gets its own with the step that adds it.
+    /// Where the panels are, by the page they belong to (`PageId::word`).
     pub layouts: BTreeMap<String, SavedLayout>,
 }
 

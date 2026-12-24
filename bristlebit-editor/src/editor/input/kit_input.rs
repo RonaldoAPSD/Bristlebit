@@ -11,7 +11,7 @@ use bristlebit::mouse::MouseState;
 use super::super::impl_render::zone_name;
 use super::super::panel::PanelId;
 use super::super::ui::WidgetId;
-use super::super::{EditorMode, EditorState};
+use super::super::EditorState;
 
 /// The keys that move about in the kit and press its parts.
 const MOVES: [Key; 9] = [
@@ -83,7 +83,6 @@ impl EditorState {
                 self.ignore_drag = true;
                 return true;
             }
-            let on = on.filter(|_| !matches!(self.mode, EditorMode::Script));
             self.note_what_was_clicked(mouse);
             if on != Some(PanelId::Inspector) {
                 // Before anything else happens: this press may select another
@@ -101,7 +100,9 @@ impl EditorState {
             // Over the map they move the map again. The Inspector keeps them: F2
             // gives it the keyboard wherever the mouse is.
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            let on_map = self.panels.panel_at(px, py) == Some(PanelId::Viewport);
+            // A script wants them back too. A page made of the kit is one of its lists.
+            let on_map =
+                !self.page.is_kit() && self.panels.panel_at(px, py) == Some(PanelId::Viewport);
             if on_map && !self.kit.has_focus_in(zone_name(PanelId::Inspector)) {
                 self.kit.blur();
             }

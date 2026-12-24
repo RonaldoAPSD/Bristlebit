@@ -114,10 +114,6 @@ impl EditorState {
     ) {
         self.mode = EditorMode::PaletteEditor;
         use bristlebit::input::Key;
-        if self.document_keys(input) {
-            return;
-        }
-
         let sel = self.palette_editing_idx;
 
         // 1. Inline Typing Logic

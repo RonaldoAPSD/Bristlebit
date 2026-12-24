@@ -10,8 +10,8 @@ use bristlebit_sim::math::Rect;
 
 use super::super::palette::{PaletteRow, TileDefinition};
 use super::super::panel::PanelId;
-use super::super::ui::{UiRect, WidgetId};
-use super::super::{EditorMode, EditorState};
+use super::super::ui::{ToolbarAction, UiRect, WidgetId};
+use super::super::EditorState;
 
 /// Around a picture in its row.
 const PICTURE_ROW_GAP: f32 = 4.0;
@@ -263,8 +263,7 @@ impl EditorState {
             self.add_palette_tile();
         }
         if edit {
-            self.palette_editing_idx = self.palette.selected;
-            self.mode = EditorMode::PaletteEditor;
+            self.asked = Some(ToolbarAction::EditTile(self.palette.selected));
         }
     }
 

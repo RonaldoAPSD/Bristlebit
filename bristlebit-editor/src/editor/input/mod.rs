@@ -1,8 +1,8 @@
 // editor/input/mod.rs — Input orchestration for EditorState.
 
 use super::commands::Command;
-use super::documents::DocId;
 use super::impl_state::By;
+use super::pages::PageId;
 use super::panel::PanelId;
 use super::ui::ToolKind;
 use super::{EditorMode, EditorState};
@@ -17,6 +17,7 @@ pub(in crate::editor) use inspector_edit::{parse_colour_input, parse_stat_input}
 mod kit_input;
 // Step 8-3: the clip editor dialog — see that file's header comment.
 mod clip_editor;
+mod pages;
 mod palette_editor;
 mod panels;
 pub(in crate::editor) mod script_editor;
@@ -80,80 +81,20 @@ impl EditorState {
                 self.handle_color_picker_input(is_fg, input, mouse);
                 return;
             }
-            EditorMode::PaletteEditor => {
-                self.handle_palette_editor_input(input, mouse);
-                return;
-            }
-            EditorMode::TilesetImport => {
-                self.handle_tileset_import_input(input, mouse);
-                return;
-            }
-            EditorMode::ClipEditor => {
-                self.handle_clip_editor_input(input, mouse);
-                return;
-            }
-            // Step 9-6: Escape or Close leaves; a click on a row edits it.
-            EditorMode::ProjectSettings => {
-                self.mode = EditorMode::ProjectSettings;
-                if self.document_keys(input) {
-                    return;
-                }
-                if input.just_pressed(bristlebit::input::Key::Escape) {
-                    self.close_project_settings();
-                } else if mouse.left_just_pressed() && mouse.in_bounds {
-                    let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-                    match self.ui_frame.hit(px, py) {
-                        Some(super::ui::WidgetId::ProjectSettingsRow(f)) => {
-                            self.project_settings_click(f)
-                        }
-                        Some(super::ui::WidgetId::ProjectSettingsClose) => {
-                            self.close_project_settings()
-                        }
-                        Some(super::ui::WidgetId::ProjectSettingsSave) => {
-                            self.save_docs(vec![DocId::Settings], None);
-                        }
-                        _ => {}
-                    }
-                }
-                return;
-            }
             EditorMode::Graph { gx, gy } => {
                 self.update_graph_mode(gx, gy, input, mouse);
                 return;
             }
-            EditorMode::Script => {
-                // Found live by the user (2026-09-12): every other
-                // hard-exclusive arm's own handler restores `self.mode`
-                // as its first action (see `handle_color_picker_input`/
-                // `handle_palette_editor_input`/`handle_place_spawn_input`'s
-                // own first lines) since
-                // `std::mem::take` above already emptied it to
-                // `EditorMode::default()`. This arm never did — a unit
-                // variant has no payload to reconstruct the handler side,
-                // so it's restored here instead, before the call.
-                // Without it, `handle_script_mode_input`'s own
-                // `fullscreen = matches!(self.mode, EditorMode::Script)`
-                // always read `false` (mode was already `Paint` by the
-                // time it ran), and `self.mode` stayed `Paint` for
-                // `draw()` to read — the fullscreen editor rendered for
-                // the one frame `open_script` set it, then silently
-                // reverted on every frame after, invisible at 60fps.
-                self.mode = EditorMode::Script;
-                if self.kit_input(input, mouse, delta_time) {
-                    return;
-                }
-                self.handle_script_mode_input(input, mouse);
-                return;
-            }
-            EditorMode::EditorSettings => {
-                self.mode = EditorMode::EditorSettings;
-                let escape = input.just_pressed(bristlebit::input::Key::Escape);
-                let list_open = self.kit.popup_is_open();
-                self.kit_input(input, mouse, delta_time);
-                if escape && !list_open {
-                    self.kit.blur();
-                    self.mode = EditorMode::Paint(ToolKind::Paint);
-                }
+            // `take` above left the map's mode in its place, so it is put back
+            // first: everything asks `mode` which page this is.
+            mode @ (EditorMode::Script
+            | EditorMode::PaletteEditor
+            | EditorMode::TilesetImport
+            | EditorMode::ClipEditor
+            | EditorMode::ProjectSettings
+            | EditorMode::EditorSettings) => {
+                self.mode = mode;
+                self.update_page(input, mouse, delta_time);
                 return;
             }
             EditorMode::OpenLevel => {
@@ -216,7 +157,7 @@ impl EditorState {
     /// Files and the Console belong to neither.
     pub(super) fn note_what_was_clicked(&mut self, mouse: &bristlebit::mouse::MouseState) {
         let pressed = mouse.left_just_pressed() || mouse.right_just_pressed();
-        if !pressed || !mouse.in_bounds {
+        if !pressed || !mouse.in_bounds || self.page != PageId::Map {
             return;
         }
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
@@ -236,25 +177,6 @@ impl EditorState {
         let Some(super::ui::WidgetId::LevelTab(n)) = hit else { return false };
         if self.level.iter().count() > 1 {
             self.run_action(super::ui::ToolbarAction::CloseLevel(n), By::Click);
-        }
-        true
-    }
-
-    /// Ctrl+Z, Ctrl+Y and Ctrl+S on a screen of its own: they are for the
-    /// document it shows. `true` when one was pressed.
-    fn document_keys(&mut self, input: &bristlebit::input::InputManager) -> bool {
-        use bristlebit::input::Key;
-        if !input.is_held(Key::LeftCtrl) && !input.is_held(Key::RightCtrl) {
-            return false;
-        }
-        if input.just_pressed(Key::Z) {
-            self.undo();
-        } else if input.just_pressed(Key::Y) {
-            self.redo();
-        } else if input.just_pressed(Key::S) {
-            self.save_docs(vec![self.working_on()], None);
-        } else {
-            return false;
         }
         true
     }

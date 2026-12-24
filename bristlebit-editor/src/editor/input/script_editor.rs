@@ -1,8 +1,7 @@
 // editor/input/script_editor.rs — Typing logic for the in-engine script editor.
 
 use super::super::documents::ScriptEditGroup;
-use super::super::ui::ToolKind;
-use super::super::{EditorMode, EditorState};
+use super::super::EditorState;
 use bristlebit::input::Key;
 
 /// R11 (7A-2, docs/bristlebit-master-plan.md): `script_cursor.0` is a CHARACTER
@@ -312,7 +311,7 @@ impl EditorState {
         let shift = input.is_held(Key::LeftShift) || input.is_held(Key::RightShift);
 
         // ── Mouse Interaction (Click & Scroll) ────────────────────────────────
-        if mouse.in_bounds {
+        if self.is_on_work(mouse) {
             // 1. Mouse Wheel Scroll — a 2-row step.
             if mouse.wheel_y != 0.0 {
                 let delta = if mouse.wheel_y > 0.0 { -2i32 } else { 2i32 };
@@ -348,15 +347,12 @@ impl EditorState {
 
         // ── Navigation ────────────────────────────────────────────────────────
         if input.just_pressed(Key::Escape) {
-            self.mode = EditorMode::Paint(ToolKind::Paint);
+            self.leave_page();
             return;
         }
 
         // ── Shortcuts that don't touch the buffer's own text ────────────────────
-        if ctrl && input.just_pressed(Key::S) {
-            self.save_docs(vec![self.working_on()], None);
-            return;
-        }
+        // Ctrl+S, Ctrl+Z and Ctrl+Y are those of the menus (input/pages.rs).
         if ctrl && input.just_pressed(Key::A) {
             // Select all (7C-8, master plan §5.3).
             self.script.selection_anchor = Some((0, 0));
@@ -368,14 +364,6 @@ impl EditorState {
             self.script_find_active = true;
             self.script_find_query.clear();
             self.script_find_origin = self.script.cursor;
-            return;
-        }
-        if ctrl && input.just_pressed(Key::Z) {
-            self.undo();
-            return;
-        }
-        if ctrl && input.just_pressed(Key::Y) {
-            self.redo();
             return;
         }
         if ctrl && input.just_pressed(Key::C) {

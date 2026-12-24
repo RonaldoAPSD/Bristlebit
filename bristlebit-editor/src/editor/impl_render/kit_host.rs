@@ -55,16 +55,22 @@ impl EditorState {
                 | EditorMode::Select { .. }
                 | EditorMode::Paste
                 | EditorMode::Script
+                | EditorMode::PaletteEditor
+                | EditorMode::TilesetImport
+                | EditorMode::ClipEditor
+                | EditorMode::ProjectSettings
                 | EditorMode::OpenLevel
                 | EditorMode::EditorSettings
         )
     }
 
     /// The panel that is on top at this place, in points, if it is made of the
-    /// kit there: every panel is, and of the map only the strips above it. The one
-    /// answer to "whose is this press", for drawing and for input.
+    /// kit there: every panel is, and of the work area what `PageId::is_kit` says,
+    /// or only the strips above it. The one answer to "whose is this press", for
+    /// drawing and for input.
     pub(in crate::editor) fn kit_panel_at(&self, px: f32, py: f32) -> Option<PanelId> {
-        let is_kit = |id: &PanelId| *id != PanelId::Viewport || self.is_on_map_strips(px, py);
+        let work_is_kit = self.page.is_kit() || self.is_on_map_strips(px, py);
+        let is_kit = |id: &PanelId| *id != PanelId::Viewport || work_is_kit;
         self.panels.panel_at(px, py).filter(is_kit)
     }
     /// The level tabs and the tools are the map panel's, but they are not the map.
@@ -85,20 +91,15 @@ impl EditorState {
         let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_moving();
         let window = matches!(self.mode, EditorMode::OpenLevel);
         let on_bars = self.is_on_bars(mouse);
-        let settings = matches!(self.mode, EditorMode::EditorSettings);
-        let elsewhere = settings || matches!(self.mode, EditorMode::Script);
-        let on_map_page = !window && !on_bars && !elsewhere;
         self.kit_mouse_on_bars = free && on_bars && !window;
-        self.kit_mouse_in = self.kit_panel_at(px, py).filter(|_| free && on_map_page);
-        self.kit.begin(
-            self.kit_mouse_in.is_some() || self.kit_mouse_on_bars || free && (window || settings),
-        );
+        self.kit_mouse_in = self.kit_panel_at(px, py).filter(|_| free && !window && !on_bars);
+        self.kit.begin(self.kit_mouse_in.is_some() || self.kit_mouse_on_bars || free && window);
     }
     /// Before the inside of a panel is placed: its parts get the mouse only if
     /// no other panel lies over them, and Tab goes round inside it. The strips
     /// above the map leave the keyboard to the map.
     pub(super) fn enter_zone(&mut self, id: PanelId) {
-        let keys = id != PanelId::Viewport;
+        let keys = id != PanelId::Viewport || self.page.is_kit();
         self.kit.zone(zone_name(id), self.kit_mouse_in == Some(id), keys);
     }
     pub(super) fn finish_kit(&mut self, painter: &mut UiPainter) {

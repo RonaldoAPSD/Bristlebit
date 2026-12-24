@@ -25,9 +25,6 @@ impl EditorState {
             self.close_clip_editor();
             return;
         }
-        if self.document_keys(input) {
-            return;
-        }
         let ce = &mut *self.clip;
 
         if ce.focus.is_some() {

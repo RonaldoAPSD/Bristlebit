@@ -1,8 +1,6 @@
-// editor/impl_render/mod.rs — Rendering logic for EditorState. Full-screen
-// mode rendering (graph/fullscreen-script) split into `modes.rs` (7D-3
-// checkpoint 5, docs/bristlebit-master-plan.md §5.4) purely to keep this file
-// under CLAUDE.md's 750-line hard limit — no behavioral change from the
-// split.
+// editor/impl_render/mod.rs — draws a frame of the editor: the bars, the panels
+// of the page, its work area (`pages.rs`), and the windows over all of it. The
+// parts are in the files beside this one.
 
 use bristlebit::engine::RenderContext;
 use bristlebit::kit::Style;
@@ -30,6 +28,7 @@ mod map_marks;
 mod map_strips;
 pub(super) use map_strips::BIGGEST_BRUSH;
 mod modes;
+mod pages;
 mod settings_page;
 // Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;
@@ -76,20 +75,14 @@ impl EditorState {
         self.ui_space = UiSpace::from_surface(renderer, ui_scale);
         self.fit_kit(renderer, ui_scale);
 
-        // R69: before the screens of their own below, or a window that was resized
-        // there would have its old layout back on the map.
+        self.settle_page();
+        // R69: also those of the other pages, or a window that was resized here
+        // would have its old layout back there.
         let (screen_w, screen_h) = self.ui_space.screen_pt();
-        self.panels.apply_layout(screen_w, screen_h, self.kit_unit());
-
-        // Script editor mode
-        if matches!(self.mode, EditorMode::Script) {
-            self.render_script_mode(renderer, mouse);
-            return;
-        }
-
-        if matches!(self.mode, EditorMode::EditorSettings) {
-            self.draw_editor_settings(renderer, mouse);
-            return;
+        let unit = self.kit_unit();
+        self.panels.apply_layout(screen_w, screen_h, unit);
+        for panels in self.other_panels.values_mut() {
+            panels.apply_layout(screen_w, screen_h, unit);
         }
 
         // Graph editor mode renders its own full screen.
@@ -99,20 +92,6 @@ impl EditorState {
             return;
         }
 
-        // `viewport` is the Viewport panel's CONTENT rect (inside its
-        // border/title bar), in POINTS — what `Layout.canvas_x`/`y`/`w`/`h`
-        // used to mean, now read from the one place that actually knows it
-        // (7C-3, master plan §5.3, E4). Every `ui::draw_*` function below
-        // and `mouse_to_grid` (`impl_state/viewport.rs`) read this SAME
-        // value — see the Viewport scissor rect below for why that single
-        // source of truth is what fixes R66-A. Converted to LOGICAL pixels
-        // (`viewport_logical`) for the canvas draw calls specifically —
-        // the canvas/viewport stays on the engine's own fixed-cell,
-        // `render_scale`-only grid forever (7C-9 decision gate, §7.1),
-        // never `ui_scale`.
-        let viewport = self.panels.viewport().content_rect();
-        let vl = self.ui_space.rect_to_logical(viewport.into());
-        let viewport_logical = ui::UiRect::new(vl.x, vl.y, vl.w, vl.h);
         renderer.draw_rect_filled(
             0,
             0,
@@ -131,19 +110,15 @@ impl EditorState {
         // `UiPainter` entirely per the 7C-9 decision gate).
         let mut painter = UiPainter::new(renderer, self.ui_space);
 
-        // ── Mode resolution ──────────────────────────────────────────────────
-        let grid_cursor = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
-
         self.begin_kit(mouse);
-        // ── The map and the panels, back to front ────────────────────────────
+        // ── The work area and the panels, back to front ──────────────────────
         let bars = TOP_BARS * self.kit_unit();
         let area = Rect::new(0.0, bars, screen_w, (screen_h - bars).max(0.0));
         painter.fill(area, Style::from_theme(&self.theme).back);
         let mut docked = true;
         for id in self.panels.in_draw_order() {
             if id == PanelId::Viewport {
-                self.draw_map(&mut painter, grid_cursor, viewport, viewport_logical);
-                self.draw_map_strips(&mut painter);
+                self.draw_work_area(&mut painter, mouse);
                 continue;
             }
             if docked && self.panels.get(id).floats {
@@ -174,13 +149,8 @@ impl EditorState {
         self.draw_dragged_panel(&mut painter);
 
         // Step 8-4: an asset dragged out of the File Browser — drawn over
-        // every panel, under modals and menus. See `overlays.rs`.
+        // every panel. See `overlays.rs`.
         self.draw_asset_drag(&mut painter, mouse);
-
-        // ── Modal Overlays ───────────────────────────────────────────────────
-        // The palette editor, tileset importer, clip editor and color picker
-        // — moved to `overlays.rs` at Step 8-4 (this file's line limit).
-        self.draw_asset_modals(&mut painter, screen_w, screen_h);
 
         self.draw_drag_hints(&mut painter);
 

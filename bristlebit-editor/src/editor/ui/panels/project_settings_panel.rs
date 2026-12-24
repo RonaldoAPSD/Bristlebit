@@ -27,6 +27,7 @@ pub fn draw_project_settings_modal(
     project: &ProjectData,
     is_unsaved: bool,
     screen_w: f32,
+    top: f32,
     screen_h: f32,
     frame: &mut UiFrame,
 ) {
@@ -48,7 +49,7 @@ pub fn draw_project_settings_modal(
     let mw = ((label_w + value_w).max(hint_w) + 2.0 * pad).min(screen_w);
     let mh = (row_h * (rows + 5.0)).min(screen_h);
     let mx = ((screen_w - mw) / 2.0).max(0.0);
-    let my = ((screen_h - mh) / 2.0).max(0.0);
+    let my = top + ((screen_h - mh) / 2.0).max(0.0);
     draw_themed_frame(painter, theme, chrome_tex, Rect::new(mx, my, mw, mh));
     draw_themed_title_strip(painter, theme, chrome_tex, mx, my, mw);
     let title = if is_unsaved { " PROJECT SETTINGS * " } else { " PROJECT SETTINGS " };

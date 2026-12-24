@@ -9,12 +9,12 @@
 
 use bristlebit::kit::style::{GAP, PAD};
 use bristlebit::kit::{Item, Style, Ui};
-use bristlebit::mouse::MouseState;
-use bristlebit::renderer::{DrawSurface, UiPainter};
+use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
+use super::super::panel::PanelId;
 use super::super::prefs::UiScaleChoice;
-use super::super::ui::{ToolbarAction, WidgetId, STATUS_BAR, TOP_BARS};
+use super::super::ui::{ToolbarAction, WidgetId};
 use super::super::EditorState;
 
 /// The Look box in the picture: 708 wide. It grows as its rows come.
@@ -24,26 +24,18 @@ const NAMES: usize = 12;
 const SWATCH: f32 = 28.0;
 
 impl EditorState {
-    pub(super) fn draw_editor_settings(
-        &mut self,
-        renderer: &mut dyn DrawSurface,
-        mouse: &MouseState,
-    ) {
-        let mut outer = UiPainter::new(renderer, self.ui_space);
-        self.begin_kit(mouse);
+    pub(super) fn draw_editor_settings(&mut self, painter: &mut UiPainter) {
+        let page = self.kit_rect(self.panels.viewport().content_rect());
         let style = Style::from_theme(&self.theme);
-        let mut painter = UiPainter::new(outer.surface(), self.kit_space);
-        let screen = painter.screen();
-        let page = Rect::new(0.0, TOP_BARS, screen.w, (screen.h - TOP_BARS - STATUS_BAR).max(0.0));
-        let look = Rect::new(GAP, TOP_BARS + GAP, LOOK.0.min(screen.w - 2.0 * GAP), LOOK.1);
+        let look = Rect::new(page.x, page.y, LOOK.0.min(page.w), LOOK.1);
         let themes = self.available_themes.clone();
         let at = themes.iter().position(|t| *t == self.theme.name);
         let (now, name) = (self.prefs.ui_scale, self.theme.name.clone());
 
-        self.kit.zone("Editor Settings", !self.kit_mouse_on_bars, true);
+        self.enter_zone(PanelId::Viewport);
+        let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         let mut ui =
             Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "settings", page);
-        ui.fill(page, style.back);
         let mut asked = None;
         let mut places = Vec::new();
         ui.panel(look, "Look", false, |ui| {
@@ -86,8 +78,5 @@ impl EditorState {
             self.ui_frame.push(id, self.to_ui_rect(place));
         }
         self.asked = asked.or(self.asked.take());
-        self.draw_top_bars(&mut outer);
-        self.draw_status_bar(&mut outer, mouse);
-        self.finish_kit(&mut outer);
     }
 }

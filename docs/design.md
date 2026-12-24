@@ -283,6 +283,16 @@ Rules for the panel system:
 6. **A panel keeps its place** while it floats, is shrunk to the edge or is closed, so it always has somewhere to go back to.
 7. **A press that starts on a panel never reaches the map**, also when the mouse is moved there.
 
+## Pages
+
+A page fills the window between the bars: the map, a script, the graph, the tile editor, the tilesets, the clips, and the two pages of settings (`editor/pages.rs`, since step 1-17). A question or a text box is a window, which lies over a page and leaves it as it is.
+
+- **Each page has its own panels** (`PageId::panels`) and remembers its own layout. The work area is `PanelId::Viewport` on all of them.
+- **`can_do` is the one place that says which action works on which page.** It lists every action and has no "all others", so a new one does not compile until somebody has decided. A line of a menu that would do nothing is grey, and its key does nothing.
+- **Leaving never saves and never loses anything.** A page shows documents, and those stay open.
+- **`mode` says what the user is doing, `page` where.** `settle_page` lets the second follow the first, once after each step.
+- `tests/editor_pages.rs` tries every line of every menu and every key on every page, and every way of leaving one.
+
 ## Documents
 
 Everything open in the editor that has a file is a document (`bristlebit-editor/src/editor/documents/`, named by `DocId`).

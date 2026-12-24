@@ -210,6 +210,7 @@ fn r65_palette_editor_fields_hit_where_drawn_with_an_odd_cell_remainder() {
         .rect_of(WidgetId::PaletteEditBtn)
         .expect("the Palette panel's [Edit] button was not drawn");
     h.click(edit_btn_rect.x + 1.0, edit_btn_rect.y + 1.0);
+    h.frame(); // chosen while drawing, done in the next step
     assert!(matches!(h.state.mode(), EditorMode::PaletteEditor));
 
     let tag_rect = h

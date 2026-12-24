@@ -85,7 +85,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-13** | The panel system: five places around the work area, two panels stacked on one side, a preview while dragging, panels that shrink to the edge, and a saved layout. Stats and the script panel are removed. Needs 1-11 (R98, R158, R159, R162) | A dropped panel is always visible, and closing and reopening the editor brings back the same layout |
 | `[x]` **1-15** | Every open file is a document with its own undo, save and unsaved mark. Several levels, scripts and clips stay open at once (R90, R196 to R201, R204, R205) | One place decides what happens on close, rename and overwrite |
 | `[x]` **1-16** | The main screen on the UI kit: title bar, menus, tabs, map, Palette, Hierarchy, Files, Console and status bar. The Hierarchy lists every object, and the Console scrolls and filters (R160, R161) | It matches its agreed pictures |
-| `[ ]` **1-17** | Every other screen that exists today, on the UI kit: Script tab, node graph, tilesets, animation clips, tile and colour editor, project settings, dialogs and text boxes. The big dialogs become tabs, and values are typed in place. The node graph gets the new look here; its rebuild stays in 5-4 | Each matches its agreed picture, and nothing in the editor is drawn the old way |
+| `[~]` **1-17** | Every other screen that exists today, on the UI kit: Script tab, node graph, tilesets, animation clips, tile and colour editor, project settings, dialogs and text boxes. The big dialogs become tabs, and values are typed in place. The node graph gets the new look here; its rebuild stays in 5-4 | Each matches its agreed picture, and nothing in the editor is drawn the old way |
 | `[ ]` **1-18** | The start screen and New Project rebuilt on the UI kit in the editor's own look: recent projects and samples; one New Project page with name and folder. Until 5-3 adds templates it offers an empty project and copies of the demos. The look choice comes with 2-1, unsaved-work notices with 5-9 and update notices with 7-6 (R80, R105, R154 to R156, R168) | The last project opens in one click, and a new one is made without leaving the page |
 | `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). On Linux, CI also starts the engine on a virtual screen with the Vulkan drivers hidden and confirms it is still running after a few seconds. That is R163's test. **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
@@ -102,14 +102,14 @@ A look decides how things are drawn, never how they behave. The same platformer 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **2-1** | A project look: ASCII, Sprites or Mixed, chosen in New Project and changeable later | Switching the look redraws a level and changes nothing else |
-| `[ ]` **2-2** | Named controls such as "jump", bound to keyboard, mouse and gamepad, and rebindable by players | Every demo works on a gamepad, menus included |
+| `[ ]` **2-1** | A project look: ASCII, Sprites or Mixed, chosen in New Project and changeable later. In Project settings (14): `look`, `Players can switch the look`, `scaling`, and the box about switching | Switching the look redraws a level and changes nothing else |
+| `[ ]` **2-2** | Named controls such as "jump", bound to keyboard, mouse and gamepad, and rebindable by players. Controls in Project settings (14) | Every demo works on a gamepad, menus included |
 | `[ ]` **2-3** | Rotation and transparency for sprites and glyphs | Both can be set from scripts and the inspector |
 | `[ ]` **2-4** | A movement body: gravity, floor, wall and ceiling contact, one-way platforms, slopes | A script can ask "am I on the floor?" |
 | `[ ]` **2-5** | Ready-made behaviours: grid walk, free walk, platformer, follow, patrol, projectile | A character walks and jumps with no script |
 | `[ ]` **2-6** | A HUD in pixels, with images, bars and the game's own fonts; a text-cell HUD stays available | A health bar with an icon, and an ASCII one |
 | `[ ]` **2-7** | Settings for players: volume, music fades, fullscreen as an option (F11 already works), text entry, bigger text, and less shaking and flashing | A ready-made options menu any game can use |
-| `[ ]` **2-8** | Better particles, parallax backgrounds and screen fades | Each works in both looks |
+| `[ ]` **2-8** | Better particles, parallax backgrounds and screen fades. `music` in New Level (19) | Each works in both looks |
 | `[ ]` **2-9** | The platformer demo and its tutorial | It is fun to play in both looks |
 
 ## Phase 3: Events
@@ -119,7 +119,7 @@ This is how people will make games without programming. An event is a list of pl
 | Step | Change | Done when |
 | --- | --- | --- |
 | `[ ]` **3-1** | One action catalogue: each engine action described once, with its inputs and help text | The script reference is generated from it |
-| `[ ]` **3-2** | Definitions and the Database screen: characters, enemies, items, skills, and tables you add yourself | A goblin is defined once and placed many times |
+| `[ ]` **3-2** | Definitions and the Database screen: characters, enemies, items, skills, and tables you add yourself. **Collision layers for the whole project,** with the grid "what bumps into what" of picture 14: today each level has its own list and no grid. This changes the level or project format, so it has to be done before 0.8. For a tile (13): `terrain`, `layer`, and "used 46 times, update those too?". For a picture in a tileset (11): "When placed", with solid, trigger, glyph and terrain | A goblin is defined once and placed many times |
 | `[ ]` **3-3** | Named switches and variables, plus switches that belong to one object | An opened chest stays open after leaving the map and after reloading |
 | `[ ]` **3-4** | The event runner, inside `SimState` | Saving halfway through a conversation resumes on the same line |
 | `[ ]` **3-5** | The event editor: pages, conditions, triggers and a command list. Every line a player reads gets an ID, so it can be translated later | An NPC with a yes/no choice takes no typing beyond its lines |
@@ -135,7 +135,7 @@ Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **4-1** | Ready-made team turns: a team on each unit (left out of 1-7, where nothing used it), act with any unit on your side, then end the turn. Ember Front does this in script, with one commander per side and `hold_turn` | Works beside the existing turn models, and Ember Front uses it |
+| `[ ]` **4-1** | Ready-made team turns: a team on each unit (left out of 1-7, where nothing used it), act with any unit on your side, then end the turn. Ember Front does this in script, with one commander per side and `hold_turn`. In Project settings (14): `players`, `teams`, and `Wait for it to finish` | Works beside the existing turn models, and Ember Front uses it |
 | `[x]` **4-2** | Terrain costs, shared by pathfinding and movement range. Built in Phase 9.6: `move_range` and `move_path` | Forest slows a unit in both |
 | `[ ]` **4-3** | Ready-made range and target picking: cursor, move and attack range, route, action menu and cancel, by mouse, keyboard or gamepad. Ember Front has a script version without gamepad | Move, attack and cancel feel right on all three |
 | `[ ]` **4-4** | Ready-made enemy decisions: score each move, pick the best, spread over several steps. Start from Ember Front's computer player | Enemies use terrain and focus weak units, and 95% of steps on the Great War map take under 4 ms (8.5 ms at the Phase 9.6 gate) |
@@ -145,14 +145,15 @@ Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **5-3** | Templates per genre and look | New Project gives something playable at once |
-| `[ ]` **5-4** | The node graph rebuilt on the action catalogue, with typed wires and errors on the node | It can do everything scripts can call |
+| `[ ]` **5-3** | Templates per genre and look. `start as` in New Level (19) | New Project gives something playable at once |
+| `[ ]` **5-4** | The node graph rebuilt on the action catalogue, with typed wires and errors on the node. Of picture 03: parts of a graph that fold and have names, `As events`, `As script`, and the outputs and help of a node in the Inspector | It can do everything scripts can call |
 | `[ ]` **5-5** | Autotiling | Walls and grass edges draw themselves |
 | `[ ]` **5-6** | Messages, tooltips, command search, and the leftover editor defects | The defect register has no open editor rows |
 | `[ ]` **5-7** | A test with someone who has never used it | They finish the first tutorial without help |
 | `[ ]` **5-9** | A safety net: autosave, crash recovery, an error log, and projects that record their engine version and are backed up before an upgrade. The start screen shows unsaved work | Ending the program mid-edit loses at most a minute of work |
 | `[ ]` **5-10** | Better testing inside the editor: pause, step, speed, a watch panel, and play from any spot | A stuck event can be found without reading a script |
-| `[ ]` **5-11** | Files and editor settings: sound import and preview, art credits, ASCII animation clips, themes and changeable shortcuts | A sound goes from the desktop to an event without leaving the editor |
+| `[ ]` **5-11** | Files and editor settings: sound import and preview, art credits, ASCII animation clips, themes and changeable shortcuts. **Where Is It Used,** for every kind of file, and with it **rename and update everywhere**: today renaming a picture or a tileset only warns. For clips (12): a sound or a signal on a frame, `Used by`, and `Use on the selected object`. `Swap for...` when something that is used is deleted (19). Sound in Project settings (14) | A sound goes from the desktop to an event without leaving the editor |
+| `[ ]` **5-12** | Script editor tools, as in picture 07: Replace, search in all files, suggestions while typing (Ctrl+Space), go to a function (F12), and Fix for a name that is nearly right. Needs 3-1, which knows every function | A misspelt function is found, corrected and jumped to without leaving the Script tab |
 
 ## Phase 6: Online
 
@@ -163,7 +164,7 @@ Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two 
 | `[ ]` **6-3** | Turn-based play over that network, with host and guest | An Ember Front match finishes at 150 ms delay with no mismatch |
 | `[ ]` **6-4** | A player hosts: the game runs on their computer, shows up in a list on the same network, and can be joined by address. Addresses are saved, so friends' games show in the same list. Hosting over the internet uses port forwarding, with in-game steps for it. Co-op and versus | Two computers on one network find each other, and two homes play a full battle by address |
 | `[ ]` **6-5** | The developer's own server: a small separate program that passes messages between players. They join with an invite code like FOREST-42 or from a list of open games | Two homes play a full battle by code and from the list with no router changes, and a player who drops out gets back in |
-| `[ ]` **6-6** | Online settings in the project: off, a player hosts, the developer's server, or both. The developer also picks a game list, invite codes, or both. Each has a ready-made lobby | A project changes from one to the other without touching an event or a script |
+| `[ ]` **6-6** | Online settings in the project: off, a player hosts, the developer's server, or both. The developer also picks a game list, invite codes, or both. Each has a ready-made lobby. Online in Project settings (14) | A project changes from one to the other without touching an event or a script |
 
 The developer chooses how players connect, for each game. If Phase 6 has to shrink, 6-5 can move to after 1.0 and games still have 6-4.
 
@@ -172,7 +173,7 @@ The developer chooses how players connect, for each game. If Phase 6 has to shri
 | Step | Change | Done when |
 | --- | --- | --- |
 | `[ ]` **7-1** | Freeze project, level, save and script formats, with upgrades for older files | A 0.8 project opens in 1.0 |
-| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder (R185), licence notices included, and an optional "Made with Bristlebit" screen that is on by default | It runs on a computer without Bristlebit |
+| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder (R185), `made by`, `version`, `icon`, Saves and Export in Project settings (14), licence notices included, and an optional "Made with Bristlebit" screen that is on by default | It runs on a computer without Bristlebit |
 | `[ ]` **7-3** | Help inside the editor, plus the five sample games | Every action has a help entry |
 | `[ ]` **7-4** | README, website or store page, licences for bundled art and sound | A stranger can download and start |
 | `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |
@@ -240,3 +241,4 @@ Not part of any step. Promote an idea to a step or delete it.
 - A spatial index shared by collisions, raycasts and pathfinding (from R92).
 - Dropping image files from the desktop into the editor.
 - Skipping collision checks between two objects that never move.
+- `Back and forth` for animation clips (picture 12): play to the last frame and back again.

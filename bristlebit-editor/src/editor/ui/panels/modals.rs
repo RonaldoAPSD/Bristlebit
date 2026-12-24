@@ -54,6 +54,7 @@ pub fn draw_palette_editor_modal(
     anim_time: f32,
     focus: Option<&crate::editor::PaletteField>,
     screen_w: f32,
+    top: f32,
     screen_h: f32,
     frame: &mut UiFrame,
 ) {
@@ -65,7 +66,7 @@ pub fn draw_palette_editor_modal(
     let mw = 36.0 * CELL_W as f32;
     let mh = MH_ROWS as f32 * row_h;
     let mx = ((screen_w - mw) / 2.0).max(0.0);
-    let my = ((screen_h - mh) / 2.0).max(0.0);
+    let my = top + ((screen_h - mh) / 2.0).max(0.0);
     let row_rect = |i: usize| Rect::new(mx, my + i as f32 * row_h, mw, row_h);
 
     let panel_bg = theme.role_color(PaletteRole::PanelBg);
@@ -384,6 +385,7 @@ pub fn draw_color_picker_modal(
     hsv: (f32, f32, f32),
     is_fg: bool,
     screen_w: f32,
+    top: f32,
     screen_h: f32,
     frame: &mut UiFrame,
 ) {
@@ -392,7 +394,7 @@ pub fn draw_color_picker_modal(
     let mw = 44.0 * CELL_W as f32;
     let mh = 16.0 * row_h;
     let mx = ((screen_w - mw) / 2.0).max(0.0);
-    let my = ((screen_h - mh) / 2.0).max(0.0);
+    let my = top + ((screen_h - mh) / 2.0).max(0.0);
     let row_rect = |i: usize| Rect::new(mx, my + i as f32 * row_h, mw, row_h);
 
     let panel_bg = theme.role_color(PaletteRole::PanelBg);

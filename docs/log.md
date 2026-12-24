@@ -22,6 +22,34 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-17 Every other screen, 2026-12-24, in progress
+
+- **The parts,** one commit each: 1 pages with their own panels; 2 questions and text boxes; 3 Project Settings; 4 the tile and colour editor;
+  5 tilesets; 6 clips; 7a Script; 7b Graph; 8 the old code deleted, tutorials and their pictures, checklist.
+- **Decided (Pichu):**
+  - No grid "what bumps into what" and no project-wide layers here: 3-2 gets them, before 0.8. Layers stay in the Level menu.
+  - R79 and R177 are fixed in 7b. Undo and Redo on the Graph page only touch that graph. If the next step in the list is about something
+    else, they change nothing and say so. The rebuild stays in 5-4.
+  - The help beside a script comes from one lookup, from a function's name to its text, which 3-1 replaces. A function without a text shows
+    its name only, never the text of another one.
+  - Replace, search in all files, suggestions, go to and Fix are a new step, 5-12.
+  - Renaming or deleting a picture that is in use, or renaming a tileset, asks first. The question lists the uses in levels, palette, clips and
+    scripts, also in open files that are not saved, and says that a script can put a name together itself, so some may be missing.
+  - The tile editor says that tiles already placed keep their old look, until 3-2.
+  - Fields with nothing behind them are left out. Each is written under the step that adds it (roadmap, docs/ui/README.md).
+  - Pichu looks at Project Settings and one question after part 3. After part 5 the rest may go to a fresh chat.
+- **Part 1, done:** `pages.rs`. Every page has its own panels and layout, the bars, and one path for drawing and input (`draw_work_area`,
+  `update_page`); only the graph still has the window to itself. The Script page has the Console and Files under the text. `can_do` lists every
+  action. The menus' keys with Ctrl and F1 to F12 now work on every page. Save saves what the page shows; it saved the level.
+  The insides of the old dialogs look as before, in the middle of their page.
+- **Part 1, changed on the way:** Escape leaves the importer without a question, because nothing is lost: File > Import Tileset goes back to it.
+  `[ Cancel ]` still asks. Tools, Grid and Collision are grey away from the map. "?" from the menu shows on every page; it was
+  only seen back on the map.
+- **Old tests that needed more than another key or row:** `r196_an_import_with_names_…` (Escape, as above); two that open the tile editor run one
+  more frame; `script_editor_click_past_…` goes to the Script page first.
+- **Next chat should know:** a test must never choose Import Tileset, Export or Script Functions in a menu: they open a window of the system and
+  the test waits for ever.
+
 ### 1-16 The main screen, 2026-12-24, done
 
 - **The eight parts,** one commit each: 1 the kit serves every panel; 2 title bar, menus, page tabs, status bar; 3 level

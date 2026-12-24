@@ -329,6 +329,8 @@ fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
     editor.script.cursor = (0, 0);
     editor.mode = EditorMode::Script;
     editor.ui_space = bristlebit::renderer::UiSpace::identity((640.0, 384.0));
+    editor.panels.apply_layout(640.0, 384.0, 0.5);
+    editor.settle_page();
 
     let mut input = bristlebit::input::InputManager::new();
     let mut mouse = bristlebit::mouse::MouseState::new();

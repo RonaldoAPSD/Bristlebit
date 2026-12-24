@@ -47,6 +47,7 @@ pub fn draw_clip_editor_modal(
     rows: &[ClipRow],
     sprites: &SpriteAssets,
     screen_w: f32,
+    top: f32,
     screen_h: f32,
     frame: &mut UiFrame,
 ) {
@@ -64,7 +65,7 @@ pub fn draw_clip_editor_modal(
     let mw = (screen_w - 2.0 * row_h).clamp(480.0, 1000.0);
     let mh = (screen_h - 2.0 * row_h).clamp(20.0 * row_h, 720.0);
     let mx = ((screen_w - mw) / 2.0).max(0.0);
-    let my = ((screen_h - mh) / 2.0).max(0.0);
+    let my = top + ((screen_h - mh) / 2.0).max(0.0);
     draw_themed_frame(painter, theme, chrome_tex, Rect::new(mx, my, mw, mh));
     draw_themed_title_strip(painter, theme, chrome_tex, mx, my, mw);
     let pad = row_h * 0.5;

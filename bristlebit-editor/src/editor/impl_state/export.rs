@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 
-use super::super::panel::PanelId;
 use super::EditorState;
 use bristlebit_sim::scripting::LogEntry;
 
@@ -34,7 +33,7 @@ impl EditorState {
     /// R133: the Console says SUCCESS only if every part worked. Otherwise
     /// it lists what went wrong, because the game may not run without it.
     pub(super) fn export_to(&mut self, project: &Path, out_dir: &Path) {
-        self.panels.show(PanelId::Console);
+        self.show_console();
         let mut problems = Vec::new();
 
         #[cfg(debug_assertions)]

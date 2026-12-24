@@ -131,13 +131,6 @@ fn answer(h: &mut EditorHarness, text: &str) {
     h.frame();
 }
 
-fn ctrl(h: &mut EditorHarness, key: Key) {
-    h.press_key(Key::LeftCtrl);
-    h.key(key);
-    h.release_key(Key::LeftCtrl);
-    h.frame();
-}
-
 fn paint(h: &mut EditorHarness, x: i32, y: i32) {
     let (px, py) = common::canvas_pixel_for_grid(h, x, y);
     h.click(px, py);
@@ -193,30 +186,30 @@ fn every_kind_of_document_has_its_own_mark_and_its_own_undo() {
     click_file(&mut h, "a.rhai");
     h.type_text("x");
     assert_eq!(h.state.unsaved_labels(), ["main", "a.rhai"]);
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert_eq!(h.state.unsaved_labels(), ["main"], "undone, so there is nothing to save");
-    ctrl(&mut h, Key::Y);
+    h.ctrl(Key::Y);
     h.key(Key::Escape);
 
     open_torch(&mut h);
     click_widget(&mut h, WidgetId::ClipLoop);
     assert_eq!(h.state.unsaved_labels(), ["main", "a.rhai", "torch clip"]);
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert_eq!(h.state.unsaved_labels(), ["main", "a.rhai"]);
-    ctrl(&mut h, Key::Y);
+    h.ctrl(Key::Y);
     h.key(Key::Escape);
 
     click_widget(&mut h, WidgetId::PaletteNewBtn);
     assert!(h.state.unsaved_labels().contains(&"tile palette".to_string()));
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert!(!h.state.unsaved_labels().contains(&"tile palette".to_string()));
-    ctrl(&mut h, Key::Y);
+    h.ctrl(Key::Y);
 
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::ProjectSettings));
     click_setting(&mut h, ProjectField::GameplayLoop);
     let all = ["main", "a.rhai", "torch clip", "tile palette", "project settings"];
     assert_eq!(h.state.unsaved_labels(), all);
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert_eq!(h.state.unsaved_labels(), all[..4]);
     h.key(Key::Escape);
 
@@ -237,7 +230,7 @@ fn save_saves_the_screen_one_is_on_and_save_all_the_rest() {
     paint(&mut h, 6, 6);
     open_torch(&mut h);
     click_widget(&mut h, WidgetId::ClipLoop);
-    ctrl(&mut h, Key::S);
+    h.ctrl(Key::S);
     assert_eq!(h.state.unsaved_labels(), ["main", "cave", "a.rhai"], "only the clip was saved");
     let clip: ClipData = ron::from_str(&read(dir.join("assets/clips/torch.ron"))).unwrap();
     assert!(!clip.looping);
@@ -264,8 +257,8 @@ fn levels_stay_open_with_their_changes_their_undo_and_their_view() {
 
     click_file(&mut h, "main.level");
     assert_eq!((h.state.grid().name.as_str(), tiles(&h)), ("main", 2));
-    ctrl(&mut h, Key::Z);
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
+    h.ctrl(Key::Z);
     assert_eq!(tiles(&h), 0);
     assert_eq!(h.state.unsaved_labels(), ["cave"], "main is as its file has it again");
     click_file(&mut h, "cave.level");
@@ -278,9 +271,9 @@ fn undoing_past_a_save_is_a_change_again() {
     paint(&mut h, 5, 5);
     h.ctrl(Key::S);
     assert!(!h.state.unsaved());
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert!(h.state.unsaved(), "the file has a tile that the map has not");
-    ctrl(&mut h, Key::Y);
+    h.ctrl(Key::Y);
     assert!(!h.state.unsaved());
 }
 
@@ -342,13 +335,20 @@ fn r196_an_import_with_names_asks_before_it_is_dropped() {
     begin(&mut h);
     click_sheet(&mut h, WidgetId::ImporterSheet, 0.0, 2.0);
     h.type_text("rock");
+    // Leaving the page drops nothing, and the menu leads back to it.
     h.key(Key::Escape);
+    assert!(question(&h).is_none() && matches!(h.state.mode(), EditorMode::Paint(_)));
+    assert_eq!(h.state.unsaved_labels(), ["loose tileset"]);
+    pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::ImportTileset));
+    assert!(matches!(h.state.mode(), EditorMode::TilesetImport));
+
+    click_widget(&mut h, WidgetId::ImporterCancel);
     assert!(question(&h).is_some());
     h.key(Key::Escape);
     assert!(matches!(h.state.mode(), EditorMode::TilesetImport), "Cancel goes back to it");
     assert_eq!(h.state.unsaved_labels(), ["loose tileset"]);
 
-    h.key(Key::Escape);
+    click_widget(&mut h, WidgetId::ImporterCancel);
     h.key(Key::Tab); // Do not save
     h.key(Key::Enter);
     assert!(matches!(h.state.mode(), EditorMode::Paint(_)));
@@ -376,15 +376,15 @@ fn r197_the_palette_and_the_map_do_not_share_undo_or_mark() {
     assert_eq!(h.state.unsaved_labels(), ["tile palette"]);
 
     // Used last: the palette. Then nothing is left there, so the map.
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert_eq!((h.state.palette_tile_count(), tiles(&h)), (count, 1));
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert_eq!((h.state.palette_tile_count(), tiles(&h)), (count, 0));
 
     // Used last: the map.
     click_widget(&mut h, WidgetId::PaletteNewBtn);
     paint(&mut h, 9, 9);
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert_eq!((h.state.palette_tile_count(), tiles(&h)), (count + 1, 0));
 }
 
@@ -397,7 +397,7 @@ fn r198_changing_the_collision_layers_can_be_undone() {
     answer(&mut h, "solid, enemy");
     assert_eq!(h.state.grid().collision_layers, ["solid", "enemy"]);
     assert!(h.state.unsaved());
-    ctrl(&mut h, Key::Z);
+    h.ctrl(Key::Z);
     assert_eq!(h.state.grid().collision_layers, before);
     assert!(!h.state.unsaved());
 }
@@ -526,7 +526,7 @@ fn a_file_changed_outside_is_read_again_when_nothing_here_is_lost() {
     assert_eq!(h.state.script_buffer(), ["// from elsewhere"]);
     // Saving something untouched must not put the old text back either.
     std::fs::write(dir.join("a.rhai"), "// once more\n").unwrap();
-    ctrl(&mut h, Key::S);
+    h.ctrl(Key::S);
     assert_eq!(read(dir.join("a.rhai")), "// once more\n");
     assert_eq!(h.state.script_buffer(), ["// once more"]);
 }
@@ -539,7 +539,7 @@ fn a_file_changed_outside_is_never_written_over_without_asking() {
         click_file(h, "a.rhai");
         h.type_text("// mine ");
         std::fs::write(&file, "// theirs\n").unwrap();
-        ctrl(h, Key::S);
+        h.ctrl(Key::S);
         assert_eq!(question(h).expect("it asks").0, "Changed by another program");
         assert_eq!(read(&file), "// theirs\n");
     };
@@ -548,7 +548,7 @@ fn a_file_changed_outside_is_never_written_over_without_asking() {
     assert_eq!(read(&file), "// theirs\n");
     assert!(h.state.script_unsaved());
 
-    ctrl(&mut h, Key::S);
+    h.ctrl(Key::S);
     click_widget(&mut h, WidgetId::QuestionButton(1)); // Keep mine
     assert!(read(&file).contains("// mine"));
     assert!(!h.state.script_unsaved());

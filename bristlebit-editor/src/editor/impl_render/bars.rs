@@ -12,6 +12,7 @@ use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
 use super::super::layers::layer_name;
+use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::shortcuts;
 use super::super::ui::{
@@ -44,7 +45,10 @@ impl EditorState {
                 (*name, lines.iter().map(item).collect())
             })
             .collect();
-        let page = self.page();
+        let page = self.page.tab();
+        // The tiles, the tilesets and the clips light the Map's tab, which leads
+        // back to the map from there.
+        let is_there = self.page == PageId::Map;
         let has_graph = page == Some(Page::Graph) || self.graph_target().is_some();
         let open_first = std::mem::take(&mut self.open_menus);
 
@@ -97,7 +101,7 @@ impl EditorState {
                 let clicked = ui.inside(place, |ui| {
                     ui.enabled(on, |ui| ui.page_tab(to.name(), Some(to) == page, bar.h))
                 });
-                if clicked && Some(to) != page {
+                if clicked && (Some(to) != page || to == Page::Map && !is_there) {
                     asked = Some(to.action());
                 }
                 places.push((WidgetId::PageTab(to), place));
@@ -155,41 +159,26 @@ impl EditorState {
         }
     }
 
-    /// Which page tab is lit.
-    fn page(&self) -> Option<Page> {
-        match self.mode {
-            EditorMode::Script => Some(Page::Script),
-            EditorMode::Graph { .. } => Some(Page::Graph),
-            // As in picture 18: it is none of them.
-            EditorMode::EditorSettings => None,
-            _ => Some(Page::Map),
-        }
-    }
-
-    /// Along the bottom: where the mouse is, the layer, and what the keys do
-    /// with the tool that is in use.
+    /// Along the bottom: on the map where the mouse is, the layer, and what the
+    /// keys do with the tool that is in use; on another page what it shows, and
+    /// its keys.
     pub(super) fn draw_status_bar(&mut self, painter: &mut UiPainter, mouse: &MouseState) {
         let style = Style::from_theme(&self.theme);
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         let screen = painter.screen();
         let area = Rect::new(0.0, screen.h - STATUS_BAR, screen.w, STATUS_BAR);
 
-        let script = matches!(self.mode, EditorMode::Script);
-        let settings = matches!(self.mode, EditorMode::EditorSettings);
-        let (lead, then) = if settings {
-            ("Editor settings".to_string(), "|".to_string())
-        } else if script {
-            (format!("line {}", self.script.cursor.1 + 1), "|".to_string())
+        let (lead, then) = if self.page != PageId::Map {
+            (self.page_lead(), "|".to_string())
         } else {
             let at = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
             let lead = at.or(self.selected_pos).or(self.inspected_pos);
             let lead = lead.map(|(x, y)| format!("({x},{y})")).unwrap_or_default();
             (lead, format!("[LAYER: {}]", layer_name(self.active_layer)))
         };
-        let keys = match (settings, script) {
-            (true, _) => vec![("Esc".to_string(), "back to the map".to_string())],
-            (_, true) => script_keys(),
-            _ => self.map_keys(),
+        let keys = match self.page {
+            PageId::Map => self.map_keys(),
+            page => page_keys(page),
         };
 
         let mut ui =
@@ -211,6 +200,28 @@ impl EditorState {
         });
         painter.clip(None);
         self.ui_frame.push(WidgetId::StatusBar, self.to_ui_rect(area));
+    }
+
+    /// What the status bar starts with on a page that is not the map.
+    fn page_lead(&self) -> String {
+        match self.page {
+            PageId::Map | PageId::Graph => String::new(),
+            PageId::Script => format!("line {}", self.script.cursor.1 + 1),
+            PageId::Tiles => {
+                let tile = self.palette.tiles.get(self.palette_editing_idx);
+                tile.map(|t| t.name.clone()).unwrap_or_default()
+            }
+            PageId::Tilesets => {
+                let import = self.tileset_import.as_ref();
+                import.map(|t| t.name.clone()).unwrap_or_default()
+            }
+            PageId::Clips => match self.clip.frames.len() {
+                1 => "1 frame".to_string(),
+                n => format!("{n} frames"),
+            },
+            PageId::ProjectSettings => "project.ron".to_string(),
+            PageId::EditorSettings => "Editor settings".to_string(),
+        }
     }
 
     /// What the mouse and the keys do on the map now. The keys and their names
@@ -291,9 +302,20 @@ impl EditorState {
     }
 }
 
-/// The script editor has its own keys, which are not those of the map.
-fn script_keys() -> Vec<(String, String)> {
-    [("Ctrl+S", "save"), ("Ctrl+F", "find"), ("Esc", "back to the map")]
-        .map(|(key, what)| (key.to_string(), what.to_string()))
-        .to_vec()
+/// What the status bar says about the keys of a page that is not the map.
+fn page_keys(page: PageId) -> Vec<(String, String)> {
+    let own: &[(&str, &str)] = match page {
+        PageId::Script => &[("Ctrl+S", "save"), ("Ctrl+F", "find"), ("F5", "play")],
+        PageId::Tiles | PageId::ProjectSettings => &[("Ctrl+S", "save"), ("Ctrl+Z", "undo")],
+        PageId::Tilesets => &[("Click", "name a picture"), ("Enter", "import")],
+        PageId::Clips => &[
+            ("Space", "play or pause"),
+            ("Click", "add a frame"),
+            ("Del", "remove"),
+            ("Ctrl+S", "save"),
+        ],
+        PageId::Map | PageId::Graph | PageId::EditorSettings => &[],
+    };
+    let back = ("Esc", "back to the map");
+    own.iter().chain([&back]).map(|(k, what)| (k.to_string(), what.to_string())).collect()
 }

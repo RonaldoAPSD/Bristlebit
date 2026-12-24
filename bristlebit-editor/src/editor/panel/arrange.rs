@@ -6,7 +6,7 @@
 // bottom leave is the map's.
 
 use super::{DockSide, PanelId, PanelManager, Place};
-use crate::editor::ui::{UiRect, MAP_STRIPS, STATUS_BAR, TOP_BARS};
+use crate::editor::ui::{UiRect, STATUS_BAR, TOP_BARS};
 use bristlebit::kit::style::{BAR, GAP};
 use bristlebit_sim::math::Rect;
 
@@ -16,7 +16,7 @@ pub const EDGE: f32 = 34.0;
 const LEAST_W: f32 = 120.0;
 const LEAST_H: f32 = 84.0;
 const MAP_W: f32 = 200.0;
-const MAP_H: f32 = 120.0 + MAP_STRIPS;
+const MAP_H: f32 = 120.0;
 
 /// The sizes the user can change, in kit units.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -111,8 +111,8 @@ impl PanelManager {
                     None => continue,
                 }
             };
-            // The map has its tabs and tools there.
-            let title = if p.id == PanelId::Viewport { MAP_STRIPS } else { BAR };
+            // The work area may have its tabs and tools there.
+            let title = if p.id == PanelId::Viewport { self.page.strips() } else { BAR };
             let title = title.min(rect.h);
             let content = Rect::new(rect.x, rect.y + title, rect.w, rect.h - title);
             let (rect, content) = (self.to_points(rect), self.to_points(content));
@@ -192,7 +192,7 @@ impl PanelManager {
             floor -= GAP;
         }
         if used(Place::Bottom) {
-            let h = between(self.sizes.bottom, LEAST_H, floor - area.y - GAP - MAP_H);
+            let h = between(self.sizes.bottom, LEAST_H, floor - area.y - GAP - self.least_high());
             floor -= h;
             out.places[Place::Bottom as usize] = Some(Rect::new(x, floor, w, h));
             floor -= GAP;
@@ -200,6 +200,11 @@ impl PanelManager {
         }
         out.map = Rect::new(x, area.y, w, (floor - area.y).max(0.0));
         out
+    }
+
+    /// The least height the work area keeps, with its tabs and tools.
+    fn least_high(&self) -> f32 {
+        MAP_H + self.page.strips()
     }
 
     pub(super) fn to_points(&self, r: Rect) -> UiRect {
@@ -232,7 +237,7 @@ impl PanelManager {
             Gap::Right => self.sizes.right = between(size - by.0, LEAST_W, wide(a.right)),
             Gap::Bottom => {
                 let now = a.places[Place::Bottom as usize].map_or(0.0, |r| r.h);
-                let most = between(now + map.h - MAP_H, LEAST_H, f32::MAX);
+                let most = between(now + map.h - self.least_high(), LEAST_H, f32::MAX);
                 self.sizes.bottom = between(size - by.1, LEAST_H, most);
             }
             Gap::LeftSplit => self.sizes.left_split = part(a.left),

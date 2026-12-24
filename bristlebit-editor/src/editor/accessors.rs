@@ -230,6 +230,19 @@ impl EditorState {
         &self.script_find_query
     }
 
+    /// The project's settings as they are here, saved or not, once looked at.
+    pub fn settings(&self) -> Option<&bristlebit::project::ProjectData> {
+        self.settings.as_ref().map(|s| &s.data)
+    }
+    /// The animation clip in front.
+    pub fn clip(&self) -> &super::clip_editor::ClipEditor {
+        &self.clip
+    }
+    /// The picture that is being cut into tiles.
+    pub fn tileset_import(&self) -> Option<&super::importer::TilesetImport> {
+        self.tileset_import.as_ref()
+    }
+
     /// Whether the picture changes by itself right now. While it does not, no
     /// frames are drawn (`GameState::is_still`).
     pub fn is_moving(&self) -> bool {

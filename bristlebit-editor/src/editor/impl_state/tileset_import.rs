@@ -25,8 +25,14 @@ use super::super::{EditorMode, EditorState};
 
 impl EditorState {
     /// File > Import Tileset...: ask the OS for an image, then open the
-    /// importer on it. Cancelling the picker does nothing.
+    /// importer on it. Cancelling the picker does nothing. When there is an
+    /// import that was not finished, this goes back to that one.
     pub(in crate::editor) fn pick_and_begin_tileset_import(&mut self) {
+        if self.is_unsaved(DocId::Tileset) {
+            self.mode = EditorMode::TilesetImport;
+            self.say("This import is not finished. Import or cancel it first.");
+            return;
+        }
         if self.project_folder.is_none() {
             self.console_log.push(LogEntry::error(
                 "Import Tileset needs an open project (tilesets live in <project>/assets/tilesets/)",
@@ -61,8 +67,8 @@ impl EditorState {
         Ok(())
     }
 
-    /// Escape and [ Cancel ]. Asks first when cells were named or numbers
-    /// changed.
+    /// [ Cancel ]. Asks first when cells were named or numbers changed. Escape
+    /// and the page tabs only leave it.
     pub(in crate::editor) fn cancel_tileset_import(&mut self) {
         if !self.ask_to_save(AfterSave::CloseTileset) {
             self.close_tileset_import();

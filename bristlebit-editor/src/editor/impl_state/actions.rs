@@ -7,6 +7,7 @@ use super::super::documents::DocId;
 use super::super::impl_render::zone_name;
 use super::super::impl_render::BIGGEST_BRUSH;
 use super::super::layers::layer_name;
+use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::questions::{AfterSave, QuestionKind};
 use super::super::ui::{ToolKind, ToolbarAction};
@@ -23,44 +24,13 @@ pub(in crate::editor) enum By {
 }
 
 impl EditorState {
-    /// Whether the map is on the screen and can be worked on, which it is not on
-    /// the pages of a script, a graph or the settings, and under a window.
-    fn is_on_map(&self) -> bool {
-        matches!(
-            self.mode,
-            EditorMode::Paint(_)
-                | EditorMode::Inspect
-                | EditorMode::Select { .. }
-                | EditorMode::Paste
-        )
-    }
-
-    /// Whether a line of the menus would do anything now. Those that would not
-    /// are grey. What changes the level works only where the map can be seen
-    /// (R221).
-    pub(in crate::editor) fn can_do(&self, action: &ToolbarAction) -> bool {
-        use ToolbarAction::*;
-        let map = self.is_on_map();
-        // On the page of a script these are for the script.
-        let has_history = map || matches!(self.mode, EditorMode::Script);
-        match action {
-            Undo => has_history && self.undo_len() > 0,
-            Redo => has_history && self.redo_len() > 0,
-            EnterPaste => map && !self.clipboard.is_empty(),
-            Duplicate | Delete => map && self.selected_thing().is_some(),
-            EnterCopy | EnterCut | SetSpawn | AddNamedSpawn | RenameLevel | ResizeLevel
-            | CollisionLayers => map,
-            _ => true,
-        }
-    }
-
     pub(in crate::editor) fn run_action(&mut self, action: ToolbarAction, by: By) {
         use ToolbarAction::*;
-        // A key says why it does nothing, below. It only comes here on the map.
-        if by == By::Click && !self.can_do(&action) {
+        let by_key = by != By::Click;
+        // On the map, a key that can do nothing says why, below.
+        if !(by_key && self.is_on_map()) && !self.can_do(&action) {
             return;
         }
-        let by_key = by != By::Click;
         let cell = match by {
             By::Click => None,
             By::Key { cell } => cell,
@@ -82,6 +52,10 @@ impl EditorState {
             PasteTurnRight => self.paste_rotate = (self.paste_rotate + 1) % 4,
             Cancel => self.cancel(),
             PickTile(n) => self.palette.select(n),
+            EditTile(n) => {
+                self.palette_editing_idx = n.min(self.palette.tiles.len().saturating_sub(1));
+                self.mode = EditorMode::PaletteEditor;
+            }
             SetLayer(layer) => {
                 self.active_layer = layer;
                 self.ignore_drag = true;
@@ -153,14 +127,7 @@ impl EditorState {
 
             // ── View ─────────────────────────────────────────────────────────
             ShowMap => {
-                let elsewhere = matches!(
-                    self.mode,
-                    EditorMode::Script
-                        | EditorMode::Graph { .. }
-                        | EditorMode::OpenLevel
-                        | EditorMode::EditorSettings
-                );
-                if elsewhere {
+                if PageId::of(&self.mode) != Some(PageId::Map) {
                     self.mode = EditorMode::Paint(ToolKind::Paint);
                 }
             }
@@ -221,8 +188,13 @@ impl EditorState {
             SetUiScale(choice) => self.set_ui_scale(choice),
 
             // ── File ─────────────────────────────────────────────────────────
-            Save => {
+            // What the page shows. On the map that is the level, also when the
+            // palette was clicked in last.
+            Save if self.page == PageId::Map => {
                 self.save();
+            }
+            Save => {
+                self.save_docs(vec![self.working_on()], None);
             }
             SaveAll => self.save_all(),
             SaveAs => self.start_text_input(TextInputPurpose::SaveAs),

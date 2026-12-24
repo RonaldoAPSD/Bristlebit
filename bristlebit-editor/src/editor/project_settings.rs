@@ -253,12 +253,6 @@ impl EditorState {
         self.mode = EditorMode::ProjectSettings;
     }
 
-    /// Leaves the dialog. Changes stay, saved or not.
-    pub(super) fn close_project_settings(&mut self) {
-        self.mode = EditorMode::Paint(super::ui::ToolKind::Paint);
-        self.ignore_drag = true;
-    }
-
     /// A click on a row: cycle it, or open its prompt.
     pub(super) fn project_settings_click(&mut self, field: ProjectField) {
         let Some(project) = self.settings.as_mut().map(|s| &mut s.data) else { return };

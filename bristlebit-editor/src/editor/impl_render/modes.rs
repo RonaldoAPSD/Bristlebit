@@ -1,15 +1,10 @@
-// editor/impl_render/modes.rs — Full-screen mode rendering (graph editor,
-// fullscreen script editor). Extracted from the single `impl_render.rs`
-// (7D-3 checkpoint 5, docs/bristlebit-master-plan.md §5.4) purely to keep
-// `impl_render/mod.rs` under CLAUDE.md's 750-line hard limit — no
-// behavioral change from the split.
+// editor/impl_render/modes.rs — the node graph, which has the whole window to
+// itself and no menus, until part 7b of step 1-17.
 
 use bristlebit::renderer::color::Color;
-use bristlebit::renderer::{DrawSurface, UiPainter};
-use bristlebit_sim::math::Rect;
+use bristlebit::renderer::DrawSurface;
 
 use super::super::graph_ui;
-use super::super::ui::{self, STATUS_BAR, TOP_BARS};
 use super::super::EditorState;
 
 // ── Graph editor rendering ────────────────────────────────────────────────────
@@ -103,48 +98,5 @@ impl EditorState {
         }
 
         // Inline param edit overlay (show buffer in status bar — already done above)
-    }
-}
-
-impl EditorState {
-    /// A script, between the bars. Its inside keeps the old look until step 1-17.
-    pub(super) fn render_script_mode(
-        &mut self,
-        renderer: &mut dyn DrawSurface,
-        mouse: &bristlebit::mouse::MouseState,
-    ) {
-        let mut painter = UiPainter::new(renderer, self.ui_space);
-        // Copied, because drawing needs `code_font` to itself.
-        let script_error = self.script_error().map(|(line, msg)| (line, msg.to_string()));
-        let script_selection = self.script_selection();
-        let area = self.script_rect();
-        self.begin_kit(mouse);
-        ui::draw_script_editor(
-            &mut painter,
-            self.code_font.as_mut(),
-            &self.theme,
-            self.script.name.as_deref(),
-            &self.script.buffer,
-            self.script.cursor,
-            self.script.scroll,
-            self.script.hscroll,
-            self.script.is_unsaved(),
-            area,
-            script_error.as_ref().map(|(line, msg)| (*line, msg.as_str())),
-            script_selection,
-            self.script_find_active.then_some(self.script_find_query.as_str()),
-        );
-        painter.clip(None);
-        self.draw_top_bars(&mut painter);
-        self.draw_status_bar(&mut painter, mouse);
-        self.finish_kit(&mut painter);
-    }
-
-    /// Where a script is drawn: everything between the bars. In points.
-    pub fn script_rect(&self) -> Rect {
-        let (w, h) = self.ui_space.screen_pt();
-        let unit = self.kit_unit();
-        let (top, bottom) = (TOP_BARS * unit, STATUS_BAR * unit);
-        Rect::new(0.0, top, w, (h - top - bottom).max(0.0))
     }
 }

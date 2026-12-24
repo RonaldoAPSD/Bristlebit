@@ -11,6 +11,7 @@ use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Vec2;
 
 use super::super::assets;
+use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::ui;
 use super::super::EditorMode;
@@ -58,14 +59,16 @@ impl EditorState {
     }
 
     /// The palette editor, the tileset importer, the clip editor and the
-    /// color picker, whichever `mode` has open.
+    /// color picker, whichever page is there: also under a question. They stand
+    /// in the middle of a space that is `screen_h` high and starts at `top`.
     pub(super) fn draw_asset_modals(
         &mut self,
         painter: &mut UiPainter,
         screen_w: f32,
+        top: f32,
         screen_h: f32,
     ) {
-        if matches!(self.mode, EditorMode::PaletteEditor | EditorMode::ColorPicker { .. }) {
+        if self.page == PageId::Tiles {
             if let Some(pal) = self.palette.tiles.get(self.palette_editing_idx) {
                 ui::draw_palette_editor_modal(
                     painter,
@@ -77,6 +80,7 @@ impl EditorState {
                     self.anim_time,
                     self.palette_editor_focus.as_ref(),
                     screen_w,
+                    top,
                     screen_h,
                     &mut self.ui_frame,
                 );
@@ -84,7 +88,7 @@ impl EditorState {
         }
 
         // Step 8-2: the tileset importer — see ui/panels/importer_panel.rs.
-        if let (EditorMode::TilesetImport, Some(imp)) = (&self.mode, &self.tileset_import) {
+        if let (PageId::Tilesets, Some(imp)) = (self.page, &self.tileset_import) {
             ui::draw_tileset_import_modal(
                 painter,
                 self.font.as_mut(),
@@ -92,13 +96,14 @@ impl EditorState {
                 &self.theme_chrome_tex,
                 imp,
                 screen_w,
+                top,
                 screen_h,
                 &mut self.ui_frame,
             );
         }
 
         // Step 9-6: Project Settings — see ui/panels/project_settings_panel.rs.
-        if let (EditorMode::ProjectSettings, Some(p)) = (&self.mode, &self.settings) {
+        if let (PageId::ProjectSettings, Some(p)) = (self.page, &self.settings) {
             ui::draw_project_settings_modal(
                 painter,
                 self.font.as_mut(),
@@ -107,13 +112,14 @@ impl EditorState {
                 &p.data,
                 p.watch.is_unsaved(&p.data),
                 screen_w,
+                top,
                 screen_h,
                 &mut self.ui_frame,
             );
         }
 
         // Step 8-3: the clip editor — see ui/panels/clip_editor_panel.rs.
-        if let EditorMode::ClipEditor = &self.mode {
+        if self.page == PageId::Clips {
             let rows = self.clip_rows();
             ui::draw_clip_editor_modal(
                 painter,
@@ -124,6 +130,7 @@ impl EditorState {
                 &rows,
                 &self.sprites,
                 screen_w,
+                top,
                 screen_h,
                 &mut self.ui_frame,
             );
@@ -139,6 +146,7 @@ impl EditorState {
                 self.color_picker_hsv,
                 is_fg,
                 screen_w,
+                top,
                 screen_h,
                 &mut self.ui_frame,
             );

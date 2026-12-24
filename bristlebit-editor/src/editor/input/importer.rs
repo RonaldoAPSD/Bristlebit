@@ -32,13 +32,11 @@ impl EditorState {
     ) {
         self.mode = EditorMode::TilesetImport;
         if input.just_pressed(Key::Escape) {
-            self.cancel_tileset_import();
+            // It stays open, and File > Import Tileset comes back to it.
+            self.leave_page();
             return;
         }
         // Ctrl+S is the same as [ Import ]: it writes the tileset.
-        if self.document_keys(input) {
-            return;
-        }
         if input.just_pressed(Key::Enter) {
             self.finish_tileset_import();
             return;

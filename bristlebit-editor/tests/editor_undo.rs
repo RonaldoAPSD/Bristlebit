@@ -283,6 +283,7 @@ fn editing_a_palette_item_in_its_editor_is_undoable() {
         .rect_of(WidgetId::PaletteEditBtn)
         .expect("the Palette panel's [Edit] button was not drawn");
     h.click(edit_btn_rect.x + 1.0, edit_btn_rect.y + 1.0);
+    h.frame(); // chosen while drawing, done in the next step
     assert!(matches!(h.state.mode(), EditorMode::PaletteEditor));
 
     let undo_before = h.state.undo_len();

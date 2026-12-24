@@ -28,6 +28,7 @@
 // in the editor's older points, until step 1-17 has moved the rest
 // of the editor to the kit. `unit` is how many points one kit unit is.
 
+use super::pages::PageId;
 use super::ui::UiRect;
 pub use super::ui::{DockSide, PanelId};
 use bristlebit_sim::math::Rect;
@@ -126,7 +127,9 @@ impl Panel {
 
 #[derive(Clone)]
 pub struct PanelManager {
-    /// The map first, then the panels. Tabs stand in this order.
+    /// Each page has its own panels and its own layout.
+    page: PageId,
+    /// The work area first (`Viewport`: on the map page, the map), then the panels. Tabs stand in this order.
     panels: Vec<Panel>,
     /// The panel in front in each place, by `Place as usize`. It may name one
     /// that has left: `front` only believes it if it is still there.
@@ -151,20 +154,30 @@ impl Default for PanelManager {
 }
 
 impl PanelManager {
-    /// The standard layout, as in docs/ui/01-map.png. Nothing has a size until
-    /// `apply_layout` is told how big the window is.
+    /// The map page, as in docs/ui/01-map.png.
     pub fn new() -> Self {
-        let mut map = Panel::new(PanelId::Viewport, "Map", Place::Bottom, (0.0, 0.0));
-        map.floats = true; // in none of the five places
-        let panels = vec![
-            map,
-            Panel::new(PanelId::Hierarchy, "Hierarchy", Place::LeftTop, (272.0, 320.0)),
-            Panel::new(PanelId::Palette, "Palette", Place::LeftBottom, (272.0, 420.0)),
-            Panel::new(PanelId::Inspector, "Inspector", Place::RightTop, (344.0, 520.0)),
-            Panel::new(PanelId::FileBrowser, "Files", Place::Bottom, (480.0, 240.0)),
-            Panel::new(PanelId::Console, "Console", Place::Bottom, (480.0, 240.0)),
-        ];
+        Self::for_page(PageId::Map)
+    }
+
+    /// The standard layout of a page. Nothing has a size until `apply_layout` is
+    /// told how big the window is.
+    pub fn for_page(page: PageId) -> Self {
+        let mut work = Panel::new(PanelId::Viewport, "Map", Place::Bottom, (0.0, 0.0));
+        work.floats = true; // in none of the five places
+        let mut panels = vec![work];
+        for &(id, title, place) in page.panels() {
+            // How big it is when it floats: about as big as it is docked.
+            let size = match id {
+                PanelId::Viewport => continue,
+                PanelId::Hierarchy => (272.0, 320.0),
+                PanelId::Palette => (272.0, 420.0),
+                PanelId::Inspector => (344.0, 520.0),
+                PanelId::FileBrowser | PanelId::Console => (480.0, 240.0),
+            };
+            panels.push(Panel::new(id, title, place, size));
+        }
         PanelManager {
+            page,
             panels,
             fronts: [None; 5],
             sizes: Sizes::default(),
@@ -181,7 +194,7 @@ impl PanelManager {
     /// Back to the standard layout.
     pub fn reset(&mut self) {
         let (size, unit) = (self.screen_size_pt, self.unit);
-        *self = Self::new();
+        *self = Self::for_page(self.page);
         (self.screen_size_pt, self.unit) = (size, unit);
         self.changed = true;
     }
@@ -200,6 +213,10 @@ impl PanelManager {
             .position(|p| p.id == id)
             .unwrap_or_else(|| panic!("PanelManager: unknown PanelId: {id:?}"))
     }
+    /// Whether this page has such a panel at all, open or closed.
+    pub fn has(&self, id: PanelId) -> bool {
+        id != PanelId::Viewport && self.panels.iter().any(|p| p.id == id)
+    }
     pub fn get(&self, id: PanelId) -> &Panel {
         &self.panels[self.idx(id)]
     }
@@ -207,7 +224,7 @@ impl PanelManager {
         let i = self.idx(id);
         &mut self.panels[i]
     }
-    /// The map, which fills what the panels leave.
+    /// The work area, which fills what the panels leave: on its page, the map.
     pub fn viewport(&self) -> &Panel {
         &self.panels[0]
     }
@@ -272,7 +289,7 @@ impl PanelManager {
     /// Opens a panel where the user can see it: in front of the other tabs, on
     /// top of other floating panels, and no longer shrunk.
     pub fn show(&mut self, id: PanelId) {
-        if id == PanelId::Viewport {
+        if !self.has(id) {
             return;
         }
         let p = self.get_mut(id);
@@ -287,7 +304,7 @@ impl PanelManager {
     }
 
     pub fn hide(&mut self, id: PanelId) {
-        if id == PanelId::Viewport || !self.get(id).open {
+        if !self.has(id) || !self.get(id).open {
             return;
         }
         let p = self.get_mut(id);
@@ -330,7 +347,7 @@ impl PanelManager {
 
     /// Leaves only the panel's name, at the edge of its side.
     pub fn shrink(&mut self, id: PanelId) {
-        if id == PanelId::Viewport || !self.get(id).open {
+        if !self.has(id) || !self.get(id).open {
             return;
         }
         self.get_mut(id).shrunk = true;

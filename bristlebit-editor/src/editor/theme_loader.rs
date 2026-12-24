@@ -27,8 +27,6 @@ use bristlebit::theme::{FontChoice, FontSizes, Theme};
 /// inlined at the one call site, so `list_available_themes`'s "nothing on
 /// disk" fallback below names the exact same theme.
 pub(super) const DEFAULT_THEME: &str = "bristle-clean";
-/// The page whose layout is saved. See `EditorPrefs::layouts`.
-const MAP_LAYOUT: &str = "map";
 
 /// The printable ASCII range (space through `~`) pre-warmed into a TTF
 /// theme font's atlas at load/rebuild time (7D-3, master plan §5.4,
@@ -192,7 +190,7 @@ impl EditorState {
         {
             self.apply_theme(&prefs.theme);
         }
-        if let Some(layout) = prefs.layouts.get(MAP_LAYOUT) {
+        if let Some(layout) = prefs.layouts.get(self.page.word()) {
             self.panels.restore(layout);
         }
         self.prefs = prefs;
@@ -204,7 +202,7 @@ impl EditorState {
     /// and not only when the editor closes: a crash must not lose it either.
     pub(super) fn remember_layout(&mut self) {
         if self.panels.take_changed() {
-            self.prefs.layouts.insert(MAP_LAYOUT.to_string(), self.panels.saved());
+            self.prefs.layouts.insert(self.page.word().to_string(), self.panels.saved());
             self.prefs_store.save(&self.prefs);
         }
     }

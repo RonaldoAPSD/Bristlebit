@@ -12,6 +12,7 @@
 // the 7C-9 decision gate (master plan §7.1) keeps the level canvas on
 // forever, independent of `ui_scale`.
 
+use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::EditorState;
 
@@ -42,6 +43,9 @@ impl EditorState {
         // logical mouse position instead — mixing a points-space delta
         // with `CELL_W`/`CELL_H` (logical-pixel constants) would silently
         // scale the cursor position by `ui_scale`.
+        if self.page != PageId::Map {
+            return None;
+        }
         let (px, py) = self.ui_space.logical_to_pt(mouse_px, mouse_py);
         // 1. Block input if mouse is over any OTHER panel (except Viewport).
         if let Some(pid) = self.panels.panel_at(px, py) {
@@ -79,7 +83,7 @@ impl EditorState {
         // to logical before dividing by the logical-pixel world cell (Step
         // 9-5: `world_cell`, 8×16 unless the project sets it), same
         // reasoning as `mouse_to_grid` above.
-        let viewport_pt = self.panels.viewport().content_rect();
+        let viewport_pt = self.map_panels().viewport().content_rect();
         let viewport = self.ui_space.rect_to_logical(viewport_pt.into());
         (viewport.w / self.world_cell.0, viewport.h / self.world_cell.1)
     }

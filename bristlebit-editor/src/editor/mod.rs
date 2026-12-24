@@ -25,6 +25,7 @@ mod layers;
 mod mode;
 mod names;
 mod open_level;
+pub mod pages;
 pub mod questions;
 pub mod shortcuts;
 pub mod sprites;
@@ -40,6 +41,7 @@ use grid::LevelGrid;
 pub use impl_render::ConsoleFilter;
 pub use impl_state::ClipRow;
 pub use mode::{EditorMode, InspTarget, TextInputPurpose};
+use pages::PageId;
 use palette::TilePalette;
 use panel::{PanelId, PanelManager};
 use prefs::{EditorPrefs, PrefsStore};
@@ -236,7 +238,11 @@ pub struct EditorState {
     pub(super) ignore_drag: bool,
     pub(super) pan_anchor: Option<(usize, usize, i32, i32)>,
     pub(super) scroll_repeat: u32,
+    /// The page on the screen, and its panels. Those of the other pages wait in
+    /// `other_panels`, from the first time each was shown (`pages.rs`).
+    pub(super) page: PageId,
     pub(super) panels: PanelManager,
+    pub(super) other_panels: std::collections::BTreeMap<PageId, PanelManager>,
     /// The title, tab or gap the mouse is on, which is drawn lit (`find_hot`).
     pub(super) hot: Option<ui::WidgetId>,
     /// The title pressed last and when, to know a double click.
@@ -402,7 +408,9 @@ impl EditorState {
             ignore_drag: false,
             pan_anchor: None,
             scroll_repeat: 0,
+            page: PageId::Map,
             panels: PanelManager::new(),
+            other_panels: Default::default(),
             hot: None,
             title_pressed: None,
             ui_frame: UiFrame::new(),
@@ -603,6 +611,7 @@ impl EditorState {
 impl GameState for EditorState {
     fn update(&mut self, ctx: UpdateContext) {
         self.handle_update(ctx);
+        self.settle_page();
         self.look_at_documents();
         self.trim_console();
         self.remember_layout();

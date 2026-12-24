@@ -147,6 +147,8 @@ pub enum ToolbarAction {
     SetLayer(u8),
     /// Picks the n-th tile of the palette to paint with.
     PickTile(usize),
+    /// Opens the tile and colour editor on it.
+    EditTile(usize),
     SetBrushSize(usize),
     /// Hides or shows a layer in the editor, or locks it (`editor/layers.rs`).
     ToggleLayerShown(u8),
