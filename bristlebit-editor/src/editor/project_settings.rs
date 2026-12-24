@@ -5,16 +5,17 @@
 // was written once, by the New Project wizard, and every later change
 // (turn-based or real time, the start level, the world cell 9-5 added)
 // meant editing the file by hand. The dialog lists the play settings as
-// rows; a choice row cycles on click, a value row opens a prompt, and every
-// change is saved at once. The editor applies what it uses itself (the
-// name in the title, the world cell for the canvas) immediately; play mode
-// re-reads the file at every F5 (`bristlebit-app`'s `run_editor_app`), so a
-// change shows the next time the game runs.
+// rows; a choice row cycles on click, a value row opens a prompt. Since step
+// 1-15 they are a document (documents/mod.rs): saved with Ctrl+S or [ Save ],
+// with their own undo. The editor applies what it uses itself (the
+// name in the title, the world cell for the canvas) immediately, and
+// F5 plays with them as they are here (`files_to_play`).
 
 use bristlebit::project::{is_view_size, GameplayLoop, ProjectData};
 use bristlebit_sim::scheduler::TurnModel;
 use bristlebit_sim::scripting::LogEntry;
 
+use super::documents::DocId;
 use super::{EditorMode, EditorState, TextInputPurpose};
 
 /// One row of the dialog.
@@ -234,32 +235,33 @@ impl EditorState {
                 .push(LogEntry::warn("Project Settings: open a project folder first".to_string()));
             return;
         };
-        let project = match ProjectData::load(&folder) {
-            Ok(project) => project,
-            // Every change here saves the whole file, so starting from the
-            // defaults would wipe the one that is there (R153).
-            Err(e) if ProjectData::exists_in(&folder) => {
-                self.console_log.push(LogEntry::error(format!(
-                    "Project Settings: project.ron can't be read, so it was left alone: {e}"
-                )));
-                return;
+        if self.settings.is_some() {
+            self.refresh_doc(DocId::Settings);
+        } else {
+            match Self::read_settings(&folder) {
+                Ok(settings) => self.settings = Some(settings),
+                // Saving writes the whole file, so starting from the defaults
+                // would wipe the one that is there (R153).
+                Err(e) => {
+                    self.console_log.push(LogEntry::error(format!(
+                        "Project Settings: project.ron can't be read, so it was left alone: {e}"
+                    )));
+                    return;
+                }
             }
-            Err(_) => ProjectData::new(ProjectData::name_for(&folder), GameplayLoop::RealTime),
-        };
-        self.project_settings = Some(project);
+        }
         self.mode = EditorMode::ProjectSettings;
     }
 
-    /// Leaves the dialog (everything was saved as it changed).
+    /// Leaves the dialog. Changes stay, saved or not.
     pub(super) fn close_project_settings(&mut self) {
-        self.project_settings = None;
         self.mode = EditorMode::Paint(super::ui::ToolKind::Paint);
         self.ignore_drag = true;
     }
 
     /// A click on a row: cycle it, or open its prompt.
     pub(super) fn project_settings_click(&mut self, field: ProjectField) {
-        let Some(project) = self.project_settings.as_mut() else { return };
+        let Some(project) = self.settings.as_mut().map(|s| &mut s.data) else { return };
         if field.cycles() {
             let folder = self.project_folder.clone().unwrap_or_default();
             let levels: Vec<String> = ProjectData::levels_in(&folder)
@@ -268,7 +270,7 @@ impl EditorState {
                 .map(|n| n.to_string_lossy().into_owned())
                 .collect();
             cycle_project_field(project, field, &levels);
-            self.save_project_settings();
+            self.use_project_settings();
         } else {
             self.prompt_buffer = project_field_value(project, field);
             if field == ProjectField::WorldCell {
@@ -281,27 +283,19 @@ impl EditorState {
     /// A prompt's value, then back to the dialog.
     pub(super) fn commit_project_setting(&mut self, field: ProjectField, text: &str) {
         self.mode = EditorMode::ProjectSettings;
-        let Some(project) = self.project_settings.as_mut() else { return };
+        let Some(project) = self.settings.as_mut().map(|s| &mut s.data) else { return };
         match set_project_field(project, field, text) {
-            Ok(()) => self.save_project_settings(),
+            Ok(()) => self.use_project_settings(),
             Err(why) => self.console_log.push(LogEntry::warn(format!("Project Settings: {why}"))),
         }
     }
 
-    /// Writes `project.ron` and applies what the editor itself uses.
-    fn save_project_settings(&mut self) {
-        let (Some(project), Some(folder)) = (&self.project_settings, &self.project_folder) else {
-            return;
-        };
-        if let Err(e) = project.save(folder) {
-            self.console_log.push(LogEntry::error(format!("Project Settings: save failed: {e}")));
-            return;
-        }
+    /// The editor shows the settings as they are here, saved or not.
+    pub(super) fn use_project_settings(&mut self) {
+        let Some(project) = self.settings.as_ref().map(|s| &s.data) else { return };
         self.project_name = Some(project.name.clone());
         self.world_cell = project.play_settings().world_cell_px();
         self.clamp_scroll();
-        self.save_message = Some("Project settings saved".to_string());
-        self.save_message_timer = 0;
     }
 }
 

@@ -162,7 +162,7 @@ fn menu_clicks_round_trip_when_ui_scale_genuinely_diverges_from_render_scale() {
 
 #[test]
 fn r70_switching_levels_keeps_the_active_theme_fonts_and_prefs() {
-    // R70 (§3 in the master plan): `switch_to_level`'s `*self = ns` used to
+    // R70 (§3 in the master plan): switching levels used to
     // silently reset the active theme/font AND (once they existed)
     // preferences back to fresh-construction defaults on every level
     // switch. Seeds a non-default `ui_scale` via a real prefs file (only

@@ -1,161 +1,134 @@
-// editor/commands.rs — Undo/redo command history for the level editor.
+// editor/commands.rs — the changes that can be made to a level.
 //
-// Every edit the user makes is recorded as a Command so it can be reversed
-// (undo) and re-applied (redo). Two stacks are maintained:
+// Every edit the user makes to a level is a `Command`: something that can be
+// done to the grid (`apply`) and taken back (`reverse`). The lists of what can
+// be undone and redone are the level's `History` (documents/history.rs).
 //
-//   undo stack — grows with every new user action
-//   redo stack — grows when the user undoes; cleared by any new action
-//
-// push()     → new action: push to undo, clear redo
-// pop_undo() → moves the top command from undo → redo, returns it
-// pop_redo() → moves the top command from redo → undo, returns it
-//
-// The caller in mod.rs is responsible for applying/reversing the command's
-// effect on the grid after popping.
+// Adding a kind of change? Then a level can hold something new that is edited.
+// Give the variant both the old and the new value, and `Box` it if it is big:
+// a list has room for the biggest variant in every one of its places (R90).
 
-use super::palette::TilePalette;
+use super::grid::LevelGrid;
 use bristlebit_sim::level::{PlayerRecord, TileRecord};
-use std::collections::VecDeque;
 
-// ── Command ───────────────────────────────────────────────────────────────────
+/// One cell of a change: x, y, layer, what was there and what is there now.
+/// `None` is an empty cell.
+pub type Cell = (i32, i32, u8, Option<TileRecord>, Option<TileRecord>);
 
-/// One reversible editor action.
+/// Named spawn points: name, x, y.
+type Spawns = Vec<(String, f32, f32)>;
+
+/// One change that can be undone.
 #[derive(Debug, Clone)]
 pub enum Command {
-    /// Place or replace a single tile.
-    ///
-    /// Undo: remove `after`, restore `before`.
-    /// Redo: restore `after` (ignoring `before`).
-    PlaceTile { before: Option<TileRecord>, after: TileRecord },
+    /// Tiles placed, replaced and erased: one cell or many, but one step.
+    Batch { cells: Vec<Cell> },
 
-    /// Erase a single tile.
-    ///
-    /// Undo: put `before` back.
-    /// Redo: erase at `before.x / before.y` again.
-    EraseTile { before: TileRecord },
-
-    /// A multi-cell batch edit recorded as one undoable step.
-    ///
-    /// Used by: rectangle fill, flood fill, paste, script attachment.
-    ///
-    /// Each entry is `(x, y, before, after)`:
-    ///   - `before = None` → cell was empty before the edit
-    ///   - `after  = None` → cell should be erased (used for rect-erase)
-    ///
-    /// Undo: for each cell, restore `before` (place or erase).
-    /// Redo: for each cell, apply `after` (place or erase).
-    Batch { cells: Vec<(i32, i32, u8, Option<TileRecord>, Option<TileRecord>)> },
-
-    /// Undo/redo level resizing. `before_tiles` holds only the tiles the
-    /// new size cut off. The spawns are kept whole (R132): resizing drops
-    /// the named ones left outside and moves the player's to the edge.
+    /// Another size. `before_tiles` holds only the tiles the new size cut off.
+    /// The spawns are kept whole (R132): resizing drops the named ones left
+    /// outside and moves the player's to the edge.
     ResizeLevel {
         before_w: usize,
         before_h: usize,
         before_tiles: Vec<TileRecord>,
         before_spawn: (f32, f32),
-        before_extra_spawns: Vec<(String, f32, f32)>,
+        before_extra_spawns: Spawns,
         after_w: usize,
         after_h: usize,
     },
 
-    /// Move the primary player spawn point.
+    /// Where the player starts.
     MoveSpawn { before: (f32, f32), after: (f32, f32) },
 
-    /// Update player entity metadata (tag, glyph, script, etc).
-    UpdatePlayer { before: PlayerRecord, after: PlayerRecord },
+    /// The player's own values: tag, glyph, script and so on.
+    UpdatePlayer { before: Box<PlayerRecord>, after: Box<PlayerRecord> },
 
-    /// Update the list of named entity spawns.
-    UpdateExtraSpawns { before: Vec<(String, f32, f32)>, after: Vec<(String, f32, f32)> },
+    /// The named spawn points.
+    UpdateExtraSpawns { before: Spawns, after: Spawns },
 
-    /// Undo/redo a palette edit (7C-6, master plan §5.3, D18) — a
-    /// whole-palette snapshot rather than a per-field command: the modal
-    /// palette editor's name/tag/glyph/solid/trigger/color fields can all
-    /// change within one open-edit-close session, and the docked panel's
-    /// standalone New/Delete-item buttons each mutate the same
-    /// `tiles: Vec<TileDefinition>` list shape. One snapshot per
-    /// undoable action (a whole editor session, or one New/Delete click)
-    /// keeps this at the same granularity `ResizeLevel`/`Batch` already
-    /// use for "many small changes, one undo step."
-    UpdatePalette { before: TilePalette, after: TilePalette },
+    /// The names of the collision layers.
+    UpdateCollisionLayers { before: Vec<String>, after: Vec<String> },
 }
 
-// ── UndoStack ─────────────────────────────────────────────────────────────────
-
-/// How many undo steps to keep in memory.
-const MAX_UNDO: usize = 200;
-
-/// Bounded undo/redo command stacks for the level editor.
-pub struct UndoStack {
-    /// Chronological undo history. Most recent command is at the back.
-    undo: VecDeque<Command>,
-    /// Commands that have been undone and can be re-applied. Most recent at back.
-    redo: VecDeque<Command>,
-}
-
-impl Default for UndoStack {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl UndoStack {
-    pub fn new() -> Self {
-        UndoStack { undo: VecDeque::new(), redo: VecDeque::new() }
+impl Command {
+    /// One cell that changed.
+    pub fn cell(
+        x: i32,
+        y: i32,
+        layer: u8,
+        before: Option<TileRecord>,
+        after: Option<TileRecord>,
+    ) -> Self {
+        Command::Batch { cells: vec![(x, y, layer, before, after)] }
     }
 
-    /// Push a new user action onto the undo stack.
-    ///
-    /// Clears the redo stack — once you take a new action, the undone
-    /// history is gone (standard linear-history model).
-    pub fn push(&mut self, cmd: Command) {
-        self.redo.clear();
-        if self.undo.len() >= MAX_UNDO {
-            self.undo.pop_front();
+    /// Makes the change, the first time or again.
+    pub fn apply(&self, grid: &mut LevelGrid) {
+        match self {
+            Command::Batch { cells } => {
+                for (x, y, layer, _, after) in cells {
+                    set_cell(grid, (*x, *y, *layer), after);
+                }
+            }
+            Command::ResizeLevel { after_w, after_h, .. } => grid.resize(*after_w, *after_h),
+            Command::MoveSpawn { after, .. } => grid.spawn_point = *after,
+            Command::UpdatePlayer { after, .. } => grid.player = (**after).clone(),
+            Command::UpdateExtraSpawns { after, .. } => grid.extra_spawns = after.clone(),
+            Command::UpdateCollisionLayers { after, .. } => grid.collision_layers = after.clone(),
         }
-        self.undo.push_back(cmd);
     }
 
-    /// Pop the most recent undo command and move it to the redo stack.
-    ///
-    /// Returns the command so the caller can reverse its effect on the grid.
-    /// Returns None if there is nothing to undo.
-    pub fn pop_undo(&mut self) -> Option<Command> {
-        let cmd = self.undo.pop_back()?;
-        self.redo.push_back(cmd.clone());
-        Some(cmd)
-    }
-
-    /// Pop the most recent redo command and move it back to the undo stack.
-    ///
-    /// Returns the command so the caller can re-apply its effect on the grid.
-    /// Returns None if there is nothing to redo.
-    pub fn pop_redo(&mut self) -> Option<Command> {
-        let cmd = self.redo.pop_back()?;
-        if self.undo.len() >= MAX_UNDO {
-            self.undo.pop_front();
+    /// Takes the change back.
+    pub fn reverse(&self, grid: &mut LevelGrid) {
+        match self {
+            Command::Batch { cells } => {
+                for (x, y, layer, before, _) in cells {
+                    set_cell(grid, (*x, *y, *layer), before);
+                }
+            }
+            Command::ResizeLevel {
+                before_w,
+                before_h,
+                before_tiles,
+                before_spawn,
+                before_extra_spawns,
+                ..
+            } => {
+                grid.resize(*before_w, *before_h);
+                for t in before_tiles {
+                    grid.place(t.x, t.y, t.layer, t.clone());
+                }
+                grid.spawn_point = *before_spawn;
+                grid.extra_spawns = before_extra_spawns.clone();
+            }
+            Command::MoveSpawn { before, .. } => grid.spawn_point = *before,
+            Command::UpdatePlayer { before, .. } => grid.player = (**before).clone(),
+            Command::UpdateExtraSpawns { before, .. } => grid.extra_spawns = before.clone(),
+            Command::UpdateCollisionLayers { before, .. } => grid.collision_layers = before.clone(),
         }
-        self.undo.push_back(cmd.clone());
-        Some(cmd)
     }
+}
 
-    /// True if there is at least one action to undo.
-    pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
-    }
+fn set_cell(grid: &mut LevelGrid, (x, y, layer): (i32, i32, u8), tile: &Option<TileRecord>) {
+    match tile {
+        Some(tile) => grid.place(x, y, layer, tile.clone()),
+        None => grid.erase(x, y, layer),
+    };
+}
 
-    /// True if there is at least one action to redo.
-    pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::mem::size_of;
 
-    /// Number of undo steps available.
-    pub fn len(&self) -> usize {
-        self.undo.len()
-    }
-
-    /// Number of redo steps available.
-    pub fn redo_len(&self) -> usize {
-        self.redo.len()
+    /// R90: the palette's undo step held two whole palettes inside the enum, and
+    /// the player's two whole records, so every painted cell took their room.
+    #[test]
+    fn r90_no_undo_step_is_much_bigger_than_the_others() {
+        // The sizes of the variants that cannot be made smaller by a `Box`
+        // without making them slower for nothing: a few lists and numbers.
+        let lists_and_numbers = size_of::<Vec<u8>>() * 2 + size_of::<usize>() * 6;
+        assert!(size_of::<Command>() <= lists_and_numbers, "{} bytes", size_of::<Command>());
+        assert!(size_of::<Command>() < size_of::<TileRecord>(), "smaller than one tile");
     }
 }

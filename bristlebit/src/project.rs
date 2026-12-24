@@ -46,7 +46,7 @@ use std::fs;
 pub use bristlebit_sim::scheduler::GameplayLoop;
 
 /// Metadata stored in a project's `project.ron` file.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectData {
     /// Human-readable project name (e.g. "My Platformer").
     pub name: String,
@@ -265,11 +265,25 @@ impl ProjectData {
     /// Creates (or overwrites) `<folder>/project.ron` with the serialized data.
     /// Returns an error if the folder doesn't exist or can't be written.
     pub fn save(&self, folder: &str) -> Result<(), Box<dyn std::error::Error>> {
-        let path = format!("{}/project.ron", folder);
-        let config = ron::ser::PrettyConfig::new().depth_limit(2).new_line("\n".to_string());
-        let text = ron::ser::to_string_pretty(self, config)?;
-        crate::files::write_file(path, text)?;
+        crate::files::write_file(Self::path_in(folder), self.to_ron()?)?;
         Ok(())
+    }
+
+    /// The settings as the text of a `project.ron`.
+    pub fn to_ron(&self) -> Result<String, ron::Error> {
+        let config = ron::ser::PrettyConfig::new().depth_limit(2).new_line("\n".to_string());
+        ron::ser::to_string_pretty(self, config)
+    }
+
+    /// The settings in the text of a `project.ron`.
+    pub fn from_ron(text: &str) -> Result<Self, ron::error::SpannedError> {
+        // R121: a byte-order mark some editors write isn't RON.
+        ron::de::from_str(bristlebit_sim::level_source::strip_bom(text))
+    }
+
+    /// Where the project in `folder` keeps its settings.
+    pub fn path_in(folder: &str) -> String {
+        format!("{folder}/project.ron")
     }
 
     /// Read and parse `<folder>/project.ron`.
@@ -277,10 +291,7 @@ impl ProjectData {
     /// Returns Err if the file is missing or malformed. The caller can then
     /// fall back to using the folder name (see `name_for()` below).
     pub fn load(folder: &str) -> Result<Self, Box<dyn std::error::Error>> {
-        let path = format!("{}/project.ron", folder);
-        let content = fs::read_to_string(path)?;
-        // R121: a byte-order mark some editors write isn't RON.
-        Ok(ron::de::from_str(bristlebit_sim::level_source::strip_bom(&content))?)
+        Ok(Self::from_ron(&fs::read_to_string(Self::path_in(folder))?)?)
     }
 
     /// Get the display name for a project folder.

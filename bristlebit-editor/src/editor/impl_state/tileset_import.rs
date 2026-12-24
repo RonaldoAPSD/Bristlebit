@@ -15,9 +15,10 @@ use bristlebit::renderer::Texture;
 use bristlebit_sim::scripting::LogEntry;
 use bristlebit_sim::tileset::{SpriteRef, TilesetData};
 
-use super::super::commands::Command;
+use super::super::documents::DocId;
 use super::super::importer::TilesetImport;
 use super::super::palette::TileDefinition;
+use super::super::questions::AfterSave;
 use super::super::sprites::SpriteAssets;
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
@@ -53,25 +54,41 @@ impl EditorState {
         }
         let texture = Texture::load(image).map_err(|e| format!("{}: {e}", image.display()))?;
         let stem = image.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
-        let existing = self.sprites.tilesets.get(stem).map(|t| &t.data);
+        let folder = self.project_folder.as_deref().unwrap_or_default();
+        let existing = self.sprites.tilesets.get(stem).map(|t| (&t.data, folder));
         self.tileset_import = Some(TilesetImport::new(image.to_path_buf(), texture, existing));
         self.mode = EditorMode::TilesetImport;
         Ok(())
     }
 
+    /// Escape and [ Cancel ]. Asks first when cells were named or numbers
+    /// changed.
     pub(in crate::editor) fn cancel_tileset_import(&mut self) {
-        self.tileset_import = None;
-        self.mode = EditorMode::Paint(ToolKind::Paint);
+        if !self.ask_to_save(AfterSave::CloseTileset) {
+            self.close_tileset_import();
+        }
     }
 
-    /// The importer's [ Import ] button. On success: the sheet is copied to
+    pub(in crate::editor) fn close_tileset_import(&mut self) {
+        self.tileset_import = None;
+        if matches!(self.mode, EditorMode::TilesetImport) {
+            self.mode = EditorMode::Paint(ToolKind::Paint);
+        }
+    }
+
+    /// The importer's [ Import ] button.
+    pub(in crate::editor) fn finish_tileset_import(&mut self) {
+        self.save_docs(vec![DocId::Tileset], None);
+    }
+
+    /// Writes the import. On success: the sheet is copied to
     /// `assets/tilesets/<name>.png`, `<name>.ron` is written beside it, the
     /// editor's tilesets are reloaded (every tile already painted from this
     /// tileset redraws with the new slicing at once), each named region not
     /// already in the palette gets an entry (one undoable palette change),
     /// and the dialog closes. On failure the dialog stays open showing why.
-    pub(in crate::editor) fn finish_tileset_import(&mut self) {
-        let Some(imp) = self.tileset_import.as_mut() else { return };
+    pub(in crate::editor) fn import_tileset(&mut self) -> Result<(), String> {
+        let imp = self.tileset_import.as_mut().ok_or("no import is open")?;
         let result = (|| -> Result<(String, Vec<String>), String> {
             let data = imp.to_tileset()?;
             let folder = self.project_folder.as_deref().ok_or("no project is open")?;
@@ -83,16 +100,12 @@ impl EditorState {
         let (name, regions) = match result {
             Ok(ok) => ok,
             Err(e) => {
-                imp.error = Some(e);
-                return;
+                imp.error = Some(e.clone());
+                return Err(e);
             }
         };
-        self.tileset_import = None;
-        self.mode = EditorMode::Paint(ToolKind::Paint);
-
-        for problem in self.sprites.reload(self.project_folder.as_deref()) {
-            self.console_log.push(LogEntry::warn(problem));
-        }
+        self.close_tileset_import();
+        self.reload_sprites();
 
         let added = self.add_tileset_regions_to_palette(&name, &regions);
         self.refresh_project_files();
@@ -101,6 +114,7 @@ impl EditorState {
             regions.len(),
             if added == 1 { "y" } else { "ies" }
         )));
+        Ok(())
     }
 
     /// A palette entry per `regions` of tileset `name` not already in the
@@ -112,7 +126,6 @@ impl EditorState {
         name: &str,
         regions: &[String],
     ) -> usize {
-        let before = self.palette.clone();
         let mut added = 0;
         for region in regions {
             let sprite = SpriteRef::new(name.to_string(), region.clone());
@@ -123,7 +136,6 @@ impl EditorState {
             added += 1;
         }
         if added > 0 {
-            self.undo.push(Command::UpdatePalette { before, after: self.palette.clone() });
             self.save_palette();
         }
         added

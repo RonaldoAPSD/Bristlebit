@@ -86,7 +86,6 @@ fn r164_new_level_never_overwrites_a_level_without_asking() {
     let (mut h, dir) = project("r164_new");
     let before = read(dir.join("cave.level"));
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::NewLevel));
-    h.key(Key::Y); // "New Level?"
     answer(&mut h, "cave");
     assert_eq!(read(dir.join("cave.level")), before, "cave.level was replaced");
 }
@@ -145,6 +144,9 @@ fn r167_opening_another_script_never_drops_unsaved_edits() {
     h.type_text("// my edit ");
     h.key(Key::Escape);
     click_file(&mut h, "b.rhai");
+    assert!(h.state.script_buffer().join("\n").contains("script b"), "b is shown at once");
+    h.key(Key::Escape);
+    click_file(&mut h, "a.rhai");
     assert!(h.state.script_buffer().join("\n").contains("my edit"), "the edit was dropped");
 }
 
@@ -284,7 +286,6 @@ fn r167_the_same_script_is_not_read_again_over_its_edits() {
 fn new_level_called_cave(tag: &str) -> (EditorHarness, PathBuf) {
     let (mut h, dir) = project(tag);
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::NewLevel));
-    h.key(Key::Y);
     answer(&mut h, "cave");
     assert!(asking(&h));
     (h, dir)

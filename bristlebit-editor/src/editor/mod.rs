@@ -1,8 +1,5 @@
 // editor/mod.rs — Level editor core.
 
-use bristlebit::files::OnDisk;
-use std::collections::BTreeMap;
-
 mod accessors;
 pub mod assets;
 pub mod commands;
@@ -15,6 +12,7 @@ pub mod start_screen;
 pub mod ui;
 
 pub mod clip_editor;
+pub mod documents;
 pub mod graph_ui;
 pub mod helpers;
 mod impl_render;
@@ -31,21 +29,16 @@ use bristlebit::renderer::{Font, Texture, UiSpace};
 use bristlebit::theme::Theme;
 use bristlebit_sim::level::TileRecord;
 use bristlebit_sim::scripting::LogEntry;
-use commands::UndoStack;
+use documents::{DiskCopy, LevelDoc, Open, PaletteDoc, ScriptDoc, SettingsDoc, Watched};
 use grid::LevelGrid;
-pub use mode::{EditorMode, InspTarget, Modal, ModalPurpose, TextInputPurpose};
+pub use impl_state::ClipRow;
+pub use mode::{EditorMode, InspTarget, TextInputPurpose};
 use palette::TilePalette;
 use panel::{PanelId, PanelManager};
 use prefs::{EditorPrefs, PrefsStore};
 use theme_loader::{list_available_themes, load_editor_theme_named, DEFAULT_THEME};
 pub use ui::HierarchySelection;
 use ui::{MenuKind, UiFrame};
-
-/// One in-progress freehand paint/scatter/erase-drag batch's accumulated
-/// per-cell edits — see `EditorState::paint_batch`'s own doc comment
-/// (7C-6, master plan §5.3, D18). Named so clippy's `type_complexity`
-/// lint doesn't flag the field's own type directly.
-pub(super) type PaintBatch = BTreeMap<(i32, i32, u8), (Option<TileRecord>, Option<TileRecord>)>;
 
 // `Hash` (7D-3, master plan §5.4): lets this double as a `WidgetId`
 // variant's own payload (`WidgetId::PaletteEditorField`), the same reason
@@ -74,22 +67,7 @@ pub(crate) enum EditorFocus {
     ScriptPanel,
 }
 
-/// Which kind of edit the script buffer's undo stack last checkpointed
-/// (7C-8, master plan §5.3) — consecutive edits of the SAME group coalesce
-/// into one undo step (so typing a whole word doesn't cost a Ctrl+Z per
-/// character), but switching group (including moving the cursor without
-/// editing) always starts a fresh one. `Enter`/cut/paste/undo/redo always
-/// force `None` afterward rather than being a group of their own, so they
-/// never coalesce with whatever comes next either.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ScriptEditGroup {
-    None,
-    Insert,
-    Delete,
-}
-
-// `ModalPurpose`, `TextInputPurpose`, `Modal`, and `EditorMode` itself
-// live in `mode.rs` (Step 8-2, docs/bristlebit-master-plan.md §5.7 — this
+// `TextInputPurpose` and `EditorMode` itself live in `mode.rs` (Step 8-2, docs/bristlebit-master-plan.md §5.7 — this
 // file was at the 750-line limit); re-exported here so every existing path
 // to them is unchanged.
 
@@ -150,32 +128,21 @@ pub struct EditorState {
     /// scale-preference change rebuilds the fonts at their new real size
     /// instead of drawing stale-scale glyphs until the next theme switch.
     pub(super) font_raster_scale: f32,
-    pub(super) grid: LevelGrid,
+    /// The open levels. `self.level` is the one in front: its grid, its undo,
+    /// its file (documents/mod.rs).
+    pub(super) level: Open<LevelDoc>,
     pub(super) palette: TilePalette,
-    /// The palette's tiles as the project's file has them, as text: see
-    /// `palette_unsaved`.
-    pub(super) palette_saved: String,
-    pub(super) undo: UndoStack,
-    pub(super) save_path: String,
-    pub(super) unsaved: bool,
+    /// The palette's file and undo.
+    pub(super) palette_doc: PaletteDoc,
+    /// Whether the palette was clicked in last, and not the map or what
+    /// belongs to it: `working_on`.
+    pub(super) clicked_in_palette: bool,
     pub(super) show_grid: bool,
     pub(super) active_layer: u8,
     pub(super) palette_scroll: usize,
     pub(super) palette_editing_idx: usize,
     /// Meaningful only while `mode == EditorMode::PaletteEditor`.
     pub(super) palette_editor_focus: Option<PaletteField>,
-    /// Snapshot of `self.palette` from the instant the modal palette
-    /// editor was opened (7C-6, master plan §5.3, D18) — every field edit
-    /// inside it mutates `self.palette` immediately (there's no separate
-    /// "buffer" `Escape`'s own "dismiss without writing" comment might
-    /// suggest — that comment is about skipping the disk write, not
-    /// reverting in-memory state), so the whole open-edit-close session
-    /// becomes one `Command::UpdatePalette` pushed on exit, `before` =
-    /// this snapshot. `None` when no session is open; also `None` (not
-    /// reset) while a nested `ColorPicker` excursion is active, since that
-    /// always returns to the SAME `PaletteEditor` session rather than
-    /// starting a new one.
-    pub(super) palette_edit_before: Option<TilePalette>,
     /// Step 8-2 (docs/bristlebit-master-plan.md §5.7): the project's tilesets
     /// and their sheet images — what the canvas draws sprite tiles with and
     /// the palette draws thumbnails with. Reloaded with the palette on
@@ -188,9 +155,8 @@ pub struct EditorState {
     /// started — the clock animated tiles, palette thumbnails and the clip
     /// editor's preview play against. Editor-only; never reaches the sim.
     pub(super) anim_time: f32,
-    /// Step 8-3: the clip editor's in-progress state, `Some` exactly while
-    /// `mode == EditorMode::ClipEditor`.
-    pub(super) clip_editor: Option<clip_editor::ClipEditor>,
+    /// The open animation clips. They stay open when the clip editor is left.
+    pub(super) clip: Open<clip_editor::ClipEditor>,
     /// Step 8-4: a drag started on a File Browser asset row (an image, a
     /// tileset, a clip) — `Some` from the press until the release, when it
     /// drops onto the palette or a canvas tile (`impl_state/asset_drop.rs`).
@@ -202,8 +168,6 @@ pub struct EditorState {
     pub(super) save_message: Option<String>,
     pub(super) save_message_timer: u32,
     pub(super) pending_transition: Option<Transition>,
-    pub(super) scroll: (f32, f32),
-    pub(super) target_scroll: (f32, f32),
     /// Shift+drag rect-fill anchor — usable as a modifier under any
     /// `Paint` tool, not just `ToolKind::Rect`'s own sticky version, so it
     /// stays its own field rather than folding into `EditorMode::Paint`
@@ -211,16 +175,6 @@ pub struct EditorState {
     pub(super) rect_anchor: Option<(i32, i32)>,
     pub(super) line_anchor: Option<(i32, i32)>,
     pub(super) erase_size: usize,
-    /// A freehand paint/scatter/erase-drag stroke's accumulated per-cell
-    /// edits, open between mouse-down and mouse-up (7C-6, master plan
-    /// §5.3, D18) — closed into one `Command::Batch` on release instead of
-    /// pushing a separate `PlaceTile`/`EraseTile` per cell touched during
-    /// the drag. `BTreeMap` (not a `Vec`) so a cell touched more than once
-    /// in the same stroke keeps its original `before` and just updates
-    /// `after` (via `record_paint_batch_edit`), and so the final
-    /// `Command::Batch` gets a deterministic cell order for free — same
-    /// reasoning as `LevelGrid::tiles`. `None` when no stroke is open.
-    pub(super) paint_batch: Option<PaintBatch>,
     /// The text currently typed into an open `EditorMode::Prompt` — kept
     /// separate from the enum for the same reason `script_buffer` is
     /// (7C-4, master plan §5.3): a growable buffer mutated every keystroke
@@ -231,44 +185,14 @@ pub struct EditorState {
     pub(super) paste_flip_y: bool,
     pub(super) paste_rotate: i32,
     pub(super) file_browser_files: Vec<String>,
+    /// `file_key` of each of those, to find out which are open and unsaved.
+    pub(super) file_browser_keys: Vec<String>,
     pub(super) file_browser_cursor: usize,
     pub(super) file_browser_scroll: usize,
     pub(super) current_folder: String,
-    pub(super) script_path: Option<String>,
-    pub(super) script_buffer: Vec<String>,
-    /// R109 (Phase 9 gate pass): how the open script's file ended its lines
-    /// (`"\r\n"` or `"\n"`) and whether it ended with one — remembered at
-    /// load so `save_script` writes them back. `str::lines` drops both, and
-    /// saving used to rewrite every CRLF file to LF and strip its final
-    /// newline, a whole-file diff for a one-character edit.
-    pub(super) script_eol: &'static str,
-    pub(super) script_trailing_newline: bool,
-    pub(super) script_cursor: (usize, usize),
-    pub(super) script_scroll: usize,
-    pub(super) script_unsaved: bool,
-    /// First live-compile error in the currently open script, if any (7C-7,
-    /// master plan §5.3, R18): `(0-based line, message)`. Refreshed by
-    /// `check_script_syntax` (on save, and on the idle timer below); `None`
-    /// means "compiles cleanly" as much as "nothing checked yet" — there is
-    /// no separate "unknown" state, matching every other status flag here.
-    pub(super) script_error: Option<(usize, String)>,
-    /// Frames since the script buffer was last edited (7C-7, master plan
-    /// §5.3, R18) — `note_script_edit` (input/script_editor.rs) resets this
-    /// to 0 on every keystroke; `handle_script_mode_input` increments it
-    /// once per frame and triggers `check_script_syntax` when it reaches
-    /// `SCRIPT_IDLE_CHECK_FRAMES`, so a live syntax check runs ~500ms after
-    /// the user stops typing rather than on every character.
-    pub(super) script_idle_timer: u32,
-    /// The OTHER end of an in-progress selection, `(char_idx, line_idx)` —
-    /// same shape as `script_cursor`, which is always the moving end
-    /// (7C-8, master plan §5.3). `None` means no selection. Order relative
-    /// to `script_cursor` is never assumed; `script_selection_range`
-    /// normalizes it.
-    pub(super) script_selection_anchor: Option<(usize, usize)>,
-    /// Columns scrolled off the left of the script editor's text area
-    /// (7C-8, master plan §5.3) — the horizontal twin of `script_scroll`,
-    /// auto-tracked the same way so the cursor always stays visible.
-    pub(super) script_hscroll: usize,
+    /// The open scripts. `self.script` is the one in front; its blank stands in
+    /// when none is open.
+    pub(super) script: Open<ScriptDoc>,
     /// The script editor's OWN clipboard (7C-8, master plan §5.3) —
     /// deliberately separate from `self.clipboard` (the level grid's tile
     /// clipboard, a completely different shape) and deliberately the real
@@ -279,21 +203,6 @@ pub struct EditorState {
     /// best-effort mirrors this text out to the OS clipboard via
     /// `arboard` for pasting into (not from) another application.
     pub(super) script_clipboard: String,
-    /// Undo/redo stacks for the script text buffer (7C-8, master plan
-    /// §5.3) — each entry is a full `(buffer, cursor)` snapshot taken
-    /// BEFORE the edit it precedes, not a diff: scripts are small text
-    /// files, so the simplicity of "restore the whole thing" comfortably
-    /// outweighs the memory cost a diff-based stack would save. Entirely
-    /// separate from `commands::UndoStack` (the level grid's own undo,
-    /// 7C-6) — that one's `Command` variants are grid-edit-shaped
-    /// (`PlaceTile`, `UpdateExtraSpawns`, ...) and have nothing to do with
-    /// text. `redo` is cleared by any new checkpoint (`checkpoint_script_edit`),
-    /// matching how the grid's own undo/redo already behaves.
-    pub(super) script_undo: Vec<(Vec<String>, (usize, usize))>,
-    pub(super) script_redo: Vec<(Vec<String>, (usize, usize))>,
-    /// Which group the LAST script-buffer checkpoint belonged to (7C-8,
-    /// master plan §5.3) — see `ScriptEditGroup`'s own doc comment.
-    pub(super) script_undo_group: ScriptEditGroup,
     /// Ctrl+F opens a one-line find bar in place of the topmost text row
     /// (7C-8, master plan §5.3) — `true` while it's showing and consuming
     /// typed input instead of the script buffer.
@@ -347,8 +256,8 @@ pub struct EditorState {
     pub(super) graph_dragging_node: Option<(bristlebit_sim::graph::NodeId, i32, i32)>,
     /// The dragged node's tile snapshot from the instant the drag started
     /// (7C-6, master plan §5.3, D18) — dragging used to have no undo
-    /// tracking at all; this makes the WHOLE drag one `Command::PlaceTile`
-    /// pushed on release, not a push per frame. `None` when no drag is in
+    /// tracking at all; this makes the WHOLE drag one `Command`,
+    /// made when it ends (`end_node_drag`), not a push per frame. `None` when no drag is in
     /// progress, same lifetime as `graph_dragging_node`.
     pub(super) graph_drag_before: Option<TileRecord>,
     pub(super) graph_palette_open: Option<(usize, usize)>,
@@ -368,7 +277,6 @@ pub struct EditorState {
     /// `graph_mode`/`color_picker_open`/`context_menu` — see
     /// `EditorMode`'s own doc comment.
     pub(super) mode: EditorMode,
-    pub(super) zoom: f32,
     /// Step 9-5 (docs/bristlebit-master-plan.md §5.8): one level cell in
     /// logical pixels at zoom 1 — the project's `world_cell` (8×16 unless
     /// set), read by `load_project_settings`. Every canvas draw and
@@ -384,16 +292,23 @@ pub struct EditorState {
     /// The project's levels and scripts, as its files name them.
     pub(super) project_levels: Vec<String>,
     pub(super) project_scripts: Vec<String>,
-    /// Step 9-6: the project's settings while File > Project Settings is
-    /// open (`project_settings.rs`); `None` otherwise.
-    pub(super) project_settings: Option<bristlebit::project::ProjectData>,
+    /// The project's settings, from the first File > Project Settings on
+    /// (`project_settings.rs`).
+    pub(super) settings: Option<SettingsDoc>,
 }
 
 const DEFAULT_LEVEL_W: usize = 32;
 const DEFAULT_LEVEL_H: usize = 20;
 
 impl EditorState {
+    /// The editor with an empty level, which goes in the file at `save_path`
+    /// when it is saved.
     pub fn new(save_path: &str) -> Self {
+        let path = if save_path.is_empty() { "level.level" } else { save_path };
+        Self::with_level(LevelDoc::new(path, LevelGrid::new(DEFAULT_LEVEL_W, DEFAULT_LEVEL_H)))
+    }
+
+    fn with_level(doc: LevelDoc) -> Self {
         // `1.0` (7D-3, master plan §5.4): no real window/`UiSpace` exists yet
         // at construction (same reasoning as `PLACEHOLDER_SCREEN_W/H`
         // below) — `rebuild_fonts_if_scale_changed` (`theme_loader.rs`)
@@ -401,6 +316,8 @@ impl EditorState {
         let (theme, theme_chrome_tex, theme_font, theme_code_font) =
             load_editor_theme_named(DEFAULT_THEME, 1.0);
         let palette = TilePalette::default_palette();
+        let mut level = Open::new(LevelDoc::new("", LevelGrid::new(0, 0)));
+        level.open(doc);
         EditorState {
             theme,
             theme_chrome_tex,
@@ -411,61 +328,39 @@ impl EditorState {
             ui_space: UiSpace::identity((0.0, 0.0)),
             menu_hover_item: None,
             font_raster_scale: 1.0,
-            grid: LevelGrid::new(DEFAULT_LEVEL_W, DEFAULT_LEVEL_H),
-            palette_saved: palette.tiles_text(),
+            level,
+            palette_doc: PaletteDoc { disk: None, watch: Watched::new(palette.tiles.clone()) },
             palette,
-            undo: UndoStack::new(),
-            save_path: if save_path.is_empty() {
-                "level.level".to_string()
-            } else {
-                save_path.to_string()
-            },
-            unsaved: false,
+            clicked_in_palette: false,
             show_grid: false,
             active_layer: 1,
             palette_scroll: 0,
             palette_editing_idx: 0,
             palette_editor_focus: None,
-            palette_edit_before: None,
             sprites: sprites::SpriteAssets::default(),
             tileset_import: None,
             anim_time: 0.0,
-            clip_editor: None,
+            clip: Open::new(clip_editor::ClipEditor::new(None)),
             asset_drag: None,
             file_thumbs: std::collections::BTreeMap::new(),
             save_message: None,
             save_message_timer: 0,
             pending_transition: None,
-            scroll: (0.0, 0.0),
-            target_scroll: (0.0, 0.0),
             rect_anchor: None,
             line_anchor: None,
             erase_size: 1,
-            paint_batch: None,
             prompt_buffer: String::new(),
             clipboard: Vec::new(),
             paste_flip_x: false,
             paste_flip_y: false,
             paste_rotate: 0,
             file_browser_files: Vec::new(),
+            file_browser_keys: Vec::new(),
             file_browser_cursor: 0,
             file_browser_scroll: 0,
             current_folder: ".".to_string(),
-            script_path: None,
-            script_buffer: Vec::new(),
-            script_eol: "\n",
-            script_trailing_newline: true,
-            script_cursor: (0, 0),
-            script_scroll: 0,
-            script_unsaved: false,
-            script_error: None,
-            script_idle_timer: 0,
-            script_selection_anchor: None,
-            script_hscroll: 0,
+            script: Open::new(ScriptDoc::blank()),
             script_clipboard: String::new(),
-            script_undo: Vec::new(),
-            script_redo: Vec::new(),
-            script_undo_group: ScriptEditGroup::None,
             script_find_active: false,
             script_find_query: String::new(),
             script_find_origin: (0, 0),
@@ -500,7 +395,6 @@ impl EditorState {
             graph_clipboard: None,
             color_picker_hsv: (0.0, 1.0, 1.0),
             mode: EditorMode::default(),
-            zoom: 1.0,
             world_cell: bristlebit::project::PlaySettings::default().world_cell_px(),
             kit: Default::default(),
             kit_space: UiSpace::identity((0.0, 0.0)),
@@ -508,17 +402,12 @@ impl EditorState {
             inspector_typing: None,
             project_levels: Vec::new(),
             project_scripts: Vec::new(),
-            project_settings: None,
+            settings: None,
         }
     }
 
     pub fn load(path: &str) -> Result<Self, String> {
-        use bristlebit_sim::level::LevelData;
-        let data =
-            LevelData::load(path).map_err(|e| format!("Failed to load '{}': {}", path, e))?;
-        let mut editor = EditorState::new(path);
-        editor.grid = LevelGrid::from_level_data(&data);
-        Ok(editor)
+        Ok(Self::with_level(LevelDoc::load(path)?))
     }
 
     /// R45 (7A-12, docs/bristlebit-master-plan.md §5.1): `EditorState::load`
@@ -559,8 +448,8 @@ impl EditorState {
     /// panel's logical content rect and the world cell (Step 9-5).
     pub(super) fn canvas_view(&self, viewport_logical: ui::UiRect) -> ui::CanvasView {
         ui::CanvasView {
-            scroll: self.scroll,
-            zoom: self.zoom,
+            scroll: self.level.scroll,
+            zoom: self.level.zoom,
             viewport: viewport_logical,
             cell: self.world_cell,
         }
@@ -595,13 +484,22 @@ impl EditorState {
                 }
             }
         }
-        self.palette_saved = self.palette.tiles_text();
+        self.start_palette_doc();
         // Step 8-2: the palette's sprite thumbnails (and the canvas's
         // sprite tiles) draw from the project's tilesets — loaded alongside
         // it, on every path that opens a project.
         for problem in self.sprites.reload(self.project_folder.as_deref()) {
             self.console_log.push(LogEntry::warn(problem));
         }
+    }
+
+    /// The palette is what its file holds, and there is nothing to undo.
+    pub(super) fn start_palette_doc(&mut self) {
+        let path = self.project_folder.as_ref().map(|f| format!("{f}/project.palette.ron"));
+        self.palette_doc = PaletteDoc {
+            disk: path.map(|path| DiskCopy::read(&path)),
+            watch: Watched::new(self.palette.tiles.clone()),
+        };
     }
 
     /// R14 (7A-2, docs/bristlebit-master-plan.md) — see `EditorFocus`'s own
@@ -640,16 +538,17 @@ impl EditorState {
                         .map_err(|e| format!("Cannot write project.ron: {}", e))?;
                 }
                 let mut editor = EditorState::new(&result.level_path);
-                editor.grid.name = result.project_name.clone();
+                editor.level.grid.name = result.project_name.clone();
                 editor.project_folder = Some(result.project_folder);
                 editor.project_name = Some(result.project_name);
                 editor.load_palette();
                 editor.load_project_settings();
                 editor.refresh_project_files();
                 if template == StartTemplate::BasicRoom {
-                    apply_basic_room(&mut editor.grid);
+                    apply_basic_room(&mut editor.level.grid);
                 }
-                editor.unsaved = true;
+                // A new project: nothing of the level is in a file yet.
+                editor.level.history.forget_saved();
                 Ok(editor)
             }
         }
@@ -659,6 +558,7 @@ impl EditorState {
 impl GameState for EditorState {
     fn update(&mut self, ctx: UpdateContext) {
         self.handle_update(ctx);
+        self.look_at_documents();
         self.remember_layout();
     }
     fn render(&mut self, ctx: RenderContext) {
@@ -688,11 +588,13 @@ impl GameState for EditorState {
     }
     /// R124: "Save before closing?" when anything is unsaved.
     fn close_requested(&mut self) -> bool {
-        self.enter_typed_text();
         // A panel being dragged stays where it was: the button will be let go
         // on the question.
         self.panels.cancel_drag();
         !self.ask_to_save(questions::AfterSave::CloseWindow)
+    }
+    fn unsaved_files(&mut self) -> bristlebit::level_source::UnsavedFiles {
+        self.files_to_play()
     }
 
     // 7C-7 (master plan §5.3, R18): reuses the existing `receive_log`.

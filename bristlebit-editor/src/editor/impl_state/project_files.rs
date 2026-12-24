@@ -60,6 +60,16 @@ impl EditorState {
                 files.extend(other);
             }
 
+            // Folders have no key: they are never open.
+            self.file_browser_keys = files
+                .iter()
+                .map(|row| match row.get(3..).map(str::trim) {
+                    Some(name) if !row.starts_with("/ ") && !row.contains("[UP]") => {
+                        bristlebit::files::file_key(current_path.join(name))
+                    }
+                    _ => String::new(),
+                })
+                .collect();
             self.file_browser_files = files;
             // Step 8-4: this folder's image thumbnails, loaded here so the
             // File Browser never reads the disk while drawing. Rebuilt from

@@ -35,6 +35,10 @@ impl EditorState {
             self.cancel_tileset_import();
             return;
         }
+        // Ctrl+S is the same as [ Import ]: it writes the tileset.
+        if self.document_keys(input) {
+            return;
+        }
         if input.just_pressed(Key::Enter) {
             self.finish_tileset_import();
             return;

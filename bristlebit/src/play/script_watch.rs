@@ -12,6 +12,7 @@ use std::time::SystemTime;
 
 use super::PlayState;
 use crate::files::read_text;
+use crate::level_source::ProjectFiles;
 
 /// How many ticks go by between two looks at the files: half a second. Asking
 /// the system about every script on every tick takes measurable time.
@@ -26,13 +27,17 @@ pub(crate) struct ScriptWatch {
 
 impl ScriptWatch {
     /// Call once a tick, before it.
-    pub(crate) fn look(&mut self, play: &mut PlayState) {
+    pub(crate) fn look(&mut self, play: &mut PlayState, files: &ProjectFiles) {
         self.ticks += 1;
         if self.ticks < TICKS_BETWEEN_LOOKS {
             return;
         }
         self.ticks = 0;
         for path in play.sim.script_files() {
+            // The game plays the editor's unsaved text, not this file.
+            if files.is_unsaved(&path) {
+                continue;
+            }
             let Ok(changed) = std::fs::metadata(&path).and_then(|m| m.modified()) else { continue };
             let before = self.changed.get(&path);
             if before == Some(&changed) {

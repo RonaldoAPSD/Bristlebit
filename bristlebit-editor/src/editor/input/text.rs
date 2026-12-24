@@ -64,26 +64,24 @@ impl EditorState {
                 }
                 TextInputPurpose::ScriptPath { gx, gy } => {
                     let lyr = self.active_layer;
-                    if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
+                    if let Some(tile) = self.level.grid.get(gx, gy, lyr).cloned() {
                         let mut new_tile = tile.clone();
                         new_tile.script = if buffer.is_empty() { None } else { Some(buffer) };
-                        self.undo.push(Command::Batch {
+                        self.level.record(Command::Batch {
                             cells: vec![(gx, gy, lyr, Some(tile), Some(new_tile.clone()))],
                         });
-                        self.grid.place(gx, gy, lyr, new_tile);
-                        self.unsaved = true;
+                        self.level.grid.place(gx, gy, lyr, new_tile);
                     }
                 }
                 TextInputPurpose::TileNextLevel { gx, gy } => {
                     let lyr = self.active_layer;
-                    if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
+                    if let Some(tile) = self.level.grid.get(gx, gy, lyr).cloned() {
                         let mut new_tile = tile.clone();
                         new_tile.next_level = if buffer.is_empty() { None } else { Some(buffer) };
-                        self.undo.push(Command::Batch {
+                        self.level.record(Command::Batch {
                             cells: vec![(gx, gy, lyr, Some(tile), Some(new_tile.clone()))],
                         });
-                        self.grid.place(gx, gy, lyr, new_tile);
-                        self.unsaved = true;
+                        self.level.grid.place(gx, gy, lyr, new_tile);
                     }
                 }
                 TextInputPurpose::ProjectSetting(field) => {
@@ -93,17 +91,15 @@ impl EditorState {
                     if gx == -1 {
                         let sel = self.palette.selected;
                         self.palette.tiles[sel].tag = buffer;
-                        self.unsaved = true;
                     } else {
                         let lyr = self.active_layer;
-                        if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
+                        if let Some(tile) = self.level.grid.get(gx, gy, lyr).cloned() {
                             let mut new_tile = tile.clone();
                             new_tile.tag = buffer;
-                            self.undo.push(Command::Batch {
+                            self.level.record(Command::Batch {
                                 cells: vec![(gx, gy, lyr, Some(tile), Some(new_tile.clone()))],
                             });
-                            self.grid.place(gx, gy, lyr, new_tile);
-                            self.unsaved = true;
+                            self.level.grid.place(gx, gy, lyr, new_tile);
                         }
                     }
                 }
@@ -135,7 +131,6 @@ impl EditorState {
                 TextInputPurpose::PaletteName => {
                     let sel = self.palette.selected;
                     self.palette.tiles[sel].name = buffer;
-                    self.unsaved = true;
                 }
                 TextInputPurpose::NamedSpawn => {
                     if !buffer.is_empty() {
@@ -158,9 +153,9 @@ impl EditorState {
                             names.push(name.to_string());
                         }
                     }
-                    if names != self.grid.collision_layers {
-                        self.grid.collision_layers = names;
-                        self.unsaved = true;
+                    if names != self.level.grid.collision_layers {
+                        let before = self.level.grid.collision_layers.clone();
+                        self.level.change(Command::UpdateCollisionLayers { before, after: names });
                     }
                 }
                 TextInputPurpose::ResizeLevel => {
@@ -173,28 +168,27 @@ impl EditorState {
                     };
                     match parsed {
                         Some((w, h)) if w >= 4 && h >= 3 => {
-                            let old_w = self.grid.width;
-                            let old_h = self.grid.height;
+                            let old_w = self.level.grid.width;
+                            let old_h = self.level.grid.height;
                             // Capture all tiles that might be lost
                             let mut lost_tiles = Vec::new();
-                            for (&(gx, gy, _lyr), t) in &self.grid.tiles {
+                            for (&(gx, gy, _lyr), t) in &self.level.grid.tiles {
                                 if gx < 0 || gy < 0 || gx as usize >= w || gy as usize >= h {
                                     lost_tiles.push(t.clone());
                                 }
                             }
-                            self.undo.push(Command::ResizeLevel {
+                            let before_spawn = self.level.grid.spawn_point;
+                            let before_extra_spawns = self.level.grid.extra_spawns.clone();
+                            self.level.change(Command::ResizeLevel {
                                 before_w: old_w,
                                 before_h: old_h,
                                 before_tiles: lost_tiles,
-                                before_spawn: self.grid.spawn_point,
-                                before_extra_spawns: self.grid.extra_spawns.clone(),
+                                before_spawn,
+                                before_extra_spawns,
                                 after_w: w,
                                 after_h: h,
                             });
-
-                            self.grid.resize(w, h);
                             self.clamp_scroll();
-                            self.unsaved = true;
                             self.save_message = Some(format!("Resized to {}×{}", w, h));
                             self.save_message_timer = 0;
                         }
@@ -214,17 +208,15 @@ impl EditorState {
                         if gx == -1 {
                             let sel = self.palette.selected;
                             self.palette.tiles[sel].glyph = ch;
-                            self.unsaved = true;
                         } else {
                             let lyr = self.active_layer;
-                            if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
+                            if let Some(tile) = self.level.grid.get(gx, gy, lyr).cloned() {
                                 let mut new_tile = tile.clone();
                                 new_tile.glyph = ch;
-                                self.undo.push(Command::Batch {
+                                self.level.record(Command::Batch {
                                     cells: vec![(gx, gy, lyr, Some(tile), Some(new_tile.clone()))],
                                 });
-                                self.grid.place(gx, gy, lyr, new_tile);
-                                self.unsaved = true;
+                                self.level.grid.place(gx, gy, lyr, new_tile);
                             }
                         }
                     }
@@ -240,7 +232,6 @@ impl EditorState {
                             let sel = self.palette.selected;
                             self.palette.tiles[sel].fg =
                                 bristlebit::renderer::color::Color::Rgb(r, g, b);
-                            self.unsaved = true;
                         }
                     }
                 }
@@ -255,7 +246,6 @@ impl EditorState {
                             let sel = self.palette.selected;
                             self.palette.tiles[sel].bg =
                                 bristlebit::renderer::color::Color::Rgb(r, g, b);
-                            self.unsaved = true;
                         }
                     }
                 }

@@ -45,7 +45,7 @@ fn a_50_cell_freehand_paint_stroke_batches_into_one_undo_step() {
 #[test]
 fn drag_erase_batches_into_one_undo_step() {
     // 7C-6 (master plan §5.3, D18): a right-held drag-erase (brush size 1)
-    // used to push one `EraseTile` per cell touched, same class of bug as
+    // used to push one command per cell touched, same class of bug as
     // freehand paint above.
     let mut h = EditorHarness::new();
     let path: Vec<(f32, f32)> = (1..11).map(|x| canvas_pixel_for_grid(&h, x, 5)).collect();
@@ -267,9 +267,8 @@ fn adding_a_palette_item_via_the_new_button_is_undoable() {
 }
 
 #[test]
-fn editing_a_palette_item_in_the_modal_editor_undoes_as_one_session() {
-    // 7C-6 (master plan §5.3, D18): the modal palette editor's own path —
-    // covers `palette_edit_before`/`close_palette_editor`, distinct from
+fn editing_a_palette_item_in_its_editor_is_undoable() {
+    // The palette editor's own path, distinct from
     // the docked panel's standalone [+ New] button tested above. R65
     // (7D-3, master plan §5.4) gave every field/toggle/button its own
     // `WidgetId`, so this now clicks through `rect_of` like every other
@@ -307,21 +306,13 @@ fn editing_a_palette_item_in_the_modal_editor_undoes_as_one_session() {
         matches!(h.state.mode(), EditorMode::Paint(ToolKind::Paint)),
         "Save & Close must exit the editor"
     );
-    assert_eq!(
-        h.state.undo_len(),
-        undo_before + 1,
-        "the whole open-edit-close session must be one undo step"
-    );
+    assert_eq!(h.state.undo_len(), undo_before + 1, "one change, one step to undo");
 
     h.press_key(Key::LeftCtrl);
     h.press_key(Key::Z);
     h.release_key(Key::Z);
     h.release_key(Key::LeftCtrl);
-    assert_eq!(
-        h.state.undo_len(),
-        undo_before,
-        "undo must remove that one session's worth of edits"
-    );
+    assert_eq!(h.state.undo_len(), undo_before, "undo must take that change back");
 }
 
 // ── 7C-6: confirm before destructive actions ─────────────────────────────────
@@ -346,8 +337,8 @@ fn open_delete_file_confirm(h: &mut EditorHarness) {
         .expect("context menu row 3 (\"Delete\") was not drawn");
     h.click(delete_row.x + 1.0, delete_row.y + 1.0);
     assert!(
-        matches!(h.state.mode(), EditorMode::Modal(_)),
-        "clicking Delete must open a confirm modal, not delete immediately"
+        matches!(h.state.mode(), EditorMode::Question(_)),
+        "clicking Delete must ask first, not delete immediately"
     );
 }
 
@@ -380,15 +371,17 @@ fn deleting_a_file_from_the_browser_confirms_first_and_declining_keeps_it() {
     open_delete_file_confirm(&mut h);
     assert!(victim.exists(), "the file must still exist until the modal is confirmed");
 
-    h.key(Key::N);
-    assert!(victim.exists(), "declining the confirm must leave the file alone");
+    h.key(Key::Enter); // the amber button is Keep
+    assert!(victim.exists(), "Keep must leave the file alone");
+    assert!(!matches!(h.state.mode(), EditorMode::Question(_)));
 }
 
 #[test]
 fn confirming_a_file_delete_actually_deletes_it() {
     let (mut h, victim) = setup_delete_file_harness("confirm");
     open_delete_file_confirm(&mut h);
-    h.key(Key::Y);
+    h.key(Key::Tab);
+    h.key(Key::Enter);
     assert!(!victim.exists(), "confirming must actually delete the file");
 }
 
@@ -437,97 +430,73 @@ fn switching_levels_with_nothing_unsaved_does_not_confirm() {
     );
 }
 
+/// Until step 1-15 this asked first, because the level that was left was gone.
+/// Now it stays open, with its changes and its undo.
 #[test]
-fn switching_levels_with_unsaved_edits_confirms_first() {
-    ensure_workspace_root_cwd(); // before EditorState::new, below — see its own doc comment
-    let dir = std::env::temp_dir()
-        .join(format!("bristlebit-{}", std::process::id()))
-        .join("editor_input_switch_level_confirm_repro");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
-    let other_path = dir.join("other.level");
-    bristlebit_editor::editor::grid::LevelGrid::new(4, 4)
-        .to_level_data()
-        .save(other_path.to_str().unwrap())
-        .expect("seed level must save");
-
-    let current_path = dir.join("current.level").to_string_lossy().into_owned();
-    let mut h =
-        EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
-    h.state.open_project_folder(dir.to_string_lossy().into_owned());
-
+fn switching_levels_with_unsaved_edits_keeps_them() {
+    let (mut h, _dir) = two_levels("switch_level_keeps", 4, 4);
     let (cx, cy) = canvas_pixel_for_grid(&h, 5, 5);
-    h.click(cx, cy); // paint something so there's a real unsaved edit
+    h.click(cx, cy);
     assert!(h.state.unsaved());
 
-    // The File Browser is visible by default (7D layout default), but
-    // Console is the initially active bottom tab — select FileBrowser's
-    // own tab so its rows actually render.
-    select_dock_tab(&mut h, bristlebit_editor::editor::panel::PanelId::FileBrowser);
-
-    let row_rect = h
-        .state
-        .ui_frame()
-        .rect_of(WidgetId::FileBrowserRow(0))
-        .expect("other.level's row was not drawn");
-    h.click(row_rect.x + 1.0, row_rect.y + 1.0);
-
-    assert!(
-        matches!(h.state.mode(), EditorMode::Question(_)),
-        "switching with unsaved edits must ask first"
-    );
-    h.key(Key::Tab); // from "Save 1" to "Do not save"
-    h.key(Key::Enter);
-    assert_eq!(h.state.grid().width, 4, "answering must actually load the other (4-wide) level");
+    click_first_file(&mut h);
+    assert!(!matches!(h.state.mode(), EditorMode::Question(_)), "nothing is lost, so why ask");
+    assert_eq!(h.state.grid().width, 4, "the other level");
+    assert!(!h.state.unsaved(), "which has no changes");
+    assert_eq!(h.state.undo_len(), 0);
 }
 
-/// R104: answering the level switch question with a mouse click (its buttons
-/// sit over the canvas) used to paint the selected tile onto the NEW
-/// level under the mouse while the button was still held — the freshly
-/// loaded level showed as edited before anyone touched it.
-#[test]
-fn r104_clicking_yes_to_switch_levels_does_not_paint_on_the_new_level() {
+/// A folder with `other.level`, open in the editor beside a level of its own
+/// that has not been saved.
+fn two_levels(tag: &str, w: usize, h: usize) -> (EditorHarness, std::path::PathBuf) {
     ensure_workspace_root_cwd(); // before EditorState::new, below — see its own doc comment
     let dir = std::env::temp_dir()
         .join(format!("bristlebit-{}", std::process::id()))
-        .join("r104_switch_level_click_bleed");
+        .join(format!("editor_undo_{tag}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
-    // Big enough that the button lands over one of its cells.
-    bristlebit_editor::editor::grid::LevelGrid::new(60, 40)
+    bristlebit_editor::editor::grid::LevelGrid::new(w, h)
         .to_level_data()
         .save(dir.join("other.level").to_str().unwrap())
         .expect("seed level must save");
-
-    let current_path = dir.join("current.level").to_string_lossy().into_owned();
-    let mut h =
-        EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current_path));
+    let current = dir.join("current.level").to_string_lossy().into_owned();
+    let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&current));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
-    let (cx, cy) = canvas_pixel_for_grid(&h, 5, 5);
-    h.click(cx, cy); // an unsaved edit, so switching asks
-    select_dock_tab(&mut h, bristlebit_editor::editor::panel::PanelId::FileBrowser);
+    (h, dir)
+}
+
+/// Clicks the first file in the Files panel.
+fn click_first_file(h: &mut EditorHarness) {
+    select_dock_tab(h, bristlebit_editor::editor::panel::PanelId::FileBrowser);
     let row = h.state.ui_frame().rect_of(WidgetId::FileBrowserRow(0)).expect("row drawn");
     h.click(row.x + 1.0, row.y + 1.0);
-    assert!(matches!(h.state.mode(), EditorMode::Question(_)));
+}
 
-    let yes = h.state.ui_frame().rect_of(WidgetId::QuestionButton(1)).expect("button drawn");
-    let (yx, yy) = h.state.ui_space().to_logical(yes.x + yes.w * 0.5, yes.y + yes.h * 0.5);
-    h.press_left_at(yx, yy);
-    h.move_held(yx, yy); // a real click is held for a few frames
-    h.move_held(yx, yy);
+/// R104: the click that switches levels used to paint the selected tile onto the
+/// NEW level while the button was still held. The freshly loaded level showed
+/// as edited before anyone touched it.
+#[test]
+fn r104_the_click_that_switches_levels_does_not_paint_on_the_new_level() {
+    let (mut h, _dir) = two_levels("r104", 60, 40);
+    select_dock_tab(&mut h, bristlebit_editor::editor::panel::PanelId::FileBrowser);
+    let row = h.state.ui_frame().rect_of(WidgetId::FileBrowserRow(0)).expect("row drawn");
+    let (cx, cy) = canvas_pixel_for_grid(&h, 5, 5);
+    h.press_left_at(row.x + 1.0, row.y + 1.0);
+    h.move_held(cx, cy); // a real click is held for a few frames
+    h.move_held(cx + 20.0, cy);
     h.release_left();
     h.frame();
-
     assert_eq!(h.state.grid().width, 60, "the switch happened");
     assert!(!h.state.unsaved(), "R104: the freshly loaded level is untouched");
     assert_eq!(h.state.undo_len(), 0);
 }
 
 // ── Repro: user report, 2026-09-12 — switching levels with an unsaved
-// script edit (no grid edit at all) silently discards it ──────────────────
+// script edit (no grid edit at all) silently discarded it. Since step 1-15 the
+// script simply stays open ─────────────────────────────────────────────────
 
 #[test]
-fn switching_levels_with_only_an_unsaved_script_edit_still_confirms_first() {
+fn switching_levels_with_only_an_unsaved_script_edit_keeps_it() {
     ensure_workspace_root_cwd(); // before EditorState::new, below — see its own doc comment
     let dir = std::env::temp_dir()
         .join(format!("bristlebit-{}", std::process::id()))
@@ -593,9 +562,7 @@ fn switching_levels_with_only_an_unsaved_script_edit_still_confirms_first() {
         .expect("other.level's row was not drawn");
     h.click(level_rect.x + 1.0, level_rect.y + 1.0);
 
-    assert!(
-        matches!(h.state.mode(), EditorMode::Question(_)),
-        "switching levels with an unsaved script edit (even with no grid edit) must ask first, got {:?}",
-        h.state.mode()
-    );
+    assert_eq!(h.state.grid().width, 4, "the other level");
+    assert!(h.state.script_unsaved(), "the script is still open");
+    assert!(h.state.script_buffer().join("").contains("// edited"));
 }

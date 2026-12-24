@@ -1,6 +1,7 @@
 // editor/input/context_menu.rs — Interaction for the right-click context menu.
 
 use super::super::commands::Command;
+use super::super::questions::QuestionKind;
 use super::super::ui::{ContextMenu, ContextMenuAction, ToolKind, WidgetId};
 use super::super::{EditorMode, EditorState};
 use bristlebit::input::Key;
@@ -66,16 +67,7 @@ impl EditorState {
     fn execute_context_action(&mut self, action: ContextMenuAction) {
         match action {
             ContextMenuAction::NewLevel => {
-                // 7C-6 (master plan §5.3): same confirm-first treatment as
-                // the menu bar's own "New Level" (`menu_bar.rs`) — this is
-                // the identical action from a different entry point (the
-                // File Browser's right-click menu), so it needs the same
-                // guard.
-                self.mode = EditorMode::Modal(crate::editor::Modal {
-                    title: "New Level?".to_string(),
-                    message: "Create a new level? The current one will be saved first.".to_string(),
-                    purpose: crate::editor::ModalPurpose::ConfirmNewLevel,
-                });
+                self.start_text_input(crate::editor::TextInputPurpose::NewLevelName);
             }
             ContextMenuAction::NewScript => {
                 self.start_text_input(crate::editor::TextInputPurpose::NewScriptName);
@@ -84,14 +76,8 @@ impl EditorState {
                 // TODO: folder creation
             }
             ContextMenuAction::DeleteFile(path) => {
-                // 7C-6 (master plan §5.3): used to delete immediately,
-                // with no confirmation at all — CLAUDE.md's own
-                // "Development Rules" names "delete file" explicitly.
-                self.mode = EditorMode::Modal(crate::editor::Modal {
-                    title: "Delete File?".to_string(),
-                    message: format!("Delete {}? This cannot be undone.", path),
-                    purpose: crate::editor::ModalPurpose::ConfirmDeleteFile { path },
-                });
+                let is_open = self.is_file_unsaved(&bristlebit::files::file_key(&path));
+                self.ask(QuestionKind::Delete { path, is_open });
             }
             ContextMenuAction::MoveTo(id, side) => self.panels.move_to_side(id, side),
             ContextMenuAction::FloatPanel(id) => self.panels.float(id),
@@ -101,9 +87,11 @@ impl EditorState {
             ContextMenuAction::ReopenClosed => self.panels.reopen_closed(),
             ContextMenuAction::FocusCamera(sel) => {
                 let pos = match sel {
-                    crate::editor::ui::HierarchySelection::Player => Some(self.grid.spawn_point),
+                    crate::editor::ui::HierarchySelection::Player => {
+                        Some(self.level.grid.spawn_point)
+                    }
                     crate::editor::ui::HierarchySelection::Spawn(i) => {
-                        self.grid.extra_spawns.get(i).map(|(_, x, y)| (*x, *y))
+                        self.level.grid.extra_spawns.get(i).map(|(_, x, y)| (*x, *y))
                     }
                 };
                 if let Some((gx, gy)) = pos {
@@ -121,18 +109,11 @@ impl EditorState {
                 // by `MoveSpawn`'s sibling), a whole-list snapshot, since
                 // both actions already work by rewriting the whole list.
                 if let crate::editor::ui::HierarchySelection::Spawn(i) = sel {
-                    if let Some(spawn) = self.grid.extra_spawns.get(i).cloned() {
-                        let before = self.grid.extra_spawns.clone();
-                        self.grid.extra_spawns.push((
-                            format!("{} Copy", spawn.0),
-                            spawn.1 + 1.0,
-                            spawn.2 + 1.0,
-                        ));
-                        self.undo.push(Command::UpdateExtraSpawns {
-                            before,
-                            after: self.grid.extra_spawns.clone(),
-                        });
-                        self.unsaved = true;
+                    if let Some(spawn) = self.level.grid.extra_spawns.get(i).cloned() {
+                        let before = self.level.grid.extra_spawns.clone();
+                        let mut after = before.clone();
+                        after.push((format!("{} Copy", spawn.0), spawn.1 + 1.0, spawn.2 + 1.0));
+                        self.level.change(Command::UpdateExtraSpawns { before, after });
                     }
                 }
             }
@@ -140,15 +121,12 @@ impl EditorState {
                 match sel {
                     crate::editor::ui::HierarchySelection::Player => {} // Cannot delete player spawn
                     crate::editor::ui::HierarchySelection::Spawn(i) => {
-                        if i < self.grid.extra_spawns.len() {
-                            let before = self.grid.extra_spawns.clone();
-                            self.grid.extra_spawns.remove(i);
-                            self.undo.push(Command::UpdateExtraSpawns {
-                                before,
-                                after: self.grid.extra_spawns.clone(),
-                            });
+                        if i < self.level.grid.extra_spawns.len() {
+                            let before = self.level.grid.extra_spawns.clone();
+                            let mut after = before.clone();
+                            after.remove(i);
+                            self.level.change(Command::UpdateExtraSpawns { before, after });
                             self.hierarchy_sel = None;
-                            self.unsaved = true;
                         }
                     }
                 }

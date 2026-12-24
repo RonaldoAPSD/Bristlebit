@@ -12,6 +12,7 @@ use bristlebit::kit::{Style, Ui};
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
+use super::super::documents::DocId;
 use super::super::panel::{DockSide, PanelId, EDGE};
 use super::super::ui::WidgetId;
 use super::super::EditorState;
@@ -44,16 +45,24 @@ impl EditorState {
         }
     }
 
+    /// The palette is a document, so its panel has the mark for one that is not
+    /// saved.
+    fn panel_title(&self, id: PanelId) -> String {
+        let mark = id == PanelId::Palette && self.is_unsaved(DocId::Palette);
+        format!("{}{}", self.panels.get(id).title, if mark { " *" } else { "" })
+    }
+
     /// A panel without its inside: its background, and its title or the tabs of
     /// everything in its place.
     pub(super) fn draw_frame(&mut self, painter: &mut UiPainter, id: PanelId) {
         let panel = self.panels.get(id);
-        let (rect, title, floats) = (panel.rect, panel.title, panel.floats);
-        let tabs: Vec<(PanelId, &'static str)> = if floats {
+        let (rect, floats) = (panel.rect, panel.floats);
+        let title = self.panel_title(id);
+        let tabs: Vec<(PanelId, String)> = if floats {
             Vec::new()
         } else {
             let tabs = self.panels.tabs(panel.place);
-            tabs.into_iter().map(|t| (t, self.panels.get(t).title)).collect()
+            tabs.into_iter().map(|t| (t, self.panel_title(t))).collect()
         };
         self.ui_frame.push(WidgetId::PanelBody(id), rect);
         let all = self.kit_rect(rect);
@@ -89,7 +98,7 @@ impl EditorState {
                 ui.fill(bar, s.title);
                 let close = Rect::new(bar.x + bar.w - BAR, bar.y, BAR, bar.h);
                 let room = (bar.w - PAD - BAR).max(0.0);
-                ui.text(Rect::new(bar.x + PAD, bar.y, room, bar.h), title, s.text);
+                ui.text(Rect::new(bar.x + PAD, bar.y, room, bar.h), &title, s.text);
                 let on_x = hot == Some(WidgetId::CloseBtn(id));
                 let x = Rect::new(close.x, close.y, BAR - PAD, close.h);
                 ui.text_right(x, "X", if on_x { s.accent } else { s.text });

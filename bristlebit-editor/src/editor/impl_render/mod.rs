@@ -213,8 +213,8 @@ impl EditorState {
         self.menu_hover_item = None;
         if let Some(menu) = self.active_menu {
             let menu_state = MenuState {
-                can_undo: self.undo.can_undo(),
-                can_redo: self.undo.can_redo(),
+                can_undo: self.undo_len() > 0,
+                can_redo: self.redo_len() > 0,
                 clipboard_full: !self.clipboard.is_empty(),
                 show_palette: self.panels.is_drawn(PanelId::Palette),
                 show_grid: self.show_grid,
@@ -263,25 +263,27 @@ impl EditorState {
 
         // ── Title bar ─────────────────────────────────────────────────────────
         let full_name = match &self.project_name {
-            Some(pn) => format!("{} / {}", pn, self.grid.name),
-            None => self.grid.name.clone(),
+            Some(pn) => format!("{} / {}", pn, self.level.grid.name),
+            None => self.level.grid.name.clone(),
         };
         let title_name = self.save_message.as_deref().unwrap_or(&full_name);
+        let steps = self.steps_shown();
         ui::draw_title_bar(
             &mut painter,
             self.font.as_mut(),
             &self.theme,
             &metrics,
             title_name,
-            self.unsaved,
-            self.undo.len(),
-            self.undo.redo_len(),
-            self.scroll,
-            (self.grid.width, self.grid.height),
+            self.level.is_unsaved(),
+            steps.0,
+            steps.1,
+            self.level.scroll,
+            (self.level.grid.width, self.level.grid.height),
         );
 
         // ── Status / text input ───────────────────────────────────────────────
-        let tile_under = grid_cursor.and_then(|(gx, gy)| self.grid.get(gx, gy, self.active_layer));
+        let tile_under =
+            grid_cursor.and_then(|(gx, gy)| self.level.grid.get(gx, gy, self.active_layer));
 
         let mode_hint = if matches!(self.mode, EditorMode::Inspect) {
             "SELECT mode: click canvas to inspect tile  Q=exit select".to_string()
@@ -307,10 +309,10 @@ impl EditorState {
             mouse,
             &self.palette,
             self.show_grid,
-            &self.save_path,
+            self.level.disk.path(),
             tile_under,
             &mode_hint,
-            self.scroll,
+            self.level.scroll,
             self.active_layer,
             self.erase_size,
             // R88 (§3 in the master plan): `vl`/`viewport_logical` — the
@@ -329,15 +331,17 @@ impl EditorState {
             // correctly; this call site just wasn't matching it, despite
             // its own old comment claiming it did.
             (vl.x, vl.y),
-            self.zoom,
+            self.level.zoom,
         );
 
         let bar = Rect::new(0.0, metrics.chrome_bottom(screen_h), screen_w, metrics.bar_h);
         self.draw_drag_hints(&mut painter, bar);
 
         if let EditorMode::Prompt(purpose) = &self.mode {
-            let resize_hint =
-                format!("New size WxH (current {}x{})", self.grid.width, self.grid.height);
+            let resize_hint = format!(
+                "New size WxH (current {}x{})",
+                self.level.grid.width, self.level.grid.height
+            );
             let prompt = match purpose {
                 TextInputPurpose::LevelName => "Level name",
                 TextInputPurpose::SaveAs => "Save as",
@@ -378,20 +382,6 @@ impl EditorState {
                 self.font.as_mut(),
                 &self.theme,
                 vp.content_rect().into(),
-            );
-        }
-
-        if let EditorMode::Modal(m) = &self.mode {
-            ui::draw_confirm_modal(
-                &mut painter,
-                self.font.as_mut(),
-                &self.theme,
-                &self.theme_chrome_tex,
-                &m.title,
-                &m.message,
-                screen_w,
-                screen_h,
-                &mut self.ui_frame,
             );
         }
 

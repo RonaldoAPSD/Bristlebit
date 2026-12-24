@@ -38,21 +38,21 @@ impl EditorState {
         // `viewport_logical`, not the points-space `viewport`
         // above, and the raw `renderer` escape hatch, not
         // `painter`.
-        ui::draw_void(renderer, &self.grid, &view);
-        ui::draw_level_boundary(renderer, &self.grid, &view);
+        ui::draw_void(renderer, &self.level.grid, &view);
+        ui::draw_level_boundary(renderer, &self.level.grid, &view);
         if self.show_grid {
-            ui::draw_grid_overlay(renderer, &self.grid, &view);
+            ui::draw_grid_overlay(renderer, &self.level.grid, &view);
         }
         ui::draw_grid(
             renderer,
-            &self.grid,
+            &self.level.grid,
             &self.sprites,
             self.anim_time,
             self.active_layer,
             &view,
         );
-        ui::draw_spawn_marker(renderer, self.grid.spawn_point, &view);
-        ui::draw_extra_spawns(renderer, &self.grid.extra_spawns, &view);
+        ui::draw_spawn_marker(renderer, self.level.grid.spawn_point, &view);
+        ui::draw_extra_spawns(renderer, &self.level.grid.extra_spawns, &view);
 
         // ── Mode overlays ─────────────────────────────────────────────
         let sel_anchor =
@@ -91,7 +91,7 @@ impl EditorState {
 
         // Physics overlay — tints solid/trigger tiles.
         if self.show_physics {
-            ui::draw_physics_overlay(renderer, &self.grid, self.active_layer, &view);
+            ui::draw_physics_overlay(renderer, &self.level.grid, self.active_layer, &view);
         }
 
         // Erase brush preview — only when right button held and brush > 1 cell.
@@ -135,7 +135,7 @@ impl EditorState {
                     painter,
                     self.font.as_mut(),
                     &self.theme,
-                    &self.grid,
+                    &self.level.grid,
                     self.hierarchy_sel,
                     area.into(),
                     &mut self.ui_frame,
@@ -186,11 +186,14 @@ impl EditorState {
                             image: thumb(a),
                         }
                     });
+                let unsaved: Vec<bool> =
+                    self.file_browser_keys.iter().map(|key| self.is_file_unsaved(key)).collect();
                 ui::draw_file_browser_panel(
                     painter,
                     self.font.as_mut(),
                     &self.theme,
                     &self.file_browser_files,
+                    &unsaved,
                     &thumbs,
                     preview.as_ref(),
                     self.file_browser_cursor,

@@ -1,10 +1,8 @@
 // editor/input/canvas.rs — Canvas interaction, painting, tools, and scrolling.
 
-use super::super::commands::Command;
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
 use bristlebit::input::Key;
-use bristlebit_sim::level::TileRecord;
 
 impl EditorState {
     /// Only ever called while `mode` is `Paint`/`Inspect`/`Select`/`Paste`
@@ -29,16 +27,16 @@ impl EditorState {
             self.pan_anchor = Some((
                 mouse.cell_x,
                 mouse.cell_y,
-                self.target_scroll.0.round() as i32,
-                self.target_scroll.1.round() as i32,
+                self.level.target_scroll.0.round() as i32,
+                self.level.target_scroll.1.round() as i32,
             ));
         }
         if mouse.middle_held() {
             if let Some((ax, ay, sx, sy)) = self.pan_anchor {
-                let dx = (mouse.cell_x as i32 - ax as i32) as f32 / self.zoom;
-                let dy = (mouse.cell_y as i32 - ay as i32) as f32 / self.zoom;
-                self.target_scroll.0 = sx as f32 - dx;
-                self.target_scroll.1 = sy as f32 - dy;
+                let dx = (mouse.cell_x as i32 - ax as i32) as f32 / self.level.zoom;
+                let dy = (mouse.cell_y as i32 - ay as i32) as f32 / self.level.zoom;
+                self.level.target_scroll.0 = sx as f32 - dx;
+                self.level.target_scroll.1 = sy as f32 - dy;
                 self.clamp_scroll();
             }
         }
@@ -124,16 +122,16 @@ impl EditorState {
         if do_scroll {
             let scroll_speed = if shift { 5.0f32 } else { 1.0f32 };
             if input.is_held(Key::Left) {
-                self.target_scroll.0 -= scroll_speed;
+                self.level.target_scroll.0 -= scroll_speed;
             }
             if input.is_held(Key::Right) {
-                self.target_scroll.0 += scroll_speed;
+                self.level.target_scroll.0 += scroll_speed;
             }
             if input.is_held(Key::Up) {
-                self.target_scroll.1 -= scroll_speed;
+                self.level.target_scroll.1 -= scroll_speed;
             }
             if input.is_held(Key::Down) {
-                self.target_scroll.1 += scroll_speed;
+                self.level.target_scroll.1 += scroll_speed;
             }
             self.clamp_scroll();
         }
@@ -153,27 +151,27 @@ impl EditorState {
             let mx = (mouse.pixel_x - viewport_rect.x) / self.world_cell.0;
             let my = (mouse.pixel_y - viewport_rect.y) / self.world_cell.1;
 
-            let gx_before = mx / self.zoom + self.target_scroll.0;
-            let gy_before = my / self.zoom + self.target_scroll.1;
+            let gx_before = mx / self.level.zoom + self.level.target_scroll.0;
+            let gy_before = my / self.level.zoom + self.level.target_scroll.1;
 
             // 2. Apply multiplicative zoom
             let factor = if ctrl { 1.5f32 } else { 1.1f32 };
             if mouse.wheel_y > 0.0 {
-                self.zoom *= factor;
+                self.level.zoom *= factor;
             } else {
-                self.zoom /= factor;
+                self.level.zoom /= factor;
             }
-            self.zoom = self.zoom.clamp(0.25, 4.0);
+            self.level.zoom = self.level.zoom.clamp(0.25, 4.0);
 
             // 3. Adjust scroll to keep the same grid point under the mouse
-            self.target_scroll.0 = gx_before - mx / self.zoom;
-            self.target_scroll.1 = gy_before - my / self.zoom;
+            self.level.target_scroll.0 = gx_before - mx / self.level.zoom;
+            self.level.target_scroll.1 = gy_before - my / self.level.zoom;
 
             self.clamp_scroll();
         }
         if mouse.wheel_x != 0.0 {
             let dx = if mouse.wheel_x > 0.0 { 3.0f32 } else { -3.0f32 };
-            self.target_scroll.0 += dx;
+            self.level.target_scroll.0 += dx;
             self.clamp_scroll();
         }
 
@@ -192,9 +190,9 @@ impl EditorState {
         // runs regardless of which tool — and which of its branches —
         // ends up populating the batch. Covers normal paint, scatter, and
         // both drag-erase sites (base Paint tool and Rect's own copy)
-        // uniformly; see `commit_paint_batch`'s own doc comment.
+        // uniformly; see `LevelDoc::end_stroke`.
         if mouse.left_just_released() || mouse.right_just_released() {
-            self.commit_paint_batch();
+            self.level.end_stroke();
         }
 
         // ── Toolbar sticky tools (no modifier needed) ─────────────────────────
@@ -230,9 +228,8 @@ impl EditorState {
                             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y)
                             {
                                 let lyr = self.active_layer;
-                                if let Some(removed) = self.grid.erase(gx, gy, lyr) {
-                                    self.record_paint_batch_edit(gx, gy, lyr, Some(removed), None);
-                                    self.unsaved = true;
+                                if let Some(removed) = self.level.grid.erase(gx, gy, lyr) {
+                                    self.level.record_stroke((gx, gy, lyr), Some(removed), None);
                                 }
                             }
                         }
@@ -304,33 +301,17 @@ impl EditorState {
         // ── Mouse: alt+drag = scatter paint ──────────────────────────────────
         if alt && mouse.left_held() && !self.ignore_drag {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                if !self.grid.in_bounds(gx, gy) {
+                if !self.level.grid.in_bounds(gx, gy) {
                     return;
                 }
                 let lyr = self.active_layer;
-                // 7C-6 (master plan §5.3, D18): was `(gx*1234 + gy*5678 +
-                // self.undo.len()) % 2 == 0` — despite appearances, that
-                // expression never actually depended on position at all
-                // (1234 and 5678 are both even, so `gx*1234`/`gy*5678` are
-                // always even regardless of `gx`/`gy`); its only real
-                // input was `self.undo.len()`'s parity, which used to
-                // change every time THIS drag painted a cell (each paint
-                // pushed its own undo command). Batching this drag into
-                // one `Command::Batch` on release (below) freezes
-                // `self.undo.len()` for the whole stroke, which would have
-                // turned "scatter" into "paint everything" or "paint
-                // nothing" for the entire drag depending on whatever the
-                // stack's length happened to be when it started. A real
-                // per-cell coin flip is both the more honest fix and the
-                // one that doesn't silently regress with this step's own
-                // batching change.
+                // A coin for every cell: each has its own chance to be painted.
                 if rand::random::<bool>() {
                     let mut new_tile = self.palette.current().to_tile_record(gx, gy);
                     new_tile.layer = lyr;
-                    let existing = self.grid.get(gx, gy, lyr).cloned();
-                    self.record_paint_batch_edit(gx, gy, lyr, existing, Some(new_tile.clone()));
-                    self.grid.place(gx, gy, lyr, new_tile);
-                    self.unsaved = true;
+                    let existing = self.level.grid.get(gx, gy, lyr).cloned();
+                    self.level.record_stroke((gx, gy, lyr), existing, Some(new_tile.clone()));
+                    self.level.grid.place(gx, gy, lyr, new_tile);
                 }
             }
             return;
@@ -339,13 +320,13 @@ impl EditorState {
         // ── Normal left-click paint ───────────────────────────────────────────
         if mouse.left_held() && !self.ignore_drag {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                if !self.grid.in_bounds(gx, gy) {
+                if !self.level.grid.in_bounds(gx, gy) {
                     return;
                 }
                 let lyr = self.active_layer;
                 let mut new_tile = self.palette.current().to_tile_record(gx, gy);
                 new_tile.layer = lyr;
-                let existing = self.grid.get(gx, gy, lyr).cloned();
+                let existing = self.level.grid.get(gx, gy, lyr).cloned();
                 // R101 (§3 in the master plan): `sprite`/`clip` count too —
                 // two palette entries for different tileset regions (or
                 // clips) sharing a fallback glyph, e.g. `brick`/`barrel`
@@ -363,9 +344,8 @@ impl EditorState {
                     })
                     .unwrap_or(false);
                 if !same {
-                    self.record_paint_batch_edit(gx, gy, lyr, existing, Some(new_tile.clone()));
-                    self.grid.place(gx, gy, lyr, new_tile);
-                    self.unsaved = true;
+                    self.level.record_stroke((gx, gy, lyr), existing, Some(new_tile.clone()));
+                    self.level.grid.place(gx, gy, lyr, new_tile);
                 }
             }
         }
@@ -385,57 +365,14 @@ impl EditorState {
             if mouse.right_held() {
                 if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
                     let lyr = self.active_layer;
-                    if let Some(removed) = self.grid.erase(gx, gy, lyr) {
-                        self.record_paint_batch_edit(gx, gy, lyr, Some(removed), None);
-                        self.unsaved = true;
+                    if let Some(removed) = self.level.grid.erase(gx, gy, lyr) {
+                        self.level.record_stroke((gx, gy, lyr), Some(removed), None);
                     }
                 }
             }
         } else if mouse.right_just_pressed() {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
                 self.erase_brush(gx, gy);
-            }
-        }
-    }
-
-    /// Record one cell's edit into the in-progress freehand paint/scatter/
-    /// erase-drag batch (7C-6, master plan §5.3, D18), opening a new one
-    /// if none is in progress. `after: None` means the cell was erased.
-    /// A cell touched more than once in the same stroke keeps its
-    /// ORIGINAL `before` and only updates `after` — undoing the whole
-    /// stroke must restore what was there before the stroke started, not
-    /// whatever the second-to-last touch happened to leave.
-    pub(super) fn record_paint_batch_edit(
-        &mut self,
-        x: i32,
-        y: i32,
-        layer: u8,
-        before: Option<TileRecord>,
-        after: Option<TileRecord>,
-    ) {
-        self.paint_batch
-            .get_or_insert_with(std::collections::BTreeMap::new)
-            .entry((x, y, layer))
-            .and_modify(|(_, a)| *a = after.clone())
-            .or_insert((before, after));
-    }
-
-    /// Close the in-progress paint batch (if any) and push it as one undo
-    /// step — call on mouse-up. Every call site that records an edit
-    /// (`record_paint_batch_edit`) only does so when the cell actually
-    /// changed (mirroring the single-cell paint path's own `if !same`
-    /// check), so an empty batch here means the stroke never touched
-    /// anything — nothing to push, matching every other paint path's
-    /// no-op-click behavior.
-    pub(super) fn commit_paint_batch(&mut self) {
-        if let Some(batch) = self.paint_batch.take() {
-            let cells: Vec<_> = batch
-                .into_iter()
-                .map(|((x, y, layer), (before, after))| (x, y, layer, before, after))
-                .collect();
-            if !cells.is_empty() {
-                self.undo.push(Command::Batch { cells });
-                self.unsaved = true;
             }
         }
     }

@@ -89,10 +89,6 @@ pub enum WidgetId {
     /// UI kit answers the clicks on it; its place is kept so that tests can
     /// find it (`impl_render/inspector.rs`, `inspector_place`).
     InspectorRow(InspectorField),
-    /// 7C-1 (master plan §5.3): the confirm modal's YES button.
-    ConfirmYes,
-    /// 7C-1: the confirm modal's NO button.
-    ConfirmNo,
     /// A question's tick box, button and [X] (editor/questions.rs), each by
     /// its number in the question's own list.
     QuestionTick(usize),
@@ -122,6 +118,7 @@ pub enum WidgetId {
     /// Step 9-6: a row of the Project Settings dialog, and its Close.
     ProjectSettingsRow(crate::editor::project_settings::ProjectField),
     ProjectSettingsClose,
+    ProjectSettingsSave,
     /// Step 8-3: the clip editor's widgets — a saved clip in its list (by
     /// index into the project's clips, name order), its text fields, the
     /// loop toggle, the tileset switcher, the sheet (one continuous area;

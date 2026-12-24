@@ -62,6 +62,8 @@ script can have an `on_turn` that runs when its turn comes round.
 - **Turn order:** pick **Energy**, so fast monsters (speed 150) act more
   often than slow ones (speed 80).
 
+Press **Ctrl+S** to save the settings.
+
 Leave **View size** at `640 x 360`. That is how much of the dungeon a player
 sees, in any window: a bigger one shows it bigger. In play, **F11** fills the
 screen.

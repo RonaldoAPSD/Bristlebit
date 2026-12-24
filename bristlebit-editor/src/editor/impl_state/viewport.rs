@@ -86,16 +86,16 @@ impl EditorState {
 
     pub(in crate::editor) fn center_on(&mut self, gx: i32, gy: i32) {
         let (canvas_w, canvas_h) = self.viewport_tiles();
-        self.target_scroll.0 = (gx as f32 - canvas_w / 2.0 / self.zoom).max(0.0);
-        self.target_scroll.1 = (gy as f32 - canvas_h / 2.0 / self.zoom).max(0.0);
+        self.level.target_scroll.0 = (gx as f32 - canvas_w / 2.0 / self.level.zoom).max(0.0);
+        self.level.target_scroll.1 = (gy as f32 - canvas_h / 2.0 / self.level.zoom).max(0.0);
         self.clamp_scroll();
     }
 
     pub(in crate::editor) fn clamp_scroll(&mut self) {
         let (canvas_w, canvas_h) = self.viewport_tiles();
-        let max_x = (self.grid.width as f32 - canvas_w / self.zoom).max(0.0);
-        let max_y = (self.grid.height as f32 - canvas_h / self.zoom).max(0.0);
-        self.target_scroll.0 = self.target_scroll.0.clamp(0.0, max_x);
-        self.target_scroll.1 = self.target_scroll.1.clamp(0.0, max_y);
+        let max_x = (self.level.grid.width as f32 - canvas_w / self.level.zoom).max(0.0);
+        let max_y = (self.level.grid.height as f32 - canvas_h / self.level.zoom).max(0.0);
+        self.level.target_scroll.0 = self.level.target_scroll.0.clamp(0.0, max_x);
+        self.level.target_scroll.1 = self.level.target_scroll.1.clamp(0.0, max_y);
     }
 }

@@ -11,7 +11,6 @@ use super::super::super::ui::{self, MenuKind, ToolbarAction};
 use super::super::super::EditorMode;
 use super::super::super::EditorState;
 use super::super::super::TextInputPurpose;
-use super::super::super::{Modal, ModalPurpose};
 use bristlebit::input::Key;
 
 impl EditorState {
@@ -98,14 +97,14 @@ impl EditorState {
                         return true;
                     }
                     ToolbarAction::RenameLevel => {
-                        self.prompt_buffer = self.grid.name.clone();
+                        self.prompt_buffer = self.level.grid.name.clone();
                         self.mode = EditorMode::Prompt(TextInputPurpose::LevelName);
                         return true;
                     }
                     // Step 9.5-5: the names collider layers and masks resolve
                     // against, prefilled with the level's current list.
                     ToolbarAction::CollisionLayers => {
-                        self.prompt_buffer = self.grid.collision_layers.join(", ");
+                        self.prompt_buffer = self.level.grid.collision_layers.join(", ");
                         self.mode = EditorMode::Prompt(TextInputPurpose::CollisionLayers);
                         return true;
                     }
@@ -127,19 +126,7 @@ impl EditorState {
                         return true;
                     }
                     ToolbarAction::NewLevel => {
-                        // 7C-6 (master plan §5.3): always confirms first
-                        // now (CLAUDE.md's "Development Rules": "new
-                        // level... confirms first," unconditionally,
-                        // unlike level-switch's own `unsaved`-gated
-                        // check) — `ModalPurpose::ConfirmNewLevel`'s own
-                        // "Yes" handler (`input/modal.rs`) is exactly
-                        // what used to run directly here.
-                        self.mode = EditorMode::Modal(Modal {
-                            title: "New Level?".to_string(),
-                            message: "Create a new level? The current one will be saved first."
-                                .to_string(),
-                            purpose: ModalPurpose::ConfirmNewLevel,
-                        });
+                        self.start_text_input(TextInputPurpose::NewLevelName);
                         return true;
                     }
                     ToolbarAction::SetTheme(name) => {

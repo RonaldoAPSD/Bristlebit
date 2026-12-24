@@ -15,6 +15,7 @@ use super::super::widgets::{draw_button_px, draw_text_row};
 use super::chrome::{draw_themed_frame, draw_themed_title_strip};
 use crate::editor::clip_editor::{ClipEditor, ClipField};
 use crate::editor::sprites::{fit_inside, SpriteAssets};
+use crate::editor::ClipRow;
 use bristlebit::renderer::{color::Color, Font, Texture, UiPainter};
 use bristlebit::theme::{PaletteRole, Theme};
 use bristlebit_sim::math::Rect;
@@ -43,6 +44,7 @@ pub fn draw_clip_editor_modal(
     theme: &Theme,
     chrome_tex: &Texture,
     ce: &ClipEditor,
+    rows: &[ClipRow],
     sprites: &SpriteAssets,
     screen_w: f32,
     screen_h: f32,
@@ -66,7 +68,7 @@ pub fn draw_clip_editor_modal(
     draw_themed_frame(painter, theme, chrome_tex, Rect::new(mx, my, mw, mh));
     draw_themed_title_strip(painter, theme, chrome_tex, mx, my, mw);
     let pad = row_h * 0.5;
-    let title = " ANIMATION CLIPS ";
+    let title = if ce.is_unsaved() { " ANIMATION CLIPS * " } else { " ANIMATION CLIPS " };
     let title_w = painter.measure(font, title, text_px);
     draw_text_row(
         painter,
@@ -113,15 +115,16 @@ pub fn draw_clip_editor_modal(
     text(painter, font, "Clips:", Rect::new(x, y, col_w, row_h), dim, panel_bg);
     y += row_h;
     let max_rows = 6;
-    for (i, name) in sprites.clips.keys().enumerate().take(max_rows) {
+    for (i, row) in rows.iter().enumerate().take(max_rows) {
         let r = Rect::new(x, y, col_w, row_h);
-        let bg = if *name == ce.name { selection } else { panel_bg };
+        let bg = if row.is_front { selection } else { panel_bg };
         painter.fill(r, bg);
-        text(painter, font, &format!(" {name}"), r, text_fg, bg);
+        let mark = if row.is_unsaved { " *" } else { "" };
+        text(painter, font, &format!(" {}{mark}", row.name), r, text_fg, bg);
         frame.push(WidgetId::ClipListRow(i), UiRect::new(r.x, r.y, r.w, r.h));
         y += row_h;
     }
-    if sprites.clips.is_empty() {
+    if rows.is_empty() {
         text(painter, font, " (none saved yet)", Rect::new(x, y, col_w, row_h), dim, panel_bg);
         y += row_h;
     }

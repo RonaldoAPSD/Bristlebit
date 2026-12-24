@@ -6,9 +6,13 @@
 // importer: this file is the pure part (unit-tested on its own);
 // `ui/panels/clip_editor_panel.rs` draws it, `input/clip_editor.rs` drives
 // it, `impl_state/clip_edit.rs` writes `assets/clips/<name>.ron` and adds
-// palette entries. Lives on `EditorState::clip_editor` while
-// `EditorMode::ClipEditor` is active.
+// palette entries.
+//
+// Each open clip is one of these, and a document (documents/mod.rs):
+// `EditorState::clip` holds them all. Leaving the dialog closes none of them.
 
+use super::documents::{DiskCopy, Watched};
+use super::sprites::SpriteAssets;
 use bristlebit_sim::clip_asset::{ClipData, MAX_FPS};
 
 /// Which text field has keyboard focus. `Hash` for `WidgetId` payloads.
@@ -18,7 +22,21 @@ pub enum ClipField {
     Fps,
 }
 
+/// The part of a `ClipEditor` that is the user's work: what is saved, undone
+/// and redone. The rest is how it is being looked at.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClipContent {
+    name: String,
+    tileset: Option<String>,
+    frames: Vec<String>,
+    fps: String,
+    looping: bool,
+}
+
 pub struct ClipEditor {
+    /// The clip's file. `None` until it is saved for the first time.
+    pub disk: Option<DiskCopy>,
+    pub watch: Watched<ClipContent>,
     pub name: String,
     /// The tileset frames are picked from — `None` only when the project
     /// has no tilesets at all (the dialog then says so).
@@ -42,12 +60,26 @@ pub struct ClipEditor {
 impl ClipEditor {
     /// A new, empty clip drawing from `tileset`.
     pub fn new(tileset: Option<String>) -> Self {
-        ClipEditor {
+        let content = ClipContent {
             name: "new_clip".to_string(),
             tileset,
             frames: Vec::new(),
             fps: "8".to_string(),
             looping: true,
+        };
+        Self::with(content, None)
+    }
+
+    fn with(content: ClipContent, disk: Option<DiskCopy>) -> Self {
+        let ClipContent { name, tileset, frames, fps, looping } = content.clone();
+        ClipEditor {
+            disk,
+            watch: Watched::new(content),
+            name,
+            tileset,
+            frames,
+            fps,
+            looping,
             selected: None,
             playing: true,
             preview_t: 0.0,
@@ -56,21 +88,45 @@ impl ClipEditor {
         }
     }
 
-    /// Open an existing clip for editing.
-    pub fn open(clip: &ClipData) -> Self {
-        ClipEditor {
+    /// Open a clip of the project in `folder` for editing.
+    pub fn open(clip: &ClipData, folder: &str) -> Self {
+        let content = ClipContent {
             name: clip.name.clone(),
             tileset: Some(clip.tileset.clone()),
             frames: clip.frames.clone(),
             // `{}` prints 8.0 as "8" — keep whole-number rates tidy.
             fps: format!("{}", clip.fps),
             looping: clip.looping,
-            selected: None,
-            playing: true,
-            preview_t: 0.0,
-            focus: None,
-            status: None,
+        };
+        Self::with(content, Some(DiskCopy::read(&SpriteAssets::clip_path(folder, &clip.name))))
+    }
+
+    pub fn content(&self) -> ClipContent {
+        ClipContent {
+            name: self.name.clone(),
+            tileset: self.tileset.clone(),
+            frames: self.frames.clone(),
+            fps: self.fps.clone(),
+            looping: self.looping,
         }
+    }
+
+    /// Puts another content in place, for undo and redo.
+    pub fn set_content(&mut self, content: ClipContent) {
+        let ClipContent { name, tileset, frames, fps, looping } = content;
+        (self.name, self.tileset, self.fps, self.looping) = (name, tileset, fps, looping);
+        self.selected = self.selected.filter(|&i| i < frames.len());
+        self.frames = frames;
+    }
+
+    /// Notes what changed since the last look.
+    pub fn look(&mut self) {
+        let content = self.content();
+        self.watch.look(&content, self.focus.map(|field| (field as u8, 0)));
+    }
+
+    pub fn is_unsaved(&self) -> bool {
+        self.watch.is_unsaved(&self.content())
     }
 
     /// The typed frame rate, if it's a usable one.
@@ -252,7 +308,8 @@ mod tests {
         e.fps = "12".into();
         let c = e.to_clip().unwrap();
         assert_eq!((c.fps, c.frames.len()), (12.0, 3));
-        let reopened = ClipEditor::open(&c);
+        let reopened = ClipEditor::open(&c, "no/such/project");
+        assert!(!reopened.is_unsaved());
         assert_eq!((reopened.fps.as_str(), reopened.frames.clone()), ("12", c.frames.clone()));
         e.fps = "0".into();
         assert!(e.to_clip().is_err());

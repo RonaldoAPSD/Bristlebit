@@ -25,6 +25,7 @@ pub fn draw_project_settings_modal(
     theme: &Theme,
     chrome_tex: &Texture,
     project: &ProjectData,
+    is_unsaved: bool,
     screen_w: f32,
     screen_h: f32,
     frame: &mut UiFrame,
@@ -42,7 +43,7 @@ pub fn draw_project_settings_modal(
     let value_w = painter.measure(font, "< Turn-based >  floor1.level", text_px);
     let pad = row_h * 0.5;
     let rows = ProjectField::ALL.len() as f32;
-    let hint = "Saved as you go; play mode uses it from the next F5.";
+    let hint = "Ctrl+S: save  Ctrl+Z: undo  F5 plays with these, saved or not.";
     let hint_w = painter.measure(font, hint, text_px);
     let mw = ((label_w + value_w).max(hint_w) + 2.0 * pad).min(screen_w);
     let mh = (row_h * (rows + 5.0)).min(screen_h);
@@ -50,7 +51,7 @@ pub fn draw_project_settings_modal(
     let my = ((screen_h - mh) / 2.0).max(0.0);
     draw_themed_frame(painter, theme, chrome_tex, Rect::new(mx, my, mw, mh));
     draw_themed_title_strip(painter, theme, chrome_tex, mx, my, mw);
-    let title = " PROJECT SETTINGS ";
+    let title = if is_unsaved { " PROJECT SETTINGS * " } else { " PROJECT SETTINGS " };
     let title_w = painter.measure(font, title, text_px);
     draw_text_row(
         painter,
@@ -92,19 +93,17 @@ pub fn draw_project_settings_modal(
         panel_bg,
     );
     y += row_h * 1.25;
-    let close = "[ Close ]";
-    let close_w = painter.measure(font, close, text_px);
-    let r = Rect::new(mx + mw - pad - close_w, y, close_w, row_h);
-    let fg = bristlebit::renderer::color::Color::Black;
-    draw_button_px(
-        painter,
-        frame,
-        font,
-        WidgetId::ProjectSettingsClose,
-        r,
-        text_px,
-        close,
-        fg,
-        accent,
-    );
+    let button_row = |painter: &mut UiPainter, font: &mut dyn Font, label: &str, right: f32| {
+        let w = painter.measure(font, label, text_px);
+        Rect::new(right - w, y, w, row_h)
+    };
+    let black = bristlebit::renderer::color::Color::Black;
+    let close = " [ Close ] ";
+    let r = button_row(painter, font, close, mx + mw - pad);
+    let id = WidgetId::ProjectSettingsClose;
+    draw_button_px(painter, frame, font, id, r, text_px, close, dim, panel_bg);
+    let save = " [ Save ] ";
+    let r = button_row(painter, font, save, r.x - pad);
+    let id = WidgetId::ProjectSettingsSave;
+    draw_button_px(painter, frame, font, id, r, text_px, save, black, accent);
 }

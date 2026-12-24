@@ -5,7 +5,6 @@
 // split's overall shape and the `bool` "did this section consume the
 // input" convention every extracted section follows.
 
-use super::super::super::commands::Command;
 use super::super::super::panel::PanelId;
 use super::super::super::ui::ChromeMetrics;
 use super::super::super::ui::HierarchySelection;
@@ -31,15 +30,15 @@ impl EditorState {
                     HierarchySelection::Player => {
                         self.hierarchy_sel = Some(sel);
                         self.center_on(
-                            self.grid.spawn_point.0 as i32,
-                            self.grid.spawn_point.1 as i32,
+                            self.level.grid.spawn_point.0 as i32,
+                            self.level.grid.spawn_point.1 as i32,
                         );
                     }
                     HierarchySelection::Spawn(idx) => {
-                        if idx >= self.grid.extra_spawns.len() {
+                        if idx >= self.level.grid.extra_spawns.len() {
                             return false;
                         }
-                        let (_, sx, sy) = self.grid.extra_spawns[idx];
+                        let (_, sx, sy) = self.level.grid.extra_spawns[idx];
                         self.hierarchy_sel = Some(sel);
                         self.center_on(sx as i32, sy as i32);
                     }
@@ -104,10 +103,6 @@ impl EditorState {
                             return true;
                         }
                         Some(WidgetId::PaletteNewBtn) => {
-                            // 7C-6 (master plan §5.3, D18): a standalone
-                            // action, not part of a modal editor session —
-                            // its own direct before/after snapshot.
-                            let before = self.palette.clone();
                             self.palette.tiles.push(crate::editor::palette::TileDefinition {
                                 name: "New Item".into(),
                                 glyph: '?',
@@ -119,29 +114,15 @@ impl EditorState {
                                 sprite: None,
                                 clip: None,
                             });
-                            self.undo.push(Command::UpdatePalette {
-                                before,
-                                after: self.palette.clone(),
-                            });
                             self.palette.selected = self.palette.tiles.len() - 1;
                             self.palette_scroll = layout.len().saturating_sub(visible_rows);
                             self.save_message = Some("Added new palette item.".to_string());
                             self.save_message_timer = 0;
-                            self.unsaved = true;
                             return true;
                         }
                         Some(WidgetId::PaletteEditBtn) => {
                             self.mode = EditorMode::PaletteEditor;
                             self.palette_editing_idx = self.palette.selected;
-                            // 7C-6 (master plan §5.3, D18): the ONE place
-                            // a fresh palette-edit session starts — snapshot
-                            // here, not in `handle_palette_editor_input`
-                            // (which re-enters `PaletteEditor` every frame
-                            // the session stays open, including through a
-                            // `ColorPicker` excursion that always returns
-                            // to it). See `palette_edit_before`'s own doc
-                            // comment for where this gets pushed.
-                            self.palette_edit_before = Some(self.palette.clone());
                             return true;
                         }
                         Some(WidgetId::PaletteRow(idx)) => {

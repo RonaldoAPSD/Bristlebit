@@ -12,7 +12,7 @@ use super::EditorState;
 use bristlebit_sim::scripting::LogEntry;
 
 impl EditorState {
-    pub(super) fn export_game(&mut self) {
+    pub(in crate::editor) fn export_game(&mut self) {
         let Some(project_path) = self.project_folder.clone() else {
             self.console_log.push(LogEntry::error("Cannot export: No project folder open."));
             return;
@@ -25,6 +25,9 @@ impl EditorState {
         }
     }
 
+    /// What is exported is what the files hold: ToolbarAction::Export asks about
+    /// unsaved work first.
+    ///
     /// Exports the project into `<out_dir>/<Project>_Export`: everything
     /// `export_game` does after the folder picker, so it can be tested.
     ///
@@ -33,11 +36,6 @@ impl EditorState {
     pub(super) fn export_to(&mut self, project: &Path, out_dir: &Path) {
         self.panels.show(PanelId::Console);
         let mut problems = Vec::new();
-
-        // The export copies the files on disk, so save the open level first.
-        if !self.save() {
-            problems.push("The open level could not be saved; its old version was used".into());
-        }
 
         #[cfg(debug_assertions)]
         self.console_log.push(LogEntry::warn(

@@ -33,17 +33,11 @@ impl EditorState {
                 return;
             }
             if input.just_pressed(Key::Z) {
-                if let Some(cmd) = self.undo.pop_undo() {
-                    self.reverse_command(&cmd);
-                    self.unsaved = true;
-                }
+                self.undo();
                 return;
             }
             if input.just_pressed(Key::Y) {
-                if let Some(cmd) = self.undo.pop_redo() {
-                    self.apply_command(&cmd);
-                    self.unsaved = true;
-                }
+                self.redo();
                 return;
             }
         }
@@ -103,22 +97,15 @@ impl EditorState {
 
         // F5 / Shift+F5 — Preview / Preview from cursor.
         if input.just_pressed(Key::F5) {
-            let mut data = self.grid.to_level_data();
-            data.path = self.save_path.clone();
-            if shift {
-                if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                    data.set_player_spawn((gx as f32, gy as f32));
-                }
-            }
-            self.pending_transition = Some(bristlebit::engine::Transition::ToPlay(data));
+            let here = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y).filter(|_| shift);
+            self.play(here.map(|(gx, gy)| (gx as f32, gy as f32)));
             return;
         }
 
         // S — save / Shift+S — save-as.
         if input.just_pressed(Key::S) {
             if shift {
-                self.prompt_buffer = self.save_path.clone();
-                self.mode = EditorMode::Prompt(TextInputPurpose::SaveAs);
+                self.start_text_input(TextInputPurpose::SaveAs);
                 return;
             }
             self.save();
@@ -142,9 +129,9 @@ impl EditorState {
 
         // Home — center view on player spawn point and reset zoom.
         if input.just_pressed(Key::Home) {
-            let (sx, sy) = self.grid.spawn_point;
+            let (sx, sy) = self.level.grid.spawn_point;
             self.center_on(sx as i32, sy as i32);
-            self.zoom = 1.0;
+            self.level.zoom = 1.0;
         }
 
         // ? (Shift+Slash) — toggle help screen.
@@ -173,16 +160,10 @@ impl EditorState {
 
         // U — undo, R — redo.
         if input.just_pressed(Key::U) {
-            if let Some(cmd) = self.undo.pop_undo() {
-                self.reverse_command(&cmd);
-                self.unsaved = true;
-            }
+            self.undo();
         }
         if input.just_pressed(Key::R) {
-            if let Some(cmd) = self.undo.pop_redo() {
-                self.apply_command(&cmd);
-                self.unsaved = true;
-            }
+            self.redo();
         }
 
         // E — cycle eraser size.
@@ -210,7 +191,7 @@ impl EditorState {
 
         // N — rename.
         if input.just_pressed(Key::N) {
-            self.prompt_buffer = self.grid.name.clone();
+            self.prompt_buffer = self.level.grid.name.clone();
             self.mode = EditorMode::Prompt(TextInputPurpose::LevelName);
             return;
         }
@@ -218,7 +199,7 @@ impl EditorState {
         // T — script attachment.
         if input.just_pressed(Key::T) {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                if let Some(tile) = self.grid.get(gx, gy, self.active_layer) {
+                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer) {
                     self.prompt_buffer = tile.script.clone().unwrap_or_default();
                     self.mode = EditorMode::Prompt(TextInputPurpose::ScriptPath { gx, gy });
                     return;
@@ -229,7 +210,7 @@ impl EditorState {
         // D — set exit destination (next_level path) on tile under cursor.
         if input.just_pressed(Key::D) {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                if let Some(tile) = self.grid.get(gx, gy, self.active_layer) {
+                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer) {
                     self.prompt_buffer = tile.next_level.clone().unwrap_or_default();
                     self.mode = EditorMode::Prompt(TextInputPurpose::TileNextLevel { gx, gy });
                     return;
@@ -240,7 +221,7 @@ impl EditorState {
         // I — edit tile tag.
         if input.just_pressed(Key::I) {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                if let Some(tile) = self.grid.get(gx, gy, self.active_layer) {
+                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer) {
                     self.prompt_buffer = tile.tag.clone();
                     self.mode = EditorMode::Prompt(TextInputPurpose::TileTag { gx, gy });
                     return;
@@ -252,28 +233,26 @@ impl EditorState {
         if input.just_pressed(Key::Semicolon) {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
                 let lyr = self.active_layer;
-                if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
+                if let Some(tile) = self.level.grid.get(gx, gy, lyr).cloned() {
                     let mut new_tile = tile.clone();
                     new_tile.solid = !new_tile.solid;
-                    self.undo.push(Command::Batch {
+                    self.level.record(Command::Batch {
                         cells: vec![(gx, gy, lyr, Some(tile), Some(new_tile.clone()))],
                     });
-                    self.grid.place(gx, gy, lyr, new_tile);
-                    self.unsaved = true;
+                    self.level.grid.place(gx, gy, lyr, new_tile);
                 }
             }
         }
         if input.just_pressed(Key::Apostrophe) {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
                 let lyr = self.active_layer;
-                if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
+                if let Some(tile) = self.level.grid.get(gx, gy, lyr).cloned() {
                     let mut new_tile = tile.clone();
                     new_tile.trigger = !new_tile.trigger;
-                    self.undo.push(Command::Batch {
+                    self.level.record(Command::Batch {
                         cells: vec![(gx, gy, lyr, Some(tile), Some(new_tile.clone()))],
                     });
-                    self.grid.place(gx, gy, lyr, new_tile);
-                    self.unsaved = true;
+                    self.level.grid.place(gx, gy, lyr, new_tile);
                 }
             }
         }

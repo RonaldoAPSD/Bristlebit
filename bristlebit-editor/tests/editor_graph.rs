@@ -224,3 +224,27 @@ fn drawing_a_wire_again_removes_it_and_a_wrong_one_is_refused() {
     assert_eq!(g.graph().edges.len(), 0, "an event cannot be a message");
     assert_eq!(g.h.state.undo_len(), undo, "and nothing changed, so there is nothing to undo");
 }
+
+/// R201: a click on a node was a change to the level, although nothing moved:
+/// one more step to undo, and a level that asked to be saved.
+#[test]
+fn r201_clicking_a_node_without_moving_it_changes_nothing() {
+    let mut g = GraphEditor::open("r201");
+    let node = g.add("On Start", 20, 10);
+    let steps = g.h.state.undo_len();
+    let n = g.graph().get(node).unwrap();
+    let (col, row) = (n.x + VIEW.0 + 3, n.y + VIEW.1);
+    let at = |col: i32, row: i32| (col as f32 * 8.0 + 4.0, row as f32 * 16.0 + 8.0);
+    g.click_cell(col, row);
+    assert_eq!(g.h.state.undo_len(), steps);
+
+    // Still held when the window closes: the drag counts as finished.
+    let (from, to) = (at(col, row), at(col + 5, row + 2));
+    g.h.press_left_at(from.0, from.1);
+    g.h.move_held(to.0, to.1);
+    let _ = bristlebit::engine::GameState::close_requested(&mut g.h.state);
+    assert_eq!(g.h.state.undo_len(), steps + 1, "it is a change before the question is answered");
+    g.h.key(Key::Escape);
+    g.h.release_left();
+    assert_eq!(g.h.state.undo_len(), steps + 1, "one drag, one step");
+}

@@ -40,7 +40,7 @@ fn existing_project(dir: &Path, level: &str) -> String {
     let mut project = ProjectData::new("Old Game", GameplayLoop::TurnBased);
     project.world_cell = (16, 16);
     project.save(&dir.to_string_lossy()).unwrap();
-    EditorState::new("").grid.to_level_data().save(&path.to_string_lossy()).unwrap();
+    EditorState::new("").grid().to_level_data().save(&path.to_string_lossy()).unwrap();
     std::fs::read_to_string(dir.join("project.ron")).unwrap()
 }
 
@@ -90,7 +90,11 @@ fn r153_opening_a_project_with_levels_in_a_subfolder_keeps_its_project_file() {
     let editor = EditorState::new_from_result(r).expect("the editor opens it");
     let after = std::fs::read_to_string(dir.join("project.ron")).unwrap();
     assert_eq!(after, before, "project.ron was reset");
-    assert!(editor.save_path.ends_with("town.level"), "opened {}", editor.save_path);
+    assert!(
+        editor.level.disk.path().ends_with("town.level"),
+        "opened {}",
+        editor.level.disk.path()
+    );
 }
 
 #[test]

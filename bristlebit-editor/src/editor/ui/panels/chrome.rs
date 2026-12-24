@@ -1,6 +1,6 @@
 // editor/ui/panels/chrome.rs — Drawing functions for small, always-present
 // chrome widgets (title bar, status bar, dock tabs, text-input prompt,
-// confirm modal, right-click context menu).
+// right-click context menu).
 //
 // Split out of the single `ui/panels.rs` in Phase 7 Part 1f
 // (docs/bristlebit-phase7-plan.md) purely to stay under CLAUDE.md's 600-line
@@ -18,7 +18,7 @@
 use super::super::frame::{UiFrame, WidgetId};
 use super::super::metrics::ChromeMetrics;
 use super::super::types::*;
-use super::super::widgets::{draw_button_px, draw_row_px, draw_text_row};
+use super::super::widgets::{draw_row_px, draw_text_row};
 use crate::editor::palette::TilePalette;
 use bristlebit::renderer::{color::Color, Font, Texture, UiPainter, CELL_H, CELL_W};
 use bristlebit::theme::{PaletteRole, SliceRole, Theme};
@@ -29,7 +29,7 @@ use bristlebit_sim::math::{Rect, Vec2};
 /// pixel `rect`, falling back to a flat `PanelBg` fill when the theme
 /// doesn't define that role (7D-1's own "no fabricated geometry"
 /// contract) — shared by every BOX-shaped modal below
-/// (`draw_text_input`/`draw_confirm_modal`/`draw_context_menu`) so none
+/// (`draw_text_input`/`draw_context_menu`) so none
 /// of them has a fallback of its own. `pub(super)` (rather than private) so
 /// `modals.rs` — a sibling under `panels/`, theming its own box-shaped
 /// overlays — can reuse it instead of a third copy. Takes a pixel `Rect`
@@ -69,7 +69,7 @@ pub(super) fn draw_themed_title_strip(
 /// tall, and this theme's own 6px border (`themes/bristle-clean/chrome.png`)
 /// would consume most of that height as border with almost no visible
 /// center, looking disproportionate. 9-slice is reserved for genuinely
-/// box-shaped chrome below (`draw_text_input`/`draw_confirm_modal`/
+/// box-shaped chrome below (`draw_text_input`/
 /// `draw_context_menu`), where a border reads as a border rather than
 /// swallowing the whole element.
 pub fn draw_title_bar(
@@ -306,97 +306,6 @@ pub fn draw_text_input(
     let hint_x = mx + ((mw - hint_w) / 2.0).max(0.0);
     let hint_rect = Rect::new(hint_x, my + mh - 3.0 * row_h, hint_w, row_h);
     draw_text_row(painter, font, hint, hint_rect, text_px, dim, panel_bg);
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn draw_confirm_modal(
-    painter: &mut UiPainter,
-    font: &mut dyn Font,
-    theme: &Theme,
-    chrome_tex: &Texture,
-    title: &str,
-    message: &str,
-    screen_w: f32,
-    screen_h: f32,
-    frame: &mut UiFrame,
-) {
-    let row_h = theme.metrics.row_h;
-    let text_px = theme.font_sizes.body;
-    let mw = 40.0 * CELL_W as f32;
-    let mh = 8.0 * row_h;
-    let mx = ((screen_w - mw) / 2.0).max(0.0);
-    let my = ((screen_h - mh) / 2.0).max(0.0);
-    let panel_bg = theme.role_color(PaletteRole::PanelBg);
-
-    draw_themed_frame(painter, theme, chrome_tex, Rect::new(mx, my, mw, mh));
-    draw_themed_title_strip(painter, theme, chrome_tex, mx, my, mw);
-    // `panel_bg` behind the title text itself, sized to its own measured
-    // width — see `draw_text_input`'s own comment on this same pattern.
-    let title_text = format!(" {} ", title.to_uppercase());
-    let title_w = painter.measure(font, &title_text, text_px);
-    draw_text_row(
-        painter,
-        font,
-        &title_text,
-        Rect::new(mx, my, title_w, row_h),
-        text_px,
-        theme.role_color(PaletteRole::TitleText),
-        panel_bg,
-    );
-
-    // Message
-    let msg_w = painter.measure(font, message, text_px);
-    let msg_x = mx + ((mw - msg_w) / 2.0).max(0.0);
-    draw_text_row(
-        painter,
-        font,
-        message,
-        Rect::new(msg_x, my + 2.0 * row_h, msg_w, row_h),
-        text_px,
-        theme.role_color(PaletteRole::TextPrimary),
-        panel_bg,
-    );
-
-    // Buttons — 7C-1 (master plan §5.3): `draw_button_px` registers each
-    // rect at the exact point it's drawn, replacing `input/modal.rs`'s
-    // own independently-recomputed `yes_x`/`no_x`/`btn_y` (E5). No
-    // themed "text-on-accent" role exists (docs/bristlebit-theming.md,
-    // "Known gap"), so YES stays plain black-on-accent.
-    let btn_y = my + 5.0 * row_h;
-    let yes_label = " [ YES ] ";
-    let no_label = " [ NO ]  ";
-    let yes_w = painter.measure(font, yes_label, text_px);
-    let no_w = painter.measure(font, no_label, text_px);
-    // Fixed pixel insets (8/15 "cells" worth of the old 8px grid) — same
-    // literal-pixel-anchor reasoning `draw_status_bar`'s own `col10`/
-    // `col30` comment gives.
-    let yes_x = mx + 8.0 * CELL_W as f32;
-    let no_x = mx + mw - 15.0 * CELL_W as f32;
-    let accent = theme.role_color(PaletteRole::Accent);
-    let dim = theme.role_color(PaletteRole::TextDim);
-
-    draw_button_px(
-        painter,
-        frame,
-        font,
-        WidgetId::ConfirmYes,
-        Rect::new(yes_x, btn_y, yes_w, row_h),
-        text_px,
-        yes_label,
-        Color::Black,
-        accent,
-    );
-    draw_button_px(
-        painter,
-        frame,
-        font,
-        WidgetId::ConfirmNo,
-        Rect::new(no_x, btn_y, no_w, row_h),
-        text_px,
-        no_label,
-        dim,
-        panel_bg,
-    );
 }
 
 pub fn draw_context_menu(

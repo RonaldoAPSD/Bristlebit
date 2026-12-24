@@ -97,12 +97,12 @@ impl EditorState {
     /// A copy of what `target` names.
     pub(in crate::editor) fn inspector_subject(&self, target: InspTarget) -> Option<Subject> {
         Some(match target {
-            InspTarget::Player => Subject::Player(self.grid.player.clone()),
-            InspTarget::Spawn(n) => {
-                Subject::Spawn(self.grid.extra_spawns.get(n).map(|(name, _, _)| name.clone())?)
-            }
+            InspTarget::Player => Subject::Player(self.level.grid.player.clone()),
+            InspTarget::Spawn(n) => Subject::Spawn(
+                self.level.grid.extra_spawns.get(n).map(|(name, _, _)| name.clone())?,
+            ),
             InspTarget::Tile { gx, gy } => {
-                Subject::Tile(self.grid.get(gx, gy, self.active_layer)?.clone())
+                Subject::Tile(self.level.grid.get(gx, gy, self.active_layer)?.clone())
             }
         })
     }
@@ -125,30 +125,31 @@ impl EditorState {
     /// A change that changes nothing records nothing.
     fn edit_tile(&mut self, gx: i32, gy: i32, change: impl FnOnce(&mut TileRecord)) {
         let layer = self.active_layer;
-        let Some(before) = self.grid.get(gx, gy, layer).cloned() else { return };
+        let Some(before) = self.level.grid.get(gx, gy, layer).cloned() else { return };
         let mut after = before.clone();
         change(&mut after);
         if format!("{before:?}") == format!("{after:?}") {
             return;
         }
-        self.undo.push(Command::Batch {
+        self.level.record(Command::Batch {
             cells: vec![(gx, gy, layer, Some(before), Some(after.clone()))],
         });
-        self.grid.place(gx, gy, layer, after);
-        self.unsaved = true;
+        self.level.grid.place(gx, gy, layer, after);
     }
 
     /// One undoable change to the player record.
     fn edit_player(&mut self, change: impl FnOnce(&mut PlayerRecord)) {
-        let before = self.grid.player.clone();
+        let before = self.level.grid.player.clone();
         let mut after = before.clone();
         change(&mut after);
         if format!("{before:?}") == format!("{after:?}") {
             return;
         }
-        self.undo.push(Command::UpdatePlayer { before, after: after.clone() });
-        self.grid.player = after;
-        self.unsaved = true;
+        self.level.record(Command::UpdatePlayer {
+            before: Box::new(before),
+            after: Box::new(after.clone()),
+        });
+        self.level.grid.player = after;
     }
 }
 

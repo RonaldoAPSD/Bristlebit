@@ -1,7 +1,8 @@
 // editor/input/script_editor.rs — Typing logic for the in-engine script editor.
 
+use super::super::documents::ScriptEditGroup;
 use super::super::ui::ToolKind;
-use super::super::{EditorMode, EditorState, ScriptEditGroup};
+use super::super::{EditorMode, EditorState};
 use bristlebit::input::Key;
 
 /// R11 (7A-2, docs/bristlebit-master-plan.md): `script_cursor.0` is a CHARACTER
@@ -21,49 +22,20 @@ fn char_byte_offset(s: &str, char_idx: usize) -> usize {
 /// see `EditorState::script_idle_timer`'s own doc comment.
 pub(in crate::editor) const SCRIPT_IDLE_CHECK_FRAMES: u32 = 30;
 
-/// Oldest checkpoint is dropped once the stack exceeds this (7C-8, master
-/// plan §5.3) — scripts are small text files, so this is a generous cap
-/// against unbounded growth over a very long editing session, not a real
-/// memory concern.
-const SCRIPT_UNDO_LIMIT: usize = 200;
-
 impl EditorState {
-    /// Every script-buffer mutation site below calls this instead of
-    /// setting `script_unsaved` directly (7C-7, master plan §5.3, R18) —
-    /// the one place that also resets the idle timer, so a live syntax
-    /// check fires ~500ms after the LATEST edit, not the first one in a
-    /// typing burst.
+    /// Every change to the text calls this: the check for mistakes waits until
+    /// typing has stopped for about half a second (7C-7, master plan §5.3).
     fn note_script_edit(&mut self) {
-        self.script_unsaved = true;
-        self.script_idle_timer = 0;
-    }
-
-    // ── Undo/redo (7C-8, master plan §5.3) ──────────────────────────────────
-    //
-    // A completely separate stack from `commands::UndoStack` (the level
-    // grid's own undo, 7C-6) — see `EditorState::script_undo`'s own doc
-    // comment for why nothing there is reusable for text.
-
-    /// Always pushes a fresh checkpoint, clears redo, and resets the
-    /// coalescing group to `None` — used by every edit that must never
-    /// coalesce with whatever came before or comes after it (Enter, cut,
-    /// paste, replacing a selection, and undo/redo's own bookkeeping).
-    fn push_undo_checkpoint(&mut self) {
-        self.script_undo.push((self.script_buffer.clone(), self.script_cursor));
-        self.script_redo.clear();
-        if self.script_undo.len() > SCRIPT_UNDO_LIMIT {
-            self.script_undo.remove(0);
-        }
-        self.script_undo_group = ScriptEditGroup::None;
+        self.script.idle_timer = 0;
     }
 
     /// Checkpoints only when the last checkpoint wasn't already `group` —
     /// lets a run of plain typed characters (or a run of Backspace
     /// presses) undo as one step instead of one per character.
     fn checkpoint_script_edit(&mut self, group: ScriptEditGroup) {
-        if self.script_undo_group != group {
-            self.push_undo_checkpoint();
-            self.script_undo_group = group;
+        if self.script.undo_group != group {
+            self.script.checkpoint();
+            self.script.undo_group = group;
         }
     }
 
@@ -73,36 +45,12 @@ impl EditorState {
     /// selection, `group` decides whether this coalesces with the
     /// previous edit. Shared by plain typing and Tab.
     fn begin_replacing_edit(&mut self, group: ScriptEditGroup) {
-        if self.script_selection_anchor.is_some() {
-            self.push_undo_checkpoint();
+        if self.script.selection_anchor.is_some() {
+            self.script.checkpoint();
             self.delete_selection();
-            self.script_undo_group = group;
+            self.script.undo_group = group;
         } else {
             self.checkpoint_script_edit(group);
-        }
-    }
-
-    fn script_undo_action(&mut self) {
-        if let Some((buf, cur)) = self.script_undo.pop() {
-            self.script_redo.push((self.script_buffer.clone(), self.script_cursor));
-            self.script_buffer = buf;
-            self.script_cursor = cur;
-            self.script_selection_anchor = None;
-            self.script_undo_group = ScriptEditGroup::None;
-            self.note_script_edit();
-            self.check_script_syntax();
-        }
-    }
-
-    fn script_redo_action(&mut self) {
-        if let Some((buf, cur)) = self.script_redo.pop() {
-            self.script_undo.push((self.script_buffer.clone(), self.script_cursor));
-            self.script_buffer = buf;
-            self.script_cursor = cur;
-            self.script_selection_anchor = None;
-            self.script_undo_group = ScriptEditGroup::None;
-            self.note_script_edit();
-            self.check_script_syntax();
         }
     }
 
@@ -117,11 +65,11 @@ impl EditorState {
     /// and a deliberate scope cut for this step.
     fn update_selection_anchor(&mut self, shift: bool) {
         if shift {
-            if self.script_selection_anchor.is_none() {
-                self.script_selection_anchor = Some(self.script_cursor);
+            if self.script.selection_anchor.is_none() {
+                self.script.selection_anchor = Some(self.script.cursor);
             }
         } else {
-            self.script_selection_anchor = None;
+            self.script.selection_anchor = None;
         }
     }
 
@@ -137,19 +85,19 @@ impl EditorState {
         };
         let ((sc, sl), (ec, el)) = (start, end);
         if sl == el {
-            let byte_s = char_byte_offset(&self.script_buffer[sl], sc);
-            let byte_e = char_byte_offset(&self.script_buffer[sl], ec);
-            self.script_buffer[sl].replace_range(byte_s..byte_e, "");
+            let byte_s = char_byte_offset(&self.script.buffer[sl], sc);
+            let byte_e = char_byte_offset(&self.script.buffer[sl], ec);
+            self.script.buffer[sl].replace_range(byte_s..byte_e, "");
         } else {
-            let byte_s = char_byte_offset(&self.script_buffer[sl], sc);
-            let byte_e = char_byte_offset(&self.script_buffer[el], ec);
-            let tail = self.script_buffer[el][byte_e..].to_string();
-            self.script_buffer[sl].truncate(byte_s);
-            self.script_buffer[sl].push_str(&tail);
-            self.script_buffer.drain(sl + 1..=el);
+            let byte_s = char_byte_offset(&self.script.buffer[sl], sc);
+            let byte_e = char_byte_offset(&self.script.buffer[el], ec);
+            let tail = self.script.buffer[el][byte_e..].to_string();
+            self.script.buffer[sl].truncate(byte_s);
+            self.script.buffer[sl].push_str(&tail);
+            self.script.buffer.drain(sl + 1..=el);
         }
-        self.script_cursor = (sc, sl);
-        self.script_selection_anchor = None;
+        self.script.cursor = (sc, sl);
+        self.script.selection_anchor = None;
         true
     }
 
@@ -159,20 +107,20 @@ impl EditorState {
         let (start, end) = self.script_selection()?;
         let ((sc, sl), (ec, el)) = (start, end);
         if sl == el {
-            let line = &self.script_buffer[sl];
+            let line = &self.script.buffer[sl];
             let bs = char_byte_offset(line, sc);
             let be = char_byte_offset(line, ec);
             Some(line[bs..be].to_string())
         } else {
             let mut result = String::new();
-            let first = &self.script_buffer[sl];
+            let first = &self.script.buffer[sl];
             result.push_str(&first[char_byte_offset(first, sc)..]);
-            for line in &self.script_buffer[sl + 1..el] {
+            for line in &self.script.buffer[sl + 1..el] {
                 result.push('\n');
                 result.push_str(line);
             }
             result.push('\n');
-            let last = &self.script_buffer[el];
+            let last = &self.script.buffer[el];
             result.push_str(&last[..char_byte_offset(last, ec)]);
             Some(result)
         }
@@ -204,21 +152,21 @@ impl EditorState {
     fn insert_text_at_cursor(&mut self, text: &str) {
         self.delete_selection();
         let lines: Vec<&str> = text.split('\n').collect();
-        let (row, col) = (self.script_cursor.1, self.script_cursor.0);
-        let byte_col = char_byte_offset(&self.script_buffer[row], col);
-        let tail = self.script_buffer[row][byte_col..].to_string();
-        self.script_buffer[row].truncate(byte_col);
-        self.script_buffer[row].push_str(lines[0]);
+        let (row, col) = (self.script.cursor.1, self.script.cursor.0);
+        let byte_col = char_byte_offset(&self.script.buffer[row], col);
+        let tail = self.script.buffer[row][byte_col..].to_string();
+        self.script.buffer[row].truncate(byte_col);
+        self.script.buffer[row].push_str(lines[0]);
         if lines.len() == 1 {
-            self.script_cursor.0 = col + lines[0].chars().count();
-            self.script_buffer[row].push_str(&tail);
+            self.script.cursor.0 = col + lines[0].chars().count();
+            self.script.buffer[row].push_str(&tail);
         } else {
             for (i, l) in lines[1..].iter().enumerate() {
-                self.script_buffer.insert(row + 1 + i, l.to_string());
+                self.script.buffer.insert(row + 1 + i, l.to_string());
             }
             let last_idx = row + lines.len() - 1;
-            self.script_cursor = (lines[lines.len() - 1].chars().count(), last_idx);
-            self.script_buffer[last_idx].push_str(&tail);
+            self.script.cursor = (lines[lines.len() - 1].chars().count(), last_idx);
+            self.script.buffer[last_idx].push_str(&tail);
         }
         self.note_script_edit();
     }
@@ -232,27 +180,27 @@ impl EditorState {
     /// existing "good enough, not a real parser" syntax highlighting.
     fn script_find_search(&mut self, start: (usize, usize)) {
         if self.script_find_query.is_empty() {
-            self.script_selection_anchor = None;
+            self.script.selection_anchor = None;
             return;
         }
         let query = self.script_find_query.to_lowercase();
-        let line_count = self.script_buffer.len();
+        let line_count = self.script.buffer.len();
         let (start_char, start_line) = start;
         for offset in 0..line_count {
             let line_idx = (start_line + offset) % line_count;
-            let line = &self.script_buffer[line_idx];
+            let line = &self.script.buffer[line_idx];
             let haystack = line.to_lowercase();
             let search_from_char = if offset == 0 { start_char } else { 0 };
             let byte_from = char_byte_offset(line, search_from_char);
             if let Some(byte_pos) = haystack.get(byte_from..).and_then(|s| s.find(&query)) {
                 let char_start = line[..byte_from + byte_pos].chars().count();
                 let char_end = char_start + query.chars().count();
-                self.script_selection_anchor = Some((char_start, line_idx));
-                self.script_cursor = (char_end, line_idx);
+                self.script.selection_anchor = Some((char_start, line_idx));
+                self.script.cursor = (char_end, line_idx);
                 return;
             }
         }
-        self.script_selection_anchor = None;
+        self.script.selection_anchor = None;
     }
 
     fn handle_script_find_input(&mut self, input: &mut bristlebit::input::InputManager) {
@@ -264,7 +212,7 @@ impl EditorState {
             // Advance from the end of the current match (or wherever the
             // cursor is, if nothing matched yet) — searching forward
             // through the buffer on each press.
-            let from = self.script_cursor;
+            let from = self.script.cursor;
             self.script_find_search(from);
             return;
         }
@@ -292,7 +240,7 @@ impl EditorState {
         input: &mut bristlebit::input::InputManager,
         mouse: &bristlebit::mouse::MouseState,
     ) {
-        if self.script_path.is_none() {
+        if self.script.is_empty() {
             return;
         }
 
@@ -311,8 +259,8 @@ impl EditorState {
         // `==`, not `>=`: fires exactly once per idle stretch, not every
         // frame after the threshold, without needing a separate "already
         // checked this stretch" flag.
-        self.script_idle_timer = self.script_idle_timer.saturating_add(1);
-        if self.script_idle_timer == SCRIPT_IDLE_CHECK_FRAMES {
+        self.script.idle_timer = self.script.idle_timer.saturating_add(1);
+        if self.script.idle_timer == SCRIPT_IDLE_CHECK_FRAMES {
             self.check_script_syntax();
         }
 
@@ -329,7 +277,7 @@ impl EditorState {
             &self.theme,
             self.code_font.as_mut(),
             content,
-            self.script_buffer.len(),
+            self.script.buffer.len(),
             has_error,
             false,
         );
@@ -342,9 +290,9 @@ impl EditorState {
             // 1. Mouse Wheel Scroll — a 2-row step.
             if mouse.wheel_y != 0.0 {
                 let delta = if mouse.wheel_y > 0.0 { -2i32 } else { 2i32 };
-                let max_scroll = self.script_buffer.len().saturating_sub(layout.visible_rows);
-                self.script_scroll =
-                    (self.script_scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
+                let max_scroll = self.script.buffer.len().saturating_sub(layout.visible_rows);
+                self.script.scroll =
+                    (self.script.scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
                 return;
             }
 
@@ -358,19 +306,19 @@ impl EditorState {
                 // `layout` was built from a points-space content rect.
                 let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
                 if let Some((col, row)) =
-                    layout.hit(px, py, self.script_scroll, self.script_hscroll, &self.script_buffer)
+                    layout.hit(px, py, self.script.scroll, self.script.hscroll, &self.script.buffer)
                 {
                     // 7C-8 (master plan §5.3): Shift+click extends a
                     // selection instead of just moving the cursor — same
                     // anchor mechanism as Shift+arrows.
                     self.update_selection_anchor(shift);
-                    self.script_cursor = (col, row);
+                    self.script.cursor = (col, row);
                     return;
                 }
             }
         }
 
-        let old_cursor = self.script_cursor;
+        let old_cursor = self.script.cursor;
 
         // ── Navigation ────────────────────────────────────────────────────────
         if input.just_pressed(Key::Escape) {
@@ -380,28 +328,28 @@ impl EditorState {
 
         // ── Shortcuts that don't touch the buffer's own text ────────────────────
         if ctrl && input.just_pressed(Key::S) {
-            self.save_script();
+            self.save_docs(vec![self.working_on()], None);
             return;
         }
         if ctrl && input.just_pressed(Key::A) {
             // Select all (7C-8, master plan §5.3).
-            self.script_selection_anchor = Some((0, 0));
-            let last = self.script_buffer.len() - 1;
-            self.script_cursor = (self.script_buffer[last].chars().count(), last);
+            self.script.selection_anchor = Some((0, 0));
+            let last = self.script.buffer.len() - 1;
+            self.script.cursor = (self.script.buffer[last].chars().count(), last);
             return;
         }
         if ctrl && input.just_pressed(Key::F) {
             self.script_find_active = true;
             self.script_find_query.clear();
-            self.script_find_origin = self.script_cursor;
+            self.script_find_origin = self.script.cursor;
             return;
         }
         if ctrl && input.just_pressed(Key::Z) {
-            self.script_undo_action();
+            self.undo();
             return;
         }
         if ctrl && input.just_pressed(Key::Y) {
-            self.script_redo_action();
+            self.redo();
             return;
         }
         if ctrl && input.just_pressed(Key::C) {
@@ -415,7 +363,7 @@ impl EditorState {
             if let Some(text) = self.selected_text() {
                 Self::sync_os_clipboard_copy(&text);
                 self.script_clipboard = text;
-                self.push_undo_checkpoint();
+                self.script.checkpoint();
                 self.delete_selection();
                 self.note_script_edit();
                 self.check_script_syntax();
@@ -425,7 +373,7 @@ impl EditorState {
         if ctrl && input.just_pressed(Key::V) {
             if !self.script_clipboard.is_empty() {
                 let text = self.script_clipboard.clone();
-                self.push_undo_checkpoint();
+                self.script.checkpoint();
                 self.insert_text_at_cursor(&text);
                 self.check_script_syntax();
             }
@@ -441,46 +389,46 @@ impl EditorState {
         // `InputManager::handle_repeat`, engine.rs) now supplies that
         // per-frame "still repeating" signal alongside the original
         // per-press one.
-        if (input.just_pressed(Key::Up) || input.is_repeating(Key::Up)) && self.script_cursor.1 > 0
+        if (input.just_pressed(Key::Up) || input.is_repeating(Key::Up)) && self.script.cursor.1 > 0
         {
             self.update_selection_anchor(shift);
-            self.script_cursor.1 -= 1;
-            self.script_cursor.0 =
-                self.script_cursor.0.min(self.script_buffer[self.script_cursor.1].chars().count());
+            self.script.cursor.1 -= 1;
+            self.script.cursor.0 =
+                self.script.cursor.0.min(self.script.buffer[self.script.cursor.1].chars().count());
         }
         if (input.just_pressed(Key::Down) || input.is_repeating(Key::Down))
-            && self.script_cursor.1 + 1 < self.script_buffer.len()
+            && self.script.cursor.1 + 1 < self.script.buffer.len()
         {
             self.update_selection_anchor(shift);
-            self.script_cursor.1 += 1;
-            self.script_cursor.0 =
-                self.script_cursor.0.min(self.script_buffer[self.script_cursor.1].chars().count());
+            self.script.cursor.1 += 1;
+            self.script.cursor.0 =
+                self.script.cursor.0.min(self.script.buffer[self.script.cursor.1].chars().count());
         }
         if input.just_pressed(Key::Left) || input.is_repeating(Key::Left) {
             self.update_selection_anchor(shift);
-            if self.script_cursor.0 > 0 {
-                self.script_cursor.0 -= 1;
-            } else if self.script_cursor.1 > 0 {
-                self.script_cursor.1 -= 1;
-                self.script_cursor.0 = self.script_buffer[self.script_cursor.1].chars().count();
+            if self.script.cursor.0 > 0 {
+                self.script.cursor.0 -= 1;
+            } else if self.script.cursor.1 > 0 {
+                self.script.cursor.1 -= 1;
+                self.script.cursor.0 = self.script.buffer[self.script.cursor.1].chars().count();
             }
         }
         if input.just_pressed(Key::Right) || input.is_repeating(Key::Right) {
             self.update_selection_anchor(shift);
-            if self.script_cursor.0 < self.script_buffer[self.script_cursor.1].chars().count() {
-                self.script_cursor.0 += 1;
-            } else if self.script_cursor.1 + 1 < self.script_buffer.len() {
-                self.script_cursor.1 += 1;
-                self.script_cursor.0 = 0;
+            if self.script.cursor.0 < self.script.buffer[self.script.cursor.1].chars().count() {
+                self.script.cursor.0 += 1;
+            } else if self.script.cursor.1 + 1 < self.script.buffer.len() {
+                self.script.cursor.1 += 1;
+                self.script.cursor.0 = 0;
             }
         }
         if input.just_pressed(Key::Home) {
             self.update_selection_anchor(shift);
-            self.script_cursor.0 = 0;
+            self.script.cursor.0 = 0;
         }
         if input.just_pressed(Key::End) {
             self.update_selection_anchor(shift);
-            self.script_cursor.0 = self.script_buffer[self.script_cursor.1].chars().count();
+            self.script.cursor.0 = self.script.buffer[self.script.cursor.1].chars().count();
         }
 
         // ── Typing ────────────────────────────────────────────────────────────
@@ -499,60 +447,60 @@ impl EditorState {
             // selection instead of being inserted alongside it.
             self.begin_replacing_edit(ScriptEditGroup::Insert);
             for ch in typed.chars() {
-                let row = self.script_cursor.1;
-                let col = self.script_cursor.0;
-                let byte_col = char_byte_offset(&self.script_buffer[row], col);
-                self.script_buffer[row].insert(byte_col, ch);
-                self.script_cursor.0 += 1;
+                let row = self.script.cursor.1;
+                let col = self.script.cursor.0;
+                let byte_col = char_byte_offset(&self.script.buffer[row], col);
+                self.script.buffer[row].insert(byte_col, ch);
+                self.script.cursor.0 += 1;
             }
             self.note_script_edit();
         }
 
         if input.just_pressed(Key::Tab) || input.is_repeating(Key::Tab) {
             self.begin_replacing_edit(ScriptEditGroup::Insert);
-            let row = self.script_cursor.1;
-            let col = self.script_cursor.0;
-            let byte_col = char_byte_offset(&self.script_buffer[row], col);
-            self.script_buffer[row].insert_str(byte_col, "  ");
-            self.script_cursor.0 += 2;
+            let row = self.script.cursor.1;
+            let col = self.script.cursor.0;
+            let byte_col = char_byte_offset(&self.script.buffer[row], col);
+            self.script.buffer[row].insert_str(byte_col, "  ");
+            self.script.cursor.0 += 2;
             self.note_script_edit();
         }
 
         if input.just_pressed(Key::Enter) || input.is_repeating(Key::Enter) {
             // Enter never coalesces with anything before or after it.
-            self.push_undo_checkpoint();
+            self.script.checkpoint();
             self.delete_selection();
-            let row = self.script_cursor.1;
-            let col = self.script_cursor.0;
-            let byte_col = char_byte_offset(&self.script_buffer[row], col);
-            let current_line = self.script_buffer[row].clone();
+            let row = self.script.cursor.1;
+            let col = self.script.cursor.0;
+            let byte_col = char_byte_offset(&self.script.buffer[row], col);
+            let current_line = self.script.buffer[row].clone();
             let (left, right) = current_line.split_at(byte_col);
-            self.script_buffer[row] = left.to_string();
-            self.script_buffer.insert(row + 1, right.to_string());
-            self.script_cursor.1 += 1;
-            self.script_cursor.0 = 0;
+            self.script.buffer[row] = left.to_string();
+            self.script.buffer.insert(row + 1, right.to_string());
+            self.script.cursor.1 += 1;
+            self.script.cursor.0 = 0;
             self.note_script_edit();
         }
 
         if input.just_pressed(Key::Backspace) || input.is_repeating(Key::Backspace) {
-            if self.script_selection_anchor.is_some() {
-                self.push_undo_checkpoint();
+            if self.script.selection_anchor.is_some() {
+                self.script.checkpoint();
                 self.delete_selection();
                 self.note_script_edit();
             } else {
                 self.checkpoint_script_edit(ScriptEditGroup::Delete);
-                let row = self.script_cursor.1;
-                let col = self.script_cursor.0;
+                let row = self.script.cursor.1;
+                let col = self.script.cursor.0;
                 if col > 0 {
-                    let byte_col = char_byte_offset(&self.script_buffer[row], col - 1);
-                    self.script_buffer[row].remove(byte_col);
-                    self.script_cursor.0 -= 1;
+                    let byte_col = char_byte_offset(&self.script.buffer[row], col - 1);
+                    self.script.buffer[row].remove(byte_col);
+                    self.script.cursor.0 -= 1;
                     self.note_script_edit();
                 } else if row > 0 {
-                    let current_line = self.script_buffer.remove(row);
-                    self.script_cursor.1 -= 1;
-                    self.script_cursor.0 = self.script_buffer[self.script_cursor.1].chars().count();
-                    self.script_buffer[self.script_cursor.1].push_str(&current_line);
+                    let current_line = self.script.buffer.remove(row);
+                    self.script.cursor.1 -= 1;
+                    self.script.cursor.0 = self.script.buffer[self.script.cursor.1].chars().count();
+                    self.script.buffer[row - 1].push_str(&current_line);
                     self.note_script_edit();
                 }
             }
@@ -564,22 +512,22 @@ impl EditorState {
         // out to change; a one-line fix, fixed alongside rather than
         // logged and deferred.
         if input.just_pressed(Key::Delete) || input.is_repeating(Key::Delete) {
-            if self.script_selection_anchor.is_some() {
-                self.push_undo_checkpoint();
+            if self.script.selection_anchor.is_some() {
+                self.script.checkpoint();
                 self.delete_selection();
                 self.note_script_edit();
             } else {
                 self.checkpoint_script_edit(ScriptEditGroup::Delete);
-                let row = self.script_cursor.1;
-                let col = self.script_cursor.0;
-                let char_count = self.script_buffer[row].chars().count();
+                let row = self.script.cursor.1;
+                let col = self.script.cursor.0;
+                let char_count = self.script.buffer[row].chars().count();
                 if col < char_count {
-                    let byte_col = char_byte_offset(&self.script_buffer[row], col);
-                    self.script_buffer[row].remove(byte_col);
+                    let byte_col = char_byte_offset(&self.script.buffer[row], col);
+                    self.script.buffer[row].remove(byte_col);
                     self.note_script_edit();
-                } else if row + 1 < self.script_buffer.len() {
-                    let next_line = self.script_buffer.remove(row + 1);
-                    self.script_buffer[row].push_str(&next_line);
+                } else if row + 1 < self.script.buffer.len() {
+                    let next_line = self.script.buffer.remove(row + 1);
+                    self.script.buffer[row].push_str(&next_line);
                     self.note_script_edit();
                 }
             }
@@ -591,18 +539,18 @@ impl EditorState {
         // baked directly into `visible_w`'s own formula, independent of
         // the real (line-count-dependent) gutter width `draw_script_editor`
         // actually draws.
-        if self.script_cursor != old_cursor {
-            if self.script_cursor.1 < self.script_scroll {
-                self.script_scroll = self.script_cursor.1;
-            } else if self.script_cursor.1 >= self.script_scroll + layout.visible_rows {
-                self.script_scroll = self.script_cursor.1 - layout.visible_rows + 1;
+        if self.script.cursor != old_cursor {
+            if self.script.cursor.1 < self.script.scroll {
+                self.script.scroll = self.script.cursor.1;
+            } else if self.script.cursor.1 >= self.script.scroll + layout.visible_rows {
+                self.script.scroll = self.script.cursor.1 - layout.visible_rows + 1;
             }
             // 7C-8 (master plan §5.3): horizontal twin of the above.
             let visible_cols = layout.visible_cols();
-            if self.script_cursor.0 < self.script_hscroll {
-                self.script_hscroll = self.script_cursor.0;
-            } else if self.script_cursor.0 >= self.script_hscroll + visible_cols {
-                self.script_hscroll = self.script_cursor.0 - visible_cols + 1;
+            if self.script.cursor.0 < self.script.hscroll {
+                self.script.hscroll = self.script.cursor.0;
+            } else if self.script.cursor.0 >= self.script.hscroll + visible_cols {
+                self.script.hscroll = self.script.cursor.0 - visible_cols + 1;
             }
         }
     }

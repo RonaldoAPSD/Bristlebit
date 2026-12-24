@@ -34,7 +34,7 @@ fn saved(dir: &std::path::Path) -> ProjectData {
 }
 
 #[test]
-fn project_settings_are_edited_and_saved_from_the_file_menu() {
+fn project_settings_are_edited_undone_and_saved() {
     let (mut h, dir) = project("settings96");
     open_menu(&mut h, MenuKind::File);
     click_menu_item(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::ProjectSettings));
@@ -46,7 +46,7 @@ fn project_settings_are_edited_and_saved_from_the_file_menu() {
     };
     let r = row(&h, ProjectField::GameplayLoop);
     h.click(r.x + 2.0, r.y + 2.0);
-    assert_eq!(saved(&dir).gameplay_loop, GameplayLoop::TurnBased, "a choice row cycles and saves");
+    assert_eq!(saved(&dir).gameplay_loop, GameplayLoop::RealTime, "not saved until asked");
 
     h.frame();
     let r = row(&h, ProjectField::WorldCell);
@@ -61,6 +61,21 @@ fn project_settings_are_edited_and_saved_from_the_file_menu() {
         matches!(h.state.mode(), EditorMode::ProjectSettings),
         "a prompt returns to the dialog"
     );
+    assert_eq!(h.state.undo_len(), 2, "each change is a step");
+
+    let ctrl = |h: &mut EditorHarness, key: Key| {
+        h.press_key(Key::LeftCtrl);
+        h.key(key);
+        h.release_key(Key::LeftCtrl);
+    };
+    ctrl(&mut h, Key::Z);
+    ctrl(&mut h, Key::S);
+    assert_eq!(saved(&dir).world_cell, (8, 16), "the last change was undone");
+    assert_eq!(saved(&dir).gameplay_loop, GameplayLoop::TurnBased, "the one before was not");
+    ctrl(&mut h, Key::Y);
+    h.frame();
+    let save = h.state.ui_frame().rect_of(WidgetId::ProjectSettingsSave).expect("drawn");
+    h.click(save.x + 2.0, save.y + 2.0);
     assert_eq!(saved(&dir).world_cell, (16, 16));
 
     h.key(Key::Escape);

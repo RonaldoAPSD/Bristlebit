@@ -63,7 +63,7 @@ impl EditorState {
     }
 
     pub fn grid(&self) -> &LevelGrid {
-        &self.grid
+        &self.level.grid
     }
 
     /// `true` when global shortcuts apply — `false` while the script
@@ -76,16 +76,16 @@ impl EditorState {
     }
 
     pub fn script_buffer(&self) -> &[String] {
-        &self.script_buffer
+        &self.script.buffer
     }
 
     /// `(char_idx, line_idx)` — see `ui::ScriptPos`'s own doc comment.
     pub fn script_cursor(&self) -> (usize, usize) {
-        self.script_cursor
+        self.script.cursor
     }
 
     pub fn script_scroll(&self) -> usize {
-        self.script_scroll
+        self.script.scroll
     }
 
     pub fn file_browser_files(&self) -> &[String] {
@@ -152,37 +152,50 @@ impl EditorState {
     }
 
     pub fn unsaved(&self) -> bool {
-        self.unsaved
+        self.level.is_unsaved()
+    }
+
+    /// Everything open that has changes, as the save question would list it.
+    pub fn unsaved_labels(&self) -> Vec<String> {
+        self.unsaved_docs().into_iter().map(|id| self.doc_label(id)).collect()
+    }
+
+    /// The names in the Files panel that have the `*` of an unsaved file.
+    pub fn starred_files(&self) -> Vec<String> {
+        let rows = self.file_browser_files.iter().zip(&self.file_browser_keys);
+        let starred = rows.filter(|(_, key)| self.is_file_unsaved(key));
+        starred.filter_map(|(row, _)| Some(row.get(3..)?.trim().to_string())).collect()
     }
 
     pub fn script_unsaved(&self) -> bool {
-        self.script_unsaved
+        self.script.is_unsaved()
     }
 
     /// The current script buffer's first live-compile error, if any (7C-7,
     /// master plan §5.3, R18).
     pub fn script_error(&self) -> Option<(usize, &str)> {
-        self.script_error.as_ref().map(|(line, msg)| (*line, msg.as_str()))
+        self.script.error.as_ref().map(|(line, msg)| (*line, msg.as_str()))
     }
 
     pub fn console_log(&self) -> &[LogEntry] {
         &self.console_log
     }
 
+    /// How many steps Undo would go through, as the title bar shows it.
     pub fn undo_len(&self) -> usize {
-        self.undo.len()
+        self.steps_shown().0
     }
 
     pub fn redo_len(&self) -> usize {
-        self.undo.redo_len()
+        self.steps_shown().1
     }
 
     /// The script buffer's own selection, normalized `(start, end)` with
     /// `start <= end` in reading order — `None` when nothing is selected
     /// (7C-8, master plan §5.3).
     pub fn script_selection(&self) -> Option<((usize, usize), (usize, usize))> {
-        let anchor = self.script_selection_anchor?;
-        let cursor = self.script_cursor;
+        let anchor = self.script.selection_anchor?;
+        let cursor = self.script.cursor;
         // Compare `(line, char)`, not `(char, line)` — line order first
         // matches reading order; `script_cursor`/`script_selection_anchor`
         // are stored `(char, line)` for consistency with `script_cursor`
@@ -199,15 +212,15 @@ impl EditorState {
     }
 
     pub fn script_hscroll(&self) -> usize {
-        self.script_hscroll
+        self.script.hscroll
     }
 
     pub fn script_undo_len(&self) -> usize {
-        self.script_undo.len()
+        self.script.history.steps().0
     }
 
     pub fn script_redo_len(&self) -> usize {
-        self.script_redo.len()
+        self.script.history.steps().1
     }
 
     pub fn script_find_active(&self) -> bool {
@@ -222,10 +235,10 @@ impl EditorState {
     /// frames are drawn (`GameState::is_still`).
     pub fn is_moving(&self) -> bool {
         let script_check_due = matches!(self.mode, EditorMode::Script)
-            && self.script_idle_timer <= super::input::script_editor::SCRIPT_IDLE_CHECK_FRAMES;
+            && self.script.idle_timer <= super::input::script_editor::SCRIPT_IDLE_CHECK_FRAMES;
         self.save_message.is_some()
-            || self.scroll != self.target_scroll
-            || self.clip_editor.is_some()
+            || self.level.scroll != self.level.target_scroll
+            || matches!(self.mode, EditorMode::ClipEditor)
             || self.asset_drag.is_some()
             || self.kit.wakes_in().is_some()
             || script_check_due

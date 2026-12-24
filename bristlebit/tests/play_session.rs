@@ -12,6 +12,7 @@ use std::sync::Once;
 use std::time::{Duration, SystemTime};
 
 use bristlebit::audio::AudioEngine;
+use bristlebit::level_source::UnsavedFiles;
 use bristlebit::prelude::*;
 use bristlebit::project::PlaySettings;
 use bristlebit::sim::{run_frame, Devices, StepClock};
@@ -67,7 +68,10 @@ struct Player {
 
 impl Player {
     fn start(level: LevelData, launch: Launch) -> Self {
-        let mut session = PlaySession::new(level, PlaySettings::default(), launch);
+        Self::with(PlaySession::new(level, PlaySettings::default(), launch))
+    }
+
+    fn with(mut session: PlaySession) -> Self {
         session.on_start(&mut EventBus::new(), VIEW.0, VIEW.1);
         Player {
             session,
@@ -444,4 +448,47 @@ fn r188_the_log_of_earlier_levels_reaches_the_editor() {
     player.frames(5);
     let log = player.session.take_script_log();
     assert_eq!((count(&log, "hello from a"), count(&log, "hello from b")), (1, 1), "{log:?}");
+}
+
+/// Step 1-15: F5 plays what is in the editor, and none of it is saved. The
+/// front level comes by itself; everything else in `UnsavedFiles`.
+#[test]
+fn a_preview_plays_every_unsaved_file() {
+    let dir = project("unsaved_files");
+    let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+    let first =
+        on_disk(level(&dir, "first", r#"fn on_update(id, ctx) { ctx.set_global("v", "saved"); }"#));
+    let mut second = on_disk(level(
+        &dir,
+        "second",
+        r#"fn on_update(id, ctx) { ctx.set_global("v", "second " + ctx.get_level_width()); }"#,
+    ));
+    let mut unsaved = UnsavedFiles::default();
+    let edited = r#"
+        import "rules.rhai" as rules;
+        fn on_update(id, ctx) {
+            ctx.set_global("v", rules::word());
+            if ctx.get_elapsed() > 1.0 { ctx.load_level("second.level"); }
+        }
+    "#;
+    unsaved.add(&path("first.rhai"), edited.into());
+    // Only in the editor: there is no such file.
+    unsaved.add(&path("rules.rhai"), r#"fn word() { "edited" }"#.into());
+    second.width = 33;
+    unsaved.add(&path("second.level"), second.to_ron().unwrap());
+
+    let mut player =
+        Player::with(PlaySession::preview(first.clone(), PlaySettings::default(), unsaved));
+    // Longer than the script watch waits before it looks at the disk.
+    player.frames(45);
+    assert_eq!(player.global("v"), "edited", "the unsaved script, and the file it imports");
+    player.frames(60);
+    assert_eq!(player.global("v"), "second 33", "the unsaved second level");
+    assert!(!dir.join("rules.rhai").exists());
+    assert_eq!(LevelData::load(&second.path).unwrap().width, 20, "nothing was saved");
+
+    // The same project played as a level file has only what is on the disk.
+    let mut player = Player::start(first, Launch::LevelFile);
+    player.frames(45);
+    assert_eq!(player.global("v"), "saved");
 }

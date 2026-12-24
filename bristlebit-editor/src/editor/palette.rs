@@ -36,7 +36,7 @@ use std::collections::{HashMap, HashSet};
 ///
 /// When the user selects this entry and left-clicks on the canvas, a TileRecord
 /// is created from these fields and placed in the LevelGrid.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TileDefinition {
     /// Short human-readable name shown in the palette panel.
     pub name: String,
@@ -299,21 +299,13 @@ impl TilePalette {
         }
     }
 
-    /// The tiles as text, to tell whether they have changed. Leaves out which
-    /// one is selected and which groups are folded: those are not work.
-    pub fn tiles_text(&self) -> String {
-        ron::to_string(&self.tiles).unwrap_or_default()
-    }
-
-    /// Save the palette to a RON file.
-    pub fn save(&self, path: &str) -> Result<(), String> {
+    /// The palette as the text of its file.
+    pub fn to_ron(&self) -> Result<String, String> {
         let pretty = ron::ser::PrettyConfig::default()
             .depth_limit(2)
             .separate_tuple_members(true)
             .enumerate_arrays(true);
-        let s = ron::ser::to_string_pretty(self, pretty).map_err(|e| e.to_string())?;
-        bristlebit::files::write_file(path, s).map_err(|e| e.to_string())?;
-        Ok(())
+        ron::ser::to_string_pretty(self, pretty).map_err(|e| e.to_string())
     }
 
     /// Load a palette from a RON file.

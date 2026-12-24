@@ -81,6 +81,7 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuEntry> {
             Item { label: "New Scene", shortcut: "    ", action: NewScene },
             Item { label: "Save", shortcut: "S   ", action: Save },
             Item { label: "Save As...", shortcut: "S+S ", action: SaveAs },
+            Item { label: "Save All", shortcut: "    ", action: SaveAll },
             Sep,
             Item { label: "Import Tileset...", shortcut: "    ", action: ImportTileset },
             Item { label: "Animation Clips...", shortcut: "    ", action: OpenClipEditor },

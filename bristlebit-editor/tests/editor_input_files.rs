@@ -101,23 +101,12 @@ fn creating_a_new_level_via_the_level_menu_refreshes_the_file_browser() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
 
-    // `with_state`, not `new()`: `NewLevelName`'s own commit handler
-    // saves the CURRENT level before switching (`text.rs`) — a
-    // default harness's relative "harness.level" save path would
-    // otherwise write a stray file next to the test binary's CWD
-    // instead of into this test's own temp dir.
     let level_path = dir.join("current.level").to_string_lossy().into_owned();
     let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&level_path));
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
 
     open_menu(&mut h, MenuKind::Level);
     click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::NewLevel));
-    // 7C-6 (master plan §5.3): New Level now confirms first.
-    assert!(
-        matches!(h.state.mode(), EditorMode::Modal(_)),
-        "New Level must confirm before opening the name prompt"
-    );
-    h.key(Key::Y);
     assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::NewLevelName)));
 
     h.type_text("Test");
@@ -184,23 +173,4 @@ fn renaming_a_level_also_renames_its_file_on_disk() {
         "the File Browser must not still show the old filename: {:?}",
         h.state.file_browser_files()
     );
-}
-
-/// R107's Enter half (fixed in the Phase 9 gate pass): Enter answers a
-/// confirm modal the way its highlighted `[ YES ]` button promises — it
-/// used to do nothing.
-#[test]
-fn r107_enter_confirms_a_modal() {
-    ensure_workspace_root_cwd();
-    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join("r107");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
-    let level_path = dir.join("current.level").to_string_lossy().into_owned();
-    let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&level_path));
-    h.state.open_project_folder(dir.to_string_lossy().into_owned());
-    open_menu(&mut h, MenuKind::Level);
-    click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::NewLevel));
-    assert!(matches!(h.state.mode(), EditorMode::Modal(_)));
-    h.key(Key::Enter);
-    assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::NewLevelName)));
 }

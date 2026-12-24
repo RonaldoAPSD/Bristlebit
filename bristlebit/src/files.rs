@@ -45,6 +45,19 @@ pub fn read_text(path: impl AsRef<Path>) -> Result<String, String> {
     fs::read_to_string(path).map_err(|e| e.to_string())
 }
 
+/// One spelling for each file, so that `game/a.level`, `./game/a.level` and the
+/// full path count as the same one. A file that does not exist yet has one too.
+pub fn file_key(path: impl AsRef<Path>) -> String {
+    let path = path.as_ref();
+    let through_folder = || {
+        let folder = path.parent().filter(|p| !p.as_os_str().is_empty());
+        let folder = fs::canonicalize(folder.unwrap_or(Path::new("."))).ok()?;
+        Some(folder.join(path.file_name()?))
+    };
+    let full = fs::canonicalize(path).ok().or_else(through_folder);
+    full.unwrap_or_else(|| path.to_path_buf()).to_string_lossy().replace('\\', "/")
+}
+
 /// Writes a whole file so that a crash or a full disk part-way through can
 /// never cost the old one (R140). The new contents go to a temporary file in
 /// the same folder first; only when they are safely on disk does that file
@@ -107,6 +120,19 @@ fn replace(temp: &Path, target: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_has_one_key_however_its_path_is_written() {
+        let dir = std::env::temp_dir().join(format!("bristlebit-key-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("in")).unwrap();
+        let (plain, round) = (dir.join("a.level"), dir.join("in").join("..").join("a.level"));
+        assert_eq!(file_key(&plain), file_key(&round), "before there is a file");
+        let before = file_key(&plain);
+        std::fs::write(&plain, "").unwrap();
+        assert_eq!(file_key(&round), before, "and the same when there is one");
+        assert_ne!(file_key(dir.join("b.level")), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// R140: a file is replaced whole, never emptied and refilled. A second
     /// name for the same file (a hard link) shows which one happened: the old

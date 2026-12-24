@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use crate::engine::{GameState, RenderContext, Transition, UpdateContext};
-use crate::level_source::ProjectFiles;
+use crate::level_source::{ProjectFiles, UnsavedFiles};
 use crate::play::{PlayState, ScriptWatch};
 use crate::project::PlaySettings;
 use bristlebit_sim::event::EventBus;
@@ -64,10 +64,26 @@ impl PlaySession {
     /// A new run that begins with `level`.
     pub fn new(level: LevelData, settings: PlaySettings, launch: Launch) -> Self {
         let files = if launch.is_preview() {
-            ProjectFiles::with_edited(&level)
+            ProjectFiles::with_edited(&level, UnsavedFiles::default())
         } else {
             ProjectFiles::of_level(&level.path)
         };
+        Self::with_files(level, settings, launch, files)
+    }
+
+    /// An F5 preview. It plays what is in the editor: `unsaved` holds the open
+    /// files that differ from the disk, beside `level` itself.
+    pub fn preview(level: LevelData, settings: PlaySettings, unsaved: UnsavedFiles) -> Self {
+        let files = ProjectFiles::with_edited(&level, unsaved);
+        Self::with_files(level, settings, Launch::Editor, files)
+    }
+
+    fn with_files(
+        level: LevelData,
+        settings: PlaySettings,
+        launch: Launch,
+        files: ProjectFiles,
+    ) -> Self {
         // Persistent values last for one run, so a new one has none (R96).
         let mut play = PlayState::from_level(level, BTreeMap::new());
         prepare(&mut play, &files, &settings, launch);
@@ -116,7 +132,7 @@ impl GameState for PlaySession {
 
     fn update(&mut self, ctx: UpdateContext) {
         if self.launch.watches_scripts() {
-            self.watch.look(&mut self.play);
+            self.watch.look(&mut self.play, &self.files);
         }
         self.play.update(ctx);
     }

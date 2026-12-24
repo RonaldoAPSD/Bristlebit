@@ -110,9 +110,10 @@ cargo test --workspace
 | Panels around the map: places and tabs (`panel/mod.rs`), sizes (`arrange.rs`), dragging and drop boxes (`moving.rs`), the saved layout (`saved.rs`) | bristlebit-editor/src/editor/panel/; drawn by impl_render/frames.rs, their insides by contents.rs; tests: panel/tests.rs, bristlebit-editor/tests/editor_panels.rs |
 | Editor pixel-space UI (`UiRect`, `UiFrame`) | bristlebit-editor/src/editor/ui/rect.rs, ui/frame.rs |
 | Editor panels & UI | bristlebit-editor/src/editor/ui/ |
-| "Save before closing?" and "That name is taken" | bristlebit-editor/src/editor/questions.rs, impl_state/level_files.rs, ui/panels/question.rs |
+| Open files as documents: undo and the unsaved mark (`history.rs`), several open at once (`open.rs`), the ONE place that saves, reads again, replaces and deletes (`saving.rs`) | bristlebit-editor/src/editor/documents/; tests: bristlebit-editor/tests/editor_documents.rs |
+| "Save before closing?", "That name is taken", "Changed by another program", "Delete?" | bristlebit-editor/src/editor/questions.rs, impl_state/level_files.rs, ui/panels/question.rs; tests: editor_lost_work.rs |
 | Files on disk: `write_file`, `LevelData::load`/`save` (`OnDisk`) | bristlebit/src/files.rs |
-| The files of a running game (`LevelSource`, `ProjectFiles`), where saves go | bristlebit-sim/src/level_source.rs, bristlebit/src/level_source.rs |
+| The files of a running game (`LevelSource`, `ProjectFiles`), what F5 plays unsaved (`UnsavedFiles`), where saves go | bristlebit-sim/src/level_source.rs, bristlebit/src/level_source.rs |
 | One run of a game, level after level (`PlaySession`, `Launch`) | bristlebit/src/session.rs, bristlebit/tests/play_session.rs; changed scripts: bristlebit/src/play/script_watch.rs |
 | Editor input | bristlebit-editor/src/editor/input/ |
 | Node graph (data + codegen) | bristlebit-sim/src/graph/; running one, new or from a save: bristlebit-sim/src/simulation/graph_scripts.rs |
@@ -161,7 +162,8 @@ cargo test --workspace
 
 - Clicks on menus and panels must never reach the canvas.
 - Panels must never draw over open menus.
-- Anything that destroys work asks first.
+- Anything that destroys work asks first. Files are saved, replaced and deleted only in
+  `documents/saving.rs`, and a change to a level is noted with `self.level.record` or `change`.
 
 **Simulation (`bristlebit-sim`)**
 

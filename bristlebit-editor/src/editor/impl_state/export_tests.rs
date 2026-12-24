@@ -105,15 +105,15 @@ fn r133_an_export_inside_the_project_does_not_copy_itself() {
 fn r133_export_says_success_only_when_everything_was_copied() {
     let (base, proj, out) = folders("r133_success");
     write(&proj, &["project.ron", "levels/one.level", "notes.txt"]);
-    let mut editor = EditorState::new("");
-    editor.save_path = proj.join("main.level").to_string_lossy().into_owned();
+    let mut editor = EditorState::new(&proj.join("main.level").to_string_lossy());
+    assert!(editor.save());
 
     editor.export_to(&proj, &out);
     let said = console(&editor);
     assert!(said.contains("SUCCESS"), "{said}");
     assert!(said.contains("notes.txt"), "what was left out is named: {said}");
     let game = out.join("proj_Export");
-    assert!(game.join("main.level").is_file(), "the open level was saved, then copied");
+    assert!(game.join("main.level").is_file(), "the saved level was copied");
     assert!(game.join(".standalone").is_file());
 
     // A folder where a file has to go: that one copy fails.

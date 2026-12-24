@@ -15,234 +15,13 @@ use super::ui::{bresenham, transform_offset, ToolbarAction};
 use super::EditorMode;
 use super::EditorState;
 use bristlebit::engine::Transition;
-use bristlebit::files::OnDisk;
 use bristlebit_sim::scripting::LogEntry;
 use std::collections::VecDeque;
 
 impl EditorState {
-    /// Actually perform a level switch, replacing this whole `EditorState`
-    /// with a freshly loaded one while keeping project context (7C-6,
-    /// master plan §5.3) — shared by `files.rs`'s direct-switch
-    /// path (nothing unsaved, so no question needed) and
-    /// `questions.rs`'s "Save before switching level?" (there was
-    /// something to lose, so the user has already answered). On load
-    /// failure, `self` is simply left as it was — there's nothing else to
-    /// fall back to.
-    pub(super) fn switch_to_level(&mut self, path: &str) {
-        let loaded = EditorState::load(path);
-        if let Err(e) = &loaded {
-            self.console_log.push(LogEntry::error(e.clone()));
-        }
-        if let Ok(mut ns) = loaded {
-            ns.project_folder = self.project_folder.clone();
-            ns.project_name = self.project_name.clone();
-            ns.panels = self.panels.clone();
-            ns.current_folder = self.current_folder.clone();
-            ns.refresh_project_files();
-            // R70 (7D-3, master plan §5.4): `*self = ns` used to silently
-            // reset the active theme, its resolved font/code_font, and
-            // (once they existed) editor preferences/UI scale back to
-            // `EditorState::new`'s own fresh-construction defaults on
-            // EVERY level switch — invisible only because exactly one
-            // theme has ever shipped. Swap (not `*self = ns` directly) so
-            // these fields carry over from the OLD `self` by ordinary
-            // move rather than `.clone()` — `Box<dyn Font>` isn't `Clone`
-            // — the same way `project_folder`/`panels`/`current_folder`
-            // above already carry over, just via a swap instead of a read
-            // because these particular fields have no `Clone` impl to read
-            // through.
-            std::mem::swap(self, &mut ns);
-            self.theme = ns.theme;
-            self.theme_chrome_tex = ns.theme_chrome_tex;
-            self.available_themes = ns.available_themes;
-            self.font = ns.font;
-            self.code_font = ns.code_font;
-            self.font_raster_scale = ns.font_raster_scale;
-            self.prefs = ns.prefs;
-            self.prefs_store = ns.prefs_store;
-            self.ui_space = ns.ui_space;
-            // The project's own things, which do not change with the level
-            // (R166). Without these the palette went back to the built-in
-            // one, and its next save wrote that over the project's.
-            self.palette = ns.palette;
-            self.palette_saved = ns.palette_saved;
-            self.sprites = ns.sprites;
-            self.world_cell = ns.world_cell;
-            // R104 (§3 in the master plan): the click that got us here —
-            // the "Switch Level?" modal's [ YES ], which sits over the
-            // canvas — is usually still held for a few frames, and the
-            // freshly loaded state started with `ignore_drag: false`, so
-            // the paint tool stamped the selected tile onto the NEW level
-            // under the mouse (an unsaved edit nobody made). Same guard
-            // every other chrome click sets.
-            self.ignore_drag = true;
-        }
-    }
-
-    /// Saves the level. `false` when it could not be written; the reason is
-    /// then in the message bar and the level is still marked unsaved.
-    pub(super) fn save(&mut self) -> bool {
-        let data = self.grid.to_level_data();
-        match data.save(&self.save_path) {
-            Ok(()) => {
-                self.unsaved = false;
-                self.save_message = Some(format!("Saved → {}", self.save_path));
-                self.save_message_timer = 0;
-                // Found live by the user (2026-09-12), same class of bug
-                // as the `NewLevelName` prompt's own fix: a brand-new
-                // project's first save (nothing existed at `save_path`
-                // yet) wrote the level file but never refreshed the File
-                // Browser, so it never appeared. Cheap to call
-                // unconditionally on every save (a single `read_dir`) —
-                // the common "already-listed, unchanged path" case is
-                // harmless, and there's no reliable way to tell "was this
-                // a new file" from here without stat'ing the path twice.
-                self.refresh_project_files();
-            }
-            Err(e) => {
-                self.save_message = Some(format!("Save FAILED: {}", e));
-                self.save_message_timer = 0;
-            }
-        }
-        // Deliberately does NOT call `self.save_palette()` (7A-8, master
-        // plan §5.1 "Hygiene" — small debts, no defect number of its own):
-        // a level save is a routine, frequent action (Ctrl+S) that
-        // has nothing to do with whether the palette was ever customized —
-        // writing `project.palette.ron` here meant every saved level silently
-        // grew an untracked file next to it even when nothing about the
-        // palette changed. `save_palette()` now only runs from the palette
-        // editor's own explicit "Save & Close" / delete actions.
-        !self.unsaved
-    }
-
-    /// Saves the palette into the project. `false` when it could not be.
-    pub(super) fn save_palette(&mut self) -> bool {
-        let Some(ref folder) = self.project_folder else { return false };
-        let path = format!("{}/project.palette.ron", folder);
-        if let Err(e) = self.palette.save(&path) {
-            self.console_log.push(LogEntry::error(format!("Failed to save palette: {e}")));
-            self.save_message = Some(format!("Save FAILED: {e}"));
-            self.save_message_timer = 0;
-            return false;
-        }
-        self.palette_saved = self.palette.tiles_text();
-        true
-    }
-
-    /// Whether the palette's tiles differ from the project's saved ones. By
-    /// comparing, not by a flag, so undoing an edit counts as no change.
-    /// Without a project there is nowhere to save a palette, so there is
-    /// nothing to ask about.
-    pub(super) fn palette_unsaved(&self) -> bool {
-        self.project_folder.is_some() && self.palette.tiles_text() != self.palette_saved
-    }
-
-    /// Opens a script from the Files panel. Unsaved edits to the script that
-    /// is open now are asked about first; if it is the same one, it is shown
-    /// as it is instead of being read again over the edits.
-    pub(super) fn open_script(&mut self, name: &str) {
-        if self.script_unsaved && self.script_path.as_deref() == Some(name) {
-            self.mode = EditorMode::Script;
-        } else if !self.ask_to_save(AfterSave::OpenScript { name: name.to_string() }) {
-            self.load_script(name);
-        }
-    }
-
     // `mouse_to_grid`/`center_on`/`clamp_scroll` (and their shared private
     // `viewport_tiles` helper) live in `viewport.rs` now (7D-3 checkpoint 7,
     // master plan §5.4) — see that file's own header comment.
-
-    pub(super) fn apply_command(&mut self, cmd: &Command) {
-        match cmd {
-            Command::PlaceTile { after, .. } => {
-                self.grid.place(after.x, after.y, after.layer, after.clone());
-            }
-            Command::EraseTile { before } => {
-                self.grid.erase(before.x, before.y, before.layer);
-            }
-            Command::Batch { cells } => {
-                for &(x, y, layer, _, ref after) in cells {
-                    match after {
-                        Some(t) => {
-                            self.grid.place(x, y, layer, t.clone());
-                        }
-                        None => {
-                            self.grid.erase(x, y, layer);
-                        }
-                    }
-                }
-            }
-            Command::ResizeLevel { after_w, after_h, .. } => {
-                self.grid.resize(*after_w, *after_h);
-            }
-            Command::MoveSpawn { after, .. } => {
-                self.grid.spawn_point = *after;
-            }
-            Command::UpdatePlayer { after, .. } => {
-                self.grid.player = after.clone();
-            }
-            Command::UpdateExtraSpawns { after, .. } => {
-                self.grid.extra_spawns = after.clone();
-            }
-            Command::UpdatePalette { after, .. } => {
-                self.palette = after.clone();
-            }
-        }
-    }
-
-    pub(super) fn reverse_command(&mut self, cmd: &Command) {
-        match cmd {
-            Command::PlaceTile { before, after } => {
-                self.grid.erase(after.x, after.y, after.layer);
-                if let Some(prev) = before {
-                    self.grid.place(prev.x, prev.y, prev.layer, prev.clone());
-                }
-            }
-            Command::EraseTile { before } => {
-                self.grid.place(before.x, before.y, before.layer, before.clone());
-            }
-            Command::Batch { cells } => {
-                for &(x, y, layer, ref before, _) in cells {
-                    match before {
-                        Some(t) => {
-                            self.grid.place(x, y, layer, t.clone());
-                        }
-                        None => {
-                            self.grid.erase(x, y, layer);
-                        }
-                    }
-                }
-            }
-            Command::ResizeLevel {
-                before_w,
-                before_h,
-                before_tiles,
-                before_spawn,
-                before_extra_spawns,
-                ..
-            } => {
-                self.grid.resize(*before_w, *before_h);
-                // Restoration of lost tiles. resize() clears outside bounds, so we put them back.
-                for t in before_tiles {
-                    self.grid.place(t.x, t.y, t.layer, t.clone());
-                }
-                self.grid.spawn_point = *before_spawn;
-                self.grid.extra_spawns = before_extra_spawns.clone();
-            }
-            Command::MoveSpawn { before, .. } => {
-                self.grid.spawn_point = *before;
-            }
-            Command::UpdatePlayer { before, .. } => {
-                self.grid.player = before.clone();
-            }
-            Command::UpdateExtraSpawns { before, .. } => {
-                self.grid.extra_spawns = before.clone();
-            }
-            Command::UpdatePalette { before, .. } => {
-                self.palette = before.clone();
-            }
-        }
-    }
 
     pub(super) fn stamp_rect(&mut self, anchor: (i32, i32), current: (i32, i32)) {
         let x0 = anchor.0.min(current.0);
@@ -253,18 +32,17 @@ impl EditorState {
         let lyr = self.active_layer;
         for gy in y0..=y1 {
             for gx in x0..=x1 {
-                if !self.grid.in_bounds(gx, gy) {
+                if !self.level.grid.in_bounds(gx, gy) {
                     continue;
                 }
                 let new_tile = self.palette.current().to_tile_record(gx, gy);
-                let before = self.grid.get(gx, gy, lyr).cloned();
-                self.grid.place(gx, gy, lyr, new_tile.clone());
+                let before = self.level.grid.get(gx, gy, lyr).cloned();
+                self.level.grid.place(gx, gy, lyr, new_tile.clone());
                 cells.push((gx, gy, lyr, before, Some(new_tile)));
             }
         }
         if !cells.is_empty() {
-            self.undo.push(Command::Batch { cells });
-            self.unsaved = true;
+            self.level.record(Command::Batch { cells });
         }
     }
 
@@ -272,23 +50,22 @@ impl EditorState {
         let mut cells = Vec::new();
         let lyr = self.active_layer;
         for (gx, gy) in bresenham(anchor, end) {
-            if !self.grid.in_bounds(gx, gy) {
+            if !self.level.grid.in_bounds(gx, gy) {
                 continue;
             }
             let new_tile = self.palette.current().to_tile_record(gx, gy);
-            let before = self.grid.get(gx, gy, lyr).cloned();
-            self.grid.place(gx, gy, lyr, new_tile.clone());
+            let before = self.level.grid.get(gx, gy, lyr).cloned();
+            self.level.grid.place(gx, gy, lyr, new_tile.clone());
             cells.push((gx, gy, lyr, before, Some(new_tile)));
         }
         if !cells.is_empty() {
-            self.undo.push(Command::Batch { cells });
-            self.unsaved = true;
+            self.level.record(Command::Batch { cells });
         }
     }
 
     pub(super) fn flood_fill(&mut self, sx: i32, sy: i32) {
         let lyr = self.active_layer;
-        let target_tile = self.grid.get(sx, sy, lyr).cloned();
+        let target_tile = self.level.grid.get(sx, sy, lyr).cloned();
         let new_def = self.palette.current();
         // R117: "same tile" is everything a palette entry paints
         // (`same_paint`) — it was glyph+solid+tag, and a tileset region's
@@ -305,10 +82,10 @@ impl EditorState {
         queue.push_back((sx, sy));
         visited.insert((sx, sy));
         while let Some((gx, gy)) = queue.pop_front() {
-            if !self.grid.in_bounds(gx, gy) {
+            if !self.level.grid.in_bounds(gx, gy) {
                 continue;
             }
-            let cell = self.grid.get(gx, gy, lyr).cloned();
+            let cell = self.level.grid.get(gx, gy, lyr).cloned();
             let matches = match (&cell, &target_tile) {
                 (None, None) => true,
                 (Some(a), Some(b)) => same_paint(a, b),
@@ -318,7 +95,7 @@ impl EditorState {
                 continue;
             }
             let new_tile = new_def.to_tile_record(gx, gy);
-            self.grid.place(gx, gy, lyr, new_tile.clone());
+            self.level.grid.place(gx, gy, lyr, new_tile.clone());
             cells.push((gx, gy, lyr, cell, Some(new_tile)));
             for (nx, ny) in [(gx - 1, gy), (gx + 1, gy), (gx, gy - 1), (gx, gy + 1)] {
                 if !visited.contains(&(nx, ny)) {
@@ -328,8 +105,7 @@ impl EditorState {
             }
         }
         if !cells.is_empty() {
-            self.undo.push(Command::Batch { cells });
-            self.unsaved = true;
+            self.level.record(Command::Batch { cells });
         }
     }
 
@@ -340,19 +116,13 @@ impl EditorState {
         for dy in -half..=half {
             for dx in -half..=half {
                 let (ex, ey) = (gx + dx, gy + dy);
-                if let Some(removed) = self.grid.erase(ex, ey, lyr) {
+                if let Some(removed) = self.level.grid.erase(ex, ey, lyr) {
                     cells.push((ex, ey, lyr, Some(removed), None));
                 }
             }
         }
         if !cells.is_empty() {
-            if self.erase_size == 1 {
-                let (_x, _y, _l, before, _) = cells.remove(0);
-                self.undo.push(Command::EraseTile { before: before.unwrap() });
-            } else {
-                self.undo.push(Command::Batch { cells });
-            }
-            self.unsaved = true;
+            self.level.record(Command::Batch { cells });
         }
     }
 
@@ -374,21 +144,20 @@ impl EditorState {
             );
             let gx = cursor.0 + tdx;
             let gy = cursor.1 + tdy;
-            if !self.grid.in_bounds(gx, gy) {
+            if !self.level.grid.in_bounds(gx, gy) {
                 continue;
             }
             let mut new_tile = tile.clone();
             new_tile.x = gx;
             new_tile.y = gy;
             new_tile.layer = lyr;
-            let before = self.grid.get(gx, gy, lyr).cloned();
-            self.grid.place(gx, gy, lyr, new_tile.clone());
+            let before = self.level.grid.get(gx, gy, lyr).cloned();
+            self.level.grid.place(gx, gy, lyr, new_tile.clone());
             cells.push((gx, gy, lyr, before, Some(new_tile)));
         }
         self.clipboard = clipboard;
         if !cells.is_empty() {
-            self.undo.push(Command::Batch { cells });
-            self.unsaved = true;
+            self.level.record(Command::Batch { cells });
         }
     }
 
@@ -404,7 +173,7 @@ impl EditorState {
         let lyr = self.active_layer;
         for gy in y0..=y1 {
             for gx in x0..=x1 {
-                if let Some(tile) = self.grid.get(gx, gy, lyr).cloned() {
+                if let Some(tile) = self.level.grid.get(gx, gy, lyr).cloned() {
                     self.clipboard.push((gx - x0, gy - y0, tile));
                 }
             }
@@ -421,55 +190,13 @@ impl EditorState {
         let lyr = self.active_layer;
         for gy in y0..=y1 {
             for gx in x0..=x1 {
-                if let Some(removed) = self.grid.erase(gx, gy, lyr) {
+                if let Some(removed) = self.level.grid.erase(gx, gy, lyr) {
                     cells.push((gx, gy, lyr, Some(removed), None));
                 }
             }
         }
         if !cells.is_empty() {
-            self.undo.push(Command::Batch { cells });
-            self.unsaved = true;
-        }
-    }
-
-    pub(super) fn load_script(&mut self, name: &str) {
-        if let Some(ref folder) = self.project_folder {
-            let path = format!("{}/{}", folder, name);
-            if let Ok(content) = std::fs::read_to_string(&path) {
-                self.script_path = Some(name.to_string());
-                self.script_buffer = content.lines().map(|s| s.to_string()).collect();
-                // R109: `lines` drops the line endings — remember them.
-                self.script_eol = if content.contains("\r\n") { "\r\n" } else { "\n" };
-                self.script_trailing_newline = content.is_empty() || content.ends_with('\n');
-                if self.script_buffer.is_empty() {
-                    self.script_buffer.push(String::new());
-                }
-                self.script_cursor = (0, 0);
-                self.script_scroll = 0;
-                self.script_unsaved = false;
-                // 7C-7 (master plan §5.3, R18): a fresh file starts with no
-                // known error state, not the previous script's — checked
-                // fresh below rather than assumed clean, since the file on
-                // disk could itself be broken.
-                self.script_idle_timer = 0;
-                // 7C-8 (master plan §5.3): a different file's selection,
-                // scroll position, undo history, and find state are all
-                // meaningless here. `script_clipboard` deliberately does
-                // NOT reset — copying in one script and pasting into
-                // another is normal editor behavior.
-                self.script_selection_anchor = None;
-                self.script_hscroll = 0;
-                self.script_undo.clear();
-                self.script_redo.clear();
-                self.script_undo_group = super::ScriptEditGroup::None;
-                self.script_find_active = false;
-                self.script_find_query.clear();
-                self.script_find_origin = (0, 0);
-                self.mode = EditorMode::Script;
-                self.check_script_syntax();
-            } else {
-                self.console_log.push(LogEntry::error(format!("Failed to load script: {}", name)));
-            }
+            self.level.record(Command::Batch { cells });
         }
     }
 
@@ -485,11 +212,11 @@ impl EditorState {
     /// `compile_str` only ever produces a pre-formatted `LogEntry` string,
     /// which has nowhere for a line number to go.
     pub(super) fn check_script_syntax(&mut self) {
-        let source = self.script_buffer.join("\n");
+        let source = self.script.buffer.join("\n");
         // R116: the game's own limits, so the checker agrees with the game.
         let mut engine = rhai::Engine::new();
         bristlebit_sim::scripting::apply_script_limits(&mut engine);
-        self.script_error = match engine.compile(&source) {
+        self.script.error = match engine.compile(&source) {
             Ok(_) => None,
             Err(e) => {
                 let line = e.1.line().map(|l| l.saturating_sub(1)).unwrap_or(0);
@@ -498,37 +225,14 @@ impl EditorState {
         };
     }
 
-    /// Saves the open script. `false` when it could not be written.
-    pub(super) fn save_script(&mut self) -> bool {
-        if let (Some(ref folder), Some(ref name)) = (&self.project_folder, &self.script_path) {
-            let path = format!("{}/{}", folder, name);
-            // R109: the file's own line endings and final newline, as loaded.
-            let mut content = self.script_buffer.join(self.script_eol);
-            if self.script_trailing_newline {
-                content.push_str(self.script_eol);
-            }
-            if let Err(e) = bristlebit::files::write_file(&path, content) {
-                self.console_log.push(LogEntry::error(format!("Failed to save script: {}", e)));
-                self.save_message = Some(format!("Save FAILED: {}", e));
-                self.save_message_timer = 0;
-            } else {
-                self.script_unsaved = false;
-                self.save_message = Some(format!("Saved script: {}", name));
-                self.save_message_timer = 0;
-                self.check_script_syntax();
-            }
-        }
-        !self.script_unsaved
-    }
-
     // `make_player_tile_record` (a `TileRecord` copy of the player for
     // the Inspector to draw) was removed at Step 9-6 — the Inspector shows
     // the `PlayerRecord` itself now (`ui::InspSubject::Player`).
 
     pub(super) fn start_text_input(&mut self, purpose: super::TextInputPurpose) {
         self.prompt_buffer = match &purpose {
-            super::TextInputPurpose::LevelName => self.grid.name.clone(),
-            super::TextInputPurpose::SaveAs => self.save_path.clone(),
+            super::TextInputPurpose::LevelName => self.level.grid.name.clone(),
+            super::TextInputPurpose::SaveAs => self.level.disk.path().to_string(),
             _ => String::new(),
         };
         self.mode = EditorMode::Prompt(purpose);
@@ -572,18 +276,8 @@ impl EditorState {
                     self.mode = EditorMode::Paste;
                 }
             }
-            ToolbarAction::Undo => {
-                if let Some(cmd) = self.undo.pop_undo() {
-                    self.reverse_command(&cmd);
-                    self.unsaved = true;
-                }
-            }
-            ToolbarAction::Redo => {
-                if let Some(cmd) = self.undo.pop_redo() {
-                    self.apply_command(&cmd);
-                    self.unsaved = true;
-                }
-            }
+            ToolbarAction::Undo => self.undo(),
+            ToolbarAction::Redo => self.redo(),
             ToolbarAction::ToggleGrid => {
                 self.show_grid = !self.show_grid;
             }
@@ -602,7 +296,7 @@ impl EditorState {
             // Scripts open only full screen. There is no script panel beside
             // the map, by decision.
             ToolbarAction::ShowScript => {
-                if self.script_path.is_some() {
+                if !self.script.is_empty() {
                     self.mode = EditorMode::Script;
                 } else {
                     self.save_message =
@@ -625,12 +319,13 @@ impl EditorState {
             ToolbarAction::Save => {
                 self.save();
             }
-            ToolbarAction::SaveAs => {
-                self.prompt_buffer = self.save_path.clone();
-                self.mode = EditorMode::Prompt(TextInputPurpose::SaveAs);
-            }
+            ToolbarAction::SaveAll => self.save_all(),
+            ToolbarAction::SaveAs => self.start_text_input(TextInputPurpose::SaveAs),
+            // The game is copied from the files, so they are saved first.
             ToolbarAction::Export => {
-                self.export_game();
+                if !self.ask_to_save(AfterSave::Export) {
+                    self.export_game();
+                }
             }
             // Step 8-2 — see impl_state/tileset_import.rs.
             ToolbarAction::ImportTileset => {
@@ -652,11 +347,7 @@ impl EditorState {
                 self.prompt_buffer.clear();
                 self.mode = EditorMode::Prompt(TextInputPurpose::NewSceneName);
             }
-            ToolbarAction::Play => {
-                let mut data = self.grid.to_level_data();
-                data.path = self.save_path.clone();
-                self.pending_transition = Some(Transition::ToPlay(data));
-            }
+            ToolbarAction::Play => self.play(None),
             ToolbarAction::OpenDocs => {
                 #[cfg(target_os = "windows")]
                 {
@@ -690,6 +381,23 @@ impl EditorState {
         }
     }
 
+    /// Plays the level in front, as it is on the screen, from `start` or from
+    /// the player's own spawn. The other open files go along when the game
+    /// asks for them (`files_to_play`).
+    pub(super) fn play(&mut self, start: Option<(f32, f32)>) {
+        self.finish_edits();
+        // A script saved in another program is played as that program saved it.
+        for id in self.documents() {
+            self.refresh_doc(id);
+        }
+        let mut data = self.level.grid.to_level_data();
+        data.path = self.level.disk.path().to_string();
+        if let Some(start) = start {
+            data.set_player_spawn(start);
+        }
+        self.pending_transition = Some(Transition::ToPlay(data));
+    }
+
     pub fn receive_log(&mut self, entries: Vec<LogEntry>) {
         self.console_log.extend(entries);
         if self.console_log.len() > 200 {
@@ -719,6 +427,7 @@ mod tileset_import;
 // Step 8-3: the clip editor's file side (save a clip, add it to the
 // palette) — see `clip_edit.rs`'s own header comment.
 mod clip_edit;
+pub use clip_edit::ClipRow;
 // Step 8-4: the File Browser's listing (moved out of this file, which 8-4
 // would have pushed to the 750-line limit) and asset drag-and-drop.
 mod asset_drop;

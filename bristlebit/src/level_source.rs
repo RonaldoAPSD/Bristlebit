@@ -4,17 +4,18 @@
 // script, tileset and saved game, and these are the two that read the disk:
 //
 // - `ProjectFiles` is what every game people play uses (`session.rs`). It
-//   keeps saves in the project's folder, and knows the level as it is in the
-//   editor when that has not been saved.
+//   keeps saves in the project's folder, and in a preview it knows the files
+//   as they are in the editor, saved or not.
 // - `FsLevelSource` takes every path as it is. Tests and tools use it.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::level_source::LevelSource;
 
-use crate::files::{read_text, write_file, OnDisk};
+use crate::files::{file_key, read_text, write_file, OnDisk};
 use crate::project::ProjectData;
 
 /// The disk, with every path taken as it is.
@@ -32,6 +33,34 @@ impl LevelSource for FsLevelSource {
     }
 }
 
+/// Files as they are in the editor, for those that differ from the disk: what
+/// F5 plays (step 1-15). Nothing here has been saved.
+#[derive(Clone, Default, Debug)]
+pub struct UnsavedFiles {
+    /// By `file_key`: the path as the editor writes it, and the text.
+    files: BTreeMap<String, (PathBuf, String)>,
+}
+
+impl UnsavedFiles {
+    pub fn add(&mut self, path: &str, text: String) {
+        self.files.insert(file_key(path), (PathBuf::from(path), text));
+    }
+
+    /// What the editor has for the file at `path`, if that is not saved.
+    pub fn text(&self, path: &str) -> Option<&str> {
+        // Asking the system for a key costs time, and mostly there is nothing.
+        if self.files.is_empty() {
+            return None;
+        }
+        self.files.get(&file_key(path)).map(|(_, text)| text.as_str())
+    }
+
+    /// Whether `path` is one of these, going by how it is written.
+    fn is_written_as(&self, path: &str) -> bool {
+        self.files.values().any(|(p, _)| p == Path::new(path))
+    }
+}
+
 /// The files of one project. Cheap to copy: each level of a session has one.
 #[derive(Clone)]
 pub struct ProjectFiles {
@@ -41,17 +70,33 @@ pub struct ProjectFiles {
     /// for its file, so that a restart or a way back into the level plays what
     /// is on the editor's screen, saved or not (R186).
     edited: Option<Rc<LevelData>>,
+    /// Everything else in the editor that has not been saved.
+    unsaved: Rc<UnsavedFiles>,
 }
 
 impl ProjectFiles {
     /// The files of the project that the level at `level_path` belongs to.
     pub fn of_level(level_path: &str) -> Self {
-        ProjectFiles { folder: ProjectData::folder_of(level_path).into(), edited: None }
+        ProjectFiles {
+            folder: ProjectData::folder_of(level_path).into(),
+            edited: None,
+            unsaved: Rc::default(),
+        }
     }
 
-    /// The same, with `level` standing in for the file it will be saved to.
-    pub fn with_edited(level: &LevelData) -> Self {
-        ProjectFiles { edited: Some(Rc::new(level.clone())), ..Self::of_level(&level.path) }
+    /// The same, with `level` and `unsaved` standing in for the files they
+    /// will be saved to.
+    pub fn with_edited(level: &LevelData, unsaved: UnsavedFiles) -> Self {
+        ProjectFiles {
+            edited: Some(Rc::new(level.clone())),
+            unsaved: Rc::new(unsaved),
+            ..Self::of_level(&level.path)
+        }
+    }
+
+    /// Whether the game plays something else than the file at `path` holds.
+    pub(crate) fn is_unsaved(&self, path: &str) -> bool {
+        self.unsaved.text(path).is_some()
     }
 
     /// Where a save called `path` goes: a script's `"game.sav"` is in the
@@ -74,10 +119,11 @@ impl LevelSource for ProjectFiles {
         // to the disk, is left to `load_level`.
         Path::new(path).exists()
             || self.edited.as_ref().is_some_and(|l| Path::new(&l.path) == Path::new(path))
+            || self.unsaved.is_written_as(path)
     }
 
     fn read_to_string(&self, path: &str) -> Result<String, String> {
-        read_text(path)
+        self.unsaved.text(path).map_or_else(|| read_text(path), |text| Ok(text.to_string()))
     }
 
     fn load_level(&self, path: &str) -> Result<LevelData, String> {
@@ -87,7 +133,10 @@ impl LevelSource for ProjectFiles {
                 level.path = path.to_string();
                 Ok(level)
             }
-            _ => LevelData::load(path),
+            _ => match self.unsaved.text(path) {
+                Some(text) => LevelData::from_ron(path, text),
+                None => LevelData::load(path),
+            },
         }
     }
 

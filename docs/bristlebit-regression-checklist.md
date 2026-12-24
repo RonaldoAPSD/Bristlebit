@@ -108,9 +108,9 @@ place to notice if it doesn't.
 
 ## 5. Editor — clipboard and undo
 
-*(The level GRID's own clipboard/undo — `EditorState::clipboard`/`undo`,
-tile-shaped. The script editor's text clipboard/undo, added 7C-8, is a
-completely separate system — checked in §8 instead.)*
+*(The level's own clipboard and undo. Since step 1-15 every level, script, clip,
+tileset, the palette and the project settings have an undo each; the script
+editor's is checked in §8.)*
 
 - [✓] Copy-select, cut-select, paste (8 gate, 2026-10-01)
 - [✓] Paste flip-X, flip-Y, rotate CW/CCW — found R103 (H also hid the Hierarchy), fixed (8 gate, 2026-10-01)
@@ -118,6 +118,10 @@ completely separate system — checked in §8 instead.)*
 - [ ] Rect fill, line, flood fill, paste, multi-erase each undo as **one** batch
 - [✓] Redo stack clears after a new edit (8 gate, 2026-10-01)
 - [✓] Undo after save re-marks unsaved (8 gate, 2026-10-01)
+- [ ] Step 1-15: undoing back to what was saved takes the `*` away
+- [ ] Step 1-15: press [+New] in the Palette, then paint. Ctrl+Z takes the paint
+      back. Click in the Palette, and Ctrl+Z takes the new item back. Once nothing
+      is left there, Ctrl+Z goes on with the map
 
 ## 6. Editor — properties and inspector
 
@@ -136,8 +140,8 @@ completely separate system — checked in §8 instead.)*
       speed, physics, tints, stats add/edit/remove); the player's fg/bg
       and collider size — all from the Inspector, scrolled with the wheel
       (9-6, 2026-10-01; automated in `tests/editor_inspector.rs`)
-- [✓] Step 9-6: File > Project Settings — every row cycles or prompts and
-      is saved; the world cell changes the canvas at once and play at the
+- [✓] Step 9-6: File > Project Settings — every row cycles or prompts, and
+      Ctrl+S saves it (since 1-15); the world cell changes the canvas at once and play at the
       next F5 (9-6, 2026-10-01)
 - [ ] Step 1-11: press Q and click a tile. Change every field of the Inspector once with
       the mouse; U takes each change back in one step
@@ -157,7 +161,7 @@ completely separate system — checked in §8 instead.)*
       plays (project-relative paths) (9-6, 2026-10-01)
 - [ ] Move player spawn; add named spawn
 - [ ] Text input: typing, backspace, Enter, Escape — for every `TextInputPurpose`
-- [✓] Modal confirm (switch level with unsaved changes) behaves correctly — found R104 (clicking [ YES ] painted on the new level), fixed (8 gate, 2026-10-01)
+- [ ] Switching level with a click in Files paints nothing on the new level (R104)
 
 ## 7. Editor — palette
 
@@ -214,9 +218,21 @@ completely separate system — checked in §8 instead.)*
 - [✓] Grid overlay, physics overlay, help screen toggles; Escape closes help — the grid draws under tiles (R100) (8 gate, 2026-10-01)
 - [✓] Console shows script log; auto-opens on errors (8 gate, 2026-10-01)
 - [✓] (8 gate, 2026-10-01: Save, New Script, Close Project — found R106, Close Project quit the app after an `--editor <level>` launch, fixed) Save, Save-As, New, Open, Close Project — **known gap, see D18** (§14): saving scrambles the level's tile order (`LevelGrid.tiles` is a `HashMap`, not sorted before writing `LevelData.tiles`). Not a reason to fail this item — tile *content* survives correctly, only *order* is unspecified — but don't use an editor-saved level to check for a clean diff, (The classic roguelike floors are test fixtures in `bristlebit/tests/fixtures/classic_roguelike/` since Step 9.5-3; their generator is retired.)
-- [ ] With unsaved work, the window's close button, Close Project, switching
-      level and opening another script all ask first. Escape changes nothing,
-      and each unsaved file has its own tick box (R124, R167)
+- [ ] With unsaved work, the window's close button, Close Project and Export all
+      ask first. Escape changes nothing, and each unsaved file has its own tick
+      box (R124, R167)
+- [ ] Step 1-15: change two levels and two scripts, going from one to the other in
+      Files. Nothing asks, each keeps its changes and its undo, and each has a `*`
+- [ ] Step 1-15: File > Save All saves them, and the stars go
+- [ ] Step 1-15: change a clip, press Escape, open Animation Clips again: the
+      change is still there. Naming pictures in Import Tileset and pressing
+      Escape asks
+- [ ] Step 1-15: open a script here and change it. Change it in another program as
+      well and save it there. Ctrl+S here asks: Cancel, Keep mine, Take theirs
+- [ ] Step 1-15: right-click a file > Delete asks, and says when it is open with
+      changes
+- [ ] Step 1-15: Project Settings: Ctrl+Z and Ctrl+S. F5 plays unsaved settings,
+      scripts and other levels as they are on the screen
 - [ ] The close button during an F5 preview goes back to the editor and asks;
       Quit Game in a preview goes back to the editor (R124)
 - [ ] New Level, Rename Level and Save As with a name in use offer a free name,

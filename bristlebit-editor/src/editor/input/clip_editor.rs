@@ -25,10 +25,10 @@ impl EditorState {
             self.close_clip_editor();
             return;
         }
-        let Some(ce) = self.clip_editor.as_mut() else {
-            self.close_clip_editor();
+        if self.document_keys(input) {
             return;
-        };
+        }
+        let ce = &mut *self.clip;
 
         if ce.focus.is_some() {
             input.begin_text_capture();
@@ -61,7 +61,7 @@ impl EditorState {
         }
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
         let hit = self.ui_frame.hit(px, py);
-        let ce = self.clip_editor.as_mut().expect("checked above");
+        let ce = &mut *self.clip;
         match hit {
             Some(WidgetId::ClipField(f)) => ce.focus = Some(f),
             Some(WidgetId::ClipLoop) => ce.looping = !ce.looping,
@@ -98,17 +98,14 @@ impl EditorState {
                 }
             }
             Some(WidgetId::ClipListRow(i)) => {
-                if let Some(name) = self.sprites.clips.keys().nth(i).cloned() {
-                    self.load_clip_into_editor(&name);
+                if let Some(row) = self.clip_rows().into_iter().nth(i) {
+                    self.show_clip(&row);
                 }
             }
-            Some(WidgetId::ClipNew) => {
-                let first = self.sprites.tilesets.keys().next().cloned();
-                self.clip_editor = Some(super::super::clip_editor::ClipEditor::new(first));
-            }
+            Some(WidgetId::ClipNew) => self.new_clip(),
             Some(WidgetId::ClipTilesetCycle) => self.cycle_clip_tileset(),
             Some(WidgetId::ClipSave) => {
-                self.save_clip();
+                self.save_docs(vec![self.working_on()], None);
             }
             Some(WidgetId::ClipAddToPalette) => self.add_clip_to_palette(),
             Some(WidgetId::ClipClose) => self.close_clip_editor(),

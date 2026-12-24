@@ -33,7 +33,7 @@ fn r174_a_saved_level_keeps_its_node_graph() {
     tile.script = Some("npc.rhai".into());
     tile.graph = Some(graph.clone());
     let mut editor = EditorState::new(level_path.to_str().unwrap());
-    editor.grid.place(5, 5, 1, tile);
+    editor.level.grid.place(5, 5, 1, tile);
     assert!(editor.save());
 
     let data = LevelData::load(level_path.to_str().unwrap()).expect("the level must load again");
@@ -102,17 +102,18 @@ fn rect_fill_batches_every_stamped_cell_into_one_undo_step() {
 
     editor.stamp_rect((0, 0), (2, 2)); // 3x3 = 9 cells
     assert_eq!(
-        editor.undo.len(),
+        editor.level.history.steps().0,
         1,
         "a rect fill must be exactly one undo step regardless of cell count"
     );
     for gy in 0..=2 {
         for gx in 0..=2 {
-            assert!(editor.grid.get(gx, gy, lyr).is_some());
+            assert!(editor.level.grid.get(gx, gy, lyr).is_some());
         }
     }
 
-    let cmd = editor.undo.pop_undo().expect("the rect fill must have pushed a command");
+    let cmd =
+        editor.level.history.undo(Clone::clone).expect("the rect fill must have pushed a command");
     match cmd {
         Command::Batch { cells } => {
             assert_eq!(cells.len(), 9, "the batch must record all 9 stamped cells")
@@ -128,12 +129,12 @@ fn line_draw_batches_every_stamped_cell_into_one_undo_step() {
 
     editor.stamp_line((0, 0), (3, 3)); // bresenham diagonal, 4 cells
     assert_eq!(
-        editor.undo.len(),
+        editor.level.history.steps().0,
         1,
         "a line draw must be exactly one undo step regardless of length"
     );
     for i in 0..=3 {
-        assert!(editor.grid.get(i, i, lyr).is_some());
+        assert!(editor.level.grid.get(i, i, lyr).is_some());
     }
 }
 
@@ -150,24 +151,25 @@ fn flood_fill_batches_the_whole_enclosed_region_into_one_undo_step() {
     for gy in 0..=4 {
         for gx in 0..=4 {
             if gx == 0 || gx == 4 || gy == 0 || gy == 4 {
-                editor.grid.place(gx, gy, lyr, wall.clone());
+                editor.level.grid.place(gx, gy, lyr, wall.clone());
             }
         }
     }
     assert_eq!(
-        editor.undo.len(),
+        editor.level.history.steps().0,
         0,
         "placing the wall ring directly through LevelGrid must not itself touch the undo stack"
     );
 
     editor.flood_fill(2, 2); // center of the enclosed interior
     assert_eq!(
-        editor.undo.len(),
+        editor.level.history.steps().0,
         1,
         "a flood fill must be exactly one undo step regardless of area"
     );
 
-    let cmd = editor.undo.pop_undo().expect("the flood fill must have pushed a command");
+    let cmd =
+        editor.level.history.undo(Clone::clone).expect("the flood fill must have pushed a command");
     match cmd {
         Command::Batch { cells } => {
             assert_eq!(cells.len(), 9, "must fill exactly the 3x3 enclosed interior, no more")
@@ -188,7 +190,7 @@ fn r117_fill_tells_sprite_tiles_with_the_same_glyph_apart() {
     for gy in 0..=4 {
         for gx in 0..=4 {
             if gx == 0 || gx == 4 || gy == 0 || gy == 4 {
-                editor.grid.place(gx, gy, lyr, wall.clone());
+                editor.level.grid.place(gx, gy, lyr, wall.clone());
             }
         }
     }
@@ -197,7 +199,7 @@ fn r117_fill_tells_sprite_tiles_with_the_same_glyph_apart() {
         editor.palette.tiles.push(region_palette_entry(SpriteRef::new("town", region)));
     }
     let sprite_at = |e: &EditorState, x, y| {
-        e.grid.get(x, y, lyr).and_then(|t| t.sprite.clone()).map(|s| s.region)
+        e.level.grid.get(x, y, lyr).and_then(|t| t.sprite.clone()).map(|s| s.region)
     };
 
     // Grass over the empty interior, then grass_b over the grass: the
@@ -214,7 +216,7 @@ fn r117_fill_tells_sprite_tiles_with_the_same_glyph_apart() {
     // there (it used to spread across both).
     editor.palette.selected = first;
     for y in 1..=3 {
-        editor.grid.place(1, y, lyr, editor.palette.current().to_tile_record(1, y));
+        editor.level.grid.place(1, y, lyr, editor.palette.current().to_tile_record(1, y));
     }
     editor.palette.selected = first + 2;
     editor.flood_fill(3, 2);
@@ -231,22 +233,26 @@ fn paste_batches_the_whole_clipboard_into_one_undo_step() {
     let wall = editor.palette.current().to_tile_record(0, 0);
     for gy in 0..=1 {
         for gx in 0..=1 {
-            editor.grid.place(gx, gy, lyr, wall.clone());
+            editor.level.grid.place(gx, gy, lyr, wall.clone());
         }
     }
     editor.copy_selection((0, 0), (1, 1)); // 2x2 = 4 tiles into the clipboard
     assert_eq!(editor.clipboard.len(), 4);
-    assert_eq!(editor.undo.len(), 0, "copying a selection must not itself touch the undo stack");
+    assert_eq!(
+        editor.level.history.steps().0,
+        0,
+        "copying a selection must not itself touch the undo stack"
+    );
 
     editor.stamp_paste((10, 10));
     assert_eq!(
-        editor.undo.len(),
+        editor.level.history.steps().0,
         1,
         "a paste must be exactly one undo step regardless of clipboard size"
     );
     for gy in 10..=11 {
         for gx in 10..=11 {
-            assert!(editor.grid.get(gx, gy, lyr).is_some());
+            assert!(editor.level.grid.get(gx, gy, lyr).is_some());
         }
     }
 }
@@ -259,53 +265,33 @@ fn multi_erase_batches_every_erased_cell_into_one_undo_step() {
     let wall = editor.palette.current().to_tile_record(0, 0);
     for gy in 5..=7 {
         for gx in 5..=7 {
-            editor.grid.place(gx, gy, lyr, wall.clone());
+            editor.level.grid.place(gx, gy, lyr, wall.clone());
         }
     }
     editor.erase_size = 3; // half=1 -> a 3x3 brush
 
     editor.erase_brush(6, 6);
     assert_eq!(
-        editor.undo.len(),
+        editor.level.history.steps().0,
         1,
         "a multi-cell erase (erase_size > 1) must be exactly one undo step"
     );
     for gy in 5..=7 {
         for gx in 5..=7 {
-            assert!(editor.grid.get(gx, gy, lyr).is_none());
+            assert!(editor.level.grid.get(gx, gy, lyr).is_none());
         }
     }
 
-    let cmd = editor.undo.pop_undo().expect("the erase brush must have pushed a command");
+    let cmd = editor
+        .level
+        .history
+        .undo(Clone::clone)
+        .expect("the erase brush must have pushed a command");
     match cmd {
         Command::Batch { cells } => {
             assert_eq!(cells.len(), 9, "the batch must record all 9 erased cells")
         }
-        other => panic!(
-            "expected Command::Batch (erase_size > 1 never pushes a single EraseTile), got {:?}",
-            other
-        ),
-    }
-}
-
-#[test]
-fn a_single_cell_erase_still_pushes_the_older_single_tile_command() {
-    // erase_size == 1 is the pre-existing single-tile path (`Command::
-    // EraseTile`), kept distinct from the `erase_size > 1` batch path
-    // above — pinning that the size-1 case wasn't accidentally folded
-    // into a one-cell `Batch` (a behavior change `Command::EraseTile`'s
-    // own callers don't expect).
-    let mut editor = EditorState::new("unused.level");
-    let lyr = editor.active_layer;
-    let wall = editor.palette.current().to_tile_record(5, 5);
-    editor.grid.place(5, 5, lyr, wall);
-    editor.erase_size = 1;
-
-    editor.erase_brush(5, 5);
-    assert_eq!(editor.undo.len(), 1);
-    match editor.undo.pop_undo().unwrap() {
-        Command::EraseTile { .. } => {}
-        other => panic!("expected Command::EraseTile for erase_size == 1, got {:?}", other),
+        other => panic!("expected Command::Batch, got {:?}", other),
     }
 }
 
@@ -314,13 +300,16 @@ fn redo_stack_clears_after_a_new_edit() {
     let mut editor = EditorState::new("unused.level");
 
     editor.stamp_rect((0, 0), (1, 1));
-    let cmd = editor.undo.pop_undo().unwrap();
-    editor.reverse_command(&cmd);
-    assert_eq!(editor.undo.redo_len(), 1, "undoing must move the command onto the redo stack");
+    editor.undo();
+    assert_eq!(
+        editor.level.history.steps().1,
+        1,
+        "undoing must move the command onto the redo stack"
+    );
 
     editor.stamp_rect((5, 5), (6, 6)); // a new edit
     assert_eq!(
-        editor.undo.redo_len(),
+        editor.level.history.steps().1,
         0,
         "a new edit must clear the redo stack, matching standard linear undo history"
     );
@@ -334,9 +323,10 @@ fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
     use crate::editor::ui::{ChromeMetrics, ScriptLayout};
 
     let mut editor = EditorState::new("unused.level");
-    editor.script_path = Some("test.rhai".to_string());
-    editor.script_buffer = vec!["a\u{e9}".to_string()]; // "aé": 2 chars, 3 bytes
-    editor.script_cursor = (0, 0);
+    editor.script.open(crate::editor::documents::ScriptDoc::blank());
+    editor.script.name = Some("test.rhai".to_string());
+    editor.script.buffer = vec!["a\u{e9}".to_string()]; // "aé": 2 chars, 3 bytes
+    editor.script.cursor = (0, 0);
     editor.mode = EditorMode::Script;
     editor.ui_space = bristlebit::renderer::UiSpace::identity((640.0, 384.0));
 
@@ -360,7 +350,7 @@ fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
 
     editor.handle_script_mode_input(&mut input, &mouse);
     assert_eq!(
-        editor.script_cursor,
+        editor.script.cursor,
         (2, 0),
         "cursor must clamp to the line's 2-character length, not its 3-byte length"
     );
@@ -371,8 +361,8 @@ fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
     let mouse_idle = bristlebit::mouse::MouseState::new();
     input.text_buffer.push('!');
     editor.handle_script_mode_input(&mut input, &mouse_idle);
-    assert_eq!(editor.script_buffer[0], "a\u{e9}!");
-    assert_eq!(editor.script_cursor, (3, 0));
+    assert_eq!(editor.script.buffer[0], "a\u{e9}!");
+    assert_eq!(editor.script.cursor, (3, 0));
 }
 
 // ── Test: R20 (7A-2, docs/bristlebit-master-plan.md) — clear_all_persistent's
@@ -410,8 +400,8 @@ fn r109_saving_a_script_keeps_its_crlf_line_endings_and_final_newline() {
     editor.open_project_folder(dir.to_string_lossy().into_owned());
     for (name, text) in [("crlf.rhai", "a\r\nb\r\n"), ("lf.rhai", "a\nb"), ("empty.rhai", "")] {
         std::fs::write(dir.join(name), text).unwrap();
-        editor.load_script(name);
-        editor.save_script();
+        editor.open_script(name);
+        assert!(editor.save_docs(vec![editor.working_on()], None));
         let back = std::fs::read_to_string(dir.join(name)).unwrap();
         let want = if text.is_empty() { "\n" } else { text };
         assert_eq!(back, want, "{name} saved unchanged");

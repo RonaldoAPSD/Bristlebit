@@ -2,7 +2,6 @@
 // picker input. Extracted from `input/mod.rs` (7D-3, master plan §5.4)
 // alongside that step's own R65 fix — see each function's own doc comment.
 
-use super::super::commands::Command;
 use super::super::ui::{ToolKind, WidgetId, PALETTE_COLORS};
 use super::super::{EditorMode, EditorState, PaletteField};
 
@@ -80,7 +79,6 @@ impl EditorState {
                         } else {
                             self.palette.tiles[sel].bg = final_col;
                         }
-                        self.unsaved = true;
                         self.mode = EditorMode::PaletteEditor;
                     }
                     Some(WidgetId::ColorPickerCancel) => {
@@ -92,15 +90,9 @@ impl EditorState {
         }
     }
 
-    /// Close the palette editor, pushing the whole open-edit-close session
-    /// as one `Command::UpdatePalette` if a session was actually open
-    /// (7C-6, master plan §5.3, D18) — see `palette_edit_before`'s own doc
-    /// comment. Called from every exit path (`[X]`, Save & Close,
-    /// item-delete, Escape) so none of them can forget it.
+    /// Back to the map. What was changed stays changed, saved or not.
     fn close_palette_editor(&mut self) {
-        if let Some(before) = self.palette_edit_before.take() {
-            self.undo.push(Command::UpdatePalette { before, after: self.palette.clone() });
-        }
+        self.palette_editor_focus = None;
         self.mode = EditorMode::Paint(ToolKind::Paint);
     }
 
@@ -122,6 +114,9 @@ impl EditorState {
     ) {
         self.mode = EditorMode::PaletteEditor;
         use bristlebit::input::Key;
+        if self.document_keys(input) {
+            return;
+        }
 
         let sel = self.palette_editing_idx;
 
@@ -137,15 +132,12 @@ impl EditorState {
                 match focus {
                     PaletteField::Name => {
                         self.palette.tiles[sel].name.push(ch);
-                        self.unsaved = true;
                     }
                     PaletteField::Tag => {
                         self.palette.tiles[sel].tag.push(ch);
-                        self.unsaved = true;
                     }
                     PaletteField::Glyph => {
                         self.palette.tiles[sel].glyph = ch;
-                        self.unsaved = true;
                     }
                 }
             }
@@ -153,11 +145,9 @@ impl EditorState {
                 match focus {
                     PaletteField::Name => {
                         self.palette.tiles[sel].name.pop();
-                        self.unsaved = true;
                     }
                     PaletteField::Tag => {
                         self.palette.tiles[sel].tag.pop();
-                        self.unsaved = true;
                     }
                     _ => {}
                 }
@@ -174,14 +164,14 @@ impl EditorState {
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
             match self.ui_frame.hit(px, py) {
                 Some(WidgetId::PaletteEditorClose) => {
-                    self.palette_editor_focus = None;
                     self.close_palette_editor();
                     return;
                 }
                 Some(WidgetId::PaletteEditorSaveClose) => {
-                    self.palette_editor_focus = None;
-                    self.save_palette();
+                    // Closed first, so that a question saving may have to ask
+                    // stays on the screen.
                     self.close_palette_editor();
+                    self.save_palette();
                     return;
                 }
                 Some(WidgetId::PaletteEditorDelete) => {
@@ -190,11 +180,10 @@ impl EditorState {
                         self.palette.selected =
                             self.palette.selected.min(self.palette.tiles.len() - 1);
                         self.palette_editor_focus = None;
-                        self.unsaved = true;
                         self.save_message = Some("Asset deleted.".to_string());
                         self.save_message_timer = 0;
-                        self.save_palette();
                         self.close_palette_editor();
+                        self.save_palette();
                     } else {
                         self.save_message = Some("Cannot delete last item!".to_string());
                         self.save_message_timer = 0;
@@ -207,25 +196,21 @@ impl EditorState {
                 Some(WidgetId::PaletteEditorToggle { is_solid: true }) => {
                     self.palette_editor_focus = None;
                     self.palette.tiles[sel].solid = !self.palette.tiles[sel].solid;
-                    self.unsaved = true;
                 }
                 Some(WidgetId::PaletteEditorToggle { is_solid: false }) => {
                     self.palette_editor_focus = None;
                     self.palette.tiles[sel].trigger = !self.palette.tiles[sel].trigger;
-                    self.unsaved = true;
                 }
                 Some(WidgetId::PaletteEditorSwatch { is_fg: true, index }) => {
                     self.palette_editor_focus = None;
                     if let Some(&col) = PALETTE_COLORS.get(index) {
                         self.palette.tiles[sel].fg = col;
-                        self.unsaved = true;
                     }
                 }
                 Some(WidgetId::PaletteEditorSwatch { is_fg: false, index }) => {
                     self.palette_editor_focus = None;
                     if let Some(&col) = PALETTE_COLORS.get(index) {
                         self.palette.tiles[sel].bg = col;
-                        self.unsaved = true;
                     }
                 }
                 Some(WidgetId::PaletteEditorCustomColor { is_fg: true }) => {

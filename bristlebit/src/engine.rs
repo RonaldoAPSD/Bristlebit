@@ -13,6 +13,7 @@ use winit::window::Window;
 use crate::audio::AudioEngine;
 use crate::gamepad::GamepadState;
 use crate::input::InputManager;
+use crate::level_source::UnsavedFiles;
 use crate::mouse::MouseState;
 use crate::project::StartResult;
 use crate::renderer::{AssetManager, Renderer};
@@ -195,6 +196,12 @@ pub trait GameState {
     /// logged it. Default no-op: only a state with somewhere to put it
     /// (`EditorState`) needs to override this.
     fn receive_script_log(&mut self, _entries: Vec<LogEntry>) {}
+
+    /// The editor's open files that differ from the disk, for a preview to
+    /// play (step 1-15). None for every other state.
+    fn unsaved_files(&mut self) -> UnsavedFiles {
+        UnsavedFiles::default()
+    }
 }
 
 // ── Engine ────────────────────────────────────────────────────────────────────

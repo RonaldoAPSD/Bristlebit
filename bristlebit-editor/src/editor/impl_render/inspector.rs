@@ -67,11 +67,11 @@ impl EditorState {
     fn inspector_target(&self) -> Option<(InspTarget, (i32, i32))> {
         match self.hierarchy_sel {
             Some(HierarchySelection::Player) => {
-                let (x, y) = self.grid.spawn_point;
+                let (x, y) = self.level.grid.spawn_point;
                 Some((InspTarget::Player, (x as i32, y as i32)))
             }
             Some(HierarchySelection::Spawn(n)) => {
-                let (_, x, y) = self.grid.extra_spawns.get(n)?;
+                let (_, x, y) = self.level.grid.extra_spawns.get(n)?;
                 Some((InspTarget::Spawn(n), (*x as i32, *y as i32)))
             }
             None => {
@@ -115,10 +115,10 @@ impl EditorState {
         let choices = Choices {
             sprites: &self.sprites,
             anim_time: self.anim_time,
-            ground: found.and_then(|(_, (x, y))| self.grid.get(x, y, 0)?.sprite.clone()),
+            ground: found.and_then(|(_, (x, y))| self.level.grid.get(x, y, 0)?.sprite.clone()),
             scripts: &self.project_scripts,
             levels: &self.project_levels,
-            layers: &self.grid.collision_layers,
+            layers: &self.level.grid.collision_layers,
         };
         let memory = &mut self.inspector_memory;
         let mut ui =

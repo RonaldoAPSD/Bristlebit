@@ -25,13 +25,14 @@ impl EditorState {
         let sh = renderer.height();
 
         // Resolve graph reference
-        let graph = match self.grid.get(gx, gy, self.active_layer).and_then(|t| t.graph.as_ref()) {
-            Some(g) => g.clone(),
-            None => {
-                renderer.draw_str(0, 0, "No graph", Color::Red, Color::Black);
-                return;
-            }
-        };
+        let graph =
+            match self.level.grid.get(gx, gy, self.active_layer).and_then(|t| t.graph.as_ref()) {
+                Some(g) => g.clone(),
+                None => {
+                    renderer.draw_str(0, 0, "No graph", Color::Red, Color::Black);
+                    return;
+                }
+            };
 
         graph_ui::draw_graph(
             renderer,
@@ -49,8 +50,12 @@ impl EditorState {
         );
 
         // Title bar (row 0)
-        let tag =
-            self.grid.get(gx, gy, self.active_layer).map(|t| t.tag.clone()).unwrap_or_default();
+        let tag = self
+            .level
+            .grid
+            .get(gx, gy, self.active_layer)
+            .map(|t| t.tag.clone())
+            .unwrap_or_default();
         let title = format!(
             " GRAPH: {} ({},{})   Esc=back  F=layout  RClick=add  Del=remove  Same wire again=unwire",
             if tag.is_empty() { "(tile)" } else { &tag },
@@ -136,11 +141,11 @@ impl EditorState {
         let text_fg = self.theme.role_color(PaletteRole::TextPrimary);
 
         // Title bar
-        let title = match &self.script_path {
+        let title = match &self.script.name {
             Some(p) => format!(
                 " SCRIPT EDITOR — {}{}   Esc=back  Ctrl+S=save",
                 p,
-                if self.script_unsaved { "*" } else { "" }
+                if self.script.is_unsaved() { "*" } else { "" }
             ),
             None => " SCRIPT EDITOR — (no file) ".to_string(),
         };
@@ -167,12 +172,12 @@ impl EditorState {
             &mut painter,
             self.code_font.as_mut(),
             &self.theme,
-            self.script_path.as_deref(),
-            &self.script_buffer,
-            self.script_cursor,
-            self.script_scroll,
-            self.script_hscroll,
-            self.script_unsaved,
+            self.script.name.as_deref(),
+            &self.script.buffer,
+            self.script.cursor,
+            self.script.scroll,
+            self.script.hscroll,
+            self.script.is_unsaved(),
             metrics.script_fullscreen_rect(sw, sh),
             script_error.as_ref().map(|(line, msg)| (*line, msg.as_str())),
             script_selection,
@@ -181,7 +186,7 @@ impl EditorState {
 
         // Status bar
         let status =
-            format!(" Line: {:<4} Col: {:<4} ", self.script_cursor.1 + 1, self.script_cursor.0 + 1);
+            format!(" Line: {:<4} Col: {:<4} ", self.script.cursor.1 + 1, self.script.cursor.0 + 1);
         let status_rect = Rect::new(0.0, sh - bar_h, sw, bar_h);
         painter.fill(status_rect, panel_bg);
         painter.clip(Some(status_rect));

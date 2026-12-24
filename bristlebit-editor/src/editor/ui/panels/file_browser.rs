@@ -51,6 +51,7 @@ pub(super) fn fit_text(
     String::new()
 }
 
+/// `unsaved[i]`: row `i` is open with changes, and gets a `*`.
 /// `thumbs[i]` is row `i`'s thumbnail (`None` for a non-asset row or one
 /// whose picture isn't available); `preview` is the selected row's, if it's
 /// an asset.
@@ -60,6 +61,7 @@ pub fn draw_file_browser_panel(
     font: &mut dyn Font,
     theme: &Theme,
     files: &[String],
+    unsaved: &[bool],
     thumbs: &[Option<(&Texture, Rect)>],
     preview: Option<&FilePreview>,
     cursor: usize,
@@ -161,6 +163,8 @@ pub fn draw_file_browser_panel(
         };
 
         let name = raw_line.get(skip..).unwrap_or(raw_line);
+        let marked = format!("{} *", name.trim_end());
+        let name = if unsaved.get(i) == Some(&true) { &marked } else { name };
         let icon_tag = format!("[{}]", icon);
         let baseline_y = row_rect.y + painter.ascent(font, text_px);
         painter.text(font, &icon_tag, Vec2::new(row_rect.x, baseline_y), text_px, fg);

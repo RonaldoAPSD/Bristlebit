@@ -59,6 +59,8 @@ Settings...** and set two rows (click a row, replace its value, Enter):
 - **World cell (px):** `16x16`.
 - **Pixels per unit:** `16`, so one 16-pixel tile fills one cell.
 
+Press **Ctrl+S** to save them, then Escape.
+
 ![Square cells](img/rpg/01_project_settings.png)
 
 Glyphs and sprites can share a level either way; the cell only decides
@@ -397,9 +399,9 @@ such as `fn step_time() { 0.14 }`.
 
 ## 7. Going inside: exits and spawn points
 
-The inn is its own level. **File > New Level** saves the current level,
-then asks for a name: type `inn`, and it creates `inn.level` beside
-`town.level`. Resize it with **Level > Resize Level** (`40x24`). A level smaller than the view stays
+The inn is its own level. **File > New Level** asks for a
+name: type `inn`, and it creates `inn.level` beside `town.level`. The town
+stays open, and a click on it in the Files panel goes back. Resize it with **Level > Resize Level** (`40x24`). A level smaller than the view stays
 pinned to the top-left, so the demo makes the inn 40x24, a little more than
 the 40 by 22 and a half cells in view, and paints the room in the middle. Paint:
 
@@ -549,8 +551,8 @@ opens a menu: New Game, Continue, Quit.
 
 The whole file is `demos/rpg/scripts/title.rhai`.
 
-Set **File > Project Settings... > Start level** to `title.level`. Your
-game now starts at the title.
+Set **File > Project Settings... > Start level** to `title.level` and press
+**Ctrl+S**. Your game now starts at the title.
 
 ## 12. Ship it
 

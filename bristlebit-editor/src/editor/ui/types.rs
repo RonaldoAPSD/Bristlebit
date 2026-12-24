@@ -172,6 +172,8 @@ pub enum ToolbarAction {
     ToggleHelp,
     Save,
     SaveAs,
+    /// Step 1-15: every open file that has changes.
+    SaveAll,
     Export,
     /// Step 8-2: File > Import Tileset... (OS image picker, then the
     /// importer dialog).

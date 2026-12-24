@@ -116,12 +116,11 @@ A script call reads and writes in two halves:
 
 ## Where the design strains
 
-Two weak points explain most of the open defects. Six more are gone: state without a single owner in step 1-5, a step split across crates with two clocks in step 1-6, rules that knew who was at the keyboard and menus shared by the whole game in step 1-7, rules that could see the screen in step 1-8, and two copies of the play loop in step 1-9. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
+One weak point is left. Seven more are gone: state without a single owner in step 1-5, a step split across crates with two clocks in step 1-6, rules that knew who was at the keyboard and menus shared by the whole game in step 1-7, rules that could see the screen in step 1-8, two copies of the play loop in step 1-9, and an editor with no idea of a document in step 1-15. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
 
 | Weak point | What it causes |
 | --- | --- |
 | **An entity can be described three ways:** `TileRecord`, `PlayerRecord`, and script spawn calls. | No clean home for a large cast of units |
-| **The editor has no idea of a "document".** `EditorState` has 95 fields, and the unsaved flag is set by hand in 65 places. Since 1-2, `questions.rs` lists what is unsaved and asks | A resize forgot part of what it had to undo (R132, fixed in 1-3) |
 
 ## Proposed design
 
@@ -160,7 +159,7 @@ flowchart TD
 
 **7. A script contract worth freezing.** Put all writes in one ordered list, so calls apply in the order they were made. Allow shared script files, so one damage formula serves the forecast, the attack and the enemy AI. One script error stops that entity, not every entity using the script. *Done in step 1-10; closed R137 and R149, and R178 to R182.* `bristlebit/tests/script_contract.rs` checks all of it.
 
-**8. Editor documents.** Level, script, palette and project settings each become a document with a path, an unsaved flag, undo and a save. Closing, renaming and overwriting are then checked in one place. Step 1-2 already added the questions themselves.
+**8. Editor documents.** Levels, scripts, clips, tilesets, the palette and the project settings are each a document with a file, an unsaved mark, undo and a save. Closing, renaming and overwriting are checked in one place. *Done in step 1-15; see "Documents" below.*
 
 ### What should not change
 
@@ -276,6 +275,18 @@ Rules for the panel system:
 5. **The layout is saved for each tab.** Reset Layout puts it back. It is saved by itself after every change, in the user's preferences and not in the project, so there is no Save Layout.
 6. **A panel keeps its place** while it floats, is shrunk to the edge or is closed, so it always has somewhere to go back to.
 7. **A press that starts on a panel never reaches the map**, also when the mouse is moved there.
+
+## Documents
+
+Everything open in the editor that has a file is a document (`bristlebit-editor/src/editor/documents/`, named by `DocId`).
+
+- **Several at once.** `Open<D>` holds the open levels, scripts and clips, one of them in front. It stands for the front one, so `self.level.grid` is the grid on the screen. Going to another asks nothing, because nothing is lost. Tabs for them come in 1-16 and 1-17.
+- **The mark is never set.** Each state of a level has a number, and the saved one is remembered (`History`). The small documents are compared with what their file holds (`Watched`). Undoing back to the saved state therefore clears the mark by itself.
+- **Noting changes.** A level's changes are `Command`s, noted with `level.record` or made with `level.change`. The palette, settings, clips and tilesets are looked at once after every update step, so no code can forget to say that it changed something.
+- **One place for files.** `documents/saving.rs` saves, reads again, replaces and deletes. `save_docs` takes a list and what to do afterwards. When it has to ask something, the rest of the list waits in the question (`Pending`).
+- **Other programs.** `DiskCopy` remembers what a file held. If that changed outside, a document without changes is read again when it is next opened, played or saved, and one with changes asks before it is saved.
+- **F5** plays what is on the screen. The level in front goes with the order to play, and the other unsaved files go in `UnsavedFiles`, which `ProjectFiles` looks in before the disk.
+- **Which one Undo means:** the document on the screen. With the map that is the one clicked in last, the map or the palette. When the palette has nothing left to undo, it is the map.
 
 ## Online play
 
@@ -409,7 +420,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 
 ### The editor never loses work
 
-- Anything that destroys work asks first: `ask_to_save` for unsaved changes, `request_level_name` for a name in use.
+- Anything that destroys work asks first: `ask_to_save` for unsaved changes, `request_level_name` and `save_docs` for a name in use, `save_docs` for a file another program changed, `QuestionKind::Delete` for a file.
 - Levels, scripts, palettes, clips, tilesets, settings and saves are written with `files::write_file`, so a crash part-way keeps the old file. Copied images and exported games are not.
 - Clicks and the wheel go to the panel `PanelManager::panel_at` names, which is always one the user can see.
 - Clicks on menus and panels never reach the canvas.

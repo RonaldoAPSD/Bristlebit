@@ -2,6 +2,7 @@
 
 use std::io;
 
+use bristlebit::level_source::UnsavedFiles;
 use bristlebit::prelude::*;
 use bristlebit::project::PlaySettings;
 use bristlebit_editor::prelude::EditorState;
@@ -12,11 +13,21 @@ use bristlebit_editor::prelude::EditorState;
 /// (docs/bristlebit-master-plan.md §5.8): one function for what all three
 /// launch paths in main.rs used to repeat line for line, now that the
 /// settings travel as one `PlaySettings` value instead of three loose
-/// arguments. Step 9-6: `run_editor_app` calls it again at every F5.
+/// arguments.
 pub fn load_project(folder: &str) -> (PlaySettings, Option<String>) {
-    match ProjectData::load(folder) {
-        Ok(proj) => (proj.play_settings(), Some(proj.name)),
-        Err(_) => (PlaySettings::default(), None),
+    project_as_edited(folder, &UnsavedFiles::default())
+}
+
+/// The same, with the editor's unsaved settings in place of the file's. Every
+/// F5 asks again, because the settings can change while the editor is open.
+fn project_as_edited(folder: &str, unsaved: &UnsavedFiles) -> (PlaySettings, Option<String>) {
+    let project = match unsaved.text(&ProjectData::path_in(folder)) {
+        Some(text) => ProjectData::from_ron(text).ok(),
+        None => ProjectData::load(folder).ok(),
+    };
+    match project {
+        Some(project) => (project.play_settings(), Some(project.name)),
+        None => (PlaySettings::default(), None),
     }
 }
 
@@ -50,15 +61,14 @@ pub fn run_editor_app(
     while let Some(transition) = engine.run()? {
         match transition {
             Transition::ToPlay(level) => {
-                // Step 9-6: File > Project Settings can change `project.ron`
-                // while the editor is open, so it's re-read at every F5. A
-                // level with no `project.ron` keeps what launched it.
+                let unsaved = engine.top_state_mut().map(|e| e.unsaved_files()).unwrap_or_default();
+                // A level with no `project.ron` keeps what launched it.
                 let folder = ProjectData::folder_of(&level.path);
-                let settings = match load_project(&folder) {
+                let settings = match project_as_edited(&folder, &unsaved) {
                     (s, Some(_)) => s,
                     (_, None) => settings,
                 };
-                engine.push_state(Box::new(PlaySession::new(level, settings, Launch::Editor)));
+                engine.push_state(Box::new(PlaySession::preview(level, settings, unsaved)));
                 let ended = engine.run()?;
                 leave_preview(engine);
                 // R124: the window's close button. (`quit_game()` comes back as

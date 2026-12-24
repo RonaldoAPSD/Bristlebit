@@ -4,7 +4,7 @@
 // `UiFrame::push`'s whole point (see `frame.rs`'s own header comment) is
 // that a widget's hit rect is registered at the exact point it's drawn.
 // Before this step, that discipline only covered panel chrome, tabs, the
-// palette panel, and Inspector rows — eight other sites (confirm modal,
+// palette panel, and Inspector rows — seven other sites (
 // advanced color picker, palette editor color grids, context menu, graph
 // palette, hierarchy rows, file browser rows, and StartScreen) each still
 // hit-tested by recomputing the same layout math a second time in their

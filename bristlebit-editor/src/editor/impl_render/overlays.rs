@@ -98,13 +98,14 @@ impl EditorState {
         }
 
         // Step 9-6: Project Settings — see ui/panels/project_settings_panel.rs.
-        if let (EditorMode::ProjectSettings, Some(p)) = (&self.mode, &self.project_settings) {
+        if let (EditorMode::ProjectSettings, Some(p)) = (&self.mode, &self.settings) {
             ui::draw_project_settings_modal(
                 painter,
                 self.font.as_mut(),
                 &self.theme,
                 &self.theme_chrome_tex,
-                p,
+                &p.data,
+                p.watch.is_unsaved(&p.data),
                 screen_w,
                 screen_h,
                 &mut self.ui_frame,
@@ -112,13 +113,15 @@ impl EditorState {
         }
 
         // Step 8-3: the clip editor — see ui/panels/clip_editor_panel.rs.
-        if let (EditorMode::ClipEditor, Some(ce)) = (&self.mode, &self.clip_editor) {
+        if let EditorMode::ClipEditor = &self.mode {
+            let rows = self.clip_rows();
             ui::draw_clip_editor_modal(
                 painter,
                 self.font.as_mut(),
                 &self.theme,
                 &self.theme_chrome_tex,
-                ce,
+                &self.clip,
+                &rows,
                 &self.sprites,
                 screen_w,
                 screen_h,

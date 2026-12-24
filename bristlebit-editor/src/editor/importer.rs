@@ -3,7 +3,8 @@
 // and the names given to cells so far.
 //
 // Step 8-2 (docs/bristlebit-master-plan.md §5.7; the user's own "full modal"
-// scoping choice). Lives on `EditorState::tileset_import` while
+// scoping choice). A document (documents/mod.rs). Lives on
+// `EditorState::tileset_import` while
 // `EditorMode::TilesetImport` is active — a payload that's edited every
 // frame, so it's a field rather than inside the mode variant (the
 // convention `EditorMode`'s own doc comment sets). Drawing is
@@ -16,6 +17,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use super::documents::{DiskCopy, Watched};
+use super::sprites::SpriteAssets;
 use bristlebit::renderer::Texture;
 use bristlebit_sim::tileset::{valid_name, TilesetData, TilesetRegion};
 
@@ -32,7 +35,20 @@ pub enum ImportField {
     Region,
 }
 
+/// The part of an import that is the user's work: what is saved, undone and
+/// redone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportContent {
+    name: String,
+    /// Cell width and height, margin and spacing, as typed.
+    numbers: [String; 4],
+    names: BTreeMap<(u32, u32), String>,
+}
+
 pub struct TilesetImport {
+    /// The tileset's file, when the sheet is one the project has already.
+    pub disk: Option<DiskCopy>,
+    pub watch: Watched<ImportContent>,
     /// The image the user picked (copied into the project on import).
     pub source: PathBuf,
     pub texture: Texture,
@@ -53,16 +69,23 @@ pub struct TilesetImport {
 
 impl TilesetImport {
     /// A fresh import of `source`. If the project already has a tileset of
-    /// the same name (re-importing a sheet to re-slice it), its settings and
+    /// the same name (`existing`, with the project's folder) (re-importing a sheet to re-slice it), its settings and
     /// region names are carried over, so re-slicing doesn't mean renaming
     /// every region by hand.
-    pub fn new(source: PathBuf, texture: Texture, existing: Option<&TilesetData>) -> Self {
+    pub fn new(source: PathBuf, texture: Texture, existing: Option<(&TilesetData, &str)>) -> Self {
         let stem = source
             .file_stem()
             .and_then(|s| s.to_str())
             .map(sanitize)
             .unwrap_or_else(|| "tileset".to_string());
+        let nothing = ImportContent {
+            name: String::new(),
+            numbers: Default::default(),
+            names: BTreeMap::new(),
+        };
         let mut imp = TilesetImport {
+            disk: None,
+            watch: Watched::new(nothing),
             source,
             texture,
             name: stem,
@@ -75,7 +98,8 @@ impl TilesetImport {
             names: BTreeMap::new(),
             error: None,
         };
-        if let Some(t) = existing {
+        if let Some((t, folder)) = existing {
+            imp.disk = Some(DiskCopy::read(&SpriteAssets::tileset_path(folder, &t.name)));
             imp.name = t.name.clone();
             imp.cell_w = t.cell_w.to_string();
             imp.cell_h = t.cell_h.to_string();
@@ -85,7 +109,50 @@ impl TilesetImport {
                 imp.names.insert((r.col, r.row), r.name.clone());
             }
         }
+        imp.watch = Watched::new(imp.content());
         imp
+    }
+
+    pub fn content(&self) -> ImportContent {
+        let numbers = [&self.cell_w, &self.cell_h, &self.margin, &self.spacing].map(String::clone);
+        // A name typed and removed again is no name.
+        let named = self.names.iter().filter(|(_, name)| !name.is_empty());
+        let names = named.map(|(cell, name)| (*cell, name.clone())).collect();
+        ImportContent { name: self.name.clone(), numbers, names }
+    }
+
+    /// Puts another content in place, for undo and redo.
+    pub fn set_content(&mut self, content: ImportContent) {
+        self.name = content.name;
+        [self.cell_w, self.cell_h, self.margin, self.spacing] = content.numbers;
+        self.names = content.names;
+    }
+
+    /// Notes what changed since the last look.
+    pub fn look(&mut self) {
+        // A cell's name belongs to the cell.
+        let cell = self.selected.map_or(0, |(col, row)| (row as usize) << 16 | col as usize);
+        let typing = self.focus.map(|field| (field as u8, cell));
+        let content = self.content();
+        self.watch.look(&content, typing);
+    }
+
+    pub fn is_unsaved(&self) -> bool {
+        self.watch.is_unsaved(&self.content())
+    }
+
+    /// Where the sheet of a tileset called `name` goes.
+    pub fn sheet_path(&self, folder: &str, name: &str) -> PathBuf {
+        SpriteAssets::dir(folder).join(self.sheet_name(name))
+    }
+
+    /// R102 (§3 in the master plan): the copy keeps the SOURCE's extension — was
+    /// always `<name>.png`, so a JPG/BMP/GIF sheet was copied to a `.png` name
+    /// its loader then refused ("Invalid PNG signature"): the import
+    /// "succeeded" and every tile drew its glyph.
+    fn sheet_name(&self, name: &str) -> String {
+        let ext = self.source.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+        format!("{name}.{}", ext.unwrap_or_else(|| "png".to_string()))
     }
 
     /// `(cell_w, cell_h, margin, spacing)`, or `None` while any field isn't
@@ -228,19 +295,9 @@ impl TilesetImport {
             .into_iter()
             .map(|(&(col, row), name)| TilesetRegion { name: name.clone(), col, row, w: 1, h: 1 })
             .collect();
-        // R102 (§3 in the master plan): the copy keeps the SOURCE's
-        // extension — was always `<name>.png`, so a JPG/BMP/GIF sheet was
-        // copied to a `.png` name its loader then refused ("Invalid PNG
-        // signature"): the import "succeeded" and every tile drew its glyph.
-        let ext = self
-            .source
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(str::to_ascii_lowercase)
-            .unwrap_or_else(|| "png".to_string());
         let data = TilesetData {
             name: self.name.clone(),
-            image: format!("{}.{ext}", self.name),
+            image: self.sheet_name(&self.name),
             cell_w,
             cell_h,
             margin,
@@ -371,7 +428,11 @@ mod tests {
             regions: vec![TilesetRegion { name: "wall".to_string(), col: 2, row: 1, w: 1, h: 1 }],
         };
         let tex = Texture { id: 0, width: 72, height: 54, pixels: vec![0; 72 * 54] };
-        let i = TilesetImport::new(PathBuf::from("dungeon.png"), tex, Some(&existing));
+        let i = TilesetImport::new(
+            PathBuf::from("dungeon.png"),
+            tex,
+            Some((&existing, "no/such/project")),
+        );
         assert_eq!((i.cell_w.as_str(), i.grid()), ("8", (9, 6)));
         assert_eq!(i.names.get(&(2, 1)).map(String::as_str), Some("wall"));
     }

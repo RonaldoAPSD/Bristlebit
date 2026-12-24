@@ -55,6 +55,16 @@ impl SpriteAssets {
         Path::new(project_folder).join(TILESET_DIR)
     }
 
+    /// The file of tileset `name`.
+    pub fn tileset_path(project_folder: &str, name: &str) -> String {
+        Self::dir(project_folder).join(format!("{name}.ron")).to_string_lossy().into_owned()
+    }
+
+    /// The file of clip `name`.
+    pub fn clip_path(project_folder: &str, name: &str) -> String {
+        Self::clip_dir(project_folder).join(format!("{name}.ron")).to_string_lossy().into_owned()
+    }
+
     /// Step 8-3: `<project>/assets/clips/` for `project_folder`.
     pub fn clip_dir(project_folder: &str) -> PathBuf {
         Path::new(project_folder).join(CLIP_DIR)

@@ -8,7 +8,7 @@
 // unchanged.
 //
 //   chrome — small, always-present widgets (title bar, status bar, dock
-//            tabs, text-input prompt, confirm modal, right-click menu)
+//            tabs, text-input prompt, right-click menu)
 //   dock   — the big dockable content panels (Palette, Stats, Console,
 //            Inspector, Hierarchy, File Browser)
 //   modals — full-screen/floating overlays (palette editor, advanced color

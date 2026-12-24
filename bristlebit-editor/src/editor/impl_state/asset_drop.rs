@@ -20,9 +20,8 @@
 //     regions is ambiguous: its regions go into the palette instead, and
 //     the status line says to pick one.
 //
-// Adding palette entries and painting are separate undo steps (an
-// `UpdatePalette`, then a `PlaceTile`), the same two steps the user would
-// have taken by hand.
+// Adding palette entries and painting are separate: the entry can be undone
+// in the palette, the painted tile on the map.
 
 use std::path::Path;
 
@@ -88,7 +87,7 @@ impl EditorState {
             Some(PanelId::Palette) => Some(None),
             Some(PanelId::Viewport) => self
                 .mouse_to_grid(mouse.pixel_x, mouse.pixel_y)
-                .filter(|&(gx, gy)| self.grid.in_bounds(gx, gy))
+                .filter(|&(gx, gy)| self.level.grid.in_bounds(gx, gy))
                 .map(Some),
             _ => None,
         }
@@ -127,6 +126,7 @@ impl EditorState {
 
     /// Drop on the palette: add entries (see the header comment).
     pub(in crate::editor) fn drop_on_palette(&mut self, asset: AssetRef) {
+        self.clicked_in_palette = true;
         match asset {
             AssetRef::Tileset(name) => {
                 let Some(regions) = self.tileset_regions(&name) else { return };
@@ -194,10 +194,9 @@ impl EditorState {
         let layer = self.active_layer;
         let mut tile = self.palette.tiles[entry].to_tile_record(gx, gy);
         tile.layer = layer;
-        let before = self.grid.get(gx, gy, layer).cloned();
-        self.undo.push(Command::PlaceTile { before, after: tile.clone() });
-        self.grid.place(gx, gy, layer, tile);
-        self.unsaved = true;
+        let before = self.level.grid.get(gx, gy, layer).cloned();
+        self.level.change(Command::cell(gx, gy, layer, before, Some(tile)));
+        self.clicked_in_palette = false;
         let name = self.palette.tiles[entry].name.clone();
         self.flash(&format!("Painted '{name}' at ({gx},{gy})."));
     }
@@ -284,9 +283,7 @@ impl EditorState {
         };
         data.validate()?;
         write_tileset(&folder, &source, &data)?;
-        for problem in self.sprites.reload(Some(&folder)) {
-            self.console_log.push(LogEntry::warn(problem));
-        }
+        self.reload_sprites();
         self.refresh_project_files();
         self.console_log.push(LogEntry::info(format!(
             "Imported '{rel}' as one-sprite tileset '{stem}' (assets/tilesets/{stem}.ron)"

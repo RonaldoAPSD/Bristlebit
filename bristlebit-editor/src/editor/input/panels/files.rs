@@ -3,7 +3,6 @@
 // `bool` "did this section consume the input" every section returns.
 
 use super::super::super::panel::PanelId;
-use super::super::super::questions::AfterSave;
 use super::super::super::ui::ChromeMetrics;
 use super::super::super::ui::WidgetId;
 use super::super::super::EditorState;
@@ -113,14 +112,7 @@ impl EditorState {
                         } else if clean_name.ends_with(".level") {
                             if let Some(ref folder) = self.project_folder {
                                 let path = format!("{}/{}", folder, relative_path);
-                                // Asks only when there is something to
-                                // lose. An unsaved script counts too (R60):
-                                // switching replaces the whole editor state,
-                                // its open script included.
-                                let then = AfterSave::SwitchLevel { path: path.clone() };
-                                if !self.ask_to_save(then) {
-                                    self.switch_to_level(&path);
-                                }
+                                self.open_level(&path);
                             }
                         }
                         return true;

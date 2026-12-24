@@ -25,15 +25,26 @@ impl EditorState {
         layer: u8,
         mutate: impl FnOnce(&mut NodeGraph) -> R,
     ) -> Option<R> {
-        let tile = self.grid.get(gx, gy, layer).cloned()?;
+        let tile = self.level.grid.get(gx, gy, layer).cloned()?;
         tile.graph.as_ref()?;
         let before = tile.clone();
         let mut after = tile;
         let result = mutate(after.graph.as_mut().unwrap());
-        self.grid.place(gx, gy, layer, after.clone());
-        self.undo.push(Command::PlaceTile { before: Some(before), after });
-        self.unsaved = true;
+        self.level.grid.place(gx, gy, layer, after.clone());
+        self.level.record(Command::cell(gx, gy, layer, Some(before), Some(after)));
         Some(result)
+    }
+
+    /// The node being dragged stays where it is now, and the whole drag is one
+    /// step to undo. A click that moved nothing is none.
+    pub(in crate::editor) fn end_node_drag(&mut self) {
+        self.graph_dragging_node = None;
+        let Some(before) = self.graph_drag_before.take() else { return };
+        let (x, y, layer) = (before.x, before.y, before.layer);
+        let Some(after) = self.level.grid.get(x, y, layer).cloned() else { return };
+        if format!("{:?}", before.graph) != format!("{:?}", after.graph) {
+            self.level.record(Command::cell(x, y, layer, Some(before), Some(after)));
+        }
     }
 
     /// Draws a wire, or removes it when it is already there: an exec input
@@ -41,7 +52,7 @@ impl EditorState {
     /// one back. A wire that cannot work changes nothing and says why.
     fn toggle_wire(&mut self, gx: i32, gy: i32, wire: Edge) {
         let layer = self.active_layer;
-        let Some(graph) = self.grid.get(gx, gy, layer).and_then(|t| t.graph.as_ref()) else {
+        let Some(graph) = self.level.grid.get(gx, gy, layer).and_then(|t| t.graph.as_ref()) else {
             return;
         };
         let mut changed = graph.clone();
@@ -215,7 +226,7 @@ impl EditorState {
         // Copy node
         if ctrl && input.just_pressed(Key::C) {
             if let Some(nid) = self.graph_selected_node {
-                if let Some(tile) = self.grid.get(gx, gy, self.active_layer) {
+                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer) {
                     if let Some(graph) = &tile.graph {
                         if let Some(node) = graph.get(nid) {
                             self.graph_clipboard = Some(node.clone());
@@ -279,7 +290,7 @@ impl EditorState {
         // ── Mouse drag in progress ────────────────────────────────────────────
         if mouse.left_held() {
             if let Some((nid, ox, oy)) = self.graph_dragging_node {
-                if let Some(tile) = self.grid.get(gx, gy, self.active_layer).cloned() {
+                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer).cloned() {
                     let mut new_tile = tile.clone();
                     if let Some(graph) = &mut new_tile.graph {
                         if let Some(node) = graph.get_mut(nid) {
@@ -287,20 +298,12 @@ impl EditorState {
                             node.y = row - self.graph_view_oy - oy;
                         }
                     }
-                    self.grid.place(gx, gy, self.active_layer, new_tile);
+                    self.level.grid.place(gx, gy, self.active_layer, new_tile);
                 }
             }
         }
         if released && self.graph_dragging_node.is_some() {
-            self.graph_dragging_node = None;
-            self.unsaved = true;
-            // 7C-6 (master plan §5.3, D18): one `PlaceTile` for the whole
-            // drag, `before` = the snapshot taken when it started.
-            if let Some(before) = self.graph_drag_before.take() {
-                if let Some(after) = self.grid.get(gx, gy, self.active_layer).cloned() {
-                    self.undo.push(Command::PlaceTile { before: Some(before), after });
-                }
-            }
+            self.end_node_drag();
         }
 
         // ── Right click → open palette ────────────────────────────────────────
@@ -315,18 +318,24 @@ impl EditorState {
         // ── Left click ────────────────────────────────────────────────────────
         if click && mouse.cell_y > 1 {
             self.graph_notice = None;
-            let graph_snap =
-                self.grid.get(gx, gy, self.active_layer).and_then(|t| t.graph.as_ref()).is_some();
+            let graph_snap = self
+                .level
+                .grid
+                .get(gx, gy, self.active_layer)
+                .and_then(|t| t.graph.as_ref())
+                .is_some();
             if !graph_snap {
                 return;
             }
 
             // Check port first
             let font = self.font.as_mut();
-            let hit_port =
-                self.grid.get(gx, gy, self.active_layer).and_then(|t| t.graph.as_ref()).and_then(
-                    |g| port_at(font, g, col, row, self.graph_view_ox, self.graph_view_oy),
-                );
+            let hit_port = self
+                .level
+                .grid
+                .get(gx, gy, self.active_layer)
+                .and_then(|t| t.graph.as_ref())
+                .and_then(|g| port_at(font, g, col, row, self.graph_view_ox, self.graph_view_oy));
 
             if let Some((nid, port, dir)) = hit_port {
                 if dir == PortDir::Out {
@@ -341,15 +350,17 @@ impl EditorState {
 
             // Check node
             let font = self.font.as_mut();
-            let hit_node =
-                self.grid.get(gx, gy, self.active_layer).and_then(|t| t.graph.as_ref()).and_then(
-                    |g| node_at(font, g, col, row, self.graph_view_ox, self.graph_view_oy),
-                );
+            let hit_node = self
+                .level
+                .grid
+                .get(gx, gy, self.active_layer)
+                .and_then(|t| t.graph.as_ref())
+                .and_then(|g| node_at(font, g, col, row, self.graph_view_ox, self.graph_view_oy));
 
             if let Some(nid) = hit_node {
                 self.graph_selected_node = Some(nid);
                 self.graph_connecting = None;
-                if let Some(tile) = self.grid.get(gx, gy, self.active_layer) {
+                if let Some(tile) = self.level.grid.get(gx, gy, self.active_layer) {
                     if let Some(graph) = &tile.graph {
                         if let Some(node) = graph.get(nid) {
                             let nx = node.x + self.graph_view_ox;
@@ -361,7 +372,7 @@ impl EditorState {
                                 // now, before any position change — see
                                 // `graph_drag_before`'s own doc comment.
                                 self.graph_drag_before =
-                                    self.grid.get(gx, gy, self.active_layer).cloned();
+                                    self.level.grid.get(gx, gy, self.active_layer).cloned();
                             } else {
                                 self.graph_editing_param =
                                     Some((nid, param_default_for(&node.kind)));

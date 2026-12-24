@@ -22,6 +22,34 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-15 Documents, 2026-12-23, done
+
+- **Changed:** levels, scripts, clips, tilesets, the palette and the project settings each have their own undo, save and
+  unsaved mark. Several levels, scripts and clips stay open at once, and going from one to another asks nothing. A `*` in
+  the Files panel shows what is not saved, and File > Save All saves it. Undoing back to the saved state clears the mark.
+- **Decided (Pichu):** several files open at once; Undo is for whatever was clicked in last; project settings are saved
+  with Ctrl+S and not at every change; F5 plays all unsaved work as it is on the screen, without saving it.
+- **Also decided:** when the palette has nothing left to undo, Undo goes on with the map, because clicking the map first
+  would paint on it. S on the map saves only the level. New Level no longer saves the open level, so it asks nothing.
+  A file another program changed is read again if there are no changes here, and asked about if there are.
+- **Fixed:** R90, and six found on the way: R196 (closing lost clip and import changes), R197 (palette changes marked the
+  level), R198 (collision layers had no undo), R199 (deleting an open file), R200 (a clip or import took another's name),
+  R201 (clicking a graph node was a change). R196 to R200 were run against the old code first, and all failed there.
+- **Removed:** the old yes/no box. Deleting is a question like the others, as in picture 19.
+- **Checked:** 971 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. Six parts broken on
+  purpose, one at a time: each makes a test fail (two needed a better test first). On Windows, by screenshot, on copies:
+  stars, menu, all four questions, settings, clips, and F5 with an unsaved script and an unsaved cell size.
+  File > Export Game was only tested up to its question. **Linux was not tested.**
+- **Try by hand** (also in the checklist, sections 5 and 6, "Step 1-15"):
+  1. Change two levels and two scripts, going to and fro in Files. Undo in each. Then Save All.
+  2. Press [+New] in the Palette, paint, and press Ctrl+Z three times.
+  3. Change a script here and in another program, then save here.
+  4. Change a script and the settings, save neither, and press F5.
+- **Not done:** nothing. Found and left: R202 (New Folder does nothing) for 1-16, R203 (only six clips listed) for 1-17.
+- **Next chat should know:** 1-16 is next. Its level tabs are `EditorState::level.iter()`, in the order they were opened;
+  `Open::close` exists, but closing one tab still needs a question of its own. Note a change to a level with
+  `level.record` or `level.change`; never set a flag. Files are written only in `documents/saving.rs`.
+
 ### 1-13 The panel system, 2026-12-23, done
 
 - **Changed:** panels have fixed places: two on the left, two on the right, and tabs at the bottom. Drag one by its

@@ -65,6 +65,8 @@ Open **File > Project Settings...** and set:
 - **World cell (px):** `16x16`. The Kenney tiles are square.
 - **Pixels per unit:** `16`.
 
+Press **Ctrl+S** to save them.
+
 Leave **Turn order** on **Alternating**: blue, then red, then blue. The
 **AI turns/step** setting doesn't matter here (the demo uses 1; the new
 project's 256 works too), because the computer holds its turn until each
@@ -356,7 +358,7 @@ Then make the title level:
 2. On the Foreground layer, paint any entry in the corner. Select it and
    set its **script** to `scripts/title.rhai`. The script hides itself and
    the Player.
-3. **File > Project Settings... > Start level**: `title.level`.
+3. **File > Project Settings... > Start level**: `title.level`, then **Ctrl+S**.
 
 ![Your title](img/tactics/09_title.png)
 

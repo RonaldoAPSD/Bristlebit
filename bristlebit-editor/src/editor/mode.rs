@@ -1,6 +1,6 @@
 // editor/mode.rs — `EditorMode`, the one enum that says what the editor is
 // doing right now, plus the small payload types its variants carry
-// (`Modal`/`ModalPurpose`, `TextInputPurpose`).
+// (`TextInputPurpose`, `InspTarget`).
 //
 // Moved out of editor/mod.rs at Step 8-2 (docs/bristlebit-master-plan.md §5.7)
 // — that file sat at exactly CLAUDE.md's 750-line limit, and 8-2 needs to
@@ -10,22 +10,6 @@
 // nothing about these types changed.
 
 use super::ui::{self, ToolKind};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ModalPurpose {
-    /// Always shown, unconditionally — a new level's own name prompt (and
-    /// the auto-save it triggers) is easy to click into by mistake before
-    /// realizing the current level is about to be replaced (7C-6, master
-    /// plan §5.3, CLAUDE.md's "Development Rules": "new level... confirms
-    /// first," no `unsaved` qualifier there, unlike a level switch).
-    ConfirmNewLevel,
-    /// Always shown, unconditionally — deleting a file is irreversible
-    /// (no undo stack entry, unlike everything else this phase's own step
-    /// added undo for) regardless of whether the CURRENT level has
-    /// unsaved edits, so it isn't gated on `unsaved` the way level-switch
-    /// is (7C-6, master plan §5.3).
-    ConfirmDeleteFile { path: String },
-}
 
 /// What an Inspector prompt edits (Step 9-6): the player, or the tile at
 /// a grid cell on the active layer.
@@ -75,13 +59,6 @@ pub enum TextInputPurpose {
     ProjectSetting(super::project_settings::ProjectField),
 }
 
-#[derive(Debug)]
-pub struct Modal {
-    pub title: String,
-    pub message: String,
-    pub purpose: ModalPurpose,
-}
-
 /// Replaces ~15 mutually-exclusive `bool`/`Option` fields that used to live
 /// directly on `EditorState` (7C-4, master plan §5.3) — `palette_editor_open`,
 /// `palette_search_focused`, `text_input`, `modal`, `selecting`, `cutting`,
@@ -105,9 +82,9 @@ pub struct Modal {
 /// returns there — it's the only mode that ever opens one) resets `mode` to
 /// `Paint(ToolKind::Paint)`, not whatever was active before the overlay
 /// opened. Every one of `PlaceSpawn`/`Script`/`Graph`/`PaletteEditor`/
-/// `PaletteSearch`/`Prompt`/`Modal`/`ContextMenu` was already reachable
+/// `PaletteSearch`/`Prompt`/`ContextMenu` was already reachable
 /// this way (a keyboard shortcut or a panel click that doesn't itself check
-/// `mode`), so in principle one could open a confirm modal while mid-paste
+/// `mode`), so in principle one could open a prompt while mid-paste
 /// and, under the old code, resume pasting after dismissing it — an
 /// interaction no shipped demo or documented workflow exercises, and one
 /// this refactor deliberately no longer preserves rather than adding a mode
@@ -144,7 +121,6 @@ pub enum EditorMode {
         is_fg: bool,
     },
     Prompt(TextInputPurpose),
-    Modal(Modal),
     /// Something is about to lose work: see editor/questions.rs. Unlike the
     /// other overlays, it goes back to the mode it interrupted.
     Question(super::questions::Question),
@@ -194,7 +170,6 @@ impl EditorMode {
             EditorMode::PaletteSearch => "Search",
             EditorMode::ColorPicker { .. } => "Color ",
             EditorMode::Prompt(_) => "Prompt",
-            EditorMode::Modal(_) => "Modal ",
             EditorMode::Question(_) => "Ask   ",
             EditorMode::ContextMenu(_) => "Menu  ",
             EditorMode::TilesetImport => "Import",

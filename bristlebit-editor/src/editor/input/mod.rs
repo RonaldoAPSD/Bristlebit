@@ -1,6 +1,8 @@
 // editor/input/mod.rs — Input orchestration for EditorState.
 
 use super::commands::Command;
+use super::documents::DocId;
+use super::panel::PanelId;
 use super::ui::ToolKind;
 use super::{EditorMode, EditorState};
 use bristlebit::engine::UpdateContext;
@@ -15,7 +17,6 @@ pub(in crate::editor) use inspector_edit::{parse_colour_input, parse_stat_input}
 mod kit_input;
 // Step 8-3: the clip editor dialog — see that file's header comment.
 mod clip_editor;
-mod modal;
 mod palette_editor;
 mod panels;
 pub(in crate::editor) mod script_editor;
@@ -29,8 +30,8 @@ impl EditorState {
         // (see `EditorState::anim_time`). Wrapped well before f32 loses
         // sub-frame precision; every clip loops long before an hour anyway.
         self.anim_time = (self.anim_time + delta_time.max(0.0)) % 3600.0;
-        if let Some(ce) = self.clip_editor.as_mut() {
-            ce.tick(delta_time);
+        if matches!(self.mode, EditorMode::ClipEditor) {
+            self.clip.tick(delta_time);
         }
 
         // ── Ignore drag state ─────────────────────────────────────────────────
@@ -57,14 +58,9 @@ impl EditorState {
         // stop the rest of the editor (other panels, global shortcuts)
         // from working normally alongside them. `mem::take` moves `mode`
         // out by value rather than matching a borrow of it, since several
-        // arms below need to call other `&mut self` methods (including,
-        // for `Modal`, `*self = ns` on a successful level switch) that
+        // arms below need to call other `&mut self` methods that
         // can't run while `self.mode` is still borrowed.
         match std::mem::take(&mut self.mode) {
-            EditorMode::Modal(modal) => {
-                self.handle_modal_input(modal, input, mouse);
-                return;
-            }
             EditorMode::Question(question) => {
                 self.handle_question_input(question, input, mouse);
                 return;
@@ -92,6 +88,9 @@ impl EditorState {
             // Step 9-6: Escape or Close leaves; a click on a row edits it.
             EditorMode::ProjectSettings => {
                 self.mode = EditorMode::ProjectSettings;
+                if self.document_keys(input) {
+                    return;
+                }
                 if input.just_pressed(bristlebit::input::Key::Escape) {
                     self.close_project_settings();
                 } else if mouse.left_just_pressed() && mouse.in_bounds {
@@ -102,6 +101,9 @@ impl EditorState {
                         }
                         Some(super::ui::WidgetId::ProjectSettingsClose) => {
                             self.close_project_settings()
+                        }
+                        Some(super::ui::WidgetId::ProjectSettingsSave) => {
+                            self.save_docs(vec![DocId::Settings], None);
                         }
                         _ => {}
                     }
@@ -127,7 +129,7 @@ impl EditorState {
                 // always read `false` (mode was already `Paint` by the
                 // time it ran), and `self.mode` stayed `Paint` for
                 // `draw()` to read — the fullscreen editor rendered for
-                // the one frame `load_script` set it, then silently
+                // the one frame `open_script` set it, then silently
                 // reverted on every frame after, invisible at 60fps.
                 self.mode = EditorMode::Script;
                 self.handle_script_mode_input(input, mouse);
@@ -167,6 +169,8 @@ impl EditorState {
             return;
         }
 
+        self.note_what_was_clicked(mouse);
+
         // ── Specialized interaction modes (panels, canvas, shortcuts) ──────────
 
         self.handle_panel_input(input, mouse);
@@ -176,18 +180,55 @@ impl EditorState {
         self.move_view();
     }
 
+    /// Undo and Redo are for the map or for the palette, whichever was clicked
+    /// in last. The Inspector and the Hierarchy belong to the map; the menus,
+    /// Files and the Console belong to neither.
+    fn note_what_was_clicked(&mut self, mouse: &bristlebit::mouse::MouseState) {
+        let pressed = mouse.left_just_pressed() || mouse.right_just_pressed();
+        if !pressed || !mouse.in_bounds || self.active_menu.is_some() {
+            return;
+        }
+        let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        match self.panels.panel_at(px, py) {
+            Some(PanelId::Palette) => self.clicked_in_palette = true,
+            Some(PanelId::Viewport | PanelId::Inspector | PanelId::Hierarchy) => {
+                self.clicked_in_palette = false
+            }
+            Some(PanelId::FileBrowser | PanelId::Console) | None => {}
+        }
+    }
+
+    /// Ctrl+Z, Ctrl+Y and Ctrl+S on a screen of its own: they are for the
+    /// document it shows. `true` when one was pressed.
+    fn document_keys(&mut self, input: &bristlebit::input::InputManager) -> bool {
+        use bristlebit::input::Key;
+        if !input.is_held(Key::LeftCtrl) && !input.is_held(Key::RightCtrl) {
+            return false;
+        }
+        if input.just_pressed(Key::Z) {
+            self.undo();
+        } else if input.just_pressed(Key::Y) {
+            self.redo();
+        } else if input.just_pressed(Key::S) {
+            self.save_docs(vec![self.working_on()], None);
+        } else {
+            return false;
+        }
+        true
+    }
+
     /// Moves the map a little further towards where it is going.
     fn move_view(&mut self) {
         let lerp_factor = 0.2; // Snappiness
-        self.scroll.0 += (self.target_scroll.0 - self.scroll.0) * lerp_factor;
-        self.scroll.1 += (self.target_scroll.1 - self.scroll.1) * lerp_factor;
+        self.level.scroll.0 += (self.level.target_scroll.0 - self.level.scroll.0) * lerp_factor;
+        self.level.scroll.1 += (self.level.target_scroll.1 - self.level.scroll.1) * lerp_factor;
 
         // Snap if close enough to prevent infinite micro-movement
-        if (self.scroll.0 - self.target_scroll.0).abs() < 0.001 {
-            self.scroll.0 = self.target_scroll.0;
+        if (self.level.scroll.0 - self.level.target_scroll.0).abs() < 0.001 {
+            self.level.scroll.0 = self.level.target_scroll.0;
         }
-        if (self.scroll.1 - self.target_scroll.1).abs() < 0.001 {
-            self.scroll.1 = self.target_scroll.1;
+        if (self.level.scroll.1 - self.level.target_scroll.1).abs() < 0.001 {
+            self.level.scroll.1 = self.level.target_scroll.1;
         }
     }
 
@@ -209,22 +250,22 @@ impl EditorState {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
                 match named {
                     None => {
-                        let before = self.grid.spawn_point;
+                        let before = self.level.grid.spawn_point;
                         let after = (gx as f32, gy as f32);
-                        self.undo.push(Command::MoveSpawn { before, after });
-                        self.grid.spawn_point = after;
+                        self.level.record(Command::MoveSpawn { before, after });
+                        self.level.grid.spawn_point = after;
                         self.save_message = Some("Spawn placed.".to_string());
                     }
                     Some(name) => {
-                        let before = self.grid.extra_spawns.clone();
+                        let before = self.level.grid.extra_spawns.clone();
                         let mut after = before.clone();
                         after.push((name, gx as f32, gy as f32));
-                        self.undo.push(Command::UpdateExtraSpawns { before, after: after.clone() });
-                        self.grid.extra_spawns = after;
+                        self.level
+                            .record(Command::UpdateExtraSpawns { before, after: after.clone() });
+                        self.level.grid.extra_spawns = after;
                         self.save_message = Some("Named spawn placed.".to_string());
                     }
                 }
-                self.unsaved = true;
                 self.ignore_drag = true;
                 self.save_message_timer = 0;
                 self.mode = EditorMode::Paint(ToolKind::Paint);
