@@ -9,7 +9,6 @@ use super::{EditorMode, EditorState};
 use bristlebit::engine::UpdateContext;
 
 mod canvas;
-mod context_menu;
 mod graph;
 // Step 8-2: the tileset importer dialog — see that file's header comment.
 mod importer;
@@ -75,10 +74,6 @@ impl EditorState {
         match std::mem::take(&mut self.mode) {
             EditorMode::Question(question) => {
                 self.handle_question_input(question, input, mouse);
-                return;
-            }
-            EditorMode::ContextMenu(menu) => {
-                self.handle_context_menu_input(menu, input, mouse);
                 return;
             }
             EditorMode::ColorPicker { is_fg } => {
@@ -148,6 +143,17 @@ impl EditorState {
                     return;
                 }
                 self.handle_script_mode_input(input, mouse);
+                return;
+            }
+            EditorMode::EditorSettings => {
+                self.mode = EditorMode::EditorSettings;
+                let escape = input.just_pressed(bristlebit::input::Key::Escape);
+                let list_open = self.kit.popup_is_open();
+                self.kit_input(input, mouse, delta_time);
+                if escape && !list_open {
+                    self.kit.blur();
+                    self.mode = EditorMode::Paint(ToolKind::Paint);
+                }
                 return;
             }
             EditorMode::OpenLevel => {

@@ -9,7 +9,7 @@
 // `crate::editor::EditorMode`/`super::EditorMode` path still resolves and
 // nothing about these types changed.
 
-use super::ui::{self, ToolKind};
+use super::ui::ToolKind;
 
 /// What an Inspector prompt edits (Step 9-6): the player, or the tile at
 /// a grid cell on the active layer.
@@ -45,6 +45,11 @@ pub enum TextInputPurpose {
         gy: i32,
     },
     NamedSpawn,
+    /// Step 1-16: the name of a spawn for a cell that was picked before.
+    SpawnNameAt {
+        gx: i32,
+        gy: i32,
+    },
     ResizeLevel,
     /// Step 9.5-5: the level's collision layer names, comma-separated.
     CollisionLayers,
@@ -72,7 +77,7 @@ pub enum TextInputPurpose {
 /// now there's one field and one `match`.
 ///
 /// A payload lives directly in a variant when it's small and freshly
-/// created every time that mode is entered (`Modal`, `ContextMenu`,
+/// created every time that mode is entered (`Question`,
 /// `TextInputPurpose` — all `Copy` or cheap to move). Payloads that need to
 /// persist independently of *which* mode is active right now (the loaded
 /// script's buffer, the node graph's pan offset, a prompt's typed text)
@@ -84,7 +89,7 @@ pub enum TextInputPurpose {
 /// returns there — it's the only mode that ever opens one) resets `mode` to
 /// `Paint(ToolKind::Paint)`, not whatever was active before the overlay
 /// opened. Every one of `PlaceSpawn`/`Script`/`Graph`/`PaletteEditor`/
-/// `Prompt`/`ContextMenu` was already reachable
+/// `Prompt` was already reachable
 /// this way (a keyboard shortcut or a panel click that doesn't itself check
 /// `mode`), so in principle one could open a prompt while mid-paste
 /// and, under the old code, resume pasting after dismissing it — an
@@ -124,7 +129,6 @@ pub enum EditorMode {
     /// Something is about to lose work: see editor/questions.rs. Unlike the
     /// other overlays, it goes back to the mode it interrupted.
     Question(super::questions::Question),
-    ContextMenu(ui::ContextMenu),
     /// Step 8-2: the tileset importer dialog. Its in-progress state is
     /// `EditorState::tileset_import` (edited every frame, so a field, not a
     /// payload here — see this enum's own doc comment).
@@ -137,6 +141,8 @@ pub enum EditorMode {
     ProjectSettings,
     /// Step 1-16: File > Open Level (`open_level.rs`).
     OpenLevel,
+    /// Step 1-16: Edit > Editor Settings (`impl_render/settings_page.rs`).
+    EditorSettings,
 }
 
 impl Default for EditorMode {

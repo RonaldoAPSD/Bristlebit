@@ -45,6 +45,7 @@ use bristlebit::mouse::{MouseButton, MouseState};
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::{DisplayScale, NullRenderer, ScreenMapping, CELL_H, CELL_W};
 use bristlebit::sim::Devices;
+use bristlebit_editor::editor::prefs::UiScaleChoice;
 use bristlebit_editor::editor::ui::{
     menu_entries, InspectorField, MenuKind, Page, ToolbarAction, WidgetId,
 };
@@ -425,6 +426,13 @@ impl EditorHarness {
         self.release_key(key);
     }
 
+    /// A tap of `key` with Ctrl held down.
+    pub fn ctrl(&mut self, key: Key) {
+        self.press_key(Key::LeftCtrl);
+        self.key(key);
+        self.release_key(Key::LeftCtrl);
+    }
+
     /// Pushes `text` straight into `InputManager::text_buffer` for the
     /// CURRENT frame, without the settling frame `type_text` gives a
     /// newly-focused widget first — models keystrokes that land while
@@ -487,7 +495,7 @@ pub fn click_menu_item(
     kind: MenuKind,
     pred: impl Fn(&ToolbarAction) -> bool,
 ) {
-    let idx = menu_entries(kind, h.state.available_themes())
+    let idx = menu_entries(kind)
         .iter()
         .position(|line| pred(&line.action))
         .expect("no entry in this menu matches the requested action");
@@ -503,13 +511,23 @@ pub fn click_menu_item(
     h.frame();
 }
 
-/// The same for a line of the Theme menu, by what it says.
-pub fn click_theme_menu_item(h: &mut EditorHarness, name: &str) {
-    let lines = menu_entries(MenuKind::Theme, h.state.available_themes());
-    let line = lines.iter().find(|line| line.label == name);
-    let action =
-        line.unwrap_or_else(|| panic!("no theme menu entry named {name:?}")).action.clone();
-    click_menu_item(h, MenuKind::Theme, |a| *a == action);
+/// Picks a theme on the page of Edit > Editor Settings, by its name, or a size,
+/// such as `3x`.
+pub fn choose_look(h: &mut EditorHarness, name: &str) {
+    open_menu(h, MenuKind::Edit);
+    click_menu_item(h, MenuKind::Edit, |a| matches!(a, ToolbarAction::EditorSettings));
+    let size = UiScaleChoice::ALL.iter().position(|c| c.label() == name);
+    match size {
+        Some(n) => press(h, WidgetId::SettingsSize(n)),
+        None => {
+            // One theme ships, so it is the first line of the list.
+            assert!(h.state.available_themes().iter().any(|t| t == name));
+            press(h, WidgetId::SettingsTheme);
+            h.key(Key::Enter);
+            h.frame();
+        }
+    }
+    h.key(Key::Escape);
 }
 
 /// Clicks one of the page tabs at the top right.

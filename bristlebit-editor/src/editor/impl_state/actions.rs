@@ -8,7 +8,7 @@ use super::super::impl_render::zone_name;
 use super::super::impl_render::BIGGEST_BRUSH;
 use super::super::layers::layer_name;
 use super::super::panel::PanelId;
-use super::super::questions::AfterSave;
+use super::super::questions::{AfterSave, QuestionKind};
 use super::super::ui::{ToolKind, ToolbarAction};
 use super::super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
@@ -33,11 +33,6 @@ impl EditorState {
         match action {
             // ── Tools ────────────────────────────────────────────────────────
             SetTool(tool) => self.enter(EditorMode::Paint(tool)),
-            // Its key also leaves it.
-            EnterInspect if by_key && matches!(self.mode, EditorMode::Inspect) => {
-                self.selected_pos = None;
-                self.enter(EditorMode::Paint(ToolKind::Paint));
-            }
             EnterInspect => self.enter(EditorMode::Inspect),
             EnterCopy => self.enter(EditorMode::Select { start: None, cutting: false }),
             EnterCut => self.enter(EditorMode::Select { start: None, cutting: true }),
@@ -57,41 +52,14 @@ impl EditorState {
                 self.ignore_drag = true;
                 self.say(format!("LAYER: {}", layer_name(layer)));
             }
-            BrushSize => {
-                self.brush_size = match self.brush_size {
-                    1 => 3,
-                    3 => 5,
-                    _ => 1,
-                }
-            }
             SetBrushSize(size) => self.brush_size = size.clamp(1, BIGGEST_BRUSH),
             ToggleLayerShown(layer) => self.toggle_layer_shown(layer),
             ToggleLayerLocked(layer) => self.toggle_layer_locked(layer),
-            FillHere => {
-                if let Some((x, y)) = cell {
-                    self.flood_fill(x, y);
-                }
-            }
-            // The first press starts the line, the second ends it.
-            LineHere => match (self.line_anchor.take(), cell) {
-                (None, Some(at)) => {
-                    self.line_anchor = Some(at);
-                    self.mode = EditorMode::Paint(ToolKind::Line);
-                }
-                (None, None) => {}
-                (Some(from), to) => {
-                    if let Some(to) = to {
-                        self.stamp_line(from, to);
-                    }
-                    self.mode = EditorMode::Paint(ToolKind::Paint);
-                }
-            },
-
             // ── Edit ─────────────────────────────────────────────────────────
             Undo => self.undo(),
             Redo => self.redo(),
-            Delete => match (self.selected_tile(), cell) {
-                (Some((x, y)), _) => self.edit_cell((x, y), |_| None),
+            Delete => match (self.selected_thing(), cell) {
+                (Some(what), _) => self.remove(what),
                 (None, Some((x, y))) => self.erase_brush(x, y),
                 (None, None) => {}
             },
@@ -107,6 +75,20 @@ impl EditorState {
                 let exit = t.next_level.clone().unwrap_or_default();
                 (exit, TextInputPurpose::TileNextLevel { gx, gy })
             }),
+
+            EditScriptOf(what) => self.edit_script_of(what),
+            EditGraphOf(what) => self.edit_graph_of(what),
+            FocusOn(what) => {
+                if let Some((x, y)) = self.place_of(what) {
+                    self.center_on(x, y);
+                }
+            }
+            Duplicate(what) => self.duplicate(what),
+            Remove(what) => self.remove(what),
+            StartAt(x, y) => self.start_player_at(x, y),
+            AddSpawnAt(x, y) => self.ask_spawn_name(x, y),
+            PasteAt(x, y) => self.stamp_paste((x, y)),
+            PlayAt(x, y) => self.play(Some((x as f32, y as f32))),
 
             // ── Level ────────────────────────────────────────────────────────
             SetSpawn => {
@@ -127,7 +109,10 @@ impl EditorState {
             ShowMap => {
                 let elsewhere = matches!(
                     self.mode,
-                    EditorMode::Script | EditorMode::Graph { .. } | EditorMode::OpenLevel
+                    EditorMode::Script
+                        | EditorMode::Graph { .. }
+                        | EditorMode::OpenLevel
+                        | EditorMode::EditorSettings
                 );
                 if elsewhere {
                     self.mode = EditorMode::Paint(ToolKind::Paint);
@@ -136,6 +121,8 @@ impl EditorState {
             ShowGraph => {
                 if let Some((x, y)) = self.graph_target() {
                     self.open_graph(x, y);
+                } else {
+                    self.say("Select a tile with a graph first. The Inspector makes one.");
                 }
             }
             // Scripts open only full screen. There is no script panel beside the
@@ -166,6 +153,12 @@ impl EditorState {
             ToggleFileBrowser => self.panels.toggle(PanelId::FileBrowser),
             ClearConsole => self.console_log.clear(),
             ResetLayout => self.panels.reset(),
+            MovePanel(id, side) => self.panels.move_to_side(id, side),
+            FloatPanel(id) => self.panels.float(id),
+            ShrinkPanel(id) => self.panels.shrink(id),
+            ClosePanel(id) => self.panels.hide(id),
+            CloseOtherPanels(id) => self.panels.hide_others(id),
+            ReopenPanels => self.panels.reopen_closed(),
             ToggleGrid => self.show_grid = !self.show_grid,
             TogglePhysics => self.show_physics = !self.show_physics,
             ResetView => {
@@ -175,6 +168,7 @@ impl EditorState {
             }
             ToggleHelp => self.show_help = !self.show_help,
             OpenDocs => self.open_script_functions(),
+            EditorSettings => self.mode = EditorMode::EditorSettings,
             // 7D-4 (old master plan §5.4): loads the theme again in place.
             SetTheme(name) => self.switch_theme(&name),
             // Takes effect with the next frame, which makes the letters again.
@@ -206,6 +200,11 @@ impl EditorState {
             NewLevel => self.start_text_input(TextInputPurpose::NewLevelName),
             NewScript => self.start_text_input(TextInputPurpose::NewScriptName),
             NewScene => self.start_text_input(TextInputPurpose::NewSceneName),
+            NewFolder => self.start_text_input(TextInputPurpose::NewFolderName),
+            DeleteFile(path) => {
+                let is_open = self.is_file_unsaved(&bristlebit::files::file_key(&path));
+                self.ask(QuestionKind::Delete { path, is_open });
+            }
             // Step 8-2 — see impl_state/tileset_import.rs.
             ImportTileset => self.pick_and_begin_tileset_import(),
             // Step 8-3 — see impl_state/clip_edit.rs.
@@ -283,7 +282,7 @@ impl EditorState {
     }
 
     /// Changes the tile at a cell, as one step to undo. `None` takes it away.
-    fn edit_cell(
+    pub(super) fn edit_cell(
         &mut self,
         (x, y): (i32, i32),
         change: impl FnOnce(&TileRecord) -> Option<TileRecord>,

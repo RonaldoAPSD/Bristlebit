@@ -102,7 +102,7 @@ fn a_colour_change_is_one_undo_step() {
     click_field(&mut h, InspectorField::ColourDone);
     h.frame();
     assert!(h.state.inspector_place(InspectorField::ColourDone).is_none(), "the box is closed");
-    h.key(Key::U);
+    h.ctrl(Key::Z);
     assert_eq!(tile_at(&h, 5).fg, before, "undo restores the colour");
     // Escape closes it at once, though the swatch still has the keyboard.
     click_field(&mut h, InspectorField::Fg);
@@ -358,22 +358,22 @@ fn r210_unticking_the_last_layer_hits_nothing() {
 
         // Each press is a step to undo.
         for _ in 0..5 {
-            press(&mut h, Key::U);
+            h.ctrl(Key::Z);
         }
         assert_eq!(mask(&h), only(&[]));
         assert!(says(&h, "[") && says(&h, "nothing") && says(&h, NOTE));
         // And it is still so after saving the level and opening it again.
-        press(&mut h, Key::S);
+        h.ctrl(Key::S);
         let saved = LevelData::load(&file).unwrap();
         let (saved, tile) = (saved.player.collider_mask.clone(), saved.all_tiles()[0].clone());
         assert_eq!(if player { saved } else { tile.collider_mask }, only(&[]));
         for left in [&["items"][..], &["foes", "items"]] {
-            press(&mut h, Key::U);
+            h.ctrl(Key::Z);
             assert_eq!(mask(&h), only(left));
         }
-        press(&mut h, Key::U);
+        h.ctrl(Key::Z);
         assert_eq!(mask(&h), CollisionMask::Everything);
-        press(&mut h, Key::R);
+        h.ctrl(Key::Y);
         assert_eq!(mask(&h), only(&["foes", "items"]));
         let _ = std::fs::remove_file(&file);
     }

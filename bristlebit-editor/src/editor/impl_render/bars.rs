@@ -35,15 +35,14 @@ impl EditorState {
 
         let about = self.title_text();
         let now = self.menu_state();
-        let lines: Vec<_> =
-            MENUS.iter().map(|(kind, _)| menu_entries(*kind, &self.available_themes)).collect();
+        let lines: Vec<_> = MENUS.iter().map(|(kind, _)| menu_entries(*kind)).collect();
         let menus: Vec<(&str, Vec<Item>)> = MENUS
             .iter()
             .zip(&lines)
             .map(|((_, name), lines)| (*name, lines.iter().map(|l| l.item(&now)).collect()))
             .collect();
         let page = self.page();
-        let has_graph = page == Page::Graph || self.graph_target().is_some();
+        let has_graph = page == Some(Page::Graph) || self.graph_target().is_some();
         let open_first = std::mem::take(&mut self.open_menus);
 
         self.kit.zone("Bars", self.kit_mouse_on_bars, false);
@@ -93,9 +92,9 @@ impl EditorState {
                 let place = Rect::new(x, bar.y, w, bar.h);
                 let on = to != Page::Graph || has_graph;
                 let clicked = ui.inside(place, |ui| {
-                    ui.enabled(on, |ui| ui.page_tab(to.name(), to == page, bar.h))
+                    ui.enabled(on, |ui| ui.page_tab(to.name(), Some(to) == page, bar.h))
                 });
-                if clicked && to != page {
+                if clicked && Some(to) != page {
                     asked = Some(to.action());
                 }
                 places.push((WidgetId::PageTab(to), place));
@@ -146,7 +145,7 @@ impl EditorState {
             can_undo: self.undo_len() > 0,
             can_redo: self.redo_len() > 0,
             clipboard_full: !self.clipboard.is_empty(),
-            something_selected: self.selected_tile().is_some(),
+            something_selected: self.selected_thing().is_some(),
             show_palette: self.panels.is_drawn(PanelId::Palette),
             show_grid: self.show_grid,
             show_hierarchy: self.panels.is_drawn(PanelId::Hierarchy),
@@ -154,17 +153,17 @@ impl EditorState {
             show_console: self.panels.is_drawn(PanelId::Console),
             show_file_browser: self.panels.is_drawn(PanelId::FileBrowser),
             show_physics: self.show_physics,
-            current_theme: self.theme.name.clone(),
-            current_ui_scale: self.prefs.ui_scale,
         }
     }
 
     /// Which page tab is lit.
-    fn page(&self) -> Page {
+    fn page(&self) -> Option<Page> {
         match self.mode {
-            EditorMode::Script => Page::Script,
-            EditorMode::Graph { .. } => Page::Graph,
-            _ => Page::Map,
+            EditorMode::Script => Some(Page::Script),
+            EditorMode::Graph { .. } => Some(Page::Graph),
+            // As in picture 18: it is none of them.
+            EditorMode::EditorSettings => None,
+            _ => Some(Page::Map),
         }
     }
 
@@ -177,7 +176,10 @@ impl EditorState {
         let area = Rect::new(0.0, screen.h - STATUS_BAR, screen.w, STATUS_BAR);
 
         let script = matches!(self.mode, EditorMode::Script);
-        let (lead, then) = if script {
+        let settings = matches!(self.mode, EditorMode::EditorSettings);
+        let (lead, then) = if settings {
+            ("Editor settings".to_string(), "|".to_string())
+        } else if script {
             (format!("line {}", self.script.cursor.1 + 1), "|".to_string())
         } else {
             let at = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
@@ -185,7 +187,11 @@ impl EditorState {
             let lead = lead.map(|(x, y)| format!("({x},{y})")).unwrap_or_default();
             (lead, format!("[LAYER: {}]", layer_name(self.active_layer)))
         };
-        let keys = if script { script_keys() } else { self.map_keys() };
+        let keys = match (settings, script) {
+            (true, _) => vec![("Esc".to_string(), "back to the map".to_string())],
+            (_, true) => script_keys(),
+            _ => self.map_keys(),
+        };
 
         let mut ui =
             Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "status", area);
@@ -277,6 +283,9 @@ impl EditorState {
         out.extend(keys(tools.into_iter().filter(|t| Some(t) != in_use.as_ref()).collect()));
         if let (Some((first, _)), Some((last, _))) = (key(SetLayer(0)), key(SetLayer(2))) {
             out.push((format!("{first}-{last}"), "layer".to_string()));
+        }
+        if self.graph_target().is_some() {
+            out.extend(keys(vec![ShowGraph]));
         }
         out.extend(keys(vec![TogglePhysics, ToggleHelp]));
         out

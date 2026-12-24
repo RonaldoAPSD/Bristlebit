@@ -56,6 +56,7 @@ impl EditorState {
                 | EditorMode::Paste
                 | EditorMode::Script
                 | EditorMode::OpenLevel
+                | EditorMode::EditorSettings
         )
     }
 
@@ -84,10 +85,14 @@ impl EditorState {
         let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_moving();
         let window = matches!(self.mode, EditorMode::OpenLevel);
         let on_bars = self.is_on_bars(mouse);
-        let on_map_page = !window && !on_bars && !matches!(self.mode, EditorMode::Script);
+        let settings = matches!(self.mode, EditorMode::EditorSettings);
+        let elsewhere = settings || matches!(self.mode, EditorMode::Script);
+        let on_map_page = !window && !on_bars && !elsewhere;
         self.kit_mouse_on_bars = free && on_bars && !window;
         self.kit_mouse_in = self.kit_panel_at(px, py).filter(|_| free && on_map_page);
-        self.kit.begin(self.kit_mouse_in.is_some() || self.kit_mouse_on_bars || free && window);
+        self.kit.begin(
+            self.kit_mouse_in.is_some() || self.kit_mouse_on_bars || free && (window || settings),
+        );
     }
     /// Before the inside of a panel is placed: its parts get the mouse only if
     /// no other panel lies over them, and Tab goes round inside it. The strips

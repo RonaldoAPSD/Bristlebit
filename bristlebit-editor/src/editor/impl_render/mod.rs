@@ -30,6 +30,7 @@ mod map_marks;
 mod map_strips;
 pub(super) use map_strips::BIGGEST_BRUSH;
 mod modes;
+mod settings_page;
 // Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;
 
@@ -83,6 +84,11 @@ impl EditorState {
         // Script editor mode
         if matches!(self.mode, EditorMode::Script) {
             self.render_script_mode(renderer, mouse);
+            return;
+        }
+
+        if matches!(self.mode, EditorMode::EditorSettings) {
+            self.draw_editor_settings(renderer, mouse);
             return;
         }
 
@@ -163,6 +169,7 @@ impl EditorState {
         if matches!(self.mode, EditorMode::OpenLevel) {
             self.draw_open_level(&mut painter);
         }
+        self.draw_context_menu(&mut painter);
         self.finish_kit(&mut painter);
         self.draw_dragged_panel(&mut painter);
 
@@ -189,7 +196,7 @@ impl EditorState {
                 TextInputPurpose::TileNextLevel { .. } => "Exit level path",
                 TextInputPurpose::TileTag { .. } => "Tile tag",
                 TextInputPurpose::TileGlyph { .. } => "Glyph char",
-                TextInputPurpose::NamedSpawn => "Spawn name",
+                TextInputPurpose::NamedSpawn | TextInputPurpose::SpawnNameAt { .. } => "Spawn name",
                 TextInputPurpose::ResizeLevel => resize_hint.as_str(),
                 TextInputPurpose::CollisionLayers => {
                     "Collision layers (separated by commas or spaces; up to 32)"
@@ -228,17 +235,6 @@ impl EditorState {
                 q,
                 screen_w,
                 screen_h,
-                &mut self.ui_frame,
-            );
-        }
-
-        if let EditorMode::ContextMenu(cm) = &self.mode {
-            ui::draw_context_menu(
-                &mut painter,
-                self.font.as_mut(),
-                &self.theme,
-                &self.theme_chrome_tex,
-                cm,
                 &mut self.ui_frame,
             );
         }

@@ -6,22 +6,19 @@
 // the mouse and the keyboard (`impl_render/bars.rs`).
 
 use super::types::*;
-use crate::editor::prefs::UiScaleChoice;
 use crate::editor::shortcuts;
 use bristlebit::kit::{Item, Mark};
 use MenuKind::*;
 use ToolbarAction::*;
 
-/// The menus, from left to right. Theme moves to Editor Settings later in
-/// step 1-16; the pictures do not have it.
-pub const MENUS: [(MenuKind, &str); 7] = [
+/// The menus, from left to right.
+pub const MENUS: [(MenuKind, &str); 6] = [
     (File, "File"),
     (Edit, "Edit"),
     (Level, "Level"),
     (View, "View"),
     (Tools, "Tools"),
     (Help, "Help"),
-    (Theme, "Theme"),
 ];
 
 /// One line of a menu.
@@ -71,9 +68,8 @@ fn groups(groups: Vec<Vec<MenuLine>>) -> Vec<MenuLine> {
     lines
 }
 
-/// The lines of one menu. `themes` are the themes there are, for the Theme menu.
-pub fn menu_entries(kind: MenuKind, themes: &[String]) -> Vec<MenuLine> {
-    let named = |label: String, action| MenuLine { label, ..MenuLine::new(action) };
+/// The lines of one menu.
+pub fn menu_entries(kind: MenuKind) -> Vec<MenuLine> {
     let all = |actions: Vec<ToolbarAction>| actions.into_iter().map(MenuLine::new).collect();
     groups(match kind {
         File => vec![
@@ -83,7 +79,11 @@ pub fn menu_entries(kind: MenuKind, themes: &[String]) -> Vec<MenuLine> {
             all(vec![Play, PlayFromHere]),
             all(vec![CloseProject]),
         ],
-        Edit => vec![all(vec![Undo, Redo]), all(vec![EnterCopy, EnterCut, EnterPaste, Delete])],
+        Edit => vec![
+            all(vec![Undo, Redo]),
+            all(vec![EnterCopy, EnterCut, EnterPaste, Delete]),
+            all(vec![EditorSettings]),
+        ],
         // Rename, Resize and Collision Layers go to Level Settings with 2-8.
         Level => vec![
             all(vec![SetSpawn, AddNamedSpawn]),
@@ -109,10 +109,6 @@ pub fn menu_entries(kind: MenuKind, themes: &[String]) -> Vec<MenuLine> {
             EnterInspect,
         ])],
         Help => vec![all(vec![OpenDocs, ToggleHelp])],
-        Theme => vec![
-            themes.iter().map(|name| named(name.clone(), SetTheme(name.clone()))).collect(),
-            UiScaleChoice::ALL.iter().map(|&c| named(c.menu_label(), SetUiScale(c))).collect(),
-        ],
     })
 }
 
@@ -127,8 +123,6 @@ impl MenuState {
             ToggleConsole => Mark::Tick(self.show_console),
             ToggleGrid => Mark::Tick(self.show_grid),
             TogglePhysics => Mark::Tick(self.show_physics),
-            SetTheme(name) => Mark::Choice(*name == self.current_theme),
-            SetUiScale(choice) => Mark::Choice(*choice == self.current_ui_scale),
             _ => return None,
         })
     }
@@ -152,7 +146,7 @@ mod tests {
     #[test]
     fn every_line_of_every_menu_has_a_name() {
         for (kind, name) in MENUS {
-            let lines = menu_entries(kind, &["one".to_string()]);
+            let lines = menu_entries(kind);
             assert!(!lines.is_empty(), "{name}");
             assert!(lines.iter().all(|l| !l.label.is_empty()), "{name}");
             assert!(!lines.last().unwrap().ends_group, "{name}: no line under the last group");

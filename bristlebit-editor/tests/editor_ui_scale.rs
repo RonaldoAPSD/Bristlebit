@@ -16,8 +16,7 @@ use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use bristlebit_editor::editor::ui::{MenuKind, WidgetId};
 use bristlebit_editor::editor::EditorState;
 use common::{
-    canvas_pixel_for_grid, click_theme_menu_item, ensure_workspace_root_cwd, open_menu,
-    EditorHarness,
+    canvas_pixel_for_grid, choose_look, ensure_workspace_root_cwd, open_menu, EditorHarness,
 };
 
 /// A harness at a specific `(render_scale, ui_scale)` pair, `ui_scale` forced
@@ -37,7 +36,7 @@ fn harness_at(render_scale: u32, ui_scale: u8) -> EditorHarness {
 #[test]
 fn setting_ui_scale_via_the_theme_menu_takes_effect_on_the_next_frame_and_persists() {
     // The harness default (`render_scale: 2`) means `ui_scale` starts at
-    // `Auto`'s resolved `2` — picking "UI Scale: 3x" from the menu must
+    // `Auto`'s resolved `2` — picking "3x" from the menu must
     // both persist the preference AND change what `ui_space()` reports on
     // the very next render, without a restart.
     let mut h = EditorHarness::new();
@@ -47,8 +46,7 @@ fn setting_ui_scale_via_the_theme_menu_takes_effect_on_the_next_frame_and_persis
         "Auto at 100% OS scale must start at ui_scale 2"
     );
 
-    open_menu(&mut h, MenuKind::Theme);
-    click_theme_menu_item(&mut h, "UI Scale: 3x");
+    choose_look(&mut h, "3x");
 
     assert_eq!(
         h.state.prefs().ui_scale,
@@ -176,8 +174,7 @@ fn menu_and_theme_dropdown_clicks_round_trip_when_ui_scale_is_smaller_than_rende
     assert_eq!(h.state.ui_space().ui_scale(), 2.0);
     assert_eq!(h.state.ui_space().render_scale(), 4);
 
-    open_menu(&mut h, MenuKind::Theme);
-    click_theme_menu_item(&mut h, "bristle-clean");
+    choose_look(&mut h, "bristle-clean");
     assert_eq!(
         h.state.active_menu(),
         None,
@@ -238,8 +235,7 @@ fn r88_the_status_bars_coordinate_readout_matches_the_real_hovered_cell_when_ui_
 #[test]
 fn one_point_five_ui_scale_is_selectable_from_the_theme_menu_and_takes_effect() {
     let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::Theme);
-    click_theme_menu_item(&mut h, "UI Scale: 1.5x");
+    choose_look(&mut h, "1.5x");
 
     assert_eq!(
         h.state.prefs().ui_scale,

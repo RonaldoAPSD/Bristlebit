@@ -91,11 +91,11 @@ impl UiScaleChoice {
     /// The `Theme` menu's own label for this choice (this step's last
     /// checkpoint is the one live caller; kept here now so the label logic
     /// has exactly one home once that menu exists).
-    pub fn menu_label(self) -> String {
+    pub fn label(self) -> String {
         match self {
-            UiScaleChoice::Auto => "UI Scale: Auto".to_string(),
-            UiScaleChoice::Fixed(n) => format!("UI Scale: {n}x"),
-            UiScaleChoice::OnePointFive => "UI Scale: 1.5x".to_string(),
+            UiScaleChoice::Auto => "Auto".to_string(),
+            UiScaleChoice::Fixed(n) => format!("{n}x"),
+            UiScaleChoice::OnePointFive => "1.5x".to_string(),
         }
     }
 }
@@ -383,6 +383,6 @@ mod tests {
                 UiScaleChoice::Fixed(4),
             ]
         );
-        assert_eq!(UiScaleChoice::OnePointFive.menu_label(), "UI Scale: 1.5x");
+        assert_eq!(UiScaleChoice::OnePointFive.label(), "1.5x");
     }
 }

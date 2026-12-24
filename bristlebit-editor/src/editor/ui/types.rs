@@ -38,36 +38,6 @@ pub enum PanelId {
     FileBrowser,
 }
 
-// ── Context Menu ─────────────────────────────────────────────────────────────
-
-#[derive(Debug, Clone)]
-pub enum ContextMenuAction {
-    // File Browser
-    NewLevel,
-    NewScript,
-    NewFolder,
-    DeleteFile(String),
-    // A panel's title or tab
-    MoveTo(PanelId, DockSide),
-    FloatPanel(PanelId),
-    ShrinkPanel(PanelId),
-    ClosePanel(PanelId),
-    CloseOthers(PanelId),
-    ReopenClosed,
-    // Hierarchy
-    FocusCamera(HierarchySelection),
-    DuplicateEntity(HierarchySelection),
-    DeleteEntity(HierarchySelection),
-}
-
-#[derive(Debug)]
-pub struct ContextMenu {
-    pub x: usize,
-    pub y: usize,
-    pub items: Vec<(&'static str, ContextMenuAction)>,
-    pub selected: usize,
-}
-
 // ── Hierarchy selection ───────────────────────────────────────────────────────
 
 // 7C-1 (master plan §5.3): `Eq`/`Hash` added so this can be a `WidgetId`
@@ -116,7 +86,6 @@ pub enum MenuKind {
     View,
     Tools,
     Help,
-    Theme,
 }
 
 /// The pages of the program, as tabs at the top right. More come with their own
@@ -161,9 +130,6 @@ pub struct MenuState {
     pub show_physics: bool,
     /// Whether Delete has something to delete.
     pub something_selected: bool,
-    pub current_theme: String,
-    /// What the user chose, so `Auto` and not the scale it comes to.
-    pub current_ui_scale: crate::editor::prefs::UiScaleChoice,
 }
 
 /// Something the user can ask for with a menu, a tab, a button or a key.
@@ -186,15 +152,10 @@ pub enum ToolbarAction {
     SetLayer(u8),
     /// Picks the n-th tile of the palette to paint with.
     PickTile(usize),
-    /// The next of a few sizes.
-    BrushSize,
     SetBrushSize(usize),
     /// Hides or shows a layer in the editor, or locks it (`editor/layers.rs`).
     ToggleLayerShown(u8),
     ToggleLayerLocked(u8),
-    /// A line from, and then to, the cell the mouse is on.
-    LineHere,
-    FillHere,
     // Edit
     Undo,
     Redo,
@@ -205,6 +166,17 @@ pub enum ToolbarAction {
     EditTag,
     AttachScript,
     EditExit,
+    // Something in the Hierarchy or on the map, from its right-click menu
+    EditScriptOf(HierarchySelection),
+    EditGraphOf(HierarchySelection),
+    FocusOn(HierarchySelection),
+    Duplicate(HierarchySelection),
+    Remove(HierarchySelection),
+    // A cell of the map, from the menu of the ground
+    StartAt(i32, i32),
+    AddSpawnAt(i32, i32),
+    PasteAt(i32, i32),
+    PlayAt(i32, i32),
     // Level
     SetSpawn,
     AddNamedSpawn,
@@ -228,7 +200,16 @@ pub enum ToolbarAction {
     /// The map on the player's start, at its normal size.
     ResetView,
     ResetLayout,
+    // A panel, from its right-click menu
+    MovePanel(PanelId, DockSide),
+    FloatPanel(PanelId),
+    ShrinkPanel(PanelId),
+    ClosePanel(PanelId),
+    CloseOtherPanels(PanelId),
+    ReopenPanels,
     /// 7D-4: `themes/<name>/`.
+    /// The page with the theme and the size of the interface.
+    EditorSettings,
     SetTheme(String),
     SetUiScale(crate::editor::prefs::UiScaleChoice),
     // File
@@ -236,6 +217,10 @@ pub enum ToolbarAction {
     NewScript,
     /// Step 9-6: `scenes/<name>.rhai` from a template.
     NewScene,
+    /// In the folder the Files panel shows.
+    NewFolder,
+    /// Asks first.
+    DeleteFile(String),
     /// The window that asks which level.
     OpenLevel,
     /// A line of the Files panel: goes into a folder, or opens a level or script.

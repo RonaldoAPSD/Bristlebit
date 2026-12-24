@@ -78,6 +78,9 @@ pub enum WidgetId {
     StatusBar,
     /// Step 1-16: the window of File > Open Level.
     OpenLevelBox,
+    /// Edit > Editor Settings: the list of themes, and the sizes in their order.
+    SettingsTheme,
+    SettingsSize(usize),
     /// The name of a menu ("File", "Edit", …).
     MenuLabel(MenuKind),
     /// A line of the open menu, by its place in `menu_entries`.

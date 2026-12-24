@@ -7,14 +7,16 @@
 mod common;
 
 use bristlebit::files::OnDisk;
+use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::DisplayScale;
 use bristlebit::theme::SliceRole;
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
-use bristlebit_editor::editor::ui::{menu_entries, MenuKind, WidgetId};
+use bristlebit_editor::editor::ui::{MenuKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::EditorState;
 use common::{
-    click_theme_menu_item, ensure_workspace_root_cwd, open_menu, select_dock_tab, EditorHarness,
+    choose_look, click_menu_item, ensure_workspace_root_cwd, open_menu, press, select_dock_tab,
+    EditorHarness,
 };
 
 // ── Regression: a test-constructed EditorState silently got Theme::fallback ─
@@ -57,21 +59,27 @@ fn available_themes_is_never_empty_and_includes_the_shipped_bristle_clean_theme(
 // and testing it properly needs CWD manipulation that's safer to do as an
 // isolated unit test than shared with every other test in this binary.
 
-// ── The View > Theme menu itself ────────────────────────────────────────────
+// ── The themes in Edit > Editor Settings ────────────────────────────────────
 
 #[test]
-fn the_theme_menu_lists_one_entry_per_available_theme() {
-    let h = EditorHarness::new();
-    let available = h.state.available_themes();
-    let entries = menu_entries(MenuKind::Theme, available);
-
-    // 7D-3 checkpoint 7 (master plan §5.4): the theme list is followed by a
-    // line and the UI Scale picker (`UiScaleChoice::ALL`), not just one entry
-    // per theme. The line belongs to the entry above it since step 1-16.
-    assert_eq!(entries.len(), available.len() + UiScaleChoice::ALL.len());
-    assert_eq!(entries.iter().position(|e| e.ends_group), Some(available.len() - 1));
-    for name in available {
-        assert!(entries.iter().any(|e| e.label == *name), "theme menu must list {name:?}");
+fn the_settings_list_every_theme_and_every_size() {
+    let mut h = EditorHarness::new();
+    open_menu(&mut h, MenuKind::Edit);
+    click_menu_item(&mut h, MenuKind::Edit, |a| matches!(a, ToolbarAction::EditorSettings));
+    press(&mut h, WidgetId::SettingsTheme);
+    h.start_recording();
+    h.frame();
+    let shown = |words: &str| {
+        let is = |op: &DrawOp| matches!(op, DrawOp::Text { text, .. } if text == words);
+        h.draw_ops().iter().filter(|op| is(op)).count()
+    };
+    for name in h.state.available_themes() {
+        assert_eq!(shown(name), 1 + (*name == h.state.theme().name) as usize, "{name} is listed");
+    }
+    for (n, size) in UiScaleChoice::ALL.into_iter().enumerate() {
+        let on = if size == h.state.prefs().ui_scale { 'o' } else { ' ' };
+        assert_eq!(shown(&format!("({on}) {}", size.label())), 1, "{size:?}");
+        assert!(h.state.ui_frame().rect_of(WidgetId::SettingsSize(n)).is_some());
     }
 }
 
@@ -86,8 +94,7 @@ fn selecting_the_current_theme_from_its_own_menu_round_trips_without_crashing() 
     // (wrong entries function, index mismatch, unhandled action) fails
     // this test, not just a checkmark's cosmetic position.
     let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::Theme);
-    click_theme_menu_item(&mut h, "bristle-clean");
+    choose_look(&mut h, "bristle-clean");
 
     assert_eq!(h.state.active_menu(), None, "picking a theme must close its dropdown");
     assert_eq!(
@@ -119,8 +126,7 @@ fn a_fresh_editor_uses_an_in_memory_prefs_store_with_defaults() {
 #[test]
 fn selecting_a_theme_from_its_menu_persists_it_to_prefs() {
     let mut h = EditorHarness::new();
-    open_menu(&mut h, MenuKind::Theme);
-    click_theme_menu_item(&mut h, "bristle-clean");
+    choose_look(&mut h, "bristle-clean");
     assert_eq!(
         h.state.prefs().theme,
         "bristle-clean",
@@ -137,7 +143,7 @@ fn menu_clicks_round_trip_when_ui_scale_genuinely_diverges_from_render_scale() {
     // `the_harness_at_render_scale_2_still_round_trips_menu_clicks` through
     // checkpoints 2-6, when the two were still deliberately pinned equal —
     // renamed and re-pointed at the real S=4/R=2 divergence this checkpoint
-    // makes possible, since `open_menu`/`click_theme_menu_item` (tests/
+    // makes possible, since `open_menu`/`choose_look` (tests/
     // common/mod.rs) converting `rect_of`'s points-space rects to logical
     // before clicking is exactly what this test exists to prove works.
     let mut h = EditorHarness::with_display(DisplayScale { render_scale: 2, os_scale_factor: 2.0 });
@@ -147,8 +153,7 @@ fn menu_clicks_round_trip_when_ui_scale_genuinely_diverges_from_render_scale() {
         4.0,
         "Auto at os_scale_factor 2.0 must resolve to ui_scale 4, independent of render_scale"
     );
-    open_menu(&mut h, MenuKind::Theme);
-    click_theme_menu_item(&mut h, "bristle-clean");
+    choose_look(&mut h, "bristle-clean");
     assert_eq!(
         h.state.active_menu(),
         None,

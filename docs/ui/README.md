@@ -35,7 +35,7 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 | 15 | [Controls](15-controls.png) | 2-2 |
 | 16 | [Export](16-export.png) | 7-2 |
 | 17 | [Playing inside the editor](17-playing.png) | 5-10 |
-| 18 | [Editor settings](18-editor-settings.png) | 5-9 autosave, 5-11 the page, 7-6 updates |
+| 18 | [Editor settings](18-editor-settings.png) | 1-16 theme and size, 5-9 autosave, 5-11 the page, 7-6 updates |
 | 19 | [Search, dialogs and messages](19-dialogs.png) | 1-2 the questions, 1-17 their look, 5-6 search and messages, 5-9 recovery, 7-1 upgrade |
 | 20 | [Files and sounds](20-files.png) | 5-11 |
 | 21 | [Help](21-help.png) | 7-3 |
@@ -53,4 +53,4 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 ## Still to decide
 
 - **Save Layout (09)** is left out, settled by Pichu in step 1-13: the layout saves itself.
-- **Shortcuts (18)** are a proposal. Try them in 1-16 before settling them.
+- **Shortcuts (18)** are in the editor since 1-16, chosen by Pichu. Changing them comes in 5-11.

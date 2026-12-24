@@ -3,7 +3,7 @@
 // and 30-moving-panels.png.
 
 use bristlebit::kit::style::{BAR, LINE, PAD, ROW};
-use bristlebit::kit::{Item, Style, Ui};
+use bristlebit::kit::{Style, Ui};
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
@@ -57,7 +57,6 @@ impl EditorState {
         };
         let (size, active, layers) = (self.brush_size, self.active_layer, self.level.layers);
         let (mut list_open, was_open) = (self.layers_open, self.layers_were_open);
-        let mut tab_menu = self.tab_menu;
 
         self.enter_zone(PanelId::Viewport);
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
@@ -86,10 +85,6 @@ impl EditorState {
                     if r.clicked && !on {
                         asked = Some(ToolbarAction::ShowOpenLevel(*n));
                     }
-                    if r.right_clicked {
-                        tab_menu = Some(*n);
-                        ui.open_menu("level tab");
-                    }
                     places.push((WidgetId::LevelTab(*n), r.rect));
                 }
                 let r = ui.tab("+", false);
@@ -100,16 +95,6 @@ impl EditorState {
                 places.push((WidgetId::NewLevelTab, r.rect));
             });
         });
-        if let Some(n) = tab_menu {
-            let only = levels.len() < 2;
-            let items = [Item::new("Close").off_if(only), Item::new("Close Others").off_if(only)];
-            match ui.context_menu("level tab", "", &items) {
-                Some(0) => asked = Some(ToolbarAction::CloseLevel(n)),
-                Some(_) => asked = Some(ToolbarAction::CloseOtherLevels(n)),
-                None => {}
-            }
-        }
-
         // ── The tools ─────────────────────────────────────────────────────────
         let row = Rect::new(strip.x + PAD, strip.y + 3.0, (strip.w - 2.0 * PAD).max(0.0), ROW);
         let button = format!("[{} v]", layer_name(active));
@@ -165,7 +150,6 @@ impl EditorState {
         painter.clip(None);
 
         self.layers_open = list_open;
-        self.tab_menu = tab_menu.filter(|_| self.kit.popup_is_open());
         for (id, place) in places {
             self.ui_frame.push(id, self.to_ui_rect(place));
         }

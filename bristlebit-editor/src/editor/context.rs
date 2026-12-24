@@ -1,0 +1,235 @@
+// editor/context.rs — the right-click menus, as in docs/ui/09-menus.png: on a
+// panel's title or tab, on a level's tab, in Files, on a line of the Hierarchy,
+// and on the map with the Select tool. With a tool that draws, the right button
+// erases, as it always did.
+//
+// Lines that would do nothing are left out. The kit draws the menu exactly where
+// the button was pressed, and always inside the window (R81, R83).
+
+use bristlebit::kit::{Item, Style, Ui};
+use bristlebit::mouse::MouseState;
+use bristlebit::renderer::UiPainter;
+
+use super::panel::{DockSide, PanelId};
+use super::ui::{HierarchySelection, ToolbarAction, WidgetId};
+use super::{EditorMode, EditorState};
+use ToolbarAction::*;
+
+/// What the kit calls it.
+const NAME: &str = "Context";
+
+/// An open right-click menu.
+#[derive(Debug)]
+pub struct ContextMenu {
+    pub items: Vec<(&'static str, ToolbarAction)>,
+    /// How many lines each group has. A line is drawn between two groups.
+    groups: Vec<usize>,
+    /// Where the button was pressed, in the kit's units.
+    at: (f32, f32),
+    is_new: bool,
+}
+
+type Lines = Vec<(&'static str, ToolbarAction)>;
+
+impl EditorState {
+    /// The right-click menu that is open.
+    pub fn context_menu(&self) -> Option<&ContextMenu> {
+        self.context.as_ref()
+    }
+
+    /// Opens the menu for what the right button was pressed on. `true` when
+    /// there is one, and nothing else may react to the press.
+    pub(super) fn open_context_menu(&mut self, mouse: &MouseState) -> bool {
+        if !mouse.right_just_pressed() || !mouse.in_bounds {
+            return false;
+        }
+        let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        // What was registered while drawing, so it is what the user sees (R64).
+        let hit = self.ui_frame.hit(px, py);
+        let in_files = self.panels.panel_at(px, py) == Some(PanelId::FileBrowser)
+            && self.panels.get(PanelId::FileBrowser).content_rect().contains(px, py);
+        let groups = match hit {
+            Some(WidgetId::Tab(id) | WidgetId::TitleBar(id) | WidgetId::EdgeTab(id)) => {
+                self.panel_menu(id)
+            }
+            Some(WidgetId::LevelTab(n)) => {
+                if self.level.iter().count() < 2 {
+                    self.say("The last level stays open.");
+                    return true;
+                }
+                vec![vec![("Close", CloseLevel(n)), ("Close Others", CloseOtherLevels(n))]]
+            }
+            Some(WidgetId::FileBrowserRow(n)) => self.files_menu(Some(n)),
+            Some(WidgetId::HierarchyRow(what)) => {
+                // The menu says what it is about: that line is marked.
+                self.select_in_hierarchy(what);
+                self.object_menu(what)
+            }
+            _ if in_files => self.files_menu(None),
+            _ if matches!(self.mode, EditorMode::Inspect) => {
+                let cell = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
+                let cell = cell.filter(|(x, y)| self.level.grid.in_bounds(*x, *y));
+                let Some(cell) = cell else { return false };
+                self.map_menu(cell)
+            }
+            _ => return false,
+        };
+        self.enter_typed_text();
+        let groups: Vec<Lines> = groups.into_iter().filter(|g| !g.is_empty()).collect();
+        self.context = Some(ContextMenu {
+            groups: groups.iter().map(Vec::len).collect(),
+            items: groups.into_iter().flatten().collect(),
+            at: self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y),
+            is_new: true,
+        });
+        self.ignore_drag = true;
+        true
+    }
+
+    fn panel_menu(&self, id: PanelId) -> Vec<Lines> {
+        let panel = self.panels.get(id);
+        let docked = !panel.floats && !panel.shrunk;
+        let mut moves = Vec::new();
+        for (name, side) in [
+            ("Move Left", DockSide::Left),
+            ("Move Right", DockSide::Right),
+            ("Move To Bottom", DockSide::Bottom),
+        ] {
+            if !docked || panel.place.side() != side {
+                moves.push((name, MovePanel(id, side)));
+            }
+        }
+        if !panel.floats || panel.shrunk {
+            moves.push(("Float Panel", FloatPanel(id)));
+        }
+        if !panel.shrunk {
+            moves.push(("Shrink To Edge", ShrinkPanel(id)));
+        }
+        let mut closes = vec![("Close Tab", ClosePanel(id))];
+        if docked && self.panels.tabs(panel.place).len() > 1 {
+            closes.push(("Close Others", CloseOtherPanels(id)));
+        }
+        if self.panels.can_reopen() {
+            closes.push(("Reopen Closed", ReopenPanels));
+        }
+        vec![moves, closes]
+    }
+
+    /// `n` is the file it is about.
+    fn files_menu(&self, n: Option<usize>) -> Vec<Lines> {
+        let new =
+            vec![("New Folder", NewFolder), ("New Script", NewScript), ("New Level", NewLevel)];
+        let delete = n.and_then(|n| self.file_browser_files.get(n)).and_then(|raw| {
+            // Deleting a whole folder is not offered.
+            if raw.contains("[UP]") || raw.starts_with("/ ") {
+                return None;
+            }
+            let path = self.in_folder(raw.get(3..)?.trim());
+            let path = match &self.project_folder {
+                Some(root) => format!("{root}/{path}"),
+                None => path,
+            };
+            Some(("Delete", DeleteFile(path)))
+        });
+        vec![new, delete.into_iter().collect()]
+    }
+
+    /// For something in the Hierarchy, or on the map.
+    fn object_menu(&self, what: HierarchySelection) -> Vec<Lines> {
+        let grid = &self.level.grid;
+        let (has_script, is_tile) = match what {
+            HierarchySelection::Player => (grid.player.script.is_some(), false),
+            HierarchySelection::Spawn(_) => (false, false),
+            HierarchySelection::Tile { x, y, layer } => {
+                (grid.get(x, y, layer).is_some_and(|t| t.script.is_some()), true)
+            }
+        };
+        let mut edits = Vec::new();
+        if has_script {
+            edits.push(("Edit Script", EditScriptOf(what)));
+        }
+        if is_tile {
+            edits.push(("Edit Graph", EditGraphOf(what)));
+        }
+        let mut rest = vec![("Focus Camera", FocusOn(what))];
+        if what != HierarchySelection::Player {
+            rest.extend([("Duplicate", Duplicate(what)), ("Delete", Remove(what))]);
+        }
+        vec![edits, rest]
+    }
+
+    /// For a cell of the map: what is there, which gets selected, or the ground.
+    fn map_menu(&mut self, (x, y): (i32, i32)) -> Vec<Lines> {
+        let here = |at: (f32, f32)| (at.0.round() as i32, at.1.round() as i32) == (x, y);
+        let grid = &self.level.grid;
+        let spawn = grid.extra_spawns.iter().position(|(_, sx, sy)| here((*sx, *sy)));
+        let layer = self.active_layer;
+        let what = if here(grid.spawn_point) {
+            Some(HierarchySelection::Player)
+        } else if let Some(n) = spawn {
+            Some(HierarchySelection::Spawn(n))
+        } else {
+            self.shown_tile((x, y)).map(|_| HierarchySelection::Tile { x, y, layer })
+        };
+        self.selected_pos = Some((x, y));
+        self.hierarchy_sel = what.filter(|w| !matches!(w, HierarchySelection::Tile { .. }));
+        if let Some(what) = what {
+            return self.object_menu(what);
+        }
+        let mut lines =
+            vec![("Player Starts Here", StartAt(x, y)), ("Add Spawn...", AddSpawnAt(x, y))];
+        if !self.clipboard.is_empty() {
+            lines.push(("Paste", PasteAt(x, y)));
+        }
+        vec![lines, vec![("Play From Here", PlayAt(x, y))]]
+    }
+
+    /// Over everything else. What is chosen is done in the next step.
+    pub(super) fn draw_context_menu(&mut self, painter: &mut UiPainter) {
+        let Some(menu) = &mut self.context else { return };
+        let mut ends = 0;
+        let last = menu.items.len();
+        let ends: Vec<usize> = menu
+            .groups
+            .iter()
+            .map(|n| {
+                ends += n;
+                ends
+            })
+            .collect();
+        let items: Vec<Item> = menu
+            .items
+            .iter()
+            .enumerate()
+            .map(|(n, (name, _))| {
+                let item = Item::new(*name);
+                if n + 1 < last && ends.contains(&(n + 1)) {
+                    item.then_line()
+                } else {
+                    item
+                }
+            })
+            .collect();
+        let style = Style::from_theme(&self.theme);
+        let mut painter = UiPainter::new(painter.surface(), self.kit_space);
+        let screen = painter.screen();
+        self.kit.zone(NAME, true, true);
+        let mut ui = Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, NAME, screen);
+        if std::mem::take(&mut menu.is_new) {
+            ui.open_menu_at(NAME, menu.at);
+        }
+        let chosen = ui.context_menu(NAME, "", &items);
+        let id = ui.id(NAME);
+        painter.clip(None);
+        if let Some((_, action)) = chosen.and_then(|n| menu.items.get(n)) {
+            self.asked = Some(action.clone());
+        }
+        if self.kit.popup_of() != Some(id) {
+            self.context = None;
+            return;
+        }
+        for (n, r) in self.kit.popup_rows().to_vec().into_iter().enumerate() {
+            self.ui_frame.push(WidgetId::ContextMenuRow(n), self.to_ui_rect(r));
+        }
+    }
+}

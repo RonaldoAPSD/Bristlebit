@@ -327,6 +327,7 @@ mod export;
 
 /// Carrying out what a menu, a tab or a key asks for.
 mod actions;
+mod objects;
 pub(super) use actions::By;
 mod script_functions;
 

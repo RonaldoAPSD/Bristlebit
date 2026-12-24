@@ -15,10 +15,8 @@
 // from `render_scale`; calling the plain `Font` methods with a raw point
 // size would measure/position against the wrong rasterization entirely.
 
-use super::super::frame::{UiFrame, WidgetId};
-use super::super::types::*;
-use super::super::widgets::{draw_row_px, draw_text_row};
-use bristlebit::renderer::{color::Color, Font, Texture, UiPainter, CELL_H, CELL_W};
+use super::super::widgets::draw_text_row;
+use bristlebit::renderer::{color::Color, Font, Texture, UiPainter, CELL_W};
 use bristlebit::theme::{PaletteRole, SliceRole, Theme};
 use bristlebit_sim::math::Rect;
 
@@ -159,59 +157,4 @@ pub fn draw_text_input(
     let hint_x = mx + ((mw - hint_w) / 2.0).max(0.0);
     let hint_rect = Rect::new(hint_x, my + mh - 3.0 * row_h, hint_w, row_h);
     draw_text_row(painter, font, hint, hint_rect, text_px, dim, panel_bg);
-}
-
-pub fn draw_context_menu(
-    painter: &mut UiPainter,
-    font: &mut dyn Font,
-    theme: &Theme,
-    chrome_tex: &Texture,
-    menu: &ContextMenu,
-    frame: &mut UiFrame,
-) {
-    let row_h = theme.metrics.row_h;
-    let text_px = theme.font_sizes.body;
-    let mw = 20.0 * CELL_W as f32;
-    let mh = (menu.items.len() as f32 + 1.0) * row_h;
-    // `menu.x`/`menu.y` are still cell coordinates (the mouse's own click
-    // position, `mouse.cell_x`/`cell_y` — a genuinely cell-based reading,
-    // not chrome layout) — converted to pixels once here rather than
-    // changing what `ContextMenu` itself stores (R83, §3 in the master
-    // plan: logged, not fixed — the conversion below is exact either way).
-    let mx = menu.x as f32 * CELL_W as f32;
-    let my = menu.y as f32 * CELL_H as f32;
-
-    // Boundary check
-    let (pixel_w, pixel_h) = painter.space().screen_pt();
-    let mx = if mx + mw > pixel_w { (pixel_w - mw).max(0.0) } else { mx };
-    let my = if my + mh > pixel_h { (pixel_h - mh).max(0.0) } else { my };
-
-    draw_themed_frame(painter, theme, chrome_tex, Rect::new(mx, my, mw, mh));
-    let panel_bg = theme.role_color(PaletteRole::PanelBg);
-    let text_fg = theme.role_color(PaletteRole::TextPrimary);
-    let accent = theme.role_color(PaletteRole::Accent);
-
-    for (i, (label, _)) in menu.items.iter().enumerate() {
-        let row_rect = Rect::new(mx, my + (i as f32 + 1.0) * row_h, mw, row_h);
-        let is_selected = i == menu.selected;
-        // No themed "text-on-accent" role — see docs/bristlebit-theming.md,
-        // "Known gap".
-        let (fg, bg) = if is_selected { (Color::Black, accent) } else { (text_fg, panel_bg) };
-
-        let text = format!(" {} ", label);
-        // 7C-1 (master plan §5.3): `draw_row_px` registers this rect at
-        // the exact point it's drawn, replacing `input/context_menu.rs`'s
-        // own independently-recomputed `mw`/`mh`/boundary-clamp math (E5).
-        draw_row_px(
-            painter,
-            frame,
-            font,
-            WidgetId::ContextMenuRow(i),
-            row_rect,
-            text_px,
-            &text,
-            fg,
-            bg,
-        );
-    }
 }

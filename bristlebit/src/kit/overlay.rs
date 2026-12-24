@@ -440,6 +440,12 @@ impl Ui<'_, '_> {
         self.state.popup_new = true;
         self.state.menu_at = at;
     }
+    /// The same at a place of the host's choosing: over something the kit does not
+    /// draw, it does not know where the mouse is.
+    pub fn open_menu_at(&mut self, name: &str, at: (f32, f32)) {
+        self.open_menu(name);
+        self.state.menu_at = at;
+    }
     /// The menu `name`, while it is open. Returns the item that was chosen.
     /// `title` stands above it in amber.
     pub fn context_menu(&mut self, name: &str, title: &str, items: &[Item]) -> Option<usize> {

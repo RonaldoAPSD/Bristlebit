@@ -242,7 +242,7 @@ fn save_saves_the_screen_one_is_on_and_save_all_the_rest() {
     let clip: ClipData = ron::from_str(&read(dir.join("assets/clips/torch.ron"))).unwrap();
     assert!(!clip.looping);
     h.key(Key::Escape);
-    h.key(Key::S);
+    h.ctrl(Key::S);
     assert_eq!(h.state.unsaved_labels(), ["main", "a.rhai"], "only the level in front");
 
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::SaveAll));
@@ -276,7 +276,7 @@ fn levels_stay_open_with_their_changes_their_undo_and_their_view() {
 fn undoing_past_a_save_is_a_change_again() {
     let (mut h, _dir) = project("past_save");
     paint(&mut h, 5, 5);
-    h.key(Key::S);
+    h.ctrl(Key::S);
     assert!(!h.state.unsaved());
     ctrl(&mut h, Key::Z);
     assert!(h.state.unsaved(), "the file has a tile that the map has not");
@@ -293,7 +293,7 @@ fn files_with_changes_have_a_star_in_the_files_panel() {
     h.type_text("x");
     h.key(Key::Escape);
     assert_eq!(h.state.starred_files(), ["main.level", "b.rhai"]);
-    h.key(Key::S);
+    h.ctrl(Key::S);
     assert_eq!(h.state.starred_files(), ["b.rhai"]);
 }
 
@@ -369,7 +369,7 @@ fn r196_an_import_with_names_asks_before_it_is_dropped() {
 fn r197_the_palette_and_the_map_do_not_share_undo_or_mark() {
     let (mut h, _dir) = project("r197");
     paint(&mut h, 5, 5);
-    h.key(Key::S);
+    h.ctrl(Key::S);
     let count = h.state.palette_tile_count();
     click_widget(&mut h, WidgetId::PaletteNewBtn);
     assert!(!h.state.unsaved(), "the level has not changed");
@@ -407,11 +407,9 @@ fn ask_to_delete(h: &mut EditorHarness, name: &str) {
     let row = file_row(h, name);
     let r = h.state.ui_frame().rect_of(row).unwrap();
     h.right_click(r.x + 2.0, r.y + 2.0);
-    let items = match h.state.mode() {
-        EditorMode::ContextMenu(menu) => menu.items.len(),
-        other => panic!("no menu, but {other:?}"),
-    };
+    let items = h.state.context_menu().expect("a menu").items.len();
     click_widget(h, WidgetId::ContextMenuRow(items - 1));
+    h.frame();
 }
 
 /// R199: deleting an open file said nothing of its changes, and a delete that
@@ -596,7 +594,7 @@ fn a_new_level_does_not_write_over_a_file_that_was_already_there() {
     let before = read(&path);
     let mut h = EditorHarness::with_state(EditorState::new(&path.to_string_lossy()));
     paint(&mut h, 5, 5);
-    h.key(Key::S);
+    h.ctrl(Key::S);
     assert_eq!(question(&h).expect("it asks").0, "That name is taken");
     h.key(Key::Enter);
     assert_eq!(read(&path), before);
@@ -621,7 +619,7 @@ fn replacing_a_level_that_is_open_says_so_and_closes_it() {
     answer(&mut h, "cave");
     click_widget(&mut h, WidgetId::QuestionButton(2)); // Replace
     assert_eq!((h.state.grid().name.as_str(), tiles(&h)), ("cave", 0), "main, renamed");
-    h.key(Key::S);
+    h.ctrl(Key::S);
     assert!(h.state.unsaved_labels().is_empty(), "the old cave is not open any more");
     assert!(!dir.join("main.level").exists());
 }

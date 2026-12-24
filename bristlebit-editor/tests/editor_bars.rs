@@ -68,7 +68,7 @@ fn alt_opens_the_menus_and_the_keys_work_in_them() {
     assert_eq!(h.state.active_menu(), Some(MenuKind::Edit));
     h.key(Key::Left);
     h.key(Key::Left);
-    assert_eq!(h.state.active_menu(), Some(MenuKind::Theme), "round to the last one");
+    assert_eq!(h.state.active_menu(), Some(MenuKind::Help), "round to the last one");
     h.key(Key::Escape);
     assert_eq!(h.state.active_menu(), None);
 

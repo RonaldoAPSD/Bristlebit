@@ -97,8 +97,8 @@ fn a_cut_removes_the_source_and_pastes_elsewhere_as_one_undo_step_each() {
     h.key(Key::V);
     click_cell(&mut h, 4, 4);
     assert_eq!((glyph(&h, 4, 4), glyph(&h, 5, 4)), (Some('#'), Some('*')));
-    h.key(Key::U); // undo the paste
-    h.key(Key::U); // undo the cut
+    h.ctrl(Key::Z); // undo the paste
+    h.ctrl(Key::Z); // undo the cut
     h.frame();
     assert_eq!((glyph(&h, 4, 4), glyph(&h, 1, 1)), (None, Some('#')));
 }

@@ -271,7 +271,7 @@ What goes away:
 - **Stats.** It counted tiles by tag, so tiles with no tag all showed the same number. Gone since 1-13.
 - **The Script Editor panel** (gone since 1-13), **and the palette, tileset, clip and project dialogs.** They become tabs in the middle, or part of the Inspector. A script opens only in the Script tab, never beside the map.
 - **Pop-up text boxes.** Values are typed in the row itself.
-- **The Layers and Theme menus.** Layers move to the tool strip, and themes to Editor Settings.
+- **The Layers and Theme menus.** Layers are on the tool strip, and themes in Editor Settings (since 1-16).
 
 Rules for the panel system:
 

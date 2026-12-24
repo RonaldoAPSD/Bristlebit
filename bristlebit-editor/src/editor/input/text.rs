@@ -133,6 +133,9 @@ impl EditorState {
                     let sel = self.palette.selected;
                     self.palette.tiles[sel].name = buffer;
                 }
+                TextInputPurpose::SpawnNameAt { gx, gy } => {
+                    self.add_spawn_at(buffer.trim(), gx, gy);
+                }
                 TextInputPurpose::NamedSpawn => {
                     if !buffer.is_empty() {
                         self.mode = EditorMode::PlaceSpawn(Some(buffer));

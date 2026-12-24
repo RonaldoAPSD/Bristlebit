@@ -273,9 +273,9 @@ fn r195_a_node_let_go_between_two_steps_has_been_moved() {
     assert!(g.graph().nodes.is_empty());
     assert_eq!(g.h.state.undo_len(), steps + 3, "the move, and then the deleting");
     g.h.key(Key::Escape);
-    g.h.key(Key::U);
+    g.h.ctrl(Key::Z);
     let x = |g: &GraphEditor| g.graph().get(node).map(|n| n.x);
     let moved = x(&g).expect("the node is back");
-    g.h.key(Key::U);
+    g.h.ctrl(Key::Z);
     assert_eq!(x(&g), Some(moved - 5), "where it was before the second drag");
 }

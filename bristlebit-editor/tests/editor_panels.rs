@@ -8,9 +8,7 @@ use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::panel::{DockSide, Gap, PanelId, Place};
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
-use bristlebit_editor::editor::ui::{
-    ContextMenuAction, InspectorField, MenuKind, ToolbarAction, WidgetId,
-};
+use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use common::{canvas_pixel_for_grid, click_menu_item, open_menu, EditorHarness};
 use std::path::PathBuf;
@@ -204,12 +202,9 @@ fn two_slow_clicks_are_not_a_double_click() {
 #[test]
 fn every_panel_key_shows_and_hides_its_panel() {
     let mut h = EditorHarness::new();
-    for (key, id) in [
-        (Key::H, PanelId::Hierarchy),
-        (Key::F4, PanelId::Palette),
-        (Key::B, PanelId::Palette),
-        (Key::F1, PanelId::Console),
-    ] {
+    for (key, id) in
+        [(Key::H, PanelId::Hierarchy), (Key::F4, PanelId::Palette), (Key::F1, PanelId::Console)]
+    {
         let first = drawn(&h, id);
         h.key(key);
         assert_eq!(drawn(&h, id), !first, "{key:?}");
@@ -248,7 +243,7 @@ fn the_right_click_menu_of_a_tab_works() {
     fn choose(h: &mut EditorHarness, id: PanelId, name: &str) {
         let (x, y) = handle(h, id);
         h.right_click(x, y);
-        let EditorMode::ContextMenu(menu) = h.state.mode() else { panic!("no menu") };
+        let Some(menu) = h.state.context_menu() else { panic!("no menu") };
         let names: Vec<&str> = menu.items.iter().map(|(n, _)| *n).collect();
         let n = names.iter().position(|n| *n == name).unwrap_or_else(|| panic!("{names:?}"));
         let (x, y) = middle_of(h, WidgetId::ContextMenuRow(n));
@@ -285,11 +280,11 @@ fn a_menu_line_that_would_do_nothing_is_left_out() {
     let mut h = EditorHarness::new();
     let (x, y) = handle(&h, PanelId::Inspector);
     h.right_click(x, y);
-    let EditorMode::ContextMenu(menu) = h.state.mode() else { panic!("no menu") };
-    let has = |f: fn(&ContextMenuAction) -> bool| menu.items.iter().any(|(_, a)| f(a));
-    assert!(!has(|a| matches!(a, ContextMenuAction::MoveTo(_, DockSide::Right))));
-    assert!(!has(|a| matches!(a, ContextMenuAction::CloseOthers(_))));
-    assert!(!has(|a| matches!(a, ContextMenuAction::ReopenClosed)));
+    let Some(menu) = h.state.context_menu() else { panic!("no menu") };
+    let has = |f: fn(&ToolbarAction) -> bool| menu.items.iter().any(|(_, a)| f(a));
+    assert!(!has(|a| matches!(a, ToolbarAction::MovePanel(_, DockSide::Right))));
+    assert!(!has(|a| matches!(a, ToolbarAction::CloseOtherPanels(_))));
+    assert!(!has(|a| matches!(a, ToolbarAction::ReopenPanels)));
 }
 
 // ── What a panel covers ──────────────────────────────────────────────────────
@@ -424,7 +419,7 @@ fn r162_every_panel_opens_where_no_other_is() {
 /// R98: the Stats panel is gone, and so are its key and its menu line.
 #[test]
 fn r98_nothing_opens_a_stats_panel() {
-    let lines = bristlebit_editor::editor::ui::menu_entries(MenuKind::View, &[]);
+    let lines = bristlebit_editor::editor::ui::menu_entries(MenuKind::View);
     assert!(!lines.iter().any(|line| line.label == "Stats"));
     let mut h = EditorHarness::new();
     let before = h.state.panels().saved();

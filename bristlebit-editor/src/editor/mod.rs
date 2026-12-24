@@ -12,6 +12,7 @@ pub mod start_screen;
 pub mod ui;
 
 pub mod clip_editor;
+pub mod context;
 pub mod documents;
 pub mod graph_ui;
 pub mod helpers;
@@ -310,8 +311,8 @@ pub struct EditorState {
     /// The layer list is open, and whether it was when the mouse was pressed.
     pub(super) layers_open: bool,
     pub(super) layers_were_open: bool,
-    /// The level whose tab has its right-click menu open.
-    pub(super) tab_menu: Option<u32>,
+    /// The right-click menu that is open.
+    pub(super) context: Option<context::ContextMenu>,
     pub(super) open_level_box: open_level::OpenLevelBox,
     pub(super) inspector_memory: ui::Memory,
     /// The field of the Inspector that is typed in, and whose it is.
@@ -433,7 +434,7 @@ impl EditorState {
             open_menus: false,
             layers_open: false,
             layers_were_open: false,
-            tab_menu: None,
+            context: None,
             open_level_box: Default::default(),
             inspector_memory: Default::default(),
             inspector_typing: None,

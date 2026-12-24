@@ -162,7 +162,7 @@ fn deleting_a_named_spawn_via_the_context_menu_is_undoable() {
         .expect("the named spawn's Hierarchy row was not drawn");
     h.right_click(row_rect.x + 1.0, row_rect.y + 1.0);
     assert!(
-        matches!(h.state.mode(), EditorMode::ContextMenu(_)),
+        h.state.context_menu().is_some(),
         "right-clicking a hierarchy row must open its context menu"
     );
 
@@ -175,6 +175,7 @@ fn deleting_a_named_spawn_via_the_context_menu_is_undoable() {
         .rect_of(WidgetId::ContextMenuRow(delete_idx))
         .expect("context menu row 2 (\"Delete\") was not drawn");
     h.click(item_rect.x + 1.0, item_rect.y + 1.0);
+    h.frame();
 
     assert_eq!(h.state.grid().extra_spawns.len(), 0, "Delete must remove the named spawn");
 
@@ -328,7 +329,7 @@ fn open_delete_file_confirm(h: &mut EditorHarness) {
         .rect_of(WidgetId::FileBrowserRow(0))
         .expect("the victim file's row was not drawn");
     h.right_click(row_rect.x + 1.0, row_rect.y + 1.0);
-    assert!(matches!(h.state.mode(), EditorMode::ContextMenu(_)));
+    assert!(h.state.context_menu().is_some());
 
     let delete_row = h
         .state
@@ -336,6 +337,7 @@ fn open_delete_file_confirm(h: &mut EditorHarness) {
         .rect_of(WidgetId::ContextMenuRow(3))
         .expect("context menu row 3 (\"Delete\") was not drawn");
     h.click(delete_row.x + 1.0, delete_row.y + 1.0);
+    h.frame();
     assert!(
         matches!(h.state.mode(), EditorMode::Question(_)),
         "clicking Delete must ask first, not delete immediately"
@@ -581,8 +583,8 @@ fn r206_a_stroke_let_go_between_two_steps_is_a_step_of_its_own() {
     h.key(Key::Delete); // erases the tile under the mouse
     assert!(!is_there(&h));
     assert_eq!(h.state.undo_len(), 2);
-    h.key(Key::U);
+    h.ctrl(Key::Z);
     assert!(is_there(&h), "the erasing is undone first");
-    h.key(Key::U);
+    h.ctrl(Key::Z);
     assert!(!is_there(&h), "and then the painting");
 }

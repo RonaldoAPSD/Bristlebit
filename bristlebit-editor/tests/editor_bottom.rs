@@ -118,7 +118,7 @@ fn r202_new_folder_makes_a_folder_and_goes_there() {
     let make = |h: &mut EditorHarness, name: &str| {
         let r = h.state.panels().get(PanelId::FileBrowser).content_rect();
         h.right_click(r.right() - 4.0, r.y + 30.0);
-        let EditorMode::ContextMenu(menu) = h.state.mode() else { panic!("a menu") };
+        let menu = h.state.context_menu().expect("a menu");
         let line = menu.items.iter().position(|(name, _)| *name == "New Folder").unwrap();
         press(h, WidgetId::ContextMenuRow(line));
         h.type_text(name);

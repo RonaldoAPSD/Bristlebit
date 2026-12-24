@@ -12,9 +12,7 @@
 mod common;
 
 use bristlebit::input::Key;
-use bristlebit_editor::editor::ui::{
-    ContextMenuAction, HierarchySelection, MenuKind, ToolbarAction, WidgetId,
-};
+use bristlebit_editor::editor::ui::{HierarchySelection, MenuKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, PaletteField};
 use common::{canvas_pixel_for_grid, click_menu_item, open_menu, select_dock_tab, EditorHarness};
 
@@ -64,10 +62,10 @@ fn r64_right_clicking_a_deep_scrolled_file_browser_row_targets_that_exact_file()
         .expect("file09.rhai's row was not drawn after scrolling to it");
     h.right_click(row_rect.x + 1.0, row_rect.y + 1.0);
 
-    match h.state.mode() {
-        EditorMode::ContextMenu(cm) => {
+    match h.state.context_menu() {
+        Some(cm) => {
             let delete = cm.items.iter().find_map(|(_, action)| match action {
-                ContextMenuAction::DeleteFile(path) => Some(path.clone()),
+                ToolbarAction::DeleteFile(path) => Some(path.clone()),
                 _ => None,
             });
             assert_eq!(
@@ -77,7 +75,7 @@ fn r64_right_clicking_a_deep_scrolled_file_browser_row_targets_that_exact_file()
                 cm.items
             );
         }
-        other => panic!("right-clicking a file row must open a context menu, got {:?}", other),
+        None => panic!("right-clicking a file row must open a context menu"),
     }
 }
 
@@ -105,10 +103,10 @@ fn r64_right_clicking_a_deep_hierarchy_row_targets_that_exact_spawn() {
         .expect("the 7th spawn's Hierarchy row was not drawn");
     h.right_click(row_rect.x + 1.0, row_rect.y + 1.0);
 
-    match h.state.mode() {
-        EditorMode::ContextMenu(cm) => {
+    match h.state.context_menu() {
+        Some(cm) => {
             let target = cm.items.iter().find_map(|(_, action)| match action {
-                ContextMenuAction::DeleteEntity(sel) => Some(*sel),
+                ToolbarAction::Remove(sel) => Some(*sel),
                 _ => None,
             });
             assert_eq!(
@@ -118,7 +116,7 @@ fn r64_right_clicking_a_deep_hierarchy_row_targets_that_exact_spawn() {
                 cm.items
             );
         }
-        other => panic!("right-clicking a hierarchy row must open a context menu, got {:?}", other),
+        None => panic!("right-clicking a hierarchy row must open a context menu"),
     }
 }
 

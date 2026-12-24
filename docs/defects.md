@@ -60,8 +60,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R155 | S3 | When a project cannot be made or opened, the start screen comes back with no message | `bristlebit-app/src/main.rs`, `run_start_screen` | 1-18 |
 | R156 | S3 | Fast typing in the project name loses capitals and swaps letters; the field polls keys instead of reading typed text | `start_screen/logic.rs`, `NewName`, `NewFolder` | 1-18 |
 | R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
-| R81 | S4 | Menus can open partly off-screen | `ui/menu.rs`, `ui/panels/chrome.rs` | 5-6 |
-| R83 | S4 | The context menu stores its position in cells, not pixels | `ui/panels/chrome.rs` | 5-6 |
 | R168 | S3 | `bristlebit --editor` with no file opens an unnamed level that saves to `level.level` in the current folder. Since 1-15 it asks before it replaces a file that is there. The help text says it opens the start screen | `bristlebit-app/src/main.rs`; `EditorState::new` | 1-18 |
 | R97 | S4 | Shortcut help: the closing hint covers a heading | `ui/panels/modals.rs` | 5-6 |
 | R107 | S4 | Small layout faults in the palette, title bar, Add Node menu and context menus | `ui/` | 5-6 |

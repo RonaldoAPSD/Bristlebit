@@ -10,6 +10,7 @@ use bristlebit::input::Key;
 use bristlebit::mouse::MouseButton;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::grid::LevelGrid;
+use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::ui::{InspectorField, ToolKind, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit_sim::level::LevelData;
@@ -131,7 +132,7 @@ fn a_tab_has_a_menu_to_close_the_others() {
     // A right press on the map while the menu is open closes it, and erases
     // nothing.
     click_cell(&mut h, 4, 4);
-    let (x, y) = middle_of(&h, WidgetId::LevelTab(2));
+    let (x, y) = middle_of(&h, WidgetId::TitleBar(PanelId::Palette));
     h.right_click(x, y);
     let (x, y) = canvas_pixel_for_grid(&h, 4, 4);
     h.right_click(x, y);
@@ -194,7 +195,7 @@ fn the_brush_and_the_eraser_have_a_size() {
     h.drag(a, b);
     h.frame();
     assert_eq!(tiles(&h), 8);
-    h.key(Key::U);
+    h.ctrl(Key::Z);
     assert_eq!(tiles(&h), 17, "the whole drag is one step");
 }
 
@@ -271,7 +272,7 @@ fn a_hidden_or_locked_layer_is_not_changed() {
         tool(&mut h, "Line");
         h.click(x, y);
         click_cell(&mut h, 9, 5);
-        for key in [Key::Delete, Key::Semicolon, Key::Apostrophe, Key::F, Key::I, Key::T, Key::D] {
+        for key in [Key::Delete, Key::Semicolon, Key::Apostrophe, Key::I, Key::T, Key::D] {
             h.move_mouse(x, y);
             h.key(key);
             assert!(!matches!(h.state.mode(), EditorMode::Prompt(_)), "{key:?} asks nothing");
@@ -284,8 +285,8 @@ fn a_hidden_or_locked_layer_is_not_changed() {
         h.key(Key::Escape);
         click_cell(&mut h, 8, 5);
         assert_eq!(tiles(&h), 2);
-        h.key(Key::U);
-        h.key(Key::U);
+        h.ctrl(Key::Z);
+        h.ctrl(Key::Z);
         assert_eq!(tiles(&h), 0);
     }
 }
@@ -325,7 +326,7 @@ fn hidden_and_locked_layers_are_saved_and_played() {
     close_layers(&mut h);
     assert!(h.state.unsaved(), "still from the painting");
 
-    h.key(Key::S);
+    h.ctrl(Key::S);
     assert!(!h.state.unsaved());
     let file = dir.join("Town.level");
     let saved = LevelData::load(file.to_str().unwrap()).unwrap();

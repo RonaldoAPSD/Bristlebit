@@ -225,11 +225,11 @@ fn dropping_a_clip_on_a_tile_paints_it_and_on_the_palette_adds_it_once() {
 
     // The palette was used last, so its new entry goes first. It has nothing
     // more to undo then, and the next one is for the map.
-    h.key(Key::U);
+    h.ctrl(Key::Z);
     h.frame();
     assert_eq!(palette_has(&h, |t| t.clip.as_deref() == Some("pulse")), 0);
     assert!(h.state.grid().get(5, 3, layer).is_some(), "the map has an undo of its own");
-    h.key(Key::U);
+    h.ctrl(Key::Z);
     h.frame();
     assert!(h.state.grid().get(5, 3, layer).is_none(), "undo removes the dropped tile");
 }

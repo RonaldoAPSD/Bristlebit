@@ -83,7 +83,7 @@ fn saving_a_brand_new_level_for_the_first_time_refreshes_the_file_browser() {
     h.state.open_project_folder(dir.to_string_lossy().into_owned());
     assert!(h.state.file_browser_files().is_empty(), "nothing saved yet");
 
-    h.key(Key::S); // plain S: save (shortcuts.rs) — not Shift+S (save-as)
+    h.ctrl(Key::S); // save, and not Ctrl+Shift+S (save-as)
 
     assert!(
         h.state.file_browser_files().iter().any(|f| f.contains("ManualPass.level")),

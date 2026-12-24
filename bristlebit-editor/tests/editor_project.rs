@@ -134,7 +134,7 @@ fn collision_layers_are_edited_from_the_level_menu_and_saved() {
     h.type_text("solid, enemy pbullet,enemy,  ");
     h.key(Key::Enter);
     h.frame();
-    h.key(Key::S); // save the level
+    h.ctrl(Key::S); // save the level
     h.frame();
     let level =
         bristlebit_sim::level::LevelData::load(&dir.join("main.level").to_string_lossy()).unwrap();

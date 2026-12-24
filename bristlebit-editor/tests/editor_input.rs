@@ -191,8 +191,7 @@ fn r12_stray_keystrokes_with_nothing_focused_do_not_flood_the_next_prompt() {
     h.frame(); // nothing this frame requested capture — the buffer must be wiped
 
     h.press_key(Key::LeftShift);
-    h.press_key(Key::S); // Shift+S: Save As prompt
-    h.release_key(Key::S);
+    h.ctrl(Key::S); // Ctrl+Shift+S: Save As prompt
     h.release_key(Key::LeftShift);
     assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::SaveAs)));
 
@@ -210,8 +209,7 @@ fn r12_stray_keystrokes_with_nothing_focused_do_not_flood_the_next_prompt() {
 fn typing_into_the_save_as_prompt_appends_to_its_buffer() {
     let mut h = EditorHarness::new();
     h.press_key(Key::LeftShift);
-    h.press_key(Key::S);
-    h.release_key(Key::S);
+    h.ctrl(Key::S);
     h.release_key(Key::LeftShift);
     assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::SaveAs)));
 
@@ -379,7 +377,7 @@ fn r195_a_rectangle_interrupted_by_a_question_is_dropped() {
     let state = bristlebit_editor::editor::EditorState::new(&file.to_string_lossy());
     let mut h = EditorHarness::with_state(state);
     begin_rectangle(&mut h);
-    h.key(Key::S);
+    h.ctrl(Key::S);
     assert!(matches!(h.state.mode(), EditorMode::Question(_)));
     h.release_left();
     h.key(Key::Escape);

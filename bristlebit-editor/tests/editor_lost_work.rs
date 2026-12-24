@@ -252,7 +252,7 @@ fn r124_an_edited_palette_counts_as_unsaved_work() {
     h.frame();
     click_widget(&mut h, WidgetId::PaletteEditorToggle { is_solid: true });
     h.key(Key::Escape); // leaves without [ Save & Close ]
-    h.key(Key::S); // saving the level does not save the palette
+    h.ctrl(Key::S); // saving the level does not save the palette
     assert!(!h.state.unsaved());
     assert!(!close_window(&mut h), "the palette has changes");
     h.key(Key::Enter);
