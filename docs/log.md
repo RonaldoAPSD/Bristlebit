@@ -38,13 +38,15 @@ When this file passes 20 entries, move the oldest into
   - The tile editor says that tiles already placed keep their old look, until 3-2.
   - Fields with nothing behind them are left out. Each is written under the step that adds it (roadmap, docs/ui/README.md).
   - Pichu saw Project Settings and the questions after part 3, with the three names of the turn orders, and said to go on (2026-12-24).
-    After part 5 the rest may go to a fresh chat. Pichu has not said anything yet about what part 5 decided without asking.
+    After part 5 the rest may go to a fresh chat. Pichu accepted the three things part 5 decided without asking (2026-12-24).
+  - How to work: commit and push after each part as `1-17 (n/8): ...` with all tests passing (7 is 7a and 7b). Every new page goes through `can_do`, and
+    leaving it with Escape or a tab never loses work or saves by itself. Both are tested for each page: add it to `PAGES` in `editor_pages.rs`.
 - **Part 1, done:** `pages.rs`. Every page has its own panels and layout, the bars, and one path for drawing and input (`draw_work_area`,
   `update_page`); only the graph still has the window to itself. The Script page has the Console and Files under the text. `can_do` lists every
   action. The menus' keys with Ctrl and F1 to F12 now work on every page. Save saves what the page shows; it saved the level.
   The insides of the old dialogs look as before, in the middle of their page.
 - **Part 1, changed on the way:** Escape leaves the importer without a question, because nothing is lost: File > Import Tileset goes back to it.
-  `[ Cancel ]` still asks. Tools, Grid and Collision are grey away from the map. "?" from the menu shows on every page; it was
+  `[ Cancel ]` still asks. (Since part 5 it is File > Tilesets, and closing the tab asks.) Tools, Grid and Collision are grey away from the map. "?" from the menu shows on every page; it was
   only seen back on the map.
 - **Part 2, done:** `editor/windows/` has every window: names, sizes, questions and Open Level. They look as in 19 and give back the
   mode they interrupted; a text box used to end on the map with the brush. New Level asks for the size too. What cannot be done is
@@ -69,11 +71,15 @@ When this file passes 20 entries, move the oldest into
   its own undo and a tab. Every tileset of the project can be opened again: with File > Tilesets, which is new, or a double click in
   Files. A click names a picture and a drag picks several cells. Renaming or deleting one that is used asks, and lists the uses (`uses.rs`).
   F5 plays unsaved tilesets too. Fixed: R213. The kit's `sheet` takes cells of any shape, margins and gaps.
-- **Part 5, decided without asking:** saving a tileset does not fill the palette any more. `[ Add to palette ]` adds one picture and `[ Add all
+- **Part 5, decided without asking, and accepted by Pichu since:** saving a tileset does not fill the palette any more. `[ Add to palette ]` adds one picture and `[ Add all
   to palette ]` all, and they save the tileset first. A picture the grid does not reach any more stops the saving; it was left out without a word.
   Only a tileset without a file can be given a name, because a rename would take the picture from every tile.
 - **Part 5, still different from 11:** no "When placed" (3-2) and no autotiles (5-5). Extra: `Tilesets...` in the File menu, `[ Take the name away ]`
   beside the Del key, `[ Add all to palette ]`, and the name of a new tileset. A green frame is around every picture with a name.
+- **Checked after part 5:** 1108 tests passed and 1 ignored, and `check.ps1`, on Windows. Linux passed at ee77f9f (1108 tests, 1 ignored, Rust 1.97).
+  Each new page was looked at on the screen at 1440 by 900, beside its picture. Not looked at since: the question before a rename, whose long
+  lines go on in the next line now (tested). Still to do at the end of the step: replay three times.
+- **Pichu should still say:** whether `Tilesets...` may stay in the File menu, which 09 does not have. It was named beside the three accepted things.
 - **Stopped here, after part 5, with everything pushed.** Left: 6 clips (12), 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
 - **Parts 6 to 8 should know:**
   - **6:** do it like part 5: `Open<ClipEditor>` is there, `Grid` and `sheet` of the kit draw the sheet (`grid_of`, `sheet_size`). R203 goes with the old list.

@@ -52,8 +52,8 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R77 | S3 | Find, Select All, and multi-line undo or paste can leave the cursor off-screen | `input/script_editor.rs` | 5-6 |
 | R75 | S4 | A new glyph re-uploads the whole font texture (partly fixed) | `renderer/text.rs` | 5-6 |
 | R78 | S4 | No Page Up, Page Down or drag-select in the script editor | `input/script_editor.rs` | 5-6 |
-| R79 | S4 | The node graph ignores the editor's UI scale | `graph_ui.rs` | 5-4 |
-| R177 | S3 | Ctrl+Z and Ctrl+Y do nothing in the node graph editor; its edits can only be undone after leaving it | `input/graph.rs`, `update_graph_mode` | 5-4 |
+| R79 | S4 | The node graph ignores the editor's UI scale | `graph_ui.rs` | 1-17 |
+| R177 | S3 | Ctrl+Z and Ctrl+Y do nothing in the node graph editor; its edits can only be undone after leaving it | `input/graph.rs`, `update_graph_mode` | 1-17 |
 | R80 | S4 | The start screen ignores the theme and UI scale | `start_screen/` | 1-18 |
 | R105 | S4 | Start screen: text overruns its box, and a resting mouse blocks the arrow keys | `start_screen/` | 1-18 |
 | R154 | S3 | Projects go in `Projects/` under the folder the program was started from, not the user's Documents | `start_screen/logic.rs`, `default_projects_dir` | 1-18 |
