@@ -376,7 +376,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 | --- | --- |
 | No looping over a `HashMap` or `HashSet`; lookups are fine | `bristlebit-sim/clippy.toml`, review |
 | Random numbers come only from the seeded generator | `bristlebit-sim/Cargo.toml` leaves out system randomness |
-| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; no file in the crate is exempt since 1-9. For scripts, `timestamp()` and `sleep()` are errors (`refuse_clocks`, R180) |
+| No clocks, files or printing inside `bristlebit-sim` | `scripts/check.*`; no file in the crate is exempt since 1-9. For scripts, `timestamp()` and `sleep()` are errors (`refuse_clocks`, R180). Rhai's own `print()` still writes to the program's output (R191) |
 | No `sin`, `cos`, `atan2`, `exp` or `powf`; use `math::atan2_approx` | Review |
 | Sort floats with `total_cmp` | Review |
 | Drawing never affects the rules | `TickInput` has no window or camera in it; `bristlebit/tests/camera_script.rs` |

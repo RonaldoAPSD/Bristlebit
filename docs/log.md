@@ -47,7 +47,8 @@ When this file passes 20 entries, move the oldest into
   2. Change `scripts/common.rhai` while the roguelike runs from F5, once with a mistake in it.
   3. Two objects with a graph that adds to one global: it climbs by 2 a step.
   4. Continue your old roguelike and RPG games.
-- **Not done:** nothing.
+- **Not done:** nothing. Found and left: R190 (a newer level gives an unclear error), for 7-1; R191 (`print()` goes
+  nowhere useful) and R192 (the script editor does not notice a missing import), both for 5-6.
 - **Next chat should know:** 1-11 is next. A new call that changes the world is a new `Write` (`scripting/writes.rs`), and
   `on_input` then refuses it by itself. bristlebit, bristlebit-sim and bristlebit-editor must ask for the same `rhai`
   features. `TickInput`'s keys count only in `read_players` and `tick`; `tick_with` takes them from the orders.

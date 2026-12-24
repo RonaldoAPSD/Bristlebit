@@ -2,11 +2,11 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R190**. Rows R123 to R142 come from the December 2026 review
+number is **R193**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
 R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 to R182 were found in steps 1-5 to 1-7 and fixed in 1-10. R183 was found in step 1-7, and R184 in step 1-8.
 R185 was found in step 1-9, where R186 to R189 were found and fixed. Step 1-10 fixed
-the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R121 and
+the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -17,6 +17,14 @@ in today's code before fixing it. File and line numbers may have moved too.
 
 **S1** loses work or crashes · **S2** wrong behaviour a player notices ·
 **S3** rarer, or a gap in the contract · **S4** cosmetic or internal
+
+## Scripts and formats
+
+| # | Sev | Problem | Where | Step |
+| --- | --- | --- | --- | --- |
+| R190 | S3 | A level from a newer Bristlebit with something this one does not know, such as a new graph node, fails with a long parser message ("Unexpected variant named...") and not with "saved by a newer engine". The version is only looked at after the whole file has been read; saves read it first | `level.rs`, `LevelData::from_ron` | 7-1 |
+| R191 | S4 | Rhai's own `print()` and `debug()` in a script write to the program's output, which nobody sees, and not to the Console. `ctx.log` is the one that works | `scripting/engine.rs`, `ScriptEngine::new` | 5-6 |
+| R192 | S4 | The script editor does not mark an `import` of a file that is missing or broken. It only shows when the level is played | `impl_state/mod.rs`, `check_script_syntax` | 5-6 |
 
 ## Repository
 
