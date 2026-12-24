@@ -57,8 +57,8 @@ cargo test --workspace
 
 `scripts/doc-check.ps1` fails if these fall behind the code.
 
-- Level format: `LEVEL_FORMAT_VERSION` (currently 9), in `bristlebit-sim/src/level.rs`
-- Scripting: 270 registered functions, `API_VERSION` 10
+- Level format: `LEVEL_FORMAT_VERSION` (currently 10), in `bristlebit-sim/src/level.rs`
+- Scripting: 272 registered functions, `API_VERSION` 11
 
 ## Key Source Locations
 
@@ -66,7 +66,7 @@ cargo test --workspace
 |------|------|
 | Core engine loop | bristlebit/src/engine.rs |
 | The whole running game, `SimState` | bristlebit-sim/src/state.rs |
-| Saves: `SaveState`, `SAVE_FORMAT_VERSION` (3), older saves | bristlebit-sim/src/save.rs; "goes on as if never saved": bristlebit/tests/save_and_continue.rs |
+| Saves: `SaveState`, `SAVE_FORMAT_VERSION` (4), older saves | bristlebit-sim/src/save.rs; "goes on as if never saved": bristlebit/tests/save_and_continue.rs |
 | Random numbers | bristlebit-sim/src/random.rs |
 | One tick, in order: `Simulation::tick` | bristlebit-sim/src/simulation/tick.rs; scripts and turns within it: simulation/step.rs |
 | How many ticks a drawn frame runs (`run_frame`, `StepClock`) | bristlebit/src/sim.rs, bristlebit/tests/one_clock.rs |
@@ -84,7 +84,7 @@ cargo test --workspace
 | World cell size | bristlebit/src/project.rs (`world_cell`, `PlaySettings`), bristlebit/src/camera.rs (`cell_scale`), bristlebit-editor/src/editor/ui/canvas.rs (`CanvasView`) |
 | UI kit: every part, its sizes and colours (`style.rs`), focus and popups (`state.rs`) | bristlebit/src/kit/; the page that shows them all: `cargo run --example ui_kit`, bristlebit/examples/ui_kit/page.rs; tests: bristlebit/src/kit/tests.rs, bristlebit/tests/ui_kit.rs |
 | Not drawing while nothing moves (`is_still`, `Rest`) | bristlebit/src/engine/rest.rs, bristlebit-editor/src/editor/accessors.rs (`is_moving`) |
-| The Inspector, made of the kit | bristlebit-editor/src/editor/ui/panels/inspector.rs (what it shows), impl_render/inspector.rs (the kit in the editor), input/kit_input.rs (which presses are the kit's), input/inspector_edit.rs (taking the answers) |
+| The Inspector, made of the kit | bristlebit-editor/src/editor/ui/panels/inspector.rs (what it shows; its layers and "hits": inspector/layers.rs), impl_render/inspector.rs (the kit in the editor), input/kit_input.rs (which presses are the kit's), input/inspector_edit.rs (taking the answers) |
 | Project Settings, New Scene | bristlebit-editor/src/editor/project_settings.rs, ui/panels/project_settings_panel.rs |
 | Sprite scripting | bristlebit-sim/src/scripting/sprite.rs, bristlebit-sim/src/simulation/sprites.rs, bristlebit/src/play/render.rs (`flipped_src`, y-sort) |
 | Script menus + dialogue | bristlebit-sim/src/ui.rs, bristlebit-sim/src/scripting/widgets.rs, bristlebit/src/play/ui_draw.rs |
@@ -96,6 +96,7 @@ cargo test --workspace
 | Animation clips | bristlebit-sim/src/clip_asset.rs, bristlebit-sim/src/simulation/tilesets.rs, bristlebit-editor/src/editor/clip_editor.rs, ui/panels/clip_editor_panel.rs |
 | Asset browser + drag-and-drop | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs, ui/panels/file_browser.rs |
 | Tilesets | bristlebit-sim/src/tileset.rs, bristlebit-sim/src/simulation/tilesets.rs (load-time resolution), bristlebit-editor/src/editor/{sprites,importer}.rs, ui/panels/importer_panel.rs |
+| What a collider hits (`CollisionMask`), and layer names as bits | bristlebit-sim/src/layers.rs; tests: bristlebit/tests/hits_nothing.rs, collision_layers.rs |
 | Components | bristlebit-sim/src/components/ |
 | Renderer | bristlebit/src/renderer/ |
 | GPU backend + shader | bristlebit/src/renderer/backend.rs, shader.wgsl |

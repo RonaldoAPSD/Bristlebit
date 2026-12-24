@@ -156,6 +156,8 @@ pub(super) fn register_all(engine: &mut Engine) {
     engine.register_fn("set_collider_locked", ScriptCtx::set_collider_locked);
     engine.register_fn("get_collider_mask", ScriptCtx::get_collider_mask);
     engine.register_fn("set_collider_mask", ScriptCtx::set_collider_mask);
+    engine.register_fn("set_collider_hits_nothing", ScriptCtx::set_collider_hits_nothing);
+    engine.register_fn("collider_hits_nothing", ScriptCtx::collider_hits_nothing);
     engine.register_fn("raycast", ScriptCtx::raycast);
     engine.register_fn("raycast", ScriptCtx::raycast_i);
     engine.register_fn("get_path", ScriptCtx::get_path);

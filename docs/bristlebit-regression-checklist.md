@@ -129,6 +129,8 @@ editor's is checked in §8.)*
 - [ ] Attach script path to a tile; set tag; set glyph; set next-level exit
 - [✓] Toggle solid / trigger (8 gate, 2026-10-01)
 - [ ] Set collider layer and collider mask on a tile and on the player
+- [ ] R210: open "hits" on the player and untick every layer: it says "nothing", with a
+      note below it. F5: the player walks through walls. Tick "Everything" again
 - [ ] Save, close, and reopen a level whose tiles use non-default collider
       layers/masks — layer/mask filtering behavior survives the round trip
       unchanged (Phase 6 Step 7's bitmask is `#[serde(skip)]` and only

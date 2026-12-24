@@ -1,5 +1,5 @@
 (
-    version: 9,
+    version: 10,
     name: "Floor 1",
     width: 40,
     height: 20,
@@ -67,7 +67,7 @@
         camera_follow: true,
         script: Some("scripts/player.rhai"),
         collider_layer: "",
-        collider_mask: [],
+        collider_mask: "everything",
         collider_w: 0.75,
         collider_h: 0.75,
         layer: 15,

@@ -1,0 +1,82 @@
+(
+    version: 3,
+    level_path: "masks.level",
+    state: (
+        world: (
+            next_id: 6,
+            transforms: {
+                1: (position: (x: 8.0, y: 5.0), velocity: (x: 0.0, y: 0.0), parent: None),
+                2: (position: (x: 5.0, y: 5.0), velocity: (x: 0.0, y: 0.0), parent: None),
+                3: (position: (x: 5.0, y: 5.0), velocity: (x: 0.0, y: 0.0), parent: None),
+                4: (position: (x: 5.0, y: 5.0), velocity: (x: 0.0, y: 0.0), parent: None),
+                5: (position: (x: 1.0, y: 1.0), velocity: (x: 0.0, y: 0.0), parent: None),
+            },
+            sprites: {
+                2: (source: Glyph(ch: '*', bg: Reset), tint: White, size: None, layer: 10, visible: true, flip_x: false, flip_y: false),
+                3: (source: Glyph(ch: '*', bg: Reset), tint: White, size: None, layer: 10, visible: true, flip_x: false, flip_y: false),
+                4: (source: Glyph(ch: '*', bg: Reset), tint: White, size: None, layer: 10, visible: true, flip_x: false, flip_y: false),
+                5: (source: Glyph(ch: '@', bg: Reset), tint: Green, size: None, layer: 15, visible: true, flip_x: false, flip_y: false),
+            },
+            colliders: {
+                2: (width: 1.0, height: 1.0, solid: false, layer: "pickup", mask: [], locked: false),
+                3: (width: 1.0, height: 1.0, solid: false, layer: "enemy", mask: ["pickup"], locked: false),
+                4: (width: 1.0, height: 1.0, solid: false, layer: "pickup", mask: ["solid"], locked: false),
+                5: (width: 0.75, height: 0.75, solid: true, layer: "pickup", mask: ["solid", "enemy"], locked: false),
+            },
+            tags: {
+                2: (name: "sign"),
+                3: (name: "rat"),
+                4: (name: "gold"),
+                5: (name: "player"),
+            },
+            scripts: {},
+            animators: {},
+            actors: {
+                5: (speed: 100, controller: Player(0), stats: {}, tint_aware: Reset, tint_asleep: Reset, physics: true),
+            },
+            vars: {},
+            tilemaps: {
+                1: (origin: (8, 5), width: 1, height: 1, palette: [(glyph: '*', fg: White, bg: Reset, solid: true, tag: "wall")], layers: [(layer: 1, cells: [1])]),
+            },
+            tile_defs: {},
+            fov: None,
+            fov_visibility: {},
+            exits: {},
+            y_sort: false,
+        ),
+        persistent: {},
+        globals: {},
+        clips: {},
+        commands: {},
+        scheduler: (
+            queue: [
+                (0, 0, 5),
+            ],
+        ),
+        turn_number: 0,
+        step_count: 0,
+        random: (
+            s: (678953722545441992, 2172230297942992439, 6509536216200756028, 4548665366651773082),
+        ),
+        timers: {},
+        animations: {},
+        waiting_for_on_start: [],
+        stopped_entities: {},
+        stopped_scripts: {},
+        graph_scripts: {},
+        scenes: [],
+        ui: (
+            menus: {},
+            dialogues: {},
+            next_id: 0,
+        ),
+        camera: (
+            target: Default,
+            zoom: 1.0,
+            bounds: None,
+            speed: 5.0,
+        ),
+        camera_entity: Some(5),
+        camera_position: None,
+    ),
+)

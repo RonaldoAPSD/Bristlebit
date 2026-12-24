@@ -453,9 +453,9 @@ impl World {
     /// cloning a `String` layer and a `Vec<String>` mask per entity (1,704
     /// of each at floor2 scale) just to build this list, and the pairwise
     /// test below is a bitwise AND instead of a string compare / `Vec`
-    /// `.contains()` scan. `mask_bits == 0` still means "matches everything"
-    /// — see `crate::layers::LayerRegistry::mask_bits`'s doc comment for why
-    /// that's the same encoding the old `Vec::is_empty()` check used.
+    /// `.contains()` scan. `mask_bits == 0` is `CollisionMask::Everything`,
+    /// and a list is never `0`, not even an empty one, which hits nothing
+    /// (`crate::layers::LayerRegistry::mask_bits`, R210).
     ///
     /// Phase 6 Step 8 (docs/bristlebit-phase6-plan.md): sweep-and-prune broad
     /// phase, replacing the old pure O(colliders²) pairwise scan (~1.45M pair

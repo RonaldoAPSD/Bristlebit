@@ -43,6 +43,7 @@
 
 use crate::color::Color;
 use crate::components::Tilemap;
+use crate::layers::CollisionMask;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -110,9 +111,10 @@ pub struct TileRecord {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub collider_layer: String,
 
-    /// Optional collision mask: layers this tile should interact with.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub collider_mask: Vec<String>,
+    /// What this tile interacts with. Left out of the file when it is
+    /// everything.
+    #[serde(default, skip_serializing_if = "CollisionMask::is_everything")]
+    pub collider_mask: CollisionMask,
 
     /// If true, the play-mode camera centers on this entity's position.
     /// Only one entity should have this set at a time; the first one wins.
@@ -274,7 +276,7 @@ pub struct PlayerRecord {
     #[serde(default)]
     pub collider_layer: String,
     #[serde(default)]
-    pub collider_mask: Vec<String>,
+    pub collider_mask: CollisionMask,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<String>,
 
@@ -331,7 +333,7 @@ impl Default for PlayerRecord {
             camera_follow: true,
             script: None,
             collider_layer: String::new(),
-            collider_mask: Vec::new(),
+            collider_mask: CollisionMask::Everything,
             texture: None,
             collider_w: default_player_collider_size(),
             collider_h: default_player_collider_size(),
@@ -365,7 +367,7 @@ impl TileRecord {
             tag: tag.into(),
             script: None,
             collider_layer: String::new(),
-            collider_mask: Vec::new(),
+            collider_mask: CollisionMask::Everything,
             camera_follow: false,
             next_level: None,
             graph: None,
@@ -426,7 +428,10 @@ impl TileRecord {
 /// open the level, then drop every graph the first time it was saved.
 /// Version 9 is step 1-10: the graph nodes Add to Global and Add to Persistent,
 /// which an older engine does not know.
-pub const LEVEL_FORMAT_VERSION: u32 = 9;
+/// Version 10 is R210: `collider_mask` can say "everything" and "nothing", where
+/// an older engine expects a list (layers.rs). In an older file `[]` is still
+/// everything.
+pub const LEVEL_FORMAT_VERSION: u32 = 10;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LevelData {

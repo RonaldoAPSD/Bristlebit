@@ -10,6 +10,7 @@
 use rhai::{Array, Dynamic, Map};
 
 use super::api::ScriptCtx;
+use crate::layers::CollisionMask;
 
 /// Arrays inside arrays this deep are refused as well: a saved game could not
 /// be read back, and a value nested without end would crash the program.
@@ -43,4 +44,11 @@ fn refusal(value: &Dynamic, depth: usize) -> Option<String> {
         other => other,
     };
     (!plain).then(|| kind.to_string())
+}
+
+/// What a script's list of layer names means as a mask. An empty one is
+/// everything: that is what `[]` has always meant in `set_collider_mask`,
+/// `raycast` and `get_path`.
+pub(super) fn mask_from_array(names: Array) -> CollisionMask {
+    CollisionMask::from_list(names.into_iter().map(|name| name.to_string()).collect())
 }

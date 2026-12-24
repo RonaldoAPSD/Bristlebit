@@ -16,7 +16,9 @@ use rhai::{Array, Dynamic};
 
 use super::api::ScriptCtx;
 use super::types::*;
+use super::values::mask_from_array;
 use super::writes::Write;
+use crate::layers::CollisionMask;
 
 /// Shared by `add_global`/`add_persistent`: reads a `Dynamic` as `f64`,
 /// treating anything that isn't a number — including the `UNIT` a
@@ -367,12 +369,20 @@ impl ScriptCtx {
             .borrow_mut()
             .colliders
             .get(&id)
-            .map(|c| c.4.iter().map(|s| Dynamic::from(s.clone())).collect())
+            .map(|c| c.4.names().iter().map(|s| Dynamic::from(s.clone())).collect())
             .unwrap_or_default()
     }
     pub fn set_collider_mask(&mut self, id: i64, mask: Array) {
-        let mask_vec: Vec<String> = mask.into_iter().map(|d| d.to_string()).collect();
-        self.write(Write::ColliderMask(id, mask_vec));
+        self.write(Write::ColliderMask(id, mask_from_array(mask)));
+    }
+    /// R210. `set_collider_mask` cannot say it: its empty list is everything.
+    pub fn set_collider_hits_nothing(&mut self, id: i64) {
+        self.write(Write::ColliderMask(id, CollisionMask::Only(Vec::new())));
+    }
+    /// Tells it from everything, for which `get_collider_mask` gives an empty
+    /// list as well. `false` for something without a collider.
+    pub fn collider_hits_nothing(&mut self, id: i64) -> bool {
+        self.inner.borrow().colliders.get(&id).is_some_and(|c| c.4.hits_nothing())
     }
 
     /// Defect D12: exits used to check `get_collider_layer(id) == "locked"`,

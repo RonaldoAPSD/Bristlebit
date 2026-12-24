@@ -57,7 +57,7 @@
 //   save→load→still-filters round trip is a mandatory test
 //   (`bristlebit/tests/collision_layers.rs`), not an optional nice-to-have.
 
-use crate::layers::LayerRegistry;
+use crate::layers::{CollisionMask, LayerRegistry};
 use crate::math::Rect;
 use serde::{Deserialize, Serialize};
 
@@ -82,11 +82,11 @@ pub struct Collider {
     /// via `set_layer()`.
     layer: String,
 
-    /// Optional collision mask: a list of layer names this collider should
-    /// interact with. If empty, it interacts with ALL layers (default).
+    /// What it interacts with. Two colliders meet only if each hits the other,
+    /// so one that hits nothing is not hit by anything either.
     /// Private — see this file's header comment. Read via `mask()`, write
     /// via `set_mask()`.
-    mask: Vec<String>,
+    mask: CollisionMask,
 
     /// `layer`'s resolved bit, or `0` if `layer` is empty or unregistered —
     /// see `LayerRegistry::bit_for`. `#[serde(skip)]`: never written to
@@ -94,8 +94,7 @@ pub struct Collider {
     #[serde(skip)]
     layer_bits: u32,
 
-    /// `mask`'s resolved bits, or `0` if `mask` is empty ("matches
-    /// everything") — see `LayerRegistry::mask_bits`. `#[serde(skip)]`, same
+    /// `mask`'s resolved bits, or `0` for `Everything` — see `LayerRegistry::mask_bits`. `#[serde(skip)]`, same
     /// reasoning as `layer_bits`.
     #[serde(skip)]
     mask_bits: u32,
@@ -119,7 +118,7 @@ impl Collider {
             height,
             solid: true,
             layer: String::new(),
-            mask: Vec::new(),
+            mask: CollisionMask::Everything,
             layer_bits: 0,
             mask_bits: 0,
             locked: false,
@@ -142,7 +141,7 @@ impl Collider {
             height,
             solid: false,
             layer: String::new(),
-            mask: Vec::new(),
+            mask: CollisionMask::Everything,
             layer_bits: 0,
             mask_bits: 0,
             locked: false,
@@ -161,7 +160,7 @@ impl Collider {
     pub fn layer(&self) -> &str {
         &self.layer
     }
-    pub fn mask(&self) -> &[String] {
+    pub fn mask(&self) -> &CollisionMask {
         &self.mask
     }
     pub fn layer_bits(&self) -> u32 {
@@ -183,7 +182,7 @@ impl Collider {
 
     /// Set this collider's mask, resolving its bits against `registry` in
     /// the same call — see `set_layer`'s doc comment for why.
-    pub fn set_mask(&mut self, registry: &LayerRegistry, mask: Vec<String>) {
+    pub fn set_mask(&mut self, registry: &LayerRegistry, mask: CollisionMask) {
         self.mask_bits = registry.mask_bits(&mask);
         self.mask = mask;
     }

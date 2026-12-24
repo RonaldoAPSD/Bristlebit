@@ -34,7 +34,8 @@ impl TileRecord {
     ///   - `trigger` (its collisions are an event something listens for),
     ///   - an `actor` (it takes turns and moves),
     ///   - `next_level` (an exit — `World.exits` keys it by entity id),
-    ///   - a non-empty `collider_mask` (a cell has no mask — only a layer),
+    ///   - a `collider_mask` other than everything (a cell has a layer and no
+    ///     mask, so one that hits nothing would be a wall again: R210),
     ///   - `camera_follow` (the camera follows an entity id),
     ///   - a `clip` (Step 8-3: it animates — a tilemap cell can't).
     pub fn is_static(&self) -> bool {
@@ -43,7 +44,7 @@ impl TileRecord {
             && !self.trigger
             && self.actor.is_none()
             && self.next_level.is_none()
-            && self.collider_mask.is_empty()
+            && self.collider_mask.is_everything()
             && !self.camera_follow
             && self.clip.is_none()
     }

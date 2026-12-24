@@ -95,6 +95,7 @@ pub mod prelude {
 
     // ── Level ─────────────────────────────────────────────────────────────
     // Serializable level format for saving/loading levels. (bristlebit-sim)
+    pub use bristlebit_sim::layers::CollisionMask;
     pub use bristlebit_sim::level::{ActorRecord, LevelData, TileRecord};
     pub use bristlebit_sim::save::SaveState;
     // `LevelData::load(path)`, `level.save(path)`, and the same for a save.

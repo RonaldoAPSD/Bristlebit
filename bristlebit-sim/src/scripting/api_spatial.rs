@@ -15,6 +15,7 @@
 use rhai::{Array, Dynamic};
 
 use super::api::ScriptCtx;
+use super::values::mask_from_array;
 
 // ── Step 8-1: tilemap cells (docs/bristlebit-master-plan.md §5.7) ──────────────
 //
@@ -179,8 +180,7 @@ impl ScriptCtx {
         // strings against every candidate inside the loop below —
         // `mask_bits` encodes "hits everything" as `0`, same as an empty
         // array did before (`LayerRegistry::mask_bits`'s own doc comment).
-        let mask_vec: Vec<String> = mask.into_iter().map(|d| d.to_string()).collect();
-        let mask_bits = s.layers.mask_bits(&mask_vec);
+        let mask_bits = s.layers.mask_bits(&mask_from_array(mask));
 
         let mut closest_id = -1i64;
         let mut closest_t = 1.0f32; // normalized distance [0, 1] along the segment
@@ -300,8 +300,7 @@ impl ScriptCtx {
         // here, before A* even starts, rather than re-compared as strings
         // against every collider on every one of the (up to 2000 * 4 or 8)
         // neighbor checks below — see `raycast`'s matching comment above.
-        let mask_vec: Vec<String> = mask.into_iter().map(|d| d.to_string()).collect();
-        let mask_bits = s.layers.mask_bits(&mask_vec);
+        let mask_bits = s.layers.mask_bits(&mask_from_array(mask));
 
         use std::cmp::Ordering;
         use std::collections::{BinaryHeap, HashMap};
@@ -353,7 +352,7 @@ impl ScriptCtx {
                 if !solid {
                     continue;
                 }
-                // If mask is empty (mask_bits == 0), ALL solids block.
+                // An empty list is everything (mask_bits == 0): ALL solids block.
                 // Otherwise only solids whose own layer bit intersects the
                 // requested mask block.
                 if mask_bits != 0 && (mask_bits & layer_bits) == 0 {

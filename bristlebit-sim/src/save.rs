@@ -22,7 +22,9 @@ use std::collections::BTreeMap;
 /// step of its own: `UiModel` and `Controller` still read the older names.
 /// Format 3 (step 1-10) says which objects stopped with an error, where older
 /// ones name the script and mean every object that has it. Both are still read.
-pub const SAVE_FORMAT_VERSION: u32 = 3;
+/// Format 4 (R210) has a word in a collider's mask where older ones have `[]`
+/// (layers.rs).
+pub const SAVE_FORMAT_VERSION: u32 = 4;
 
 /// A saved game: `SimState`, and the two things needed to open it.
 #[derive(Debug, Clone, Serialize, Deserialize)]

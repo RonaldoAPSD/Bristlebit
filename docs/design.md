@@ -103,6 +103,11 @@ Since step 1-5 a running game is one struct, `SimState` (`bristlebit-sim/src/sta
   (`bristlebit/src/level_source.rs`): saves go in the project's folder, and in a preview the level being
   edited stands in for its file, saved or not. `bristlebit/src/files.rs` does the reading and writing.
 - **Old saves:** a save with no version number is brought up to date in `save.rs`. Format 1 (steps 1-5 and 1-6) had one set of menus, which become player 0's. One from a newer version is refused, and the running game carries on.
+- **What a collider hits** (R210) is a type of its own, `CollisionMask` in `layers.rs`: `Everything`, or `Only` a list of
+  layers, where an empty list hits nothing. Tiles, the player and `Collider` all use it. Two colliders meet only if each
+  hits the other. In files it is `"everything"`, `"nothing"` or a list, since level format 10 and save format 4. A plain
+  empty list, as in scripts and older files, is read as everything, always through `CollisionMask::from_list`. A cell of
+  the tilemap has a layer and no mask, so only a tile that hits everything is baked into it.
 - **The check:** `bristlebit/tests/save_and_continue.rs` plays the roguelike and Ember Front on for 500 ticks from a save, next to a game that was never saved, and compares every value.
 
 A script call reads and writes in two halves:

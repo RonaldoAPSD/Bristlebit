@@ -12,7 +12,7 @@
 // (3-2). What the pictures leave out but exists today has a place where it fits:
 // a node graph where Events will be, and who controls an actor.
 
-use bristlebit::kit::{Hsv, Icon, Id, Item, Mark, Picture, Ui};
+use bristlebit::kit::{Hsv, Icon, Id, Item, Picture, Ui};
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::level::{ActorRecord, PlayerRecord, TileRecord};
 use bristlebit_sim::math::Rect;
@@ -21,6 +21,8 @@ use bristlebit_sim::tileset::SpriteRef;
 
 use super::super::frame::InspectorField as Field;
 use crate::editor::sprites::SpriteAssets;
+
+mod layers;
 
 /// What the Inspector is showing, as a copy to change.
 #[derive(Debug, Clone)]
@@ -351,41 +353,6 @@ impl Form<'_> {
         });
         ui.checkbox("Camera follow", follow);
         self.here(ui, Field::CameraFollow);
-    }
-
-    fn layers(&mut self, ui: &mut Ui, layer: &mut String, mask: &mut Vec<String>) {
-        let mut all = self.choices.layers.to_vec();
-        for used in mask.iter().chain([&*layer]) {
-            // One a level no longer lists is still what this object has.
-            if !used.is_empty() && !all.contains(used) {
-                all.push(used.clone());
-            }
-        }
-        ui.line("layer", |ui| {
-            let now = (!layer.is_empty()).then_some(&**layer);
-            let picked = self.pick_as(ui, Field::Layer, now, now.map(str::to_string), &all, 11);
-            if let Some(new) = picked {
-                *layer = new.unwrap_or_default();
-            }
-        });
-        ui.line("hits", |ui| {
-            let on = |l: &String| mask.is_empty() || mask.contains(l);
-            let shown = if mask.is_empty() { "everything".into() } else { mask.join(", ") };
-            let items: Vec<Item> =
-                all.iter().map(|l| Item::new(l.as_str()).mark(Mark::Tick(on(l)))).collect();
-            let pressed = ui.several("hits", &shown, 14, &items);
-            self.here(ui, Field::Mask);
-            if let Some(n) = pressed {
-                // Kept in the order the level lists them. All of them is the
-                // same as none, which is how a level file says "everything".
-                let was: Vec<bool> = all.iter().map(on).collect();
-                let new = |n2: usize| was[n2] != (n2 == n);
-                *mask = (0..all.len()).filter(|n| new(*n)).map(|n| all[n].clone()).collect();
-                if mask.len() == all.len() {
-                    mask.clear();
-                }
-            }
-        });
     }
 
     // ── Turns and stats ────────────────────────────────────────────────────

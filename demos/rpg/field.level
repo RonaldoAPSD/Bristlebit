@@ -1,5 +1,5 @@
 (
-    version: 9,
+    version: 10,
     name: "The Wild Fields",
     width: 50,
     height: 30,
@@ -99,7 +99,7 @@
         camera_follow: true,
         script: Some("scripts/player.rhai"),
         collider_layer: "",
-        collider_mask: [],
+        collider_mask: "everything",
         collider_w: 0.8,
         collider_h: 0.8,
         layer: 15,

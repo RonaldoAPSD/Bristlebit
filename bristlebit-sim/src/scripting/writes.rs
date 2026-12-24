@@ -27,6 +27,7 @@ use crate::components::{
     Actor, AnimationClip, Animator, Collider, Controller, Script, Sprite, SpriteSource, Tag,
     Transform,
 };
+use crate::layers::CollisionMask;
 use crate::state::SimState;
 use crate::ui::UiOp;
 use crate::world::{EntityId, World};
@@ -68,7 +69,7 @@ pub(crate) enum Write {
     ColliderSolid(i64, bool),
     ColliderLayer(i64, String),
     ColliderLocked(i64, bool),
-    ColliderMask(i64, Vec<String>),
+    ColliderMask(i64, CollisionMask),
     MakeActor(i64, u32),
     Controller(i64, Controller),
     Speed(i64, u32),

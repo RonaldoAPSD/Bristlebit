@@ -41,12 +41,102 @@
 // before any script runs, removes the question entirely: the table is fixed
 // before anything can observe it.
 
+use serde::de::{self, Deserializer, SeqAccess, Visitor};
+use serde::{Deserialize, Serialize, Serializer};
 use std::collections::HashMap;
 
-/// Bit 31 — reserved, never assigned to a real layer. See `mask_bits`'s doc
-/// comment for the one case this is actually used: a *mask* naming a layer
-/// the registry doesn't know about.
-pub const LAYER_UNKNOWN: u32 = 1 << 31;
+/// What a collider hits: its "hits" in the Inspector, and its mask to a script.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum CollisionMask {
+    /// Every layer, and objects on no layer at all.
+    #[default]
+    Everything,
+    /// The layers with these names. With no names it hits nothing.
+    Only(Vec<String>),
+}
+
+impl CollisionMask {
+    /// What a plain list means, in a script and in files from before this type:
+    /// no names is everything.
+    pub fn from_list(names: Vec<String>) -> Self {
+        if names.is_empty() {
+            CollisionMask::Everything
+        } else {
+            CollisionMask::Only(names)
+        }
+    }
+
+    /// The layers it names. None for `Everything`, and none when it hits
+    /// nothing.
+    pub fn names(&self) -> &[String] {
+        match self {
+            CollisionMask::Everything => &[],
+            CollisionMask::Only(names) => names,
+        }
+    }
+
+    pub fn is_everything(&self) -> bool {
+        *self == CollisionMask::Everything
+    }
+
+    pub fn hits_nothing(&self) -> bool {
+        matches!(self, CollisionMask::Only(names) if names.is_empty())
+    }
+}
+
+// In a file it is a word or a list: "everything", "nothing", or ["solid", ...].
+// Both words are new in level format 10 and save format 4. A list is as it
+// always was, so older files need no step of their own, and in them `[]` is
+// everything. A word that is neither is an error: written by hand, a spelling
+// mistake must not quietly mean something else.
+
+const EVERYTHING: &str = "everything";
+const NOTHING: &str = "nothing";
+
+impl Serialize for CollisionMask {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        match self {
+            CollisionMask::Everything => to.serialize_str(EVERYTHING),
+            CollisionMask::Only(names) if names.is_empty() => to.serialize_str(NOTHING),
+            CollisionMask::Only(names) => names.serialize(to),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for CollisionMask {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct WordOrList;
+
+        impl<'de> Visitor<'de> for WordOrList {
+            type Value = CollisionMask;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                write!(f, "\"{EVERYTHING}\", \"{NOTHING}\" or a list of layer names")
+            }
+            fn visit_str<E: de::Error>(self, word: &str) -> Result<Self::Value, E> {
+                match word {
+                    EVERYTHING => Ok(CollisionMask::Everything),
+                    NOTHING => Ok(CollisionMask::Only(Vec::new())),
+                    _ => Err(E::invalid_value(de::Unexpected::Str(word), &self)),
+                }
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<Self::Value, A::Error> {
+                let mut names = Vec::new();
+                while let Some(name) = list.next_element()? {
+                    names.push(name);
+                }
+                Ok(CollisionMask::from_list(names))
+            }
+        }
+
+        from.deserialize_any(WordOrList)
+    }
+}
+
+/// Bit 31 belongs to no layer. Every mask that is a list has it, so that a list
+/// is never `0`, which is everything, not even one with no names in it or with
+/// none that the level knows.
+pub const NO_LAYER: u32 = 1 << 31;
 
 /// Bits 0..=30 are assignable to real layers — one short of `u32`'s 32 bits,
 /// bit 31 being reserved above.
@@ -71,7 +161,7 @@ impl LayerRegistry {
     /// silently drop the earlier bit's meaning. Names past the 31st are
     /// dropped: nothing in this engine's content authors anywhere near that
     /// many layers, and a name that fails to register resolves to
-    /// `LAYER_UNKNOWN` when used in a mask (never a silent "matches
+    /// nothing when used in a mask (never a silent "matches
     /// everything") or `0` when used as a collider's own layer — both
     /// documented on the methods below.
     pub fn new(names: &[String]) -> Self {
@@ -85,13 +175,10 @@ impl LayerRegistry {
     /// A single layer name's bit — what a `Collider`'s OWN `layer` resolves
     /// to. `0` for an empty name or one the registry doesn't recognize.
     ///
-    /// Deliberately `0`, not `LAYER_UNKNOWN`, unlike `mask_bits` below —
-    /// `0` is also every empty mask's "matches everything" value, so an
+    /// `0` is no bit at all, and not `NO_LAYER`, so an
     /// entity with no meaningful layer of its own still gets excluded by
     /// any mask that's actually filtering (the AND against a nonzero mask
-    /// is `0` either way) while still being caught by an empty ("matches
-    /// everything") one, exactly matching the old string behavior where an
-    /// empty layer name was never explicitly listed in anyone's mask.
+    /// is `0` either way) while still being caught by `Everything`.
     pub fn bit_for(&self, name: &str) -> u32 {
         if name.is_empty() {
             return 0;
@@ -99,30 +186,19 @@ impl LayerRegistry {
         self.bits.get(name).copied().unwrap_or(0)
     }
 
-    /// A mask's resolved bits — what a `Collider`'s `mask` (or a script's
-    /// `raycast`/`get_path` mask argument) resolves to. An empty mask
-    /// resolves to `0`, matching `bit_for`'s "matches everything" encoding
-    /// and the old `Vec::is_empty()` check this replaces directly.
+    /// A mask as bits: `0` for everything, and for a list the bits of its
+    /// layers and `NO_LAYER`. Two colliders meet if each one's mask is `0` or
+    /// shares a bit with the other's layer.
     ///
-    /// A name the registry doesn't recognize ORs in `LAYER_UNKNOWN` instead
-    /// of contributing `0` — the asymmetry with `bit_for` above is
-    /// deliberate, not an oversight: resolving an unregistered mask entry
-    /// to `0` would silently turn "filter out everything except this
-    /// specific (mistyped, or authored-before-being-registered) layer" into
-    /// "matches everything," the opposite of what the mask asked for and a
-    /// far worse failure mode than matching nothing. `LAYER_UNKNOWN` never
-    /// collides with a real layer's bit (it's never assigned to one by
-    /// `new` above) and nothing sets it as a collider's own `layer_bits`,
-    /// so it can only ever appear here, in a mask — meaning it can only
-    /// ever cause an unregistered-layer mask to match nothing, never
-    /// something real.
-    pub fn mask_bits(&self, names: &[String]) -> u32 {
-        if names.is_empty() {
-            return 0;
+    /// A name the level does not know adds nothing. So a list with only a
+    /// misspelt name in it hits nothing, and does not turn into everything.
+    pub fn mask_bits(&self, mask: &CollisionMask) -> u32 {
+        match mask {
+            CollisionMask::Everything => 0,
+            CollisionMask::Only(names) => {
+                names.iter().fold(NO_LAYER, |bits, name| bits | self.bit_for(name))
+            }
         }
-        names
-            .iter()
-            .fold(0u32, |acc, name| acc | self.bits.get(name).copied().unwrap_or(LAYER_UNKNOWN))
     }
 }
 
@@ -159,27 +235,31 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_mask_resolves_to_zero_matching_everything() {
+    fn everything_is_zero_and_a_list_never_is() {
         let reg = LayerRegistry::new(&["solid".to_string()]);
-        assert_eq!(reg.mask_bits(&[]), 0);
+        assert_eq!(reg.mask_bits(&CollisionMask::Everything), 0);
+        assert_eq!(reg.mask_bits(&CollisionMask::Only(Vec::new())), NO_LAYER);
     }
 
     #[test]
-    fn a_mask_naming_an_unregistered_layer_ors_in_layer_unknown_not_zero() {
+    fn a_mask_naming_an_unregistered_layer_is_not_zero() {
         let reg = LayerRegistry::new(&["solid".to_string()]);
-        let bits = reg.mask_bits(&["no_such_layer".to_string()]);
+        let bits = reg.mask_bits(&CollisionMask::Only(vec!["no_such_layer".to_string()]));
         assert_ne!(
             bits, 0,
             "an unregistered mask entry must not silently resolve to \"matches everything\""
         );
-        assert_eq!(bits, LAYER_UNKNOWN);
+        assert_eq!(bits, NO_LAYER);
     }
 
     #[test]
     fn a_mask_mixing_a_registered_and_unregistered_name_ors_both_in() {
         let reg = LayerRegistry::new(&["solid".to_string()]);
-        let bits = reg.mask_bits(&["solid".to_string(), "no_such_layer".to_string()]);
-        assert_eq!(bits, (1 << 0) | LAYER_UNKNOWN);
+        let bits = reg.mask_bits(&CollisionMask::Only(vec![
+            "solid".to_string(),
+            "no_such_layer".to_string(),
+        ]));
+        assert_eq!(bits, (1 << 0) | NO_LAYER);
     }
 
     #[test]

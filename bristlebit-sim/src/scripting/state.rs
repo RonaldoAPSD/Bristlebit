@@ -12,6 +12,7 @@ use std::rc::Rc;
 use crate::color::Color;
 use crate::command::Command;
 use crate::components::{AnimationClip, SpriteSource};
+use crate::layers::CollisionMask;
 use crate::orders::Devices;
 use crate::state::SimState;
 use crate::world::World;
@@ -87,7 +88,7 @@ pub struct WorldSnapshot {
     /// step, see 7.5-10's "Landed as" note) that WOULD share one `Rc` across
     /// several maps the way `tags` does — worth revisiting once that index
     /// exists, not before.
-    pub(super) colliders: BTreeMap<i64, (f32, f32, bool, String, Vec<String>, bool, u32)>,
+    pub(super) colliders: BTreeMap<i64, (f32, f32, bool, String, CollisionMask, bool, u32)>,
     /// This snapshot's own copy of the level's layer name<->bit table
     /// (Phase 6 Step 7) — what `raycast`/`get_path` fold their incoming
     /// Rhai `mask: Array` argument against, once per call, instead of a
@@ -244,7 +245,7 @@ impl WorldSnapshot {
                     col.height,
                     col.solid,
                     col.layer().to_string(),
-                    col.mask().to_vec(),
+                    col.mask().clone(),
                     col.locked,
                     col.layer_bits(),
                 ),

@@ -22,7 +22,27 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### Review fixes before 1-16, 2026-12-24, done, except one question
+### R210 A collider that hits nothing, 2026-12-24, done
+
+- **Changed:** "hits" in the Inspector has a row "Everything" above the layers. Unticking the last layer now shows
+  "nothing", with a note that nothing hits the object either. Such an object goes through walls and other objects.
+- **Decided (Pichu):** a type of its own, `CollisionMask`: `Everything`, or `Only` a list, which may be empty. Ticking
+  every layer stays a list. Old script calls are unchanged, and an empty list in them still means everything.
+- **Also decided:** a file says `"everything"`, `"nothing"` or a list. RON cannot tell a misspelt `Nothing` from
+  `Everything` in a place where an old list may stand as well, and a word can be checked. With "Everything" on, every
+  layer has its tick; unticking "Everything" keeps those ticks, as a list.
+- **Formats:** level 10, save 4, `API_VERSION` 11 with `set_collider_hits_nothing(id)` and `collider_hits_nothing(id)`.
+  The demo levels are saved again: only their version and the player's mask changed. No demo script or tutorial had to.
+- **Checked:** 992 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. The new tests failed
+  first, but for the one on old files, which had to pass before and after. Those files were written by the engine from
+  before the change (`tests/fixtures/level_format_9`). On Windows, by screenshot, on a copy of the shooter: every layer
+  unticked, and the level saved. **Linux was not tested.**
+- **Try by hand:** untick every layer in the player's "hits" and press F5: the player walks through walls. Then Ctrl+Z.
+- **Not done:** nothing. Node graphs have no node for the two new calls, as they have none for masks at all.
+- **Next chat should know:** 1-16 is next. `raycast`, `get_path` and `is_solid_at` ask for layers and not for "hits", so
+  they still find an object that hits nothing.
+
+### Review fixes before 1-16, 2026-12-24, done
 
 - **Fixed:** six findings from a review of 1-15, and the rest of R195. All had a failing test first.
   - R206: a change made in the middle of a brush stroke went into the undo list before the stroke, so Undo took
@@ -38,7 +58,7 @@ When this file passes 20 entries, move the oldest into
 - **Checked:** 984 tests passed and 1 ignored; `check.ps1`; no new clippy warnings. The editor was not run by hand.
   **Linux was not tested.**
 - **Try by hand:** on a screen faster than 60 Hz, draw ten rectangles quickly with the Rectangle tool; all are filled.
-- **Not done:** R210, unticking the last layer in "hits". It is confirmed, and waits for Pichu's answer.
+- **Not done:** R210, unticking the last layer in "hits". It has the entry above.
 - **Next chat should know:** R213 and R214 were found on the way and are in the defects. 1-16 is next.
 
 ### 1-15 Documents, 2026-12-23, done

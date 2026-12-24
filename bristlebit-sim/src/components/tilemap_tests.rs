@@ -6,6 +6,7 @@
 // `bristlebit/tests/tilemap_equivalence.rs`, against the real floor2.
 
 use super::*;
+use crate::layers::CollisionMask;
 use crate::level::{LevelData, TileRecord};
 
 fn wall() -> TileDef {
@@ -25,6 +26,10 @@ fn wall() -> TileDef {
 
 fn floor() -> TileDef {
     TileDef { glyph: '.', solid: false, tag: "floor".to_string(), ..wall() }
+}
+
+fn only(names: &[&str]) -> CollisionMask {
+    CollisionMask::Only(names.iter().map(|n| n.to_string()).collect())
 }
 
 fn registry() -> LayerRegistry {
@@ -85,9 +90,9 @@ fn solid_at_reads_cells_and_filters_by_mask() {
     assert!(m.solid_at(13, 21, 0));
     assert!(!m.solid_at(11, 21, 0), "a floor is not solid");
     assert!(!m.solid_at(9, 20, 0), "outside the grid is not solid");
-    assert!(m.solid_at(10, 20, reg.mask_bits(&["solid".to_string()])));
+    assert!(m.solid_at(10, 20, reg.mask_bits(&only(&["solid"]))));
     assert!(
-        !m.solid_at(10, 20, reg.mask_bits(&["water".to_string()])),
+        !m.solid_at(10, 20, reg.mask_bits(&only(&["water"]))),
         "a mask that excludes the wall's layer must skip it"
     );
 }
@@ -103,7 +108,7 @@ fn a_solid_tile_on_an_unregistered_layer_is_still_solid_but_unmaskable() {
         "an unfiltered query must still see it — same as a Collider on an unknown layer"
     );
     assert_eq!(m.solid_bits_at(0, 0), Some(0));
-    assert!(!m.solid_at(0, 0, registry().mask_bits(&["solid".to_string()])));
+    assert!(!m.solid_at(0, 0, registry().mask_bits(&only(&["solid"]))));
 }
 
 #[test]
@@ -191,7 +196,7 @@ fn mixed_level() -> LevelData {
     stairs.next_level = Some("floor2.level".to_string());
     data.tiles.push(stairs);
     let mut masked = TileRecord::new(3, 3, 1, '~', Color::Blue, Color::Reset, true, false, "");
-    masked.collider_mask = vec!["solid".to_string()];
+    masked.collider_mask = only(&["solid"]);
     data.tiles.push(masked);
     data.tiles.sort_by_key(|t| (t.layer, t.y, t.x));
     data
@@ -217,8 +222,15 @@ fn is_static_keeps_every_interactive_kind_of_tile_an_entity() {
     t.actor = Some(Default::default());
     assert!(!t.is_static());
     let mut t = plain.clone();
-    t.collider_mask = vec!["solid".to_string()];
+    t.collider_mask = only(&["solid"]);
     assert!(!t.is_static());
+    // R210: a cell cannot say that it hits nothing, so such a tile would have
+    // been a wall again. One that lists every layer is not everything either.
+    for mask in [only(&[]), only(&["solid", "water"])] {
+        let mut t = plain.clone();
+        t.collider_mask = mask;
+        assert!(!t.is_static(), "{:?}", t.collider_mask);
+    }
     let mut t = plain;
     t.camera_follow = true;
     assert!(!t.is_static());
@@ -339,4 +351,25 @@ fn editing_cells_interns_defs_and_growing_keeps_every_tile_in_place() {
     assert!(map.clear_cell(2, 3));
     map.refresh(&registry());
     assert!(!map.solid_at(2, 3, 0));
+}
+
+#[test]
+fn r210_a_tile_that_hits_nothing_is_not_baked_and_not_changed() {
+    let mut data = LevelData::empty(8, 8);
+    for (x, mask) in [(1, CollisionMask::Everything), (2, only(&[])), (3, only(&["solid"]))] {
+        let mut t = TileRecord::new(x, 1, 1, '#', Color::Grey, Color::Reset, true, false, "wall");
+        t.collider_mask = mask;
+        data.tiles.push(t);
+    }
+    let before = data.all_tiles();
+    data.bake_tilemap();
+    assert_eq!(data.tilemap.as_ref().map(|m| m.tile_count()), Some(1), "only the plain one");
+    let back = LevelData::from_ron("x.level", &data.to_ron().unwrap()).unwrap();
+    let masks = |tiles: &[TileRecord]| -> Vec<_> {
+        tiles.iter().map(|t| t.collider_mask.clone()).collect()
+    };
+    assert_eq!(masks(&back.all_tiles()), masks(&before));
+    // The running game takes them apart in the same way.
+    let (map, entities) = back.split_static();
+    assert_eq!((map.map(|m| m.tile_count()), entities.len()), (Some(1), 2));
 }

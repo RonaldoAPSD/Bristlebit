@@ -1,5 +1,5 @@
 (
-    version: 9,
+    version: 10,
     name: "The Depths",
     width: 80,
     height: 43,
@@ -30,7 +30,7 @@
         camera_follow: true,
         script: Some("scripts/player.rhai"),
         collider_layer: "",
-        collider_mask: [],
+        collider_mask: "everything",
         collider_w: 0.75,
         collider_h: 0.75,
         layer: 15,

@@ -253,9 +253,25 @@ path that fails to compile is never attached (logged the same way a bad
 > default from defect D4).
 
 ### Colliders
-`get_collider_w(id)` · `get_collider_h(id)` · `set_collider_size(id,w,h)` · `is_collider_solid(id)` · `set_collider_solid(id,bool)` · `get_collider_layer(id)` · `set_collider_layer(id,name)` · `get_collider_mask(id)` · `set_collider_mask(id,array)` · `is_collider_locked(id)` · `set_collider_locked(id,bool)`
+`get_collider_w(id)` · `get_collider_h(id)` · `set_collider_size(id,w,h)` · `is_collider_solid(id)` · `set_collider_solid(id,bool)` · `get_collider_layer(id)` · `set_collider_layer(id,name)` · `get_collider_mask(id)` · `set_collider_mask(id,array)` · `set_collider_hits_nothing(id)` · `collider_hits_nothing(id)` → bool · `is_collider_locked(id)` · `set_collider_locked(id,bool)`
 
-An empty mask means "collide with everything".
+A mask says what an object hits, and is one of three things (R210):
+
+| It hits | Set it with | `get_collider_mask` | `collider_hits_nothing` |
+| --- | --- | --- | --- |
+| everything, as at first | `set_collider_mask(id, [])` | `[]` | `false` |
+| only some layers | `set_collider_mask(id, ["solid", "enemy"])` | that list | `false` |
+| nothing | `set_collider_hits_nothing(id)` | `[]` | `true` |
+
+Two objects meet only if each hits the other. So an object that hits nothing
+goes through walls and objects, and nothing hits it either: no `on_collide`, no
+exit, no pushing. To undo it, call `set_collider_mask`. Because
+`get_collider_mask` gives `[]` for both everything and nothing, ask
+`collider_hits_nothing` as well before giving one object's mask to another.
+
+`raycast`, `get_path`, `is_solid_at` and the other questions about the map ask
+what layer something is on, and not what it hits. They still find an object that
+hits nothing. An empty list in `raycast` and `get_path` still means everything.
 
 `is_collider_locked`/`set_collider_locked` are a real flag, not a layer
 name (defect D12, docs/bristlebit-refactor-plan.md §3) — an exit trigger
@@ -276,21 +292,17 @@ filtering entirely; `false` by default.
 >   order** — the Nth name gets bit N — not by hashing the name, so two
 >   machines given the same list always agree on the same bits.
 > - **At most 31 layer names per level.** Bit 31 is reserved internally
->   (`LAYER_UNKNOWN`); a 32nd name has no bit left to claim.
+>   (`NO_LAYER`); a 32nd name has no bit left to claim.
 > - The registry is built once, from `collision_layers`, before any script
 >   runs, and is **never grown at runtime** — a layer name a script sets
 >   that isn't in that list doesn't get a new bit allocated for it.
 > - An empty layer name, or a name not present in `collision_layers`,
->   resolves to `0` — the same value as "collide with everything" — so an
->   unregistered-layer collider still matches an empty-mask collider (they
->   share the value that means "everything"), and an unregistered layer name
+>   resolves to no bit at all, so an
+>   unregistered-layer collider still meets one that hits everything, and an unregistered layer name
 >   is functionally indistinguishable from having no layer at all.
-> - A **mask** naming a layer the registry doesn't recognize behaves
->   differently from a collider's own unregistered layer: it ORs in
->   `LAYER_UNKNOWN` instead of contributing `0`, so it matches **nothing**,
->   not everything — resolving it to `0` would silently turn "filter out
->   everything except this one (mistyped or not-yet-registered) layer" into
->   its exact opposite.
+> - A **mask** naming a layer the registry doesn't recognize gets nothing
+>   from that name. A list with no other name in it hits **nothing**, and not
+>   everything: a mistyped layer must not turn into its exact opposite.
 
 ### Spatial queries
 `get_entity_at(x,y)` · `is_solid_at(x,y)` · `find_entities_in_rect(x,y,w,h)` · `get_distance(a,b)` · `get_angle_to(from,to)` (radians)
@@ -1234,6 +1246,7 @@ Rhai (`go` is one) and can't name a function.
 | 1-8 | Camera calls in a level script's `on_input` move only that player's screen, and only while they go on. `get_camera_x/y` are exact and are the game's own camera, where they used to be the drawn one, rounded to whole cells. `get_mouse_world_x/y` are exact. `get_viewport_width/height` are the project's view and no longer the window's. Saves hold the camera's place | **Yes** — `API_VERSION` 9. A camera call made once in `on_input`, such as a zoom on a key press, now lasts one step: submit a command and make the call in `on_turn` or `on_update`, or repeat it every step. Put `.floor()` around `get_camera_x()` where a whole cell is needed. |
 | 1-9 | `save_game` and `save_data` write in the project's folder, not in the one the program was started from; `load_game` and `load_data` look in both, the project's first. Exported games no longer pick up changes to script files while they run. In an editor preview, `load_level` and `load_game` of the level being edited use what is in the editor, saved or not | **No bump** — names and inputs are the same, exported games already saved in their own folder, and older saves are still found. |
 | 1-10 | Calls are carried out in the order they were made (R149). An error stops the script for one object instead of all that use it (R137). `import` shares script files. `set_global`, `set_persistent`, `set_var`, `save_data` and a scene's `data` refuse values a save cannot hold (R179), and `timestamp()` and `sleep()` are errors (R180). A pausing scene's timers run (R181). Keys and the mouse read the same on every computer, wherever they are read (R182) | **Yes** (API 10). If two calls about one thing are in the wrong order, swap them: `make_actor` before `set_controller` and `set_speed`, `set_sprite` or `play_project_clip` before `set_tint`, `tile_set` before `compute_fov`. A script that relied on an error in one object stopping the others has to stop them itself. Older saves open: a script stopped in one stays stopped for all its objects |
+| R210 | `set_collider_hits_nothing(id)` and `collider_hits_nothing(id)` | **Raised to 11**, although no old call changed: a script can ask `api_version()` whether the two are there. An empty list still means everything in `set_collider_mask`, `raycast` and `get_path`. |
 | 9 | Step 9-1 (docs/bristlebit-master-plan.md §5.8): the scene stack — `push_scene`/`pop_scene`/`current_scene`/`scene_count`/`scene_data`/`quit_game`/`return_to_editor`/`is_editor_preview`, and the `on_start`/`on_input`/`on_update` contract for scene scripts. The Esc pause menu became a scene. | **No** — purely additive; a level's own scripts run exactly as before whenever no world-pausing scene is open. |
 | 9 | Step 9-2: `set_camera_target`/`clear_camera_target`/`set_camera_zoom`/`get_camera_zoom`/`set_camera_bounds`/`clear_camera_bounds`/`set_camera_speed`; `get_mouse_world_x/y` account for zoom | **No** — additive. `set_camera(x,y)` now behaves as `set_camera_target(x,y)` (same effect, but `clear_camera_target()` can now undo it); at the default zoom of 1 every existing function returns what it did before. |
 | 9 | Step 9-3: `menu_open`/`menu_selection`/`menu_closed`/`menu_close`, `draw_dialogue`/`dialogue_advance`/`dialogue_open`/`dialogue_done`/`close_dialogue`, `wrap_text`; R108 — every letter key now reaches `is_held`/`just_pressed` | **No** — additive (`draw_menu` and the cell HUD are unchanged). While a widget is open its keys are withheld from scripts, which no script could rely on before because no widget existed. |
@@ -1255,7 +1268,7 @@ Step 5f. Phase 7.5-1 is the next break after it; 7.5-2 and 7.5-3 (the two
 rows directly above) are both additive and do not bump it further.
 
 `api_version()` was added in Step 3e (deferred from the original Phase 1 plan) —
-it currently returns `10`: `1` was the pre-refactor baseline, `2` covers Phase 2's
+it currently returns `11`: `1` was the pre-refactor baseline, `2` covers Phase 2's
 row above (informational only — nothing script-visible actually changed), `3`
 covers Phase 3's breaking renames (`set_color`/`set_z_order`/`set_animation`),
 `4` covers Step 4g's `get_mouse_world_y` change, `5` covers Step 5e's command
@@ -1268,7 +1281,8 @@ unit storage, `load_level` last-wins) — Step 7.5-2's `add_global`/
 `remove_var`/`add_var` row, and Step 7.5-4's `get_stat`/`get_tint_aware`/
 `get_tint_asleep` row all shipped after `7` without needing an `8`/`9`/`10`,
 being additive. `8` covers step 1-7's `on_input` rule, `9` covers step 1-8's
-camera, and `10` covers step 1-10's order of calls, errors and refused values. Bump it at every future "yes" above.
+camera, `10` covers step 1-10's order of calls, errors and refused values, and `11`
+covers R210's two calls for a collider that hits nothing. Bump it at every future "yes" above.
 
 ---
 

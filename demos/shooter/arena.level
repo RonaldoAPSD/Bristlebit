@@ -1,5 +1,5 @@
 (
-    version: 9,
+    version: 10,
     name: "Ember Assault",
     width: 160,
     height: 60,
@@ -30,7 +30,7 @@
         camera_follow: true,
         script: Some("scripts/player.rhai"),
         collider_layer: "player",
-        collider_mask: [],
+        collider_mask: "everything",
         collider_w: 0.7,
         collider_h: 0.7,
         layer: 15,

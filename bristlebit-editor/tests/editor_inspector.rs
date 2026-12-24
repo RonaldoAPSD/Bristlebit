@@ -4,18 +4,28 @@
 
 mod common;
 
+use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit::renderer::color::Color;
+use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::ui::{
     HierarchySelection, InspectorField, MenuKind, ToolKind, ToolbarAction, WidgetId,
 };
 use bristlebit_editor::editor::EditorState;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::layers::CollisionMask;
+use bristlebit_sim::level::{LevelData, TileRecord};
 use common::{canvas_pixel_for_grid, click_field, click_menu_item, open_menu, EditorHarness};
 
 fn select(h: &mut EditorHarness, x: i32, y: i32) {
     let (cx, cy) = canvas_pixel_for_grid(h, x, y);
     h.click(cx, cy);
+    h.frame();
+}
+
+fn select_player(h: &mut EditorHarness) {
+    let row = WidgetId::HierarchyRow(HierarchySelection::Player);
+    let row = h.state.ui_frame().rect_of(row).expect("the Hierarchy lists the player");
+    h.click(row.x + 2.0, row.y + 2.0);
     h.frame();
 }
 
@@ -107,10 +117,7 @@ fn a_colour_change_is_one_undo_step() {
 fn the_player_has_a_size_and_no_exit() {
     let mut h = EditorHarness::new();
     h.frame();
-    let row = WidgetId::HierarchyRow(HierarchySelection::Player);
-    let row = h.state.ui_frame().rect_of(row).expect("the Hierarchy lists the player");
-    h.click(row.x + 2.0, row.y + 2.0);
-    h.frame();
+    select_player(&mut h);
     set(&mut h, InspectorField::ColliderW, "0.7");
     set(&mut h, InspectorField::ColliderH, "0,6");
     set(&mut h, InspectorField::Tag, "hero");
@@ -203,14 +210,14 @@ fn the_inspector_works_without_a_mouse() {
 fn layers_are_ticked_in_a_list_that_stays_open() {
     let mut h = selected_tile();
     let layers = h.state.grid().collision_layers.clone();
-    assert!(tile_at(&h, 5).collider_mask.is_empty(), "it hits everything");
+    assert_eq!(tile_at(&h, 5).collider_mask, CollisionMask::Everything);
     click_field(&mut h, InspectorField::Mask);
     assert!(h.state.kit().popup_is_open());
     h.key(Key::Enter);
     h.frame();
     assert!(h.state.kit().popup_is_open(), "for the next tick");
-    let expected: Vec<String> = layers.iter().skip(1).cloned().collect();
-    assert_eq!(tile_at(&h, 5).collider_mask, expected);
+    // Without "Everything", each layer still has its tick.
+    assert_eq!(tile_at(&h, 5).collider_mask, CollisionMask::Only(layers));
     h.key(Key::Escape);
     h.frame();
     assert!(!h.state.kit().popup_is_open());
@@ -284,5 +291,90 @@ fn r209_painting_over_a_tile_of_another_colour_changes_it() {
         open_menu(&mut h, MenuKind::Tools);
         click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
         select(&mut h, 5, 5);
+    }
+}
+
+/// R210: a list of layers with nothing left in it meant everything, so unticking
+/// the last one ticked them all again.
+#[test]
+fn r210_unticking_the_last_layer_hits_nothing() {
+    let only = |names: &[&str]| CollisionMask::Only(names.iter().map(|n| n.to_string()).collect());
+    let layers = ["walls", "foes", "items"];
+    for player in [false, true] {
+        common::ensure_workspace_root_cwd();
+        let mut data = EditorState::new("").grid().to_level_data();
+        data.collision_layers = layers.map(String::from).to_vec();
+        let name = format!("bristlebit-r210-{}-{player}.level", std::process::id());
+        let file = std::env::temp_dir().join(name).to_string_lossy().into_owned();
+        data.save(&file).unwrap();
+        let mut h = EditorHarness::with_state(EditorState::load(&file).unwrap());
+        h.start_recording();
+        select(&mut h, 5, 5);
+        open_menu(&mut h, MenuKind::Tools);
+        click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
+        select(&mut h, 5, 5);
+        if player {
+            select_player(&mut h);
+        }
+        let mask = |h: &EditorHarness| match player {
+            true => h.state.grid().player.collider_mask.clone(),
+            false => tile_at(h, 5).collider_mask,
+        };
+        let steps = h.state.undo_len();
+        let press = |h: &mut EditorHarness, key: Key| {
+            h.key(key);
+            h.frame();
+        };
+        let says = |h: &EditorHarness, what: &str| {
+            let is = |op: &DrawOp| matches!(op, DrawOp::Text { text, .. } if text.contains(what));
+            h.draw_ops().iter().any(is)
+        };
+        const NOTE: &str = "nothing hits this object either";
+
+        // "Everything" is the row at the top, and the layers are below it.
+        click_field(&mut h, InspectorField::Mask);
+        assert_eq!(mask(&h), CollisionMask::Everything);
+        for left in [&["foes", "items"][..], &["items"], &[]] {
+            assert!(!says(&h, NOTE));
+            press(&mut h, Key::Down);
+            press(&mut h, Key::Enter);
+            assert_eq!(mask(&h), only(left));
+        }
+        assert!(says(&h, NOTE));
+        assert_eq!(h.state.undo_len(), steps + 3);
+        // Ticking them all is a list of them all.
+        for now in [&["items"][..], &["foes", "items"], &layers] {
+            press(&mut h, Key::Enter);
+            assert_eq!(mask(&h), only(now));
+            press(&mut h, Key::Up);
+        }
+        assert!(!says(&h, NOTE));
+        press(&mut h, Key::Enter);
+        assert_eq!(mask(&h), CollisionMask::Everything);
+        press(&mut h, Key::Enter);
+        assert_eq!(mask(&h), only(&layers), "without it, the ticks below it stay");
+        press(&mut h, Key::Escape);
+        press(&mut h, Key::Escape);
+
+        // Each press is a step to undo.
+        for _ in 0..5 {
+            press(&mut h, Key::U);
+        }
+        assert_eq!(mask(&h), only(&[]));
+        assert!(says(&h, "[") && says(&h, "nothing") && says(&h, NOTE));
+        // And it is still so after saving the level and opening it again.
+        press(&mut h, Key::S);
+        let saved = LevelData::load(&file).unwrap();
+        let (saved, tile) = (saved.player.collider_mask.clone(), saved.all_tiles()[0].clone());
+        assert_eq!(if player { saved } else { tile.collider_mask }, only(&[]));
+        for left in [&["items"][..], &["foes", "items"]] {
+            press(&mut h, Key::U);
+            assert_eq!(mask(&h), only(left));
+        }
+        press(&mut h, Key::U);
+        assert_eq!(mask(&h), CollisionMask::Everything);
+        press(&mut h, Key::R);
+        assert_eq!(mask(&h), only(&["foes", "items"]));
+        let _ = std::fs::remove_file(&file);
     }
 }

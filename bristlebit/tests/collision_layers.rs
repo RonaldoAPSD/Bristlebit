@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 fn overlapping_tile(tag: &str, layer: &str, mask: Vec<String>) -> TileRecord {
     let mut t = TileRecord::new(0, 0, 1, '*', Color::White, Color::Reset, false, true, tag);
     t.collider_layer = layer.to_string();
-    t.collider_mask = mask;
+    t.collider_mask = CollisionMask::from_list(mask);
     t
 }
 
@@ -111,7 +111,7 @@ fn an_empty_mask_matches_everything_regardless_of_the_other_layer() {
 fn a_mask_naming_an_unregistered_layer_matches_nothing_not_everything() {
     let (world, events) = spawn_and_detect(build_level());
     // ghost's mask names "ghost_layer", which is not in collision_layers —
-    // LayerRegistry::mask_bits resolves that to LAYER_UNKNOWN (bit 31), a
+    // LayerRegistry::mask_bits resolves that to NO_LAYER (bit 31), a
     // bit no real collider's layer_bits ever has, rather than to 0 (which
     // would mean "matches everything" — the opposite of what a filtering
     // mask naming a specific layer should ever do on a typo or an

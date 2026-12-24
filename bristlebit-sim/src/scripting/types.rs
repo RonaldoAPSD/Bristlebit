@@ -42,7 +42,9 @@ use super::writes::{MapOp, StackOp, Write};
 /// 8 -> 9 at step 1-8: camera calls made in a player's `on_input` move only
 /// that player's screen, and only while the script goes on making them.
 /// `get_camera_x/y` are exact, where they used to be rounded to whole cells.
-pub const API_VERSION: i64 = 10;
+/// 10 -> 11 at R210: `set_collider_hits_nothing` and `collider_hits_nothing`.
+/// Nothing that was there before changed.
+pub const API_VERSION: i64 = 11;
 
 // ── Console log types (used by editor console panel) ─────────────────────────
 
