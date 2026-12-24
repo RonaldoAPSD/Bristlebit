@@ -5,7 +5,7 @@ entry under about 15 lines. Plans go in [roadmap.md](roadmap.md) and bugs in
 [defects.md](defects.md), not here.
 
 When this file passes 20 entries, move the oldest into
-`docs/archive/log-<version>.md`.
+`docs/archive/log-<version>.md`. The first ones are in [log-0.5.12.md](archive/log-0.5.12.md).
 
 ## Template
 
@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-17 Every other screen, 2026-12-24, in progress
+### 1-17 Every other screen, 2026-12-24, done
 
 - **The parts,** one commit each: 1 pages with their own panels; 2 questions and text boxes; 3 Project Settings; 4 the tile and colour editor;
   5 tilesets; 6 clips; 7a Script; 7b Graph; 8 the old code deleted, tutorials and their pictures, checklist.
@@ -98,8 +98,6 @@ When this file passes 20 entries, move the oldest into
   made a second tileset. Its test is in `editor_tilesets.rs`.
 - **Checked, on Windows:** 1135 tests passed and 1 ignored, `check.ps1`, and the replay test three times, with Duplicate and the menu in it. Linux passed at 1f247a1 (1132 tests,
   1 ignored, Rust 1.97). Duplicate and the move of `Animation Clips...` came after that and were not tested on Linux.
-- **Try by hand (6):** make a clip from an own sheet, save it, duplicate it, add it to the palette and paint with it; F5 with a clip that is not saved; a long clip
-  with more frames than fit in a row; take the name of a used picture away and look at the clip.
 - **Part 7a, done:** the scripts are a page (`script_page.rs`, drawn by `impl_render/script_page.rs` and `script_lists.rs`). A tab for each open script, with its
   own cursor, scroll position and undo; right click or middle click closes one, and asks if it has changes. The search has a strip and counts. The functions
   with their lines come from the text itself (`script_code.rs`), so they stay while there is a mistake. Files is only at the left, by folder. What is wrong stands
@@ -126,19 +124,39 @@ When this file passes 20 entries, move the oldest into
 - **Part 7b, decided without asking:** signs of Math and Compare are picked from a list, so a wrong one cannot be typed. A number that is no number changes nothing; it became 0. `T` tidies, as in the picture; it was `F`.
   The Hierarchy goes to the graph of what is clicked, and makes none. From another page the Graph tab leads back to the graph that was shown last. The wheel with Shift moves the view sideways.
 - **Checked after part 7b, on Windows:** 1176 tests passed and 1 ignored, and `check.ps1`. The page is tested at all sizes of the interface (1x, 1.5x, 2x, 3x, 4x). Looked at 1440 by 900 beside its picture.
-- **Part 8 should know.** Pichu asked for 7a, 7b and 8 without a stop between them (2026-12-24), and sees all of it at the end.
-  - **8, clean up.** The old code: `ui/widgets.rs` keeps `draw_menu_item` for the start screen (1-18), and `draw_row` has no user any more. The comments
-    that say "until part 7" or "until step 1-17". The tutorials: rpg.md and tactics.md say Import adds to the palette and has an `[ Import ]`
-    button, `Alternating`, `Start level`, `View size` (roguelike.md too), and `FPS` of a clip, which is `speed` now. The checklist: Project Settings
-    and View size in section 6 and the palette editor in 7 are about the old dialogs, "Naming pictures in Import Tileset and pressing Escape
-    asks" in 9 is not so any more, and nothing is in it yet about the pages of the tilesets and clips. R193: the pictures. Then the "Done when" of
-    the step, picture by picture (03, 07, 11 to 14, 19), three replays, and close 1-17 as the roadmap says.
+- **Part 8, done:** the old drawing code is gone: rows in letters, boxes with drawn edges (`draw_nine_slice` and all under it) and what measured in cells for the graph. The
+  picture that follows a dragged file is made of the kit too, so only the start screen has the old look (1-18). A theme file may still have edges, and loads as before.
+  `check.ps1` allows the size of a letter in three files of the editor now, not nine. The tutorials and the checklist speak of the pages. 19 pictures in the tutorials are new (R193),
+  taken on copies of the projects; the two of the New Project screens wait for 1-18. Found fixed already: R97 (tested now) and R107 (all of it was rebuilt).
+- **Part 8, decided without asking:** the tutorial for the tactics game says `player 2` where it said `player 1`: the Inspector counts from 1 and scripts from 0.
+- **Found, not fixed:** R224 and R225.
+- **"Done when", gone through on 2026-12-24 after part 8:** 03, 07, 11, 12, 13, 14 and 19, each looked at again at 1440 by 900 beside its picture. Those of parts 2 to 6 are as they were.
+  Each matches but for the differences listed above. Nothing in the editor is drawn the old way but the start screen, which is 1-18.
+- **Checked, on Windows:** 1166 tests passed, 0 failed, 1 ignored (12 fewer than 7b, which only tested deleted functions, and 2 new); `check.ps1`; replay three times; no clippy warnings that were not there at 0a751ab.
+- **Linux** passed at 0a751ab (1135 tests, 1 ignored, Rust 1.97), which is part 6. Nothing after it was tested there: not 7a, 7b and 8.
+- **Not done:** nothing of 1-17.
+- **Try by hand,** all of 1-17 in one list. The checklist has the same with more detail ("Step 1-17", sections 6 to 10):
+  1. Pages: go from page to page with the tabs, the menus and Escape, with something half typed on each. Nothing is lost and nothing is saved by itself. Move a panel
+     on one page: the others stay as they are, also after a restart.
+  2. Windows: New Level with a size, a name that is taken, Rename, Save As, Open Level. Close the editor with a changed level, script, clip, tileset, palette and settings.
+  3. Project Settings: every field. A view that does not fill every screen says so. F5 with settings that are not saved.
+  4. Tile: a new tile with a character, two colours, a sprite, a clip and a group. Copy, Delete, Ctrl+Z.
+  5. Tilesets: import a sheet of your own with a margin or a gap, name one cell and a block of several, save, add to the palette, paint. Rename a picture that is used.
+  6. Clips: make one from that sheet, save, duplicate, add it to the palette and paint with it; F5 with a clip that is not saved; more frames than fit in a row;
+     take the name of a used picture away and look at the clip.
+  7. Script: three scripts open, each with its own cursor, place and undo. Close one with changes. Type a mistake: the functions at the left stay. The help on `get_path`, on a function
+     of your own and on a word in a comment. Find something far down. Scripts of a folder that is folded.
+  8. Graph: make a counter (On Update, Get Variable + 1, Set Variable, Draw HUD) and play it. Drag a node and press Ctrl+S, F5 or Escape with the button down. Paint a tile, come back and
+     press Ctrl+Z: it says why nothing happens. Take the tile out of the file with another program and press Ctrl+S. An older graph of yours, if there is one.
+  9. All of it once at 3x in Editor Settings, and once in a small window.
+  10. Drag a clip and a picture from Files to the map and to the palette: what follows the mouse is readable and never over the place to drop it.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
   selection), `r132_…` (two fields for the size), `r202_…` (the window stays). In part 1 `r196_an_import_with_names_…` (Escape, as above); two that open the tile editor run one
   more frame; `script_editor_click_past_…` goes to the Script page first.
-- **Next chat should know:** a test must never choose Import Tileset, Export or Script Functions in a menu: they open a window of the system and
+- **Next chat should know:** the tests build faster without debug information and with `rust-lld`, in a target folder of their own (`CARGO_PROFILE_DEV_DEBUG=0`,
+  `RUSTFLAGS=-Clinker=rust-lld`): all of them in under a minute after a change. A test must never choose Import Tileset, Export or Script Functions in a menu: they open a window of the system and
   the test waits for ever.
 
 ### 1-16 The main screen, 2026-12-24, done
@@ -607,89 +625,3 @@ When this file passes 20 entries, move the oldest into
   real one. R163's automatic test is part of 1-14.
 - **Next chat should know:** 1-3 is next. Ask before losing work with `ask_to_save`
   (`questions.rs`), and write files with `save::write_file`. HUD positions are signed now.
-
-### 1-1 Repository, 2026-12-23, done
-
-- **Changed:** Rust is pinned to 1.98.1 in `rust-toolchain.toml`. The code is formatted, in a
-  commit of its own. The hedgehog is on `bristlebit.exe`, the title bar and the taskbar. The
-  stray `.png` is deleted. The version is 0.5.12, Phase 9.6 is tagged `v0.5.12`, and `main`
-  matches `claude`.
-- **Decided:** Pichu cannot clear the GitHub billing lock yet, so CI only runs when started by
-  hand. New step 1-14 turns it back on; skip it until Pichu says billing is fixed. An exported
-  game's window has no hedgehog, but its `.exe` file does until 1-12.
-- **Also done:** the check scripts now test formatting, because CI was the only thing doing it.
-- **Checked:** 736 tests passed and 1 ignored; replay three times; `check.ps1`. On Windows, by
-  screenshot: the editor's icons, and a copy set up like an exported game without them.
-  **Linux was not tested**, including the fix to the test that compares Windows paths.
-- **Try by hand:** look for the hedgehog on the taskbar, the title bar and `bristlebit.exe` in
-  Explorer. Export a game and check that its window has the plain icon.
-- **Not done:** the missing Linux packages in `ci.yml`, which are part of 1-14 (R150).
-- **Next chat should know:** step 1-2 is next. The tag `v0.5.12` is on `982d89c`, where the
-  files still say 0.5.11; the number changed in this step.
-
-### Plan compared with Phase 9.6, 2026-12-23
-
-- **Changed:** docs only: the roadmap, design notes, defect list and this log.
-- **Decided:** 4-2 (terrain costs) is done, because Phase 9.6 built it. 4-1 and 4-3 to 4-5
-  build on Ember Front. Ember Front is the engine's tactics sample and keeps its name.
-- **Also done:** `.claude/settings.json` has been cleared.
-- **Checked:** `scripts/check.ps1` passes. No code changed, so the tests were not run again.
-- **Not done:** nothing here. The two renames in the 1-0 entry below still wait for Pichu.
-- **Next chat should know:** step 1-1 is next, and does not wait for those renames. It also
-  tags Phase 9.6, which was finished but never tagged.
-
-### 1-0 Rename to Bristlebit, 2026-12-23, done 2026-12-24
-
-- **Changed:** the engine is Bristlebit in every crate, folder, file name, screen and
-  document, including the archive. The program is `bristlebit.exe`, and the editor theme
-  is `bristle-clean`. The list for this step, `rename.md`, is deleted as it asked.
-- **Checked:** a clean build; 732 tests passed and 1 ignored, the same as before;
-  `check.ps1`, `check.sh`, and replay three times. By hand on Windows: the start screen,
-  editor and shortcuts window show the new name with Pichu's theme and UI size. Emberfall
-  plays and saves, and an exported copy of it runs.
-- **Found on the way:** the start screen's title was spelled with spaces between the
-  letters, so the list's searches missed it. Emberfall's title box is wider to fit the name.
-- **The two renames, done by Pichu on 2026-12-24:**
-  1. **Done: the GitHub repository** is `RonaldoAPSD/Bristlebit`. `origin` has the new
-     address, and `claude` is the same there as here.
-  2. **Done: the project folder on the PC** is `bristlebit`. Claude Code keeps its memory per
-     folder, so the old folder's memory was copied across. The old copy is still there.
-- **Checked again from the new folder:** 973 tests passed and 1 ignored, and `check.ps1`. No
-  tracked file or file name has the old name. **Linux was not tested.**
-- **Also done:** the old permissions list in `.claude/settings.json` is cleared, with
-  Pichu's yes. It was the last tracked file with the old name.
-- **Next chat should know:** compare the roadmap with Phase 9.6 before starting 1-1. No
-  `cargo fmt` was run; 1-1 does that.
-
-### Planning docs merged with Phase 9.6, 2026-12-23
-
-- **Changed:** docs only. The planning docs were written from `842701f` and did not know
-  about Phase 9.6 (the Ember Front tactics demo, 13 commits not yet on GitHub). Put back
-  its checklist section, its rows in `CLAUDE.md`, the function count (268) and the full
-  archived plan.
-- **Decided:** the review's R121 and R122 are now R164 and R165, because code and tests
-  already use the old numbers for two fixed Phase 9.6 defects.
-- **Not done:** the roadmap has not been compared with Phase 9.6. Phase 4 (Tactics) lists
-  terrain costs, enemy decisions and a tactics sample as not started, and 9.6 built at
-  least some of each.
-- **Next chat should know:** make that comparison with Pichu before starting step 1-1.
-  Confirm each defect against today's code before fixing it.
-
-### Planning, 2026-12-22
-
-- **Changed:** new roadmap, design notes, defect list and screens. No engine code.
-- **Decided:** seven phases replace the old plan. Look and layout follow the 31
-  screens in `docs/ui`. Each game's developer picks how players connect online: a
-  player hosts, the developer's own server (invite codes, a game list or both), or
-  both.
-- **Checked:** `scripts/check.sh` passes. `scripts/check.ps1` passes under PowerShell on
-  Linux once its folder paths are read the Windows way; it has not been run on Windows.
-  Tests: 694 passed, 1 failed (R150, Linux only), 1 ignored.
-- **Also decided:** the Decisions table in the roadmap, 15 rows. The engine's new name is
-  Bristlebit, because other 2D engines already use the old one. Do not ask again.
-- **Not done:** nothing. Step 1-0, the rename, is next.
-- **Next chat should know:** `branding/` holds the finished logo, and its README says
-  which file is for what. Putting it on the program is part of 1-1. Today an exported
-  game is a copy of the running program, so a Windows icon built into it shows on games
-  too, until 1-12 splits them. Until 1-2 lands, New Project can overwrite an existing
-  project of the same name (R152).

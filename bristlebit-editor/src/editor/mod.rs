@@ -94,7 +94,7 @@ pub(crate) enum EditorFocus {
 
 pub struct EditorState {
     /// The editor's own chrome — panels, menus, modals, text fields; never
-    /// the tile grid/viewport/node graph canvas (7C-9 decision gate, §7.1).
+    /// the tile grid/viewport (7C-9 decision gate, §7.1).
     /// Loaded by `load_editor_theme_named`; a missing/broken theme
     /// directory falls back to `Theme::fallback` internally rather than
     /// leaving this field unusable (7D-1, §5.4). Reloaded in place by

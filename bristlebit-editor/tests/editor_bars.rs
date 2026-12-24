@@ -8,7 +8,9 @@ use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::grid::LevelGrid;
-use bristlebit_editor::editor::ui::{InspectorField, MenuKind, Page, ToolKind, WidgetId};
+use bristlebit_editor::editor::ui::{
+    InspectorField, MenuKind, Page, ToolKind, ToolbarAction, WidgetId,
+};
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use common::{canvas_pixel_for_grid, click_page, middle_of, open_menu, EditorHarness};
 
@@ -273,4 +275,27 @@ fn the_status_bar_shows_the_keys_for_what_is_being_done() {
     h.key(Key::X);
     let line = texts(&mut h).join(" ");
     assert!(line.contains("Drag :cut an area") && line.contains("Esc :cancel"), "{line}");
+}
+
+/// R97: what closes the "?" page was written over one of its headings.
+#[test]
+fn r97_the_closing_hint_of_the_shortcuts_covers_nothing() {
+    let mut h = EditorHarness::new();
+    common::open_menu(&mut h, MenuKind::Help);
+    common::click_menu_item(&mut h, MenuKind::Help, |a| matches!(a, ToolbarAction::ToggleHelp));
+    h.start_recording();
+    h.frame();
+    let lines: Vec<(String, f32)> = h
+        .draw_ops()
+        .iter()
+        .filter_map(|op| match op {
+            DrawOp::Text { text, origin, .. } => Some((text.clone(), origin.y)),
+            _ => None,
+        })
+        .collect();
+    let hint = lines.iter().position(|(t, _)| t.contains("? or Esc: close")).expect("it is there");
+    // The page is drawn last: everything after the hint is on it, under its title.
+    let below = &lines[hint + 1..];
+    assert!(below.len() > 30, "the shortcuts");
+    assert!(below.iter().all(|(_, y)| *y > lines[hint].1 + 8.0));
 }

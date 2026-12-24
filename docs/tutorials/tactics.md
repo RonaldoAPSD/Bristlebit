@@ -60,17 +60,17 @@ Paths below are relative to your project folder.
 3. **Location:** confirm.
 4. **Template:** **Empty Canvas**.
 
-Open **File > Project Settings...** and set:
+Open **File > Project Settings...** and set, in the box **Screen**:
 
-- **World cell (px):** `16x16`. The Kenney tiles are square.
-- **Pixels per unit:** `16`.
+- **tile:** `16` x `16` pixels. The Kenney tiles are square.
+- **one unit:** `16` pixels of art.
 
 Press **Ctrl+S** to save them.
 
-Leave **Turn order** on **Alternating**: blue, then red, then blue. The
-**AI turns/step** setting doesn't matter here (the demo uses 1; the new
-project's 256 works too), because the computer holds its turn until each
-of its orders has played out.
+In the box **Turns**, leave **order** on **Equal: everybody goes once**: blue, then
+red, then blue. How many **enemies** can act after each move doesn't matter here
+(the demo uses 1; the new project's 256 works too), because the computer holds its
+turn until each of its orders has played out.
 
 Copy `tilemap_packed.png` into the project folder as `battle.png`.
 
@@ -78,7 +78,7 @@ Copy `tilemap_packed.png` into the project folder as `battle.png`.
 
 **File > Import Tileset...**, pick `battle.png`. Keep the name
 **`battle`**: the scripts ask for regions as `battle:<name>`. Name these
-cells (click a cell, type its name):
+cells (click a cell, type its name, Enter):
 
 | Region | Cell | Region | Cell |
 |---|---|---|---|
@@ -99,15 +99,16 @@ The names matter. A unit painted with `blue_tank` *is* a blue tank, and a
 building painted with `red_factory` is a factory red owns. The digits show
 a damaged unit's health.
 
-Click **[ Import ]**. Every named region becomes a palette entry.
+Click **[ Add all to palette ]**. It saves the tileset, and every named region
+becomes a palette entry.
 
 ![Naming regions](img/tactics/01_import.png)
 
 ## 3. Terrain
 
 Terrain is plain text characters, the "mix" in the demo's look. In the
-palette, make one entry per terrain with **[ + Tile ]**. The tag
-is what the rules read:
+palette, make one entry per terrain with **[ + Tile ]**, and give it its look with
+**[ Edit ]**. The tag is what the rules read:
 
 | Name | Glyph | Tag | Colours (fg / bg) |
 |---|---|---|---|
@@ -117,8 +118,8 @@ is what the rules read:
 | Mountain | `^` | `mountain` | Yellow / DarkYellow |
 | River | `~` | `river` | Cyan / DarkBlue |
 
-The demo also has `Bridge` (`bridge`) and `Sea` (`sea`), and picks its
-colours with **[ Advanced ]**. Any colours work.
+The demo also has `Bridge` (`bridge`) and `Sea` (`sea`), and mixes its colours
+under **Your own colour**. Any colours work. **Ctrl+S** saves the palette.
 
 To change an entry later, type its name in the palette's **Find**,
 click the entry, then **[ Edit ]**. Its **Group**, such as `Ground`, is the
@@ -161,10 +162,11 @@ The game needs three scripted things:
 2. **Red's commander.** The same in the other corner: **Tag** `red_cmd`
    (the director looks for exactly that), **script**
    `scripts/commander.rhai`. Under **Turns**, tick **Takes turns** and
-   untick **Stopped by walls**. Beside **played by**, choose `player 1`.
+   untick **Stopped by walls**. Beside **played by**, choose `player 2`. (Scripts
+   count from 0, so there it is player 1.)
 3. **Blue's commander** is the Player. Click **@ Player** in the
    Hierarchy, untick **Camera follow**, and set its **script** to
-   `scripts/commander.rhai`. The Player is local player 0.
+   `scripts/commander.rhai`. The Player is the first one: player 0 in scripts.
 
 ![Red's commander](img/tactics/04_red_commander.png)
 
@@ -359,7 +361,8 @@ Then make the title level:
 2. On the Foreground layer, paint any entry in the corner. Select it and
    set its **script** to `scripts/title.rhai`. The script hides itself and
    the Player.
-3. **File > Project Settings... > Start level**: `title.level`, then **Ctrl+S**.
+3. **File > Project Settings...**: choose `title` beside **starts on**, then
+   **Ctrl+S**.
 
 ![Your title](img/tactics/09_title.png)
 

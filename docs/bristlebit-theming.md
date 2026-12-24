@@ -1,7 +1,7 @@
 # Bristlebit — Editor Theming Reference
 
 **Written against:** `claude` branch, v0.5.7-b, `bristlebit/src/theme.rs` (7D-1), `bristlebit-editor/src/editor/theme_loader.rs` (7D-2/7D-4), `bristlebit/examples/gen_bristle_clean_theme.rs`, `bristlebit/src/renderer/{ui_space,ui_painter}.rs` (7D-3, all 7 checkpoints landed).
-**Status:** the loading/switching mechanism, color/9-slice theming, and panel LAYOUT (every dock panel, bar, menu, modal, and the script editor, all in UI points sized from the theme's own `Metrics` — 7D-3, docs/bristlebit-master-plan.md §5.4) are all built and live, including a picker for the size in Edit > Editor Settings. `UiRect::from_cells` — the old fixed 8×16 character-cell grid every panel used to lay out on regardless of theme — is gone from every chrome surface; only the level canvas/viewport, play mode, the node graph, and the pre-project start screen still draw on a fixed cell grid, by design (§7). UI scale itself is a `Renderer`/editor-preference concept (`UiSpace`, `bristlebit-editor/src/editor/prefs.rs`), not a theme property — see §6.
+**Status:** built and in use. Since step 1-17 everything in the editor but the start screen is made of the UI kit (`bristlebit/src/kit/`), or drawn in its units. The kit takes its COLOURS and fonts from the theme, and its sizes from `kit/style.rs`. The start screen follows in step 1-18. The size of the interface is a preference of the user and not of a theme (§6).
 
 ---
 
@@ -9,10 +9,10 @@
 
 A theme is the editor's OWN chrome: panels, menus, modals, the inspector, text fields. It never touches:
 
-- **The tile grid / viewport / node graph canvas** — these stay on the engine's own renderer regardless of theme (the 7C-9 decision gate, master plan §7.1). A theme can make the panel frame around the viewport look however it wants; the ASCII/sprite content inside it is unrelated.
-- **Semantic content colors** — console log levels (error/warning/info), hierarchy entity-kind colors (player/spawn), file-browser icon-kind colors (dir/level/script), Rhai syntax highlighting, node-graph port-kind colors (exec/data-in/data-out), and the raw HSV/RGB swatches in the color picker. These signal MEANING, not decorative chrome, and stay hardcoded at their own call sites regardless of theme — each one has an inline comment saying so.
+- **The map** — it stays on the engine's own renderer, whatever the theme (the 7C-9 decision gate, master plan §7.1).
+- **Semantic content colors** — console log levels (error/warning/info), hierarchy entity-kind colors (player/spawn), file-browser icon-kind colors (dir/level/script), Rhai syntax highlighting, the colours of the groups of nodes and of the wires in a graph, and the raw HSV/RGB swatches in the color picker. These signal MEANING, not decorative chrome, and stay hardcoded at their own call sites regardless of theme — each one has an inline comment saying so.
 
-Everything else — panel/title-bar/status-bar fills, dock tabs, buttons, text-input/confirm/context-menu chrome, the palette editor and color-picker's own frames, the script editor's chrome, the node graph's flat fills — draws through the active `Theme`.
+Everything else draws through the active `Theme`, by `Style::from_theme`.
 
 ## 2. File format
 
@@ -43,7 +43,7 @@ A theme lives at `themes/<name>/`, with two files:
 | Role | Used for |
 |---|---|
 | `PanelBg` | Panel/dock/menu background fills |
-| `PanelBorder` | Flat borders where no 9-slice art is used (e.g. the node graph's frame line) |
+| `PanelBorder` | Behind the panels, borders, quiet buttons, the line around a node |
 | `TitleBg` / `TitleText` | Title-bar strips (the main title bar, panel titles, modal titles) |
 | `TextPrimary` | Ordinary body text |
 | `TextDim` | Secondary/hint text, separators, disabled items |
@@ -54,17 +54,15 @@ A theme lives at `themes/<name>/`, with two files:
 | `Selection` | Selected text/row highlight |
 | `TabActive` / `TabInactive` | Reserved for a future themed tab-strip role beyond the flat `Accent`/`TextDim` pairing the panel tabs use today |
 
-**Known gap:** no role exists for "text drawn ON an `Accent` background" (an active dock tab's label, a selected menu row, a selected node's title). Every such site uses a literal `Color::Black` instead, each documented inline with a cross-reference to this same gap — `Theme` has no way to express it yet.
+Text on an `Accent` background has the colour of `InputBg` (`Style::on_accent`).
 
 ## 4. Slice roles and authoring a chrome atlas
 
-*Since step 1-17 the editor draws none of these: the UI kit uses the colours alone. A theme may still have them.*
+*Since step 1-17 nothing draws these: the UI kit uses the colours alone, and the code that drew them is gone. A theme file may still have them, and loads as before.*
 
 `SliceRole` names which 9-slice region of the chrome atlas draws a given widget kind: `Panel`, `TitleBar`, `Button`, `ButtonHover`, `ButtonPressed`, `ButtonDisabled`, `Input`, `TabActive`, `TabInactive`, `Scrollbar`, `Checkbox`, `ResizeGrip`.
 
-Each `NineSlice { src: Rect, border: (f32, f32, f32, f32) }` names a source rectangle in the atlas texture and how many of its edge pixels are the fixed, unstretched border (left, top, right, bottom) — the rest of the rect stretches to fill whatever destination size a draw call asks for. This is exactly the shape `Renderer::draw_nine_slice`/`nine_slice_quads` already take.
-
-Single-row-tall bars (the title bar, status bar, dock tab strip, menu bar/dropdown) deliberately stay FLAT theme-colored fills rather than 9-slice, even though `TitleBar` has a slice defined — a themed border thick enough to read as a border would consume most of a 16px-tall row. 9-slice is reserved for genuinely box-shaped chrome: the panel frame itself, text-input/confirm modals, the context menu, the palette editor, and the color picker.
+Each `NineSlice { src: Rect, border: (f32, f32, f32, f32) }` names a source rectangle in the atlas texture and how many of its edge pixels are the fixed, unstretched border (left, top, right, bottom) — the rest of the rect stretches to fill whatever destination size a draw call asks for.
 
 **How `bristle-clean` was built** (`bristlebit/examples/gen_bristle_clean_theme.rs`): a theme's chrome atlas doesn't need to be hand-drawn pixel art. `bristle-clean`'s 12-region atlas is generated from a small Rust program — a `COLS`-wide grid of `CELL`×`CELL` cells (128×96px, 4 columns × 3 rows, 32px cells), each with a `BORDER`-px (6px) solid-color border and a solid-color fill, computed from the same constants that write `theme.ron`'s `Rect`/`border` values — so the PNG and the RON file can't drift apart the way hand-transcribing pixel coordinates into a text file risks. Run `cargo run --example gen_bristle_clean_theme` to regenerate it after editing the palette or geometry in that file; the output is committed to git like any other generated content in this repo.
 
@@ -76,11 +74,11 @@ A hand-painted pixel-art atlas is equally valid — `Theme::load` only cares tha
 
 `code_font: Option<FontChoice>` (7D-3, docs/bristlebit-master-plan.md §5.4) is the script editor's own monospace font — `None` (every theme before this step, `bristle-clean` included) falls back to `font` itself. Kept separate because a theme's body text can be proportional while the script editor's own column math needs a genuinely monospace face; `bristle-clean` leaves it `None` since its body font, Cascadia MONO, already is one.
 
-`font_sizes: FontSizes { small, body, heading }` names three logical pixel sizes. Only `font_sizes.body` is read anywhere today (`draw_panel_chrome`'s title text, the one call site drawing through `DrawSurface::draw_text_px` instead of the fixed-cell `draw_str`/`draw_char`). Everything else — every panel's actual content — renders at a fixed size regardless of what a theme's `font_sizes` says, since it's still cell-grid text (see §7).
+`font_sizes: FontSizes { small, body, heading }` names three sizes. The UI kit has its own (`FONT` and `FONT_SMALL` in `kit/style.rs`), so these only matter to the few places outside it, such as the picture that follows the mouse while a file is dragged.
 
 ## 6. Metrics and UI scale
 
-`Metrics { padding, border, row_h, min_target }` is fully defined in `ThemeData`, round-trips through RON, and is exactly what `ChromeMetrics::from_theme` (`bristlebit-editor/src/editor/ui/metrics.rs`) builds every panel/bar/modal/script-editor layout from (7D-3, docs/bristlebit-master-plan.md §5.4, landed across that step's 7 checkpoints) — `row_h` in particular sets the height of every title bar, menu row, dock tab strip, and list row in the editor; `bristle-clean`'s `row_h: 20` (up from the old fixed 16px cell) is a real, deliberate visual change from every screenshot taken before this step.
+`Metrics { padding, border, row_h, min_target }` is read and written with a theme. Since step 1-17 the sizes of the editor come from the UI kit (`kit/style.rs`, measured in the agreed pictures) and not from here.
 
 **UI scale is not a theme property.** `ui_scale` used to be a `ThemeData` field (removed at 7D-3's first checkpoint, §2 above) — a display/user preference doesn't belong to a shipped theme file, since two people using the same theme on different monitors want different scales. It's `UiScaleChoice` (`Auto`, a fixed whole step `1..=4`, or the dedicated `OnePointFive` — 7D-4 follow-up, docs/bristlebit-master-plan.md §5.4) in `EditorPrefs` (`bristlebit-editor/src/editor/prefs.rs`), persisted per-user at `%APPDATA%\Bristlebit\editor_prefs.ron` on Windows (`$XDG_CONFIG_HOME/bristlebit/` else `$HOME/.config/bristlebit/` elsewhere) alongside the active theme name and the panel layout, resolved against the display's real DPI reading for `Auto` (`round(os_scale_factor * 2)`, clamped `1..=8` — 100% OS scale resolves to `2`, matching the size the editor always drew at before this preference existed). `UiSpace::ui_scale`/`UiScaleChoice::resolve` are `f32`, not `u32` — `1.5` needed a real (if still fully discrete — the menu offers no free-entry value) fractional scale to flow through.
 
@@ -90,13 +88,13 @@ A UI scale much larger than the window can comfortably fit will overlap chrome T
 
 ## 7. What still ignores UI scale
 
-The level canvas/viewport, play mode, and `bristlebit-sim` stay on the engine's own fixed logical `CELL_W`×`CELL_H` (8×16) glyph grid forever — a deliberate boundary (docs/bristlebit-master-plan.md §7.1's decision gate), not a gap: the canvas is the GAME's own presentation surface, unrelated to how big the editor's own chrome draws around it. Two further surfaces are logged, not fixed, exclusions from this step's own scope rather than an oversight: the node graph editor (`graph_ui.rs`) and the pre-project start screen (`start_screen/`) both still draw on that same fixed cell grid and don't yet follow `ui_scale` (R79/R80, §3.2) — every other editor surface (every dock panel, every modal, the menu bar, the script editor) draws in UI points and scales with the preference above.
+The map and play mode stay on the engine's own cells of 8 by 16 pixels, or the project's world cell, on purpose: they are the game's own picture. The start screen (`start_screen/`) does too, until step 1-18 (R80). Everything else has the size the user chose.
 
 ## 8. Switching themes at runtime
 
-The `Theme` menu (top-level, after `Layers` — not a submenu under `View`, since the menu system has no submenu concept) lists every subdirectory of `themes/` with a real `theme.ron` in it, scanned once at editor startup (`theme_loader::list_available_themes`) — a theme dropped into `themes/` while the editor is already running needs a restart to appear. Picking an entry calls `EditorState::switch_theme`, which reloads `theme`/`theme_chrome_tex`/`font` from that theme's directory in place, no restart needed. The active theme gets a checkmark in its own menu entry.
+Edit > Editor Settings, beside **theme**, lists every subdirectory of `themes/` with a real `theme.ron` in it, scanned once at editor startup (`theme_loader::list_available_themes`) — a theme dropped into `themes/` while the editor is already running needs a restart to appear. Picking an entry calls `EditorState::switch_theme`, which loads the theme's colours and fonts again in place, no restart needed.
 
-A missing/unreadable `themes/` directory (or one with no valid theme subdirectory) still leaves one selectable entry — `bristle-clean` — rather than leaving the menu empty, the same "always something to fall back to" contract `Theme::load` itself keeps at the single-theme level.
+A missing/unreadable `themes/` directory (or one with no valid theme subdirectory) still leaves one selectable entry — `bristle-clean` — rather than leaving the list empty, the same "always something to fall back to" contract `Theme::load` itself keeps at the single-theme level.
 
 ## 9. Shipped themes
 

@@ -8,10 +8,8 @@
 // ones blocking the eventual `bristlebit-sim` / `bristlebit` / `bristlebit-editor`
 // workspace split (Phase 5 plan §5.5/step 5i).
 //
-// This module is data + codegen only — no rendering. The node graph
-// *editor's* drawing and hit-testing (what used to be `node_graph/ui.rs`)
-// stayed behind in `editor::graph_ui`, which depends on this module plus
-// the renderer.
+// This module is data + codegen only — no rendering. The page that edits
+// a graph is in the editor (`graph_page.rs` and the files it names).
 
 use serde::{Deserialize, Serialize};
 

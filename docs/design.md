@@ -223,7 +223,7 @@ Three design rules make events dependable:
 
 The engine has its own small set of UI parts, `bristlebit::kit`, shared by the editor and by games (step 1-11). It adds no new libraries: it builds on `UiPainter`, which draws text, images and framed panels in the `bristlebit` crate.
 
-One call places a control, draws it and reports what the user did. The whole main screen of the editor is made of it since 1-16. The start screen still has three pieces of code in different files for that, until 1-18. The text of a script and the nodes of a graph are drawn by themselves, with the kit's sizes and colours. `ScriptLayout` and `graph_layout.rs` tell drawing and clicking alike where everything is. What a menu, tab, button or key asks for is carried out in the step after the frame (`run_action`), because some of it opens a window of the system. `can_do` says which lines of the menus work now. The others are grey, and choosing them does nothing: whatever changes the level needs the map on the screen (R221). `cargo run --example ui_kit` shows every part, and its first page is picture 04.
+One call places a control, draws it and reports what the user did. The whole main screen of the editor is made of it since 1-16. So is every page since 1-17. The start screen still has three pieces of code in different files for that, until 1-18. The text of a script and the nodes of a graph are drawn by themselves, with the kit's sizes and colours. `ScriptLayout` and `graph_layout.rs` tell drawing and clicking alike where everything is. What a menu, tab, button or key asks for is carried out in the step after the frame (`run_action`), because some of it opens a window of the system. `can_do` says which lines of the menus work now. The others are grey, and choosing them does nothing: whatever changes the level needs the map on the screen (R221). `cargo run --example ui_kit` shows every part, and its first page is picture 04.
 
 **How it is used.** The host keeps one `KitState`. Every update step it hands over what was pressed (`waiting.gather`). While drawing it calls `begin`, then the parts, then `finish`, which draws lists and windows over everything else. An answer comes while drawing, so a host that keeps an undo history takes the answers in the next update step, as the Inspector does with `Answers`.
 
@@ -269,8 +269,8 @@ Built in step 1-13 (`bristlebit-editor/src/editor/panel/`), except Watch (5-10).
 What goes away:
 
 - **Stats.** It counted tiles by tag, so tiles with no tag all showed the same number. Gone since 1-13.
-- **The Script Editor panel** (gone since 1-13), **and the palette, tileset, clip and project dialogs.** They become tabs in the middle, or part of the Inspector. A script opens only in the Script tab, never beside the map.
-- **Pop-up text boxes.** Values are typed in the row itself.
+- **The Script Editor panel** (gone since 1-13), **and the palette, tileset, clip and project dialogs** (gone since 1-17). They are pages in the middle now, with the Inspector beside them. A script opens only in the Script tab, never beside the map.
+- **Pop-up text boxes.** Values are typed in the row itself. Only a new name or size still has a window, because there is no row for it yet (since 1-17).
 - **The Layers and Theme menus.** Layers are on the tool strip, and themes in Editor Settings (since 1-16).
 
 Rules for the panel system:

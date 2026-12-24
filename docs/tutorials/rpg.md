@@ -54,27 +54,28 @@ The editor opens an empty `main.level`. Press **Ctrl+S** to save it.
 
 A new project uses tall 8x16-pixel world cells, the shape of a text glyph.
 The Kenney tiles are 16x16, so make the cells square. Open **File > Project
-Settings...** and set two rows (click a row, replace its value, Enter):
+Settings...** and set two rows in the box **Screen** (click a field, type, Enter):
 
-- **World cell (px):** `16x16`.
-- **Pixels per unit:** `16`, so one 16-pixel tile fills one cell.
+- **tile:** `16` x `16` pixels.
+- **one unit:** `16` pixels of art, so one 16-pixel tile fills one cell.
 
 Press **Ctrl+S** to save them, then Escape.
 
 ![Square cells](img/rpg/01_project_settings.png)
 
 Glyphs and sprites can share a level either way; the cell only decides
-the shape of the grid. The same dialog sets the start level and more.
+the shape of the grid. The same page sets the level the game starts on and more.
 
 Then copy the three sprite sheets into the project folder: name the two
 Kenney sheets `tiny_town.png` and `tiny_dungeon.png`, plus `extras.png`.
 
 ## 2. Import the tilesets
 
-**File > Import Tileset...** asks for an image. Pick `tiny_town.png`. The
-importer slices it into a 16x16 grid. Change **Name** to `town`, then name
-the cells you'll use: click a cell, then type its name. A cell only becomes
-a usable region once it has a name. The demo names these cells
+**File > Import Tileset...** asks for an image. Pick `tiny_town.png`. It opens on
+the page of the tilesets, cut into a 16x16 grid. Change **name** in the Inspector
+to `town`, then name the cells you'll use: click a cell, type its name, Enter. A
+drag picks several cells for one bigger picture. A cell only becomes a usable
+region once it has a name. The demo names these cells
 (column, row):
 
 | Region | Cell | Region | Cell | Region | Cell |
@@ -90,11 +91,12 @@ a usable region once it has a name. The demo names these cells
 | dirt | 1,2 | door | 2,7 | coin | 9,7 |
 | plaza | 7,3 | floor_stone | 1,9 | | |
 
-Click **[ Import ]** (or press Enter). The sheet is copied to
-`assets/tilesets/town.png`, its slicing saved beside it as `town.ron`, and
-every named region gets an entry in the palette.
+Click **[ Add all to palette ]** under the list of pictures. It saves the
+tileset first: the sheet is copied to `assets/tilesets/town.png`, with its slicing
+beside it as `town.ron`. Then every named region gets an entry in the palette.
+(**[ Save ]** only saves, and leaves the palette alone.)
 
-![Naming regions in the importer](img/rpg/02_import_tileset.png)
+![Naming regions](img/rpg/02_import_tileset.png)
 
 Import the other two sheets the same way:
 
@@ -105,8 +107,8 @@ Import the other two sheets the same way:
 - **`extras`**: hero, hero_step, mage, mage_step, slash_a, slash_b, heart,
   cursor, shadow, sparkle, battle_bg, in that order along the row.
 
-If you forget a region, import the same sheet again. The importer keeps
-the names you already gave.
+If you forget a region, open the tileset again with **Edit > Tilesets...**, name
+it, and add it to the palette.
 
 ## 3. Paint the town
 
@@ -152,7 +154,7 @@ level, and **Escape** to come back.
 ## 4. The hero walks
 
 **File > New Script**, type `scripts/player.rhai`, then Enter. The file
-opens in the built-in script editor. Type:
+opens on the **Script** page. Type:
 
 ```rust
 // scripts/player.rhai - walk one tile at a time with the arrow keys.
@@ -200,11 +202,12 @@ panel, open the **Script** part of the Inspector, and choose
 Press F5 and walk around.
 
 **Make it a sprite.** The hero is still drawn as an `@` glyph. Open
-**Edit > Animation Clips...** and make a clip named `hero_walk` from the
-`extras` tileset: click `hero`, then `hero_step` to add them as frames,
-set **FPS** to 8, and leave looping on. Make `mage_idle` too (`mage`,
-`mage_step`, 3 FPS), and `slash` (`slash_a`, `slash_b`, `sparkle`, 10 FPS,
-looping off) for the battles. Clips are saved under `assets/clips/`.
+**Edit > Animation Clips...**, click **[ + New clip ]** and name it `hero_walk`.
+Click the tab of the `extras` tileset, then `hero` and `hero_step` to add them as
+frames. Set **speed** to 8 and leave **Loop** ticked. Make `mage_idle` too (`mage`,
+`mage_step`, speed 3), and `slash` (`slash_a`, `slash_b`, `sparkle`, speed 10,
+**Loop** off) for the battles. **Ctrl+S** saves the clip you see, under
+`assets/clips/`.
 
 Then add to `on_start`:
 
@@ -550,7 +553,7 @@ opens a menu: New Game, Continue, Quit.
 
 The whole file is `demos/rpg/scripts/title.rhai`.
 
-Set **File > Project Settings... > Start level** to `title.level` and press
+In **File > Project Settings...**, choose `title` beside **starts on** and press
 **Ctrl+S**. Your game now starts at the title.
 
 ## 12. Ship it

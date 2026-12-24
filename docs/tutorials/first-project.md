@@ -72,18 +72,20 @@ A few keys to know:
 The **palette** holds the tiles you paint with. It already has Wall, Floor and a few others. Add a coin:
 
 1. Click **[ + Tile ]**. A `New Item` entry appears at the bottom.
-2. With it selected, click **[ Edit ]**.
-3. Click the **Name** field, delete `New Item`, and type `Coin`.
-4. Click the **Glyph** field and type `o`.
+2. With it selected, click **[ Edit ]**. The tile gets a page of its own: its
+   characters and colours in the middle, everything else in the Inspector.
+3. Click the field beside **name** and type `Coin`. A field starts with all of
+   it selected, so what you type takes its place.
+4. Click `o` among the characters, or simply type it while no field is in use.
 5. Tick **Trigger**. A trigger tile doesn't block movement; it reports
    when something touches it.
-6. Click the **Tag** field and type `coin`. Scripts find things by tag.
-7. Pick yellow in the **Foreground Color** row.
+6. Click the field beside **tag** and type `coin`. Scripts find things by tag.
+7. Pick yellow in the row **In front**.
 
 ![The Coin entry](img/first/03_coin_entry.png)
 
-Click **[ Save & Close ]**. The palette is saved in the project
-(`project.palette.ron`), so every level in it can use the entry.
+Press **Ctrl+S**, then **Escape** to go back to the map. The palette is saved in
+the project (`project.palette.ron`), so every level in it can use the entry.
 
 ## 4. Paint
 
@@ -106,7 +108,7 @@ Press **Ctrl+S**.
 ## 5. The player script
 
 **File > New Script** asks for a path. Type `scripts/player.rhai`, then
-Enter. The new file opens in the script editor. Type this:
+Enter. The new file opens on the **Script** page. Type this:
 
 ```rust
 // scripts/player.rhai - walk with the arrow keys (or WASD), grab every coin.
@@ -141,6 +143,11 @@ fn on_collide(id, other, ctx) {
 ```
 
 ![The script editor](img/first/05_scripter.png)
+
+At the left are the script's functions, and under them the project's scripts by
+folder. A click goes there. Put the cursor on a function such as `set_velocity`,
+and the Inspector says what the script reference knows about it. What Rhai cannot
+read is marked in red as you type, with the reason under the line.
 
 Press **Ctrl+S** to save it, then **Escape** to go back to the level.
 

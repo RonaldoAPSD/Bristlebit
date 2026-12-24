@@ -19,12 +19,11 @@
 // inherent method/field, unchanged — this trait only adds a second,
 // test-only implementor.
 //
-// 7D-3 (docs/bristlebit-master-plan.md §5.4) additions: `set_scissor` and
-// `draw_nine_slice_px` moved to `f32`/`border_scale` (see each's own doc
-// comment); `draw_text_run`/`TextRun` replace `draw_text_px` as the
+// 7D-3 (docs/bristlebit-master-plan.md §5.4) additions: `set_scissor` takes
+// `f32`; `draw_text_run`/`TextRun` replace `draw_text_px` as the
 // REQUIRED method (`draw_text_px` is now a default method built on top —
-// every existing call site keeps working unchanged); `draw_char_px` and
-// `display_scale` are new, needed by `UiPainter`/`UiSpace`.
+// every existing call site keeps working unchanged); `display_scale` is new,
+// needed by `UiPainter`/`UiSpace`.
 
 use super::{draw_log::DrawOp, Color, Font, Renderer, Texture, CELL_H, CELL_W};
 use bristlebit_sim::math::{Rect, Vec2};
@@ -60,39 +59,10 @@ pub struct TextRun<'a> {
 }
 
 pub trait DrawSurface {
-    /// 7D-2 (docs/bristlebit-master-plan.md §5.4): the theme-chrome twin of
-    /// `draw_rect_filled` — draws `texture` as a 9-slice into `dest`,
-    /// corners/edges unstretched by `border`. `src` is this 9-slice's own
-    /// sub-rect of `texture` — a theme's chrome atlas packs every
-    /// `SliceRole` into ONE shared texture (`NineSlice::src`, 7D-1), so
-    /// this can't assume the whole texture is the 9-slice the way
-    /// `Renderer::draw_nine_slice`'s very first caller did. Takes an
-    /// already-resolved `&Texture`, not a `TextureId`/`AssetManager`
-    /// lookup, so this trait stays exactly as narrow as
-    /// `draw_char`/`draw_rect_filled` above — resolving a theme's
-    /// `chrome: TextureId` into pixels is the caller's job (`EditorState`
-    /// owns its own resolved copy; see its own doc comment on why that's
-    /// simpler than keeping an `AssetManager` alive just to re-resolve
-    /// one id every frame). `border_scale` (7D-3, docs/bristlebit-master-plan.md
-    /// §5.4) — see `Renderer::draw_nine_slice`'s own doc comment; `1.0`
-    /// reproduces every pre-7D-3 caller's behavior.
-    #[allow(clippy::too_many_arguments)]
-    fn draw_nine_slice_px(
-        &mut self,
-        dest: Rect,
-        texture: &Texture,
-        src: Rect,
-        border: (f32, f32, f32, f32),
-        border_scale: f32,
-        tint: Color,
-    );
     /// Step 8-2 (docs/bristlebit-master-plan.md §5.7): draw `texture` (or its
-    /// `src` texel sub-rect) stretched to fill `dest`, logical pixels — the
-    /// plain-blit sibling of `draw_nine_slice_px` above, which the editor
-    /// had no way to ask for until it needed to draw sprite tiles and
-    /// sprite thumbnails. `Renderer` already had the method itself
-    /// (`Renderer::draw_texture_px`, what 9-slicing is built on); this
-    /// just puts it on the trait the editor draws through.
+    /// `src` texel sub-rect) stretched to fill `dest`, logical pixels: what
+    /// the editor draws sprite tiles and thumbnails with. `Renderer` has the
+    /// method itself; this puts it on the trait the editor draws through.
     fn draw_texture_px(&mut self, dest: Rect, texture: &Texture, src: Option<Rect>, tint: Color);
     /// Draw one text run (7D-3, docs/bristlebit-master-plan.md §5.4 — replaces
     /// the old `draw_text_px` as the REQUIRED method; `draw_text_px` below
@@ -165,10 +135,6 @@ pub trait DrawSurface {
         bg: Color,
         size: [f32; 2],
     );
-    /// The `f32`-position twin of `draw_char_scaled_pixels` (7D-3,
-    /// docs/bristlebit-master-plan.md §5.4) — see `Renderer::draw_char_px`'s
-    /// own doc comment for why the two coexist.
-    fn draw_char_px(&mut self, pos: Vec2, ch: char, fg: Color, bg: Color, scale: f32);
     fn draw_str(&mut self, x: usize, y: usize, s: &str, fg: Color, bg: Color);
     fn draw_rect_outline(&mut self, x: usize, y: usize, w: usize, h: usize, fg: Color, bg: Color);
     /// Same argument count as `Renderer::draw_rect_filled` (mirrored here)
@@ -208,17 +174,6 @@ pub trait DrawSurface {
 }
 
 impl DrawSurface for Renderer {
-    fn draw_nine_slice_px(
-        &mut self,
-        dest: Rect,
-        texture: &Texture,
-        src: Rect,
-        border: (f32, f32, f32, f32),
-        border_scale: f32,
-        tint: Color,
-    ) {
-        Renderer::draw_nine_slice(self, dest, texture, src, border, border_scale, tint);
-    }
     fn draw_texture_px(&mut self, dest: Rect, texture: &Texture, src: Option<Rect>, tint: Color) {
         Renderer::draw_texture_px(self, dest, texture, src, tint);
     }
@@ -260,9 +215,6 @@ impl DrawSurface for Renderer {
         size: [f32; 2],
     ) {
         Renderer::draw_char_sized_pixels(self, px, py, ch, fg, bg, size);
-    }
-    fn draw_char_px(&mut self, pos: Vec2, ch: char, fg: Color, bg: Color, scale: f32) {
-        Renderer::draw_char_px(self, pos, ch, fg, bg, scale);
     }
     fn draw_str(&mut self, x: usize, y: usize, s: &str, fg: Color, bg: Color) {
         Renderer::draw_str(self, x, y, s, fg, bg);
@@ -364,19 +316,6 @@ impl NullRenderer {
 }
 
 impl DrawSurface for NullRenderer {
-    fn draw_nine_slice_px(
-        &mut self,
-        dest: Rect,
-        _texture: &Texture,
-        src: Rect,
-        border: (f32, f32, f32, f32),
-        border_scale: f32,
-        _tint: Color,
-    ) {
-        if self.recording {
-            self.ops.push(DrawOp::NineSlice { dest, src, border, border_scale });
-        }
-    }
     fn draw_texture_px(&mut self, dest: Rect, texture: &Texture, src: Option<Rect>, _tint: Color) {
         if self.recording {
             self.ops.push(DrawOp::Texture { dest, src, texture: texture.id });
@@ -438,11 +377,6 @@ impl DrawSurface for NullRenderer {
     fn fill_rect_faint_px(&mut self, rect: Rect, _color: Color, _alpha: f32) {
         if self.recording {
             self.ops.push(DrawOp::Fill(rect));
-        }
-    }
-    fn draw_char_px(&mut self, pos: Vec2, ch: char, _fg: Color, _bg: Color, scale: f32) {
-        if self.recording {
-            self.ops.push(DrawOp::Char { pos, ch, scale });
         }
     }
     fn draw_str(&mut self, _x: usize, _y: usize, _s: &str, _fg: Color, _bg: Color) {}

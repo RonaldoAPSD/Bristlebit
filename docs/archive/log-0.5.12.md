@@ -1,0 +1,89 @@
+# Bristlebit work log, the oldest entries
+
+Moved here from [log.md](../log.md), newest first.
+
+### 1-1 Repository, 2026-12-23, done
+
+- **Changed:** Rust is pinned to 1.98.1 in `rust-toolchain.toml`. The code is formatted, in a
+  commit of its own. The hedgehog is on `bristlebit.exe`, the title bar and the taskbar. The
+  stray `.png` is deleted. The version is 0.5.12, Phase 9.6 is tagged `v0.5.12`, and `main`
+  matches `claude`.
+- **Decided:** Pichu cannot clear the GitHub billing lock yet, so CI only runs when started by
+  hand. New step 1-14 turns it back on; skip it until Pichu says billing is fixed. An exported
+  game's window has no hedgehog, but its `.exe` file does until 1-12.
+- **Also done:** the check scripts now test formatting, because CI was the only thing doing it.
+- **Checked:** 736 tests passed and 1 ignored; replay three times; `check.ps1`. On Windows, by
+  screenshot: the editor's icons, and a copy set up like an exported game without them.
+  **Linux was not tested**, including the fix to the test that compares Windows paths.
+- **Try by hand:** look for the hedgehog on the taskbar, the title bar and `bristlebit.exe` in
+  Explorer. Export a game and check that its window has the plain icon.
+- **Not done:** the missing Linux packages in `ci.yml`, which are part of 1-14 (R150).
+- **Next chat should know:** step 1-2 is next. The tag `v0.5.12` is on `982d89c`, where the
+  files still say 0.5.11; the number changed in this step.
+
+### Plan compared with Phase 9.6, 2026-12-23
+
+- **Changed:** docs only: the roadmap, design notes, defect list and this log.
+- **Decided:** 4-2 (terrain costs) is done, because Phase 9.6 built it. 4-1 and 4-3 to 4-5
+  build on Ember Front. Ember Front is the engine's tactics sample and keeps its name.
+- **Also done:** `.claude/settings.json` has been cleared.
+- **Checked:** `scripts/check.ps1` passes. No code changed, so the tests were not run again.
+- **Not done:** nothing here. The two renames in the 1-0 entry below still wait for Pichu.
+- **Next chat should know:** step 1-1 is next, and does not wait for those renames. It also
+  tags Phase 9.6, which was finished but never tagged.
+
+### 1-0 Rename to Bristlebit, 2026-12-23, done 2026-12-24
+
+- **Changed:** the engine is Bristlebit in every crate, folder, file name, screen and
+  document, including the archive. The program is `bristlebit.exe`, and the editor theme
+  is `bristle-clean`. The list for this step, `rename.md`, is deleted as it asked.
+- **Checked:** a clean build; 732 tests passed and 1 ignored, the same as before;
+  `check.ps1`, `check.sh`, and replay three times. By hand on Windows: the start screen,
+  editor and shortcuts window show the new name with Pichu's theme and UI size. Emberfall
+  plays and saves, and an exported copy of it runs.
+- **Found on the way:** the start screen's title was spelled with spaces between the
+  letters, so the list's searches missed it. Emberfall's title box is wider to fit the name.
+- **The two renames, done by Pichu on 2026-12-24:**
+  1. **Done: the GitHub repository** is `RonaldoAPSD/Bristlebit`. `origin` has the new
+     address, and `claude` is the same there as here.
+  2. **Done: the project folder on the PC** is `bristlebit`. Claude Code keeps its memory per
+     folder, so the old folder's memory was copied across. The old copy is still there.
+- **Checked again from the new folder:** 973 tests passed and 1 ignored, and `check.ps1`. No
+  tracked file or file name has the old name. **Linux was not tested.**
+- **Also done:** the old permissions list in `.claude/settings.json` is cleared, with
+  Pichu's yes. It was the last tracked file with the old name.
+- **Next chat should know:** compare the roadmap with Phase 9.6 before starting 1-1. No
+  `cargo fmt` was run; 1-1 does that.
+
+### Planning docs merged with Phase 9.6, 2026-12-23
+
+- **Changed:** docs only. The planning docs were written from `842701f` and did not know
+  about Phase 9.6 (the Ember Front tactics demo, 13 commits not yet on GitHub). Put back
+  its checklist section, its rows in `CLAUDE.md`, the function count (268) and the full
+  archived plan.
+- **Decided:** the review's R121 and R122 are now R164 and R165, because code and tests
+  already use the old numbers for two fixed Phase 9.6 defects.
+- **Not done:** the roadmap has not been compared with Phase 9.6. Phase 4 (Tactics) lists
+  terrain costs, enemy decisions and a tactics sample as not started, and 9.6 built at
+  least some of each.
+- **Next chat should know:** make that comparison with Pichu before starting step 1-1.
+  Confirm each defect against today's code before fixing it.
+
+### Planning, 2026-12-22
+
+- **Changed:** new roadmap, design notes, defect list and screens. No engine code.
+- **Decided:** seven phases replace the old plan. Look and layout follow the 31
+  screens in `docs/ui`. Each game's developer picks how players connect online: a
+  player hosts, the developer's own server (invite codes, a game list or both), or
+  both.
+- **Checked:** `scripts/check.sh` passes. `scripts/check.ps1` passes under PowerShell on
+  Linux once its folder paths are read the Windows way; it has not been run on Windows.
+  Tests: 694 passed, 1 failed (R150, Linux only), 1 ignored.
+- **Also decided:** the Decisions table in the roadmap, 15 rows. The engine's new name is
+  Bristlebit, because other 2D engines already use the old one. Do not ask again.
+- **Not done:** nothing. Step 1-0, the rename, is next.
+- **Next chat should know:** `branding/` holds the finished logo, and its README says
+  which file is for what. Putting it on the program is part of 1-1. Today an exported
+  game is a copy of the running program, so a Windows icon built into it shows on games
+  too, until 1-12 splits them. Until 1-2 lands, New Project can overwrite an existing
+  project of the same name (R152).

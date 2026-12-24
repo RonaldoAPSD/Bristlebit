@@ -57,9 +57,7 @@ impl WgpuBackend {
     /// `px`/`py` are `f32` (7D-3, docs/bristlebit-master-plan.md §5.4, was
     /// `i32`) — `Renderer::draw_char_scaled_pixels` (its one pre-7D-3
     /// caller, always a whole logical pixel already) casts when calling
-    /// this; the new `Renderer::draw_char_px` (`UiPainter::tile_glyph`'s
-    /// own backing method) needs the real fractional position a UI-points
-    /// preview glyph can land at.
+    /// this.
     pub fn draw_char_scaled_pixels(
         &mut self,
         px: f32,

@@ -9,7 +9,7 @@ use bristlebit::input::Key;
 use bristlebit::kit::style::ROW;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::panel::PanelId;
-use bristlebit_editor::editor::ui::{Page, WidgetId};
+use bristlebit_editor::editor::ui::Page;
 use bristlebit_editor::editor::EditorMode;
 use common::{click_page, select_dock_tab, EditorHarness};
 

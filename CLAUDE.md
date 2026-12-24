@@ -95,7 +95,7 @@ cargo test --workspace
 | Tilemap (static tiles, Step 8-1) | bristlebit-sim/src/components/tilemap.rs, bristlebit-sim/src/level/bake.rs |
 | The page of the scripts: tabs and search (`script_page.rs`), what a word is (`script_code.rs`), the help beside it (`script_help.rs`, until 3-1) | bristlebit-editor/src/editor/, drawn by impl_render/script_page.rs and script_lists.rs, where each letter is: ui/script_layout.rs; keys: input/script_editor.rs; tests: bristlebit-editor/tests/editor_script_page.rs, editor_script.rs |
 | Animation clips | bristlebit-sim/src/clip_asset.rs, bristlebit-sim/src/simulation/tilesets.rs; the editor's: bristlebit-editor/src/editor/clip_editor.rs, impl_state/clip_edit.rs, impl_render/clip_page.rs, clip_inspector.rs; tests: bristlebit-editor/tests/editor_clips.rs, editor_clip_names.rs |
-| Asset browser + drag-and-drop | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs, ui/panels/file_browser.rs |
+| Asset browser + drag-and-drop | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs; the list: impl_render/bottom.rs; what follows the mouse: impl_render/overlays.rs |
 | Tile and colour editor | bristlebit-editor/src/editor/impl_render/tile_page.rs, tile_inspector.rs; tests: bristlebit-editor/tests/editor_tiles.rs |
 | Tilesets | bristlebit-sim/src/tileset.rs, bristlebit-sim/src/simulation/tilesets.rs (load-time resolution); the editor's: bristlebit-editor/src/editor/{sprites,tileset_doc}.rs, impl_state/tileset_edit.rs, impl_render/tileset_page.rs, tileset_inspector.rs; tests: bristlebit-editor/tests/editor_tilesets.rs |
 | Where a picture is used (`uses_of_picture`), for the question before it is renamed or deleted | bristlebit-editor/src/editor/uses.rs |

@@ -178,28 +178,9 @@ fn ron_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// The largest rect of aspect `src_w`:`src_h` that fits inside `slot`,
-/// centered — so a thumbnail never stretches a sprite out of shape.
-pub fn fit_inside(slot: Rect, src_w: f32, src_h: f32) -> Rect {
-    if src_w <= 0.0 || src_h <= 0.0 {
-        return slot;
-    }
-    let scale = (slot.w / src_w).min(slot.h / src_h);
-    let (w, h) = (src_w * scale, src_h * scale);
-    Rect::new(slot.x + (slot.w - w) * 0.5, slot.y + (slot.h - h) * 0.5, w, h)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fit_inside_keeps_aspect_and_centers() {
-        let r = fit_inside(Rect::new(0.0, 0.0, 30.0, 20.0), 16.0, 16.0);
-        assert_eq!(r, Rect::new(5.0, 0.0, 20.0, 20.0));
-        let r = fit_inside(Rect::new(10.0, 10.0, 20.0, 40.0), 32.0, 16.0);
-        assert_eq!(r, Rect::new(10.0, 25.0, 20.0, 10.0));
-    }
 
     #[test]
     fn reload_without_a_project_or_a_tileset_dir_is_silent() {

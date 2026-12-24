@@ -148,9 +148,9 @@ editor's is checked in §8.)*
       speed, physics, tints, stats add/edit/remove); the player's fg/bg
       and collider size — all from the Inspector, scrolled with the wheel
       (9-6, 2026-10-01; automated in `tests/editor_inspector.rs`)
-- [✓] Step 9-6: File > Project Settings — every row cycles or prompts, and
-      Ctrl+S saves it (since 1-15); the world cell changes the canvas at once and play at the
-      next F5 (9-6, 2026-10-01)
+- [ ] Step 1-17: File > Project Settings: type in every field, pick from both lists. Ctrl+Z takes each back,
+      Ctrl+S saves. **tile** changes the map at once, and play at the next F5. The rows about turns are grey
+      in real time. A name typed without Enter is saved by Ctrl+S, F5 and another page too
 - [ ] Step 1-11: press Q and click a tile. Change every field of the Inspector once with
       the mouse; Ctrl+Z takes each change back in one step
 - [ ] Step 1-11: the same without a mouse: F2, then Tab, arrows, Space, Enter and Escape.
@@ -161,8 +161,8 @@ editor's is checked in §8.)*
 - [ ] Step 1-11: leave the editor alone: Task Manager shows no graphics use for it
 - [ ] Step 1-11: `cargo run --example ui_kit`: F1 beside docs/ui/04-ui-kit.png, then F2, F3.
       Also with a gamepad: cross and shoulder buttons move, South presses, East leaves
-- [ ] Step 1-8: Project Settings > View size takes `640,360`, refuses `5,5` with
-      a reason in the Console, and shows at the next F5
+- [ ] Step 1-17: Project Settings, **view**: 5 x 5 becomes the smallest there is, and a size that does not
+      fill every screen says "black edges on some screens". It shows at the next F5
 - [✓] Step 9-6: File > New Scene writes `scenes/<name>.rhai` and opens it;
       New Script `scripts/x` creates the folder (9-6, 2026-10-01)
 - [✓] Step 9-6: a copy of a demo, run from another working directory,
@@ -176,21 +176,24 @@ editor's is checked in §8.)*
 - [ ] Step 1-16: the Palette scrolls, Find follows each letter, groups fold, and Pictures shows only pictures
 - [ ] Step 1-16: type a Group in the tile editor. The tile moves there, and so does what was painted with
       it in the Hierarchy, if it is an object. An old palette without groups is one plain list
-- [✓] Palette editor opens; name/tag/glyph fields editable (8 gate, 2026-10-01)
-- [✓] HSV colour picker sets fg and bg; custom colour entry works (8 gate, 2026-10-01)
-- [✓] Palette saves to `project.palette.ron` and reloads (8 gate, 2026-10-01)
+- [ ] Step 1-17: [ Edit ] opens the page of the tile. Type a character, click one, pick a colour in front and
+      behind, mix one, and type a code and numbers. The two pictures at the right follow
+- [ ] Step 1-17: pick a sprite and a clip there, tick Solid and Trigger, type a tag. [Copy], [Delete], Ctrl+Z.
+      [ + Group ] makes a group. Escape goes back and saves nothing; Ctrl+S saves (`project.palette.ron`)
 
 ## 8. Editor — script editor
 
-- [✓] Open a `.rhai` file in the built-in editor (8 gate, 2026-10-01)
-- [ ] Type, navigate with cursor keys, scroll
-- [✓] Save; unsaved indicator clears (8 gate, 2026-10-01)
-- [✓] Create a new script from the file browser (8 gate, 2026-10-01)
+- [ ] Step 1-17: open a script from the map's Files, from the list at the left, and with the Script tab. Make one
+      with + and with [ + New script ]
+- [ ] Step 1-17: three scripts open: go from tab to tab. Each keeps its cursor, its place and its undo. Close one
+      with changes by the right and by the middle button: it asks. Close the last: the page stays
+- [ ] Step 1-17: the functions at the left with their lines, also while a line is wrong. A click goes there
+- [ ] Step 1-17: put the cursor on `get_path`, on a function of the script, and on a word in a comment. The
+      Inspector shows the reference, only the name, and nothing. [ More ] opens the reference
+- [ ] Type, navigate with cursor keys, scroll. Save; the `*` goes on the tab and in the list
 - [ ] Edited script takes effect on next play
-- [✓] Saving a script with a syntax error highlights the erroring line and
-      shows the message; fixing it and saving again clears both (7C-7)
-- [ ] Leaving the script unsaved and idle for ~1s also triggers the same
-      check, with no explicit save (7C-7)
+- [ ] Type a mistake and wait a moment: the line is red, the reason stands under it and in the Console with
+      its line. Put it right: both go, without saving (7C-7, 1-17)
 - [ ] A runtime script error during F5 preview appears in the editor
       console after returning (7C-7, R18)
 - [ ] Shift+arrows and Shift+click select text; Ctrl+A selects all; a
@@ -201,9 +204,8 @@ editor's is checked in §8.)*
 - [ ] Typing while a selection is active replaces it
 - [ ] Ctrl+Z/Ctrl+Y undo/redo script edits; a burst of typing (or of
       Backspace) undoes as one step, not one per character (7C-8)
-- [ ] Ctrl+F opens a find bar; typing searches live and jumps to the
-      first match; Enter advances to the next (wrapping); Escape closes it
-      (7C-8)
+- [ ] Ctrl+F goes to the search; typing searches live and counts (`2 of 5`); Enter goes to the next (wrapping);
+      Escape goes back to the text. The place found is always on the screen (R77)
 - [ ] A line longer than the panel width scrolls horizontally as the
       cursor moves past the edge, with a `…` marker where it's clipped
       (7C-8)
@@ -253,8 +255,13 @@ editor's is checked in §8.)*
       Files. Nothing asks, each keeps its changes and its undo, and each has a `*`
 - [ ] Step 1-15: File > Save All saves them, and the stars go
 - [ ] Step 1-15: change a clip, press Escape, open Animation Clips again: the
-      change is still there. Naming pictures in Import Tileset and pressing
-      Escape asks
+      change is still there. So are the names of a tileset after Escape
+- [ ] Step 1-17: import a picture as a tileset: type the size of a cell, margin and spacing, name cells by a
+      click and by a drag, [ Save ], [ Add to palette ] and [ Add all to palette ]. Open it again with Edit >
+      Tilesets and by a double click in Files. Close its tab with changes: it asks
+- [ ] Step 1-17: rename a picture that is used, and take a name away: both ask first, and list where it is used
+- [ ] Step 1-17: a clip: [ + New clip ], frames by clicking the sheet and with [ + ], < > Copy Delete, Space, comma and
+      full stop, speed and Loop. Duplicate by a right click. A long one scrolls. F5 plays it unsaved
 - [ ] Step 1-15: open a script here and change it. Change it in another program as
       well and save it there. Ctrl+S here asks: Cancel, Keep mine, Take theirs
 - [ ] Step 1-15: right-click a file > Delete asks, and says when it is open with
@@ -272,8 +279,19 @@ editor's is checked in §8.)*
 
 Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 
-- [✓] Graph editor opens for a tile; add/drag/connect/delete nodes (8 gate, 2026-10-01)
-- [ ] Inline parameter editing; node copy/paste
+- [ ] Step 1-17: open the graph of a tile with the Graph tab. Add a node from the list, with a right click and with
+      Space. Drag it, connect by dragging and by two clicks, delete with Del
+- [ ] Step 1-17: a click only selects. Type its value in the Inspector; it starts with what the node has. Copy
+      and paste a node with Ctrl+C and Ctrl+V. T and [ Tidy ] put everything in columns
+- [ ] Step 1-17: a graph made before looks right, nothing lies on something else, and opening it leaves the level
+      without a `*`
+- [ ] Step 1-17: Ctrl+Z and Ctrl+Y there. Paint a tile, go back to the graph, Ctrl+Z: nothing changes, and it
+      says why (R177)
+- [ ] Step 1-17: drag a node, and with the button still down press Ctrl+S, F5 or Escape. The same while typing a
+      value. Nothing is lost
+- [ ] Step 1-17: with a graph open, take its tile out of the level in another program and press Ctrl+S here: the map,
+      and the reason
+- [ ] Step 1-17: the graph at 1x, 2x and 3x in Edit > Editor Settings (R79)
 - [ ] Graph saves into the `.level`; close the level, open it, and the graph is
       still there to edit (R174)
 - [ ] Generated Rhai runs in play mode
@@ -287,8 +305,8 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 - [ ] Two events wired to one action both run it (R145), and two wires from one
       output both run (R173)
 - [ ] Drawing the same wire again removes it. A wrong wire is refused, with the
-      reason in the grey bar
-- [ ] Click a Math or Compare node, type a sign and press Enter (R175)
+      reason at the top
+- [ ] Click a Math or Compare node and pick another sign in the Inspector (R175)
 - [ ] An object with a graph and a script file runs both (R176)
 
 ## 11. Play mode

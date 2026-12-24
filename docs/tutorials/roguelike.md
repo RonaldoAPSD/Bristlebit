@@ -54,17 +54,18 @@ code and point to the finished scripts, which are commented throughout:
 In a turn-based project, the world only moves when the player acts. Each
 script can have an `on_turn` that runs when its turn comes round.
 
-**File > Project Settings...** shows two settings that matter here:
+**File > Project Settings...** has two settings that matter here, in the box
+**Turns**:
 
-- **AI turns/step** is 256 for a new turn-based project. It lets every
+- **enemies** is 256 for a new turn-based project. It lets every
   monster answer your move in the same frame. With 1, forty monsters would
   take forty frames, about two-thirds of a second, after every step.
-- **Turn order:** pick **Energy**, so fast monsters (speed 150) act more
+- **order:** pick **Energy**, so fast monsters (speed 150) act more
   often than slow ones (speed 80).
 
 Press **Ctrl+S** to save the settings.
 
-Leave **View size** at `640 x 360`. That is how much of the dungeon a player
+Leave **view** at `640` x `360`. That is how much of the dungeon a player
 sees, in any window: a bigger one shows it bigger. In play, **F11** fills the
 screen.
 

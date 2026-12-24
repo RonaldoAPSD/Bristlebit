@@ -1,36 +1,11 @@
-// editor/ui/widgets.rs — small parts of the screens that still have the old look,
-// until steps 1-17 and 1-18: the node graph and the start screen.
-// Each draws one thing and registers where it can be clicked in the same call, so
-// the two cannot come apart (defect E5). New screens are made of the UI kit.
+// editor/ui/widgets.rs — a small part of the start screen, which has the old look
+// until step 1-18. It draws one thing and registers where it can be clicked in the
+// same call, so the two cannot come apart (defect E5). Everything else is made of
+// the UI kit.
 
 use super::frame::{UiFrame, WidgetId};
 use super::rect::UiRect;
 use bristlebit::renderer::{color::Color, DrawSurface, CELL_H, CELL_W};
-
-/// A row of the node graph's list of nodes, in cells.
-#[allow(clippy::too_many_arguments)]
-pub fn draw_row(
-    renderer: &mut dyn DrawSurface,
-    frame: &mut UiFrame,
-    id: WidgetId,
-    x: usize,
-    y: usize,
-    w: usize,
-    label: &str,
-    fg: Color,
-    bg: Color,
-) {
-    renderer.draw_str(x, y, label, fg, bg);
-    frame.push(
-        id,
-        UiRect::new(
-            x as f32 * CELL_W as f32,
-            y as f32 * CELL_H as f32,
-            w as f32 * CELL_W as f32,
-            CELL_H as f32,
-        ),
-    );
-}
 
 /// One entry of `StartScreen`'s main menu — a two-row item (a label row,
 /// then an indented description row) whose highlight state changes which

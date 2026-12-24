@@ -5,7 +5,7 @@
 // over the project's 750-line hard limit (CLAUDE.md) — these two are the
 // most cohesive unit to pull out together: `draw_str` is built entirely on
 // top of `draw_text_px`, and neither has much to do with the pixel-blit
-// primitives (`draw_texture_px`, `draw_nine_slice`, `fill_rect_px`) left
+// primitives (`draw_texture_px`, `fill_rect_px`) left
 // behind in `mod.rs`.
 
 use super::{

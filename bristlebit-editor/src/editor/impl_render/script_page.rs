@@ -15,7 +15,7 @@ use bristlebit_sim::math::{Rect, Vec2};
 
 use super::super::panel::PanelId;
 use super::super::script_code::{pieces, starts, Kind};
-use super::super::ui::{ToolbarAction, WidgetId, TOOL_STRIP};
+use super::super::ui::{ToolbarAction, WidgetId};
 use super::super::EditorState;
 use super::map_strips::tab_strip;
 
@@ -78,7 +78,6 @@ impl EditorState {
         let mut ui =
             Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "find", strips);
         let row = Rect::new(all.x + PAD, all.y + BAR + 3.0, (all.w - 2.0 * PAD).max(0.0), ROW);
-        debug_assert!(TOOL_STRIP >= ROW);
         let id = ui.id("Find");
         if std::mem::take(&mut page.find_wanted) {
             ui.give_keyboard(id);

@@ -227,10 +227,6 @@ impl EditorState {
         self.script_tabs()
     }
 
-    pub fn script_find_query(&self) -> &str {
-        &self.script_page.find
-    }
-
     /// The project's settings as they are here, saved or not, once looked at.
     pub fn settings(&self) -> Option<&bristlebit::project::ProjectData> {
         self.settings.as_ref().map(|s| &s.data)

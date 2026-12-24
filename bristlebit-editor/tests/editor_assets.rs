@@ -339,11 +339,12 @@ fn a_drag_shows_a_ghost_and_outlines_the_palette_it_would_drop_on() {
     h.move_held(over.0 + 2.0, over.1);
     let drag = h.state.asset_drag().expect("dragging");
     assert_eq!(drag.asset, AssetRef::Clip("pulse".into()));
-    // The ghost: the clip's current frame drawn just below-right of the
-    // mouse (it's offset so it never hides the drop point).
+    // The ghost: the clip's current frame beside the mouse, so that it never hides
+    // the place to drop it on. The button is at the bottom, so it stands above that.
     let ghost = h.draw_ops().iter().any(|op| match op {
         DrawOp::Texture { dest, .. } => {
-            dest.x > over.0 && dest.y > over.1 && dest.x < over.0 + 60.0
+            let is_beside = dest.x > over.0 && dest.x < over.0 + 60.0;
+            is_beside && dest.y + dest.h < over.1 && dest.y > over.1 - 60.0
         }
         _ => false,
     });
@@ -374,4 +375,25 @@ fn r101_painting_a_sprite_over_another_with_the_same_glyph_replaces_it() {
     h.frame();
     let region = h.state.grid().get(1, 1, 1).and_then(|t| t.sprite.clone()).map(|s| s.region);
     assert_eq!(region.as_deref(), Some("barrel"), "the paint replaced brick with barrel");
+}
+
+/// What is dragged follows the mouse, in the letters of the rest of the editor, and is
+/// never cut off at the edge of the window.
+#[test]
+fn the_dragged_file_is_shown_beside_the_mouse() {
+    let mut h = harness_in(&project("ghost"));
+    open_folder(&mut h, &["assets", "clips"]);
+    let n = row_index(&h, "pulse.ron");
+    let (x, y) = row_center(&mut h, n);
+    h.press_left_at(x, y);
+    h.move_held(common::PIXEL_W as f32 - 3.0, common::PIXEL_H as f32 - 3.0);
+    h.start_recording();
+    h.frame();
+    let shown = h.draw_ops().iter().find_map(|op| match op {
+        DrawOp::Text { text, origin, .. } if text.contains("drop on the palette") => Some(*origin),
+        _ => None,
+    });
+    let at = shown.expect("it says what letting go would do");
+    assert!(at.x < common::PIXEL_W as f32 - 100.0 && at.y < common::PIXEL_H as f32, "{at:?}");
+    h.release_left();
 }

@@ -54,33 +54,6 @@ impl<'a> UiPainter<'a> {
         self.surface.fill_rect_px(r, color);
     }
 
-    /// `border_texels` is the 9-slice's border in the ATLAS's own,
-    /// unscaled texels (`NineSlice::border` — never itself multiplied by
-    /// `ui_scale`); this method supplies `border_scale = S/R` to
-    /// `DrawSurface::draw_nine_slice_px` so each source texel occupies `S`
-    /// physical pixels on screen, the same "1 unscaled unit -> `ui_scale`
-    /// physical pixels" contract text and fills already follow (see
-    /// `geometry::nine_slice_quads`'s own doc comment for the full
-    /// dest/source split).
-    pub fn nine_slice(
-        &mut self,
-        r: Rect,
-        tex: &Texture,
-        src: Rect,
-        border_texels: (f32, f32, f32, f32),
-        tint: Color,
-    ) {
-        let r = self.space.rect_to_logical(self.space.snap_rect(r));
-        self.surface.draw_nine_slice_px(
-            r,
-            tex,
-            src,
-            border_texels,
-            self.space.pt_to_logical(),
-            tint,
-        );
-    }
-
     /// Draw `text` at `pt` points, baseline-left at `baseline_left`
     /// (points). Rasterizes at the real physical size (`UiSpace::raster_px`)
     /// and draws each glyph at `texel_scale = raster_to_logical()` (`1/R`)
@@ -115,28 +88,8 @@ impl<'a> UiPainter<'a> {
         advance_logical / self.space.pt_to_logical()
     }
 
-    /// `text` filled into `row` (a background fill the row's full width,
-    /// `bg`) with the glyphs baseline-positioned from the row's own top
-    /// edge plus `font`'s ascent at `pt` — the shape every panel-content
-    /// text row (console, inspector, hierarchy, file browser, ...) draws.
-    pub fn text_in_row(
-        &mut self,
-        font: &mut dyn Font,
-        text: &str,
-        row: Rect,
-        pt: f32,
-        fg: Color,
-        bg: Option<Color>,
-    ) -> f32 {
-        if let Some(bg) = bg {
-            self.fill(row, bg);
-        }
-        let ascent = self.space.ascent(font, pt);
-        self.text(font, text, Vec2::new(row.x, row.y + ascent), pt, fg)
-    }
-
-    /// A monospace text run at a fixed per-character advance (`pitch_pt`,
-    /// from `UiSpace::mono_pitch`) rather than the font's own (possibly
+    /// A monospace text run at a fixed per-character advance (`pitch_pt`)
+    /// rather than the font's own (possibly
     /// fractional, possibly non-uniform for a proportional face) glyph
     /// advance — the script editor's own draw path (`impl_render/script_page.rs`), so a
     /// character's drawn position always matches the same column math its
@@ -169,25 +122,11 @@ impl<'a> UiPainter<'a> {
     /// Step 8-2 (docs/bristlebit-master-plan.md §5.7): `tex` (or its `src`
     /// texel sub-rect) stretched over `r`, points — a palette row's sprite
     /// thumbnail, the importer's sheet preview. Snapped and converted to
-    /// logical pixels exactly the way `fill`/`nine_slice` convert theirs,
+    /// logical pixels exactly the way `fill` converts its own,
     /// so an image lines up with the chrome around it at every UI scale.
     pub fn image(&mut self, r: Rect, tex: &Texture, src: Option<Rect>, tint: Color) {
         let r = self.space.rect_to_logical(self.space.snap_rect(r));
         self.surface.draw_texture_px(r, tex, src, tint);
-    }
-
-    /// A literal, unthemed font8x8 glyph preview (a tile/color swatch's own
-    /// glyph, e.g. the palette panel row or the palette editor's preview) —
-    /// deliberately NOT drawn through `text`/`Font`: this previews an
-    /// actual GAME tile glyph on the engine's dedicated bitmap pipeline, the
-    /// same pixels the canvas itself would draw, which must never change
-    /// meaning just because the surrounding chrome scaled (7D-2's own
-    /// "never themed" precedent for this exact preview, master plan §5.4).
-    /// `height_pt` is the drawn size, points; `top_left` likewise.
-    pub fn tile_glyph(&mut self, top_left: Vec2, height_pt: f32, ch: char, fg: Color, bg: Color) {
-        let (lx, ly) = self.space.to_logical(top_left.x, top_left.y);
-        let scale = (height_pt * self.space.pt_to_logical()) / super::CELL_H as f32;
-        self.surface.draw_char_px(Vec2::new(lx, ly), ch, fg, bg, scale);
     }
 
     /// `fill`, see-through: `alpha` 0 is nothing and 1 is solid.
@@ -325,27 +264,6 @@ mod tests {
     }
 
     #[test]
-    fn painter_nine_slice_border_scale_is_s_over_r() {
-        let (mut surface, space) = painter_at(3, 2);
-        let tex = Texture::solid(0xFFFFFFFF);
-        {
-            let mut p = UiPainter::new(&mut surface, space);
-            p.nine_slice(
-                Rect::new(0.0, 0.0, 20.0, 20.0),
-                &tex,
-                Rect::new(0.0, 0.0, 8.0, 8.0),
-                (2.0, 2.0, 2.0, 2.0),
-                Color::White,
-            );
-        }
-        let ops = surface.ops();
-        let DrawOp::NineSlice { border_scale, .. } = &ops[0] else {
-            panic!("expected a NineSlice op")
-        };
-        assert_eq!(*border_scale, 1.5);
-    }
-
-    #[test]
     fn painter_clip_converts_points_to_logical() {
         let (mut surface, space) = painter_at(2, 2);
         {
@@ -356,18 +274,5 @@ mod tests {
         let DrawOp::Scissor(Some(r)) = ops[0] else { panic!("expected a Scissor op") };
         // S=R=2 -> pt_to_logical = 1.0, so points == logical here.
         assert_eq!((r.x, r.y, r.w, r.h), (10.0, 10.0, 5.0, 5.0));
-    }
-
-    #[test]
-    fn painter_tile_glyph_scale_is_s_over_r() {
-        let (mut surface, space) = painter_at(2, 1);
-        {
-            let mut p = UiPainter::new(&mut surface, space);
-            // height_pt = CELL_H points -> scale should be exactly ui_scale/render_scale.
-            p.tile_glyph(Vec2::ZERO, super::super::CELL_H as f32, 'A', Color::White, Color::Black);
-        }
-        let ops = surface.ops();
-        let DrawOp::Char { scale, .. } = ops[0] else { panic!("expected a Char op") };
-        assert_eq!(scale, 2.0);
     }
 }

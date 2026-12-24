@@ -8,16 +8,16 @@ pub mod font;
 pub mod texture;
 
 // geometry.rs (7D-3, docs/bristlebit-master-plan.md §5.4): the coordinate-space
-// free functions (`ScreenMapping`, `compute_layout`, `nine_slice_quads`,
-// etc.) that used to live at the bottom of this file — see that file's own
+// free functions (`ScreenMapping`, `compute_layout`, etc.)
+// that used to live at the bottom of this file — see that file's own
 // header comment for why they moved. `ScreenMapping` is re-exported below
 // (`mouse.rs` and the editor's test harness construct one directly); the
 // rest stay crate-internal, reached through the plain `use` just below.
 mod geometry;
 pub use geometry::ScreenMapping;
 use geometry::{
-    compute_layout, compute_view_layout, nine_slice_quads, pixel_size_to_cells,
-    screen_cell_to_pixel, snap_rect_to_scale, uv_rect_for,
+    compute_layout, compute_view_layout, pixel_size_to_cells, screen_cell_to_pixel,
+    snap_rect_to_scale, uv_rect_for,
 };
 
 // ui_space.rs/ui_painter.rs (7D-3, docs/bristlebit-master-plan.md §5.4): the
@@ -370,25 +370,6 @@ impl Renderer {
         self.backend.draw_char_sized_pixels(px as f32, py as f32, ch, fg, bg, size);
     }
 
-    /// The `f32`-position twin of `draw_char_scaled_pixels` (7D-3,
-    /// docs/bristlebit-master-plan.md §5.4) — `draw_char_scaled_pixels` keeps
-    /// its `i32` signature for its one existing caller (`draw_char_world`,
-    /// which already rounds to a whole logical pixel via
-    /// `screen_cell_to_pixel`), but the UI-points painter's tile-glyph
-    /// preview (`ui_painter::UiPainter::tile_glyph`) needs a real, possibly
-    /// fractional position — a chrome glyph preview drawn at a
-    /// physical-pixel-snapped points position, not a cell-quantized one.
-    pub fn draw_char_px(
-        &mut self,
-        pos: bristlebit_sim::math::Vec2,
-        ch: char,
-        fg: Color,
-        bg: Color,
-        scale: f32,
-    ) {
-        self.backend.draw_char_scaled_pixels(pos.x, pos.y, ch, fg, bg, scale);
-    }
-
     pub fn upload_texture(&mut self, texture: &Texture) {
         self.backend.upload_texture(&self.device, &self.queue, texture);
     }
@@ -491,8 +472,7 @@ impl Renderer {
         self.draw_texture_px(rect, &white, None, color);
     }
 
-    /// Texture sub-rect blit in pixels (Phase 7 Part 1a) — the primitive
-    /// `draw_nine_slice` is built from. `dest` and `src` are both in
+    /// Texture sub-rect blit in pixels (Phase 7 Part 1a). `dest` and `src` are both in
     /// pixels; `src` is an optional pixel-space sub-rect of `texture`
     /// (`None` samples the whole thing, matching `draw_texture_world`'s own
     /// `src` convention).
@@ -500,14 +480,14 @@ impl Renderer {
     /// `dest` is snapped to the PHYSICAL pixel grid (7D-3,
     /// docs/bristlebit-master-plan.md §5.4), not just rounded to a whole
     /// logical pixel the way this used to (`dest.x.round()`) — a UI-points
-    /// chrome fill or 9-slice piece can land at a fractional logical
+    /// chrome fill can land at a fractional logical
     /// position whenever `ui_scale`/`render_scale` aren't in a whole-number
     /// ratio (e.g. 3 points per unscaled pixel on a 2x-DPI display is 1.5
     /// logical pixels), and rounding to the nearest LOGICAL pixel there
     /// would still leave the actual drawn quad off the real, physical pixel
     /// grid the GPU rasterizes to. Snapping both edges independently
     /// (`snap_rect_to_scale`) rather than origin-then-size is what keeps
-    /// two quads sharing a logical edge (e.g. adjacent 9-slice pieces)
+    /// two quads sharing a logical edge
     /// landing on the same physical pixel instead of drifting apart by a
     /// pixel of rounding error and leaving a seam.
     pub fn draw_texture_px(
@@ -522,41 +502,6 @@ impl Renderer {
         let size = pixel_size_to_cells(dest.w, dest.h);
         let uv_rect = src.map(|r| uv_rect_for(texture.width, texture.height, r));
         self.backend.draw_texture(dest.x, dest.y, texture, size, 0.0, tint, uv_rect);
-    }
-
-    /// Nine-slice: corners drawn 1:1, edges stretched along one axis,
-    /// center stretched both ways (Phase 7 Part 1a). `border` is `(left,
-    /// top, right, bottom)` — the inset in SOURCE pixels defining each
-    /// corner's size; the same four values double as each corner's
-    /// DESTINATION size too, which is what keeps a corner crisp (1:1)
-    /// rather than stretched, as long as `dest` is at least as big as the
-    /// combined borders. See `nine_slice_quads` for the actual per-quad
-    /// math, pulled out as a free function so it's testable without a live
-    /// GPU-backed `Renderer` — same reasoning as `screen_cell_to_pixel`.
-    /// `src` is the 9-slice's own region within `texture`'s pixels — NOT
-    /// necessarily the whole texture (7D-2, master plan §5.4: a theme's
-    /// chrome atlas packs many named `SliceRole`s into one shared
-    /// texture, each a `NineSlice { src, border }` sub-rect of it, the
-    /// same way a sprite atlas already works via `draw_texture_px`'s own
-    /// `src: Option<Rect>`). Pass `Rect::new(0.0, 0.0, texture.width as
-    /// f32, texture.height as f32)` for a texture that's dedicated to
-    /// exactly one 9-slice (this call's only shape before 7D-2).
-    ///
-    /// `border_scale` (7D-3, docs/bristlebit-master-plan.md §5.4) — see
-    /// `nine_slice_quads`'s own doc comment for the full contract. `1.0`
-    /// reproduces every pre-7D-3 caller's behavior exactly.
-    pub fn draw_nine_slice(
-        &mut self,
-        dest: bristlebit_sim::math::Rect,
-        texture: &Texture,
-        src: bristlebit_sim::math::Rect,
-        border: (f32, f32, f32, f32),
-        border_scale: f32,
-        tint: Color,
-    ) {
-        for (d, s) in nine_slice_quads(dest, src, border, border_scale) {
-            self.draw_texture_px(d, texture, Some(s), tint);
-        }
     }
 
     pub fn draw_rect_outline(
@@ -717,8 +662,7 @@ impl assets::TextureEvictor for Renderer {
 // that file's own header comment — once this file crossed the project's
 // 750-line hard limit (CLAUDE.md). The pure coordinate-space free functions
 // this file used to define below this point (`compute_layout`,
-// `screen_cell_to_pixel`, `pixel_size_to_cells`, `uv_rect_for`,
-// `nine_slice_quads`) moved to `geometry.rs` at 7D-3
+// `screen_cell_to_pixel`, `pixel_size_to_cells`, `uv_rect_for`) moved to `geometry.rs` at 7D-3
 // (docs/bristlebit-master-plan.md §5.4), along with their own tests — this
 // module still reaches them via the plain `use geometry::{...}` near the
 // top of this file, and `tests` below (a child module of this one) sees

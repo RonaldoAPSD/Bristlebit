@@ -1,5 +1,5 @@
-// renderer/geometry.rs — pure coordinate-space math: screen<->cell mapping,
-// pixel/UV conversions, and nine-slice quad layout. Extracted from
+// renderer/geometry.rs — pure coordinate-space math: screen<->cell mapping and
+// pixel/UV conversions. Extracted from
 // renderer/mod.rs (7D-3, docs/bristlebit-master-plan.md §5.4) once that file
 // needed room for the new UI-points machinery (`ui_space.rs`/`ui_painter.rs`)
 // — this is the same kind of "no live GPU device needed" free-function group
@@ -137,55 +137,6 @@ pub(super) fn uv_rect_for(texture_w: u32, texture_h: u32, src: Rect) -> [f32; 4]
     ]
 }
 
-/// The nine (dest, src) rect pairs `draw_nine_slice` draws, in row-major
-/// order — index 4 is always the stretched center. `src` is the 9-slice's
-/// own region of the texture (7D-2, master plan §5.4 — an atlas sub-rect,
-/// not necessarily the whole texture); `border` is `(left, top, right,
-/// bottom)` in SOURCE pixels, relative to `src`'s own origin, not the
-/// texture's — always in the atlas's own, unscaled texel units, regardless
-/// of `border_scale`. `border_scale` (7D-3, docs/bristlebit-master-plan.md
-/// §5.4) is the DESTINATION-side border multiplier: `1.0` reproduces every
-/// caller's behavior before this parameter existed (a source texel drawn
-/// 1:1); the UI-points painter passes `ui_scale / render_scale` so each
-/// corner's SOURCE texel occupies `ui_scale` physical pixels on screen —
-/// the same "1 unscaled pixel -> N physical pixels" contract chrome text
-/// and fills already follow, just applied to a 9-slice corner instead of a
-/// glyph. Corners keep their (possibly rescaled) size on the dest side
-/// while staying 1:1 on the source side, which is what makes them crisp
-/// rather than stretched, as long as `dest` is at least as large as the
-/// combined left+right / top+bottom DESTINATION borders — a smaller `dest`
-/// clamps the middle column/row to zero width/height rather than going
-/// negative.
-pub(super) fn nine_slice_quads(
-    dest: Rect,
-    src: Rect,
-    border: (f32, f32, f32, f32),
-    border_scale: f32,
-) -> Vec<(Rect, Rect)> {
-    let (bl, bt, br, bb) = border;
-    let src_x = [src.x, src.x + bl, src.x + src.w - br];
-    let src_w = [bl, (src.w - bl - br).max(0.0), br];
-    let src_y = [src.y, src.y + bt, src.y + src.h - bb];
-    let src_h = [bt, (src.h - bt - bb).max(0.0), bb];
-
-    let (dbl, dbt, dbr, dbb) =
-        (bl * border_scale, bt * border_scale, br * border_scale, bb * border_scale);
-    let dst_x = [dest.x, dest.x + dbl, dest.x + dest.w - dbr];
-    let dst_w = [dbl, (dest.w - dbl - dbr).max(0.0), dbr];
-    let dst_y = [dest.y, dest.y + dbt, dest.y + dest.h - dbb];
-    let dst_h = [dbt, (dest.h - dbt - dbb).max(0.0), dbb];
-
-    let mut quads = Vec::with_capacity(9);
-    for row in 0..3 {
-        for col in 0..3 {
-            let d = Rect::new(dst_x[col], dst_y[row], dst_w[col], dst_h[row]);
-            let s = Rect::new(src_x[col], src_y[row], src_w[col], src_h[row]);
-            quads.push((d, s));
-        }
-    }
-    quads
-}
-
 /// Snap both edges of `rect` (in some source unit) to the nearest whole
 /// multiple of `1.0 / scale` — i.e. to the grid `scale` units-per-target-unit
 /// produces (7D-3, docs/bristlebit-master-plan.md §5.4). Used for two distinct
@@ -274,124 +225,6 @@ mod tests {
         assert_eq!(uv_rect_for(64, 64, Rect::new(0.0, 0.0, 64.0, 64.0)), [0.0, 0.0, 1.0, 1.0]);
         assert_eq!(uv_rect_for(64, 64, Rect::new(0.0, 0.0, 32.0, 32.0)), [0.0, 0.0, 0.5, 0.5]);
         assert_eq!(uv_rect_for(100, 50, Rect::new(50.0, 25.0, 50.0, 25.0)), [0.5, 0.5, 0.5, 0.5]);
-    }
-
-    #[test]
-    fn nine_slice_quads_produces_nine_quads_with_the_center_at_index_4() {
-        let dest = Rect::new(10.0, 20.0, 100.0, 60.0);
-        let quads =
-            nine_slice_quads(dest, Rect::new(0.0, 0.0, 30.0, 30.0), (5.0, 5.0, 5.0, 5.0), 1.0);
-        assert_eq!(quads.len(), 9);
-
-        let (top_left_d, top_left_s) = quads[0];
-        assert_eq!(top_left_d, Rect::new(10.0, 20.0, 5.0, 5.0));
-        assert_eq!(top_left_s, Rect::new(0.0, 0.0, 5.0, 5.0));
-
-        let (bottom_right_d, bottom_right_s) = quads[8];
-        assert_eq!(bottom_right_d, Rect::new(105.0, 75.0, 5.0, 5.0));
-        assert_eq!(bottom_right_s, Rect::new(25.0, 25.0, 5.0, 5.0));
-
-        let (center_d, center_s) = quads[4];
-        assert_eq!(center_d, Rect::new(15.0, 25.0, 90.0, 50.0));
-        assert_eq!(center_s, Rect::new(5.0, 5.0, 20.0, 20.0));
-    }
-
-    #[test]
-    fn nine_slice_quads_with_zero_border_degenerates_to_one_stretched_center() {
-        let dest = Rect::new(0.0, 0.0, 40.0, 20.0);
-        let quads =
-            nine_slice_quads(dest, Rect::new(0.0, 0.0, 8.0, 8.0), (0.0, 0.0, 0.0, 0.0), 1.0);
-        assert_eq!(quads.len(), 9);
-        for &i in &[0, 2, 6, 8] {
-            let (d, s) = quads[i];
-            assert_eq!(
-                (d.w, d.h),
-                (0.0, 0.0),
-                "corner quad {i} should be degenerate in both axes with a zero border"
-            );
-            assert_eq!(
-                (s.w, s.h),
-                (0.0, 0.0),
-                "corner quad {i} should be degenerate in both axes with a zero border"
-            );
-        }
-        for &i in &[1, 7] {
-            let (d, _) = quads[i];
-            assert_eq!(d.h, 0.0, "edge quad {i} should be degenerate along its border axis");
-            assert_eq!(d.w, dest.w);
-        }
-        for &i in &[3, 5] {
-            let (d, _) = quads[i];
-            assert_eq!(d.w, 0.0, "edge quad {i} should be degenerate along its border axis");
-            assert_eq!(d.h, dest.h);
-        }
-        let (center_d, center_s) = quads[4];
-        assert_eq!(center_d, dest, "with a zero border the center dest must cover the whole rect");
-        assert_eq!(
-            center_s,
-            Rect::new(0.0, 0.0, 8.0, 8.0),
-            "with a zero border the center src must cover the whole texture"
-        );
-    }
-
-    #[test]
-    fn nine_slice_quads_clamps_a_dest_smaller_than_the_combined_borders() {
-        let dest = Rect::new(0.0, 0.0, 30.0, 30.0);
-        let quads = nine_slice_quads(
-            dest,
-            Rect::new(0.0, 0.0, 100.0, 100.0),
-            (20.0, 20.0, 20.0, 20.0),
-            1.0,
-        );
-        let (center_d, _) = quads[4];
-        assert_eq!(center_d.w, 0.0);
-        assert_eq!(center_d.h, 0.0);
-    }
-
-    /// Regression test (7D-2, master plan §5.4): found live running the
-    /// editor after wiring `SliceRole`'s own `NineSlice.src` through a shared
-    /// theme atlas — `draw_nine_slice`/`nine_slice_quads` originally hardcoded
-    /// `src_x`/`src_y` starting at `(0.0, 0.0)`, which silently sampled the
-    /// wrong region the instant `src` named a sub-rect anywhere but the
-    /// atlas's own origin.
-    #[test]
-    fn nine_slice_quads_offsets_every_src_rect_by_a_non_zero_atlas_origin() {
-        let dest = Rect::new(0.0, 0.0, 100.0, 100.0);
-        let src = Rect::new(64.0, 32.0, 30.0, 30.0);
-        let quads = nine_slice_quads(dest, src, (5.0, 5.0, 5.0, 5.0), 1.0);
-
-        let (_, top_left_s) = quads[0];
-        assert_eq!(top_left_s, Rect::new(64.0, 32.0, 5.0, 5.0), "the top-left corner's source rect must start at the atlas sub-rect's own origin, not (0,0)");
-
-        let (_, bottom_right_s) = quads[8];
-        assert_eq!(bottom_right_s, Rect::new(89.0, 57.0, 5.0, 5.0), "the bottom-right corner must stay within this slice's own 30x30 region, offset by src's origin");
-
-        let (_, center_s) = quads[4];
-        assert_eq!(
-            center_s,
-            Rect::new(69.0, 37.0, 20.0, 20.0),
-            "the stretched center must sample this slice's own middle, not the atlas's"
-        );
-    }
-
-    /// 7D-3 (docs/bristlebit-master-plan.md §5.4): `border_scale` multiplies
-    /// only the DESTINATION-side border, never the source region.
-    #[test]
-    fn nine_slice_quads_scales_dest_borders_by_the_border_scale() {
-        let dest = Rect::new(0.0, 0.0, 100.0, 100.0);
-        let src = Rect::new(0.0, 0.0, 30.0, 30.0);
-        let quads = nine_slice_quads(dest, src, (5.0, 5.0, 5.0, 5.0), 1.5);
-
-        let (top_left_d, top_left_s) = quads[0];
-        assert_eq!(top_left_d, Rect::new(0.0, 0.0, 7.5, 7.5), "dest border scales by border_scale");
-        assert_eq!(
-            top_left_s,
-            Rect::new(0.0, 0.0, 5.0, 5.0),
-            "source border is unaffected by border_scale"
-        );
-
-        let (center_d, _) = quads[4];
-        assert_eq!(center_d, Rect::new(7.5, 7.5, 85.0, 85.0));
     }
 
     #[test]

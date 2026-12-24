@@ -50,7 +50,7 @@ impl EditorState {
         // Only while it is on the graph, and not on something that lies over it.
         let (x, y) = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
         let is_here = self.is_on_work(mouse) && y >= area.y && !self.kit.is_covering(x, y);
-        let at = Some((x - area.x, y - area.y)).filter(|_| is_here);
+        let at = is_here.then_some((x - area.x, y - area.y));
         let page = &self.graph_page;
         let (view, selected, from) = (page.view, page.selected, page.connecting);
 

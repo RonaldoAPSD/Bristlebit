@@ -25,8 +25,7 @@ use super::Font;
 
 /// `S/R` and the two components it's built from — see this module's own
 /// header comment for what each space means. `screen_logical` is the whole
-/// screen's own size, in logical pixels, needed by `screen_pt`/`screen_cells`
-/// (a chrome caller that wants "how big is the window" in its own unit,
+/// screen's own size, in logical pixels, needed by `screen_pt` (a chrome caller that wants "how big is the window" in its own unit,
 /// without re-deriving it from a `DrawSurface` itself).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UiSpace {
@@ -114,10 +113,7 @@ impl UiSpace {
     /// size; drawing that bitmap at `S/R` logical pixels per texel (instead
     /// of `1/R`) scaled it up by `S` a SECOND time — chrome text rendered
     /// `S`× too large the instant anything actually consumed
-    /// `texel_scale` in a live draw (checkpoint 7, not before). A 9-slice's
-    /// `border_scale` has no equivalent bug — an atlas texel is never
-    /// pre-scaled by `S` the way a glyph's own raster is, so it genuinely
-    /// needs the full `S/R` to reach the same on-screen size.
+    /// `texel_scale` in a live draw (checkpoint 7, not before).
     pub fn raster_to_logical(self) -> f32 {
         1.0 / self.render_scale as f32
     }
@@ -152,26 +148,9 @@ impl UiSpace {
         (x / k, y / k)
     }
 
-    pub fn logical_rect_to_pt(self, r: bristlebit_sim::math::Rect) -> bristlebit_sim::math::Rect {
-        let k = self.pt_to_logical();
-        bristlebit_sim::math::Rect::new(r.x / k, r.y / k, r.w / k, r.h / k)
-    }
-
     /// The whole screen's size, in points.
     pub fn screen_pt(self) -> (f32, f32) {
         self.logical_to_pt(self.screen_logical.0, self.screen_logical.1)
-    }
-
-    /// The whole screen's size, in `CELL_W`/`CELL_H` cells — for graph mode
-    /// only (7D-3, master plan §5.4: graph mode stays a cell-grid surface,
-    /// out of this step's scope; `input/graph.rs`'s own palette-height
-    /// lookup uses this instead of the stale `PanelManager::screen_size_cells`
-    /// it used to read, R69).
-    pub fn screen_cells(self) -> (usize, usize) {
-        (
-            (self.screen_logical.0 / super::CELL_W as f32) as usize,
-            (self.screen_logical.1 / super::CELL_H as f32) as usize,
-        )
     }
 
     /// Round `v_pt` to the nearest whole POINT — a point is already
@@ -236,17 +215,6 @@ impl UiSpace {
         max_w_pt: f32,
     ) -> String {
         font.truncate_to_width(text, self.raster_px(pt), max_w_pt * self.ui_scale)
-    }
-
-    /// The whole-POINT advance a monospace font run should use per
-    /// character (`ui/script_layout.rs`'s `pitch`), derived from `'M'`'s
-    /// real advance at the physical raster size and rounded to a whole
-    /// point — a script editor's column math (click -> character, cursor ->
-    /// x position) only holds together if every character advances by
-    /// exactly the same, whole amount; a font's own possibly-fractional
-    /// per-glyph advance would drift the two apart over a long line.
-    pub fn mono_pitch(self, font: &mut dyn Font, pt: f32) -> f32 {
-        self.advance(font, 'M', pt).round().max(1.0)
     }
 }
 
@@ -323,14 +291,5 @@ mod tests {
     fn screen_pt_divides_the_logical_screen_by_pt_to_logical() {
         let ui = UiSpace::new(3.0, 2, (150.0, 60.0));
         assert_eq!(ui.screen_pt(), (100.0, 40.0));
-    }
-
-    #[test]
-    fn mono_pitch_is_a_whole_point() {
-        use super::super::BitmapFont;
-        let mut font = BitmapFont::new();
-        let ui = UiSpace::new(3.0, 2, (100.0, 100.0));
-        let pitch = ui.mono_pitch(&mut font, 8.0);
-        assert_eq!(pitch.fract(), 0.0, "pitch must be a whole point for stable column math");
     }
 }

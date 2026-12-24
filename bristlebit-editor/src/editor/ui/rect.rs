@@ -1,30 +1,11 @@
-// editor/ui/rect.rs — UiRect: a pixel-space rectangle for editor layout
-// (Phase 7 Part 1b, docs/bristlebit-phase7-plan.md).
-//
-// `UiRect` is the pixel-space type `Panel`/`PanelManager` (Part 1c) and
-// every themed `ui::draw_*` function (7D-2, docs/bristlebit-master-plan.md
-// §5.4) build their geometry from — plain `f32` pixels, no cell grid
-// baked into the type itself.
-//
-// `from_cells(cx, cy, cw, ch) -> Self` — a lossless `* CELL_W`/`* CELL_H`
-// multiply — used to live here as the one bridge every panel and every
-// `ui::draw_*` call built its geometry through while the whole editor was
-// still cell-quantized (Part 1's "appearance must not change" property).
-// Deleted once its last real caller (the color picker's hue bar/SV map,
-// `ui/panels/modals.rs` — cell-grid BY DESIGN, not unmigrated chrome; see
-// that file's own comment) converted to constructing the same pixel rect
-// directly instead of through a named helper. The cell-based coordinate
-// system itself didn't go away with it: `Panel::cell_x`/`content_x` (and
-// siblings, `panel/mod.rs`) are still very much alive for the genuinely
-// cell-grid subsystems that were never "chrome that hasn't migrated
-// yet" — the viewport, the script editor's per-character math, the node
-// graph's cell-addressed hit-testing — see that file's own header comment
-// for the full account.
+// editor/ui/rect.rs — UiRect: a rectangle in the editor's older points, for where
+// panels are and what can be clicked (`UiFrame`). The UI kit has units of its own,
+// and `kit_rect` goes from one to the other (impl_render/kit_host.rs).
 
 /// A pixel-space rectangle. `f32` for layout math; rounding to whole pixels
 /// happens at draw time, in the renderer primitives that consume one
-/// (`fill_rect_px`/`draw_texture_px`/`draw_nine_slice`, Part 1a) — not here,
-/// so intermediate layout math (insetting, splitting) never accumulates
+/// (`fill_rect_px`/`draw_texture_px`) — not here,
+/// so intermediate layout math never accumulates
 /// rounding error before the final draw call snaps it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct UiRect {
@@ -60,54 +41,11 @@ impl UiRect {
         let h = (self.h - by * 2.0).max(0.0);
         UiRect::new(self.x + by, self.y + by, w, h)
     }
-
-    /// Split off a `w`-pixel-wide strip from the left edge. Returns
-    /// `(strip, remainder)`. `w` is clamped to this rect's own width, so
-    /// the remainder never goes negative.
-    pub fn split_left(self, w: f32) -> (Self, Self) {
-        let w = w.clamp(0.0, self.w);
-        (
-            UiRect::new(self.x, self.y, w, self.h),
-            UiRect::new(self.x + w, self.y, self.w - w, self.h),
-        )
-    }
-
-    /// Split off a `w`-pixel-wide strip from the right edge. Returns
-    /// `(strip, remainder)` — the remainder is what's left on the LEFT
-    /// side, matching `split_left`'s "peeled piece first" convention.
-    pub fn split_right(self, w: f32) -> (Self, Self) {
-        let w = w.clamp(0.0, self.w);
-        (
-            UiRect::new(self.right() - w, self.y, w, self.h),
-            UiRect::new(self.x, self.y, self.w - w, self.h),
-        )
-    }
-
-    /// Split off an `h`-pixel-tall strip from the top edge. Returns
-    /// `(strip, remainder)`.
-    pub fn split_top(self, h: f32) -> (Self, Self) {
-        let h = h.clamp(0.0, self.h);
-        (
-            UiRect::new(self.x, self.y, self.w, h),
-            UiRect::new(self.x, self.y + h, self.w, self.h - h),
-        )
-    }
-
-    /// Split off an `h`-pixel-tall strip from the bottom edge. Returns
-    /// `(strip, remainder)` — the remainder is what's left on TOP, matching
-    /// `split_right`'s convention.
-    pub fn split_bottom(self, h: f32) -> (Self, Self) {
-        let h = h.clamp(0.0, self.h);
-        (
-            UiRect::new(self.x, self.bottom() - h, self.w, h),
-            UiRect::new(self.x, self.y, self.w, self.h - h),
-        )
-    }
 }
 
 /// `UiRect` is this crate's own pixel-rect type; `bristlebit_sim::math::Rect`
 /// is what `DrawSurface`'s pixel-native methods (`fill_rect_px`,
-/// `draw_nine_slice_px`) take, since they're defined at
+/// `draw_texture_px`) take, since they're defined at
 /// the `bristlebit`/`bristlebit_sim` level and know nothing about `ui::UiRect`.
 /// Identical `{x, y, w, h}` shape — this is the one place that fact is
 /// load-bearing, so a panel's own `content_rect()` (`UiRect`) can feed
@@ -144,44 +82,5 @@ mod tests {
             (0.0, 0.0),
             "an inset larger than the rect must clamp to zero, not go negative"
         );
-    }
-
-    #[test]
-    fn split_left_and_split_right_partition_the_rect_without_overlap() {
-        let r = UiRect::new(0.0, 0.0, 100.0, 50.0);
-
-        let (left, rest) = r.split_left(30.0);
-        assert_eq!(left, UiRect::new(0.0, 0.0, 30.0, 50.0));
-        assert_eq!(rest, UiRect::new(30.0, 0.0, 70.0, 50.0));
-
-        let (right, rest) = r.split_right(30.0);
-        assert_eq!(right, UiRect::new(70.0, 0.0, 30.0, 50.0));
-        assert_eq!(rest, UiRect::new(0.0, 0.0, 70.0, 50.0));
-    }
-
-    #[test]
-    fn split_top_and_split_bottom_partition_the_rect_without_overlap() {
-        let r = UiRect::new(0.0, 0.0, 100.0, 50.0);
-
-        let (top, rest) = r.split_top(10.0);
-        assert_eq!(top, UiRect::new(0.0, 0.0, 100.0, 10.0));
-        assert_eq!(rest, UiRect::new(0.0, 10.0, 100.0, 40.0));
-
-        let (bottom, rest) = r.split_bottom(10.0);
-        assert_eq!(bottom, UiRect::new(0.0, 40.0, 100.0, 10.0));
-        assert_eq!(rest, UiRect::new(0.0, 0.0, 100.0, 40.0));
-    }
-
-    #[test]
-    fn split_clamps_a_strip_wider_or_taller_than_the_rect_itself() {
-        let r = UiRect::new(0.0, 0.0, 10.0, 10.0);
-
-        let (strip, rest) = r.split_left(50.0);
-        assert_eq!(strip, UiRect::new(0.0, 0.0, 10.0, 10.0));
-        assert_eq!((rest.w, rest.h), (0.0, 10.0));
-
-        let (strip, rest) = r.split_top(50.0);
-        assert_eq!(strip, UiRect::new(0.0, 0.0, 10.0, 10.0));
-        assert_eq!((rest.w, rest.h), (10.0, 0.0));
     }
 }
