@@ -85,7 +85,7 @@ cargo test --workspace
 | UI kit: every part, its sizes and colours (`style.rs`), focus and popups (`state.rs`) | bristlebit/src/kit/; the page that shows them all: `cargo run --example ui_kit`, bristlebit/examples/ui_kit/page.rs; tests: bristlebit/src/kit/tests.rs, bristlebit/tests/ui_kit.rs |
 | Not drawing while nothing moves (`is_still`, `Rest`) | bristlebit/src/engine/rest.rs, bristlebit-editor/src/editor/accessors.rs (`is_moving`) |
 | The Inspector, made of the kit | bristlebit-editor/src/editor/ui/panels/inspector.rs (what it shows; its layers and "hits": inspector/layers.rs), impl_render/inspector.rs (the kit in the editor), input/kit_input.rs (which presses are the kit's), input/inspector_edit.rs (taking the answers) |
-| Project Settings, New Scene | bristlebit-editor/src/editor/project_settings.rs, ui/panels/project_settings_panel.rs |
+| Project Settings: what each is (`ProjectField`, `SettingsBox`), and its page; New Scene's template | bristlebit-editor/src/editor/project_settings.rs, impl_render/project_settings.rs; tests: bristlebit-editor/tests/editor_project.rs |
 | Sprite scripting | bristlebit-sim/src/scripting/sprite.rs, bristlebit-sim/src/simulation/sprites.rs, bristlebit/src/play/render.rs (`flipped_src`, y-sort) |
 | Script menus + dialogue | bristlebit-sim/src/ui.rs, bristlebit-sim/src/scripting/widgets.rs, bristlebit/src/play/ui_draw.rs |
 | Script camera | bristlebit-sim/src/scripting/camera.rs; the game's camera and the view: bristlebit-sim/src/simulation/camera.rs; the drawn one: bristlebit/src/play/camera_ctl.rs |

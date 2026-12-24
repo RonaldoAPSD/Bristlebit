@@ -17,7 +17,7 @@ use super::super::EditorState;
 const PICTURE_ROW_GAP: f32 = 4.0;
 
 /// How many letters fit in the search of a panel this wide.
-fn find_room(ui: &mut Ui, wide: f32) -> usize {
+pub(super) fn find_room(ui: &mut Ui, wide: f32) -> usize {
     let letter = ui.letters(1).max(1.0);
     // "Find: " and the brackets take eight.
     (((wide - 2.0 * PAD) / letter) as usize).saturating_sub(8).clamp(4, 14)

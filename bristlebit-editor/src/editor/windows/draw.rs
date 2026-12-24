@@ -70,9 +70,6 @@ fn words(p: &Prompt, folder: &str) -> Words {
         TextInputPurpose::SpawnNameAt { gx, gy } => {
             w("Add spawn", "Add", "name", 19, &format!("At ({gx},{gy})"))
         }
-        TextInputPurpose::ProjectSetting(field) => {
-            w("Project settings", "Set", "value", 24, field.prompt())
-        }
     }
 }
 

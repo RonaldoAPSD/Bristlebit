@@ -206,7 +206,7 @@ fn every_kind_of_document_has_its_own_mark_and_its_own_undo() {
     h.ctrl(Key::Y);
 
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::ProjectSettings));
-    click_setting(&mut h, ProjectField::GameplayLoop);
+    click_setting(&mut h, ProjectField::TurnBased);
     let all = ["main", "a.rhai", "torch clip", "tile palette", "project settings"];
     assert_eq!(h.state.unsaved_labels(), all);
     h.ctrl(Key::Z);
@@ -667,7 +667,7 @@ fn f5_takes_every_unsaved_file_along() {
     click_widget(&mut h, WidgetId::ClipLoop);
     h.key(Key::Escape);
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::ProjectSettings));
-    click_setting(&mut h, ProjectField::GameplayLoop);
+    click_setting(&mut h, ProjectField::TurnBased);
     h.key(Key::Escape);
 
     h.key(Key::F5);

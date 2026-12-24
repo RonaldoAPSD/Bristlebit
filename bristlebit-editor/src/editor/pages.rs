@@ -107,6 +107,7 @@ impl PageId {
                 (PanelId::Console, "Console", Place::Bottom),
                 (PanelId::FileBrowser, "Files", Place::Bottom),
             ],
+            PageId::ProjectSettings => &[(PanelId::Hierarchy, "Project settings", Place::LeftTop)],
             _ => &[],
         }
     }
@@ -123,7 +124,7 @@ impl PageId {
     /// Whether the work area is made of the UI kit. The map and the text of a
     /// script are not, and take the mouse and the keyboard themselves.
     pub fn is_kit(self) -> bool {
-        self == PageId::EditorSettings
+        matches!(self, PageId::EditorSettings | PageId::ProjectSettings)
     }
 }
 

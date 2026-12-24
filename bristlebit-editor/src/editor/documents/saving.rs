@@ -392,7 +392,7 @@ impl EditorState {
         self.selected_pos = None;
         self.inspected_pos = None;
         self.hierarchy_sel = None;
-        self.inspector_typing = None;
+        self.typing = None;
     }
 
     /// Shows the script called `name` in the project, opening it if it is not

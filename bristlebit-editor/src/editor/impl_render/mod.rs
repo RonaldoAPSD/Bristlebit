@@ -28,6 +28,7 @@ mod map_strips;
 pub(super) use map_strips::BIGGEST_BRUSH;
 mod modes;
 mod pages;
+mod project_settings;
 mod settings_page;
 // Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;

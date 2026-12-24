@@ -1,170 +1,144 @@
-// editor/project_settings.rs — File > Project Settings...: the project's
-// own `project.ron`, editable in the editor.
+// editor/project_settings.rs — File > Project Settings...: what is in the
+// project's own `project.ron`, and what each setting can be.
 //
-// Step 9-6 (docs/bristlebit-master-plan.md §5.8). Before it, `project.ron`
-// was written once, by the New Project wizard, and every later change
-// (turn-based or real time, the start level, the world cell 9-5 added)
-// meant editing the file by hand. The dialog lists the play settings as
-// rows; a choice row cycles on click, a value row opens a prompt. Since step
-// 1-15 they are a document (documents/mod.rs): saved with Ctrl+S or [ Save ],
-// with their own undo. The editor applies what it uses itself (the
-// name in the title, the world cell for the canvas) immediately, and
-// F5 plays with them as they are here (`files_to_play`).
+// They are a document (documents/mod.rs): saved with Ctrl+S, with their own undo.
+// The editor applies what it uses itself (the name in the title, the world cell
+// for the canvas) immediately, and F5 plays with them as they are here
+// (`files_to_play`). The page that shows them is
+// impl_render/project_settings.rs.
 
-use bristlebit::project::{is_view_size, GameplayLoop, ProjectData};
+use bristlebit::project::ProjectData;
 use bristlebit_sim::scheduler::TurnModel;
 use bristlebit_sim::scripting::LogEntry;
 
 use super::documents::DocId;
-use super::{EditorMode, EditorState, TextInputPurpose};
+use super::{EditorMode, EditorState};
 
-/// One row of the dialog.
+/// One thing on the page that can be changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProjectField {
     Name,
-    GameplayLoop,
+    StartLevel,
+    /// Step 1-8: `view`, how much of the game a player sees.
+    ViewW,
+    ViewH,
+    /// `world_cell`: how big a tile is on the screen.
+    CellW,
+    CellH,
+    PixelsPerUnit,
+    /// The two choices of `gameplay_loop`.
+    RealTime,
+    TurnBased,
     TurnModel,
     /// Step 9.5-3: `ai_turns_per_step`.
     AiTurns,
-    StartLevel,
-    /// Step 1-8: `view`, how much of the game a player sees.
-    View,
-    WorldCell,
-    PixelsPerUnit,
 }
 
 impl ProjectField {
-    pub const ALL: [ProjectField; 8] = [
-        ProjectField::Name,
-        ProjectField::GameplayLoop,
-        ProjectField::TurnModel,
-        ProjectField::AiTurns,
-        ProjectField::StartLevel,
-        ProjectField::View,
-        ProjectField::WorldCell,
-        ProjectField::PixelsPerUnit,
-    ];
+    /// Of a number: what it is, and the least and the most it can be.
+    pub fn number(self, p: &ProjectData) -> Option<(f64, f64, f64)> {
+        Some(match self {
+            // `is_view_size` says the same.
+            ProjectField::ViewW => (p.view.0.into(), 160.0, 4096.0),
+            ProjectField::ViewH => (p.view.1.into(), 96.0, 4096.0),
+            ProjectField::CellW => (p.world_cell.0.into(), 1.0, 1024.0),
+            ProjectField::CellH => (p.world_cell.1.into(), 1.0, 1024.0),
+            ProjectField::PixelsPerUnit => (p.pixels_per_unit.into(), 0.01, 4096.0),
+            ProjectField::AiTurns => (p.ai_turns_per_step.into(), 1.0, 1024.0),
+            _ => return None,
+        })
+    }
+}
 
-    /// The row's label.
-    pub fn label(self) -> &'static str {
+/// The boxes of the page. More come with the steps that add what is in them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SettingsBox {
+    Game,
+    Screen,
+    Turns,
+}
+
+impl SettingsBox {
+    pub const ALL: [SettingsBox; 3] = [SettingsBox::Game, SettingsBox::Screen, SettingsBox::Turns];
+
+    pub fn name(self) -> &'static str {
         match self {
-            ProjectField::Name => "Name",
-            ProjectField::GameplayLoop => "Gameplay",
-            ProjectField::TurnModel => "Turn order",
-            ProjectField::AiTurns => "AI turns/step",
-            ProjectField::StartLevel => "Start level",
-            ProjectField::View => "View size (px)",
-            ProjectField::WorldCell => "World cell (px)",
-            ProjectField::PixelsPerUnit => "Pixels per unit",
+            SettingsBox::Game => "Game",
+            SettingsBox::Screen => "Screen",
+            SettingsBox::Turns => "Turns",
         }
     }
-
-    /// True for a row that cycles through choices on click, rather than
-    /// opening a prompt.
-    pub fn cycles(self) -> bool {
-        matches!(
-            self,
-            ProjectField::GameplayLoop | ProjectField::TurnModel | ProjectField::StartLevel
-        )
-    }
-
-    /// What the prompt for a value row says.
-    pub fn prompt(self) -> &'static str {
+    /// The field a click on its name goes to.
+    pub fn first(self) -> ProjectField {
         match self {
-            ProjectField::Name => "Project name",
-            ProjectField::View => "View size as width,height in pixels (640,360 fits every screen)",
-            ProjectField::WorldCell => "World cell as width,height in pixels (8,16 or 16,16)",
-            ProjectField::PixelsPerUnit => "Source pixels per world unit (e.g. 16)",
-            ProjectField::AiTurns => {
-                "AI turns one step may resolve (1 = one actor per step; 256 = all at once)"
-            }
-            _ => "Value",
+            SettingsBox::Game => ProjectField::Name,
+            SettingsBox::Screen => ProjectField::ViewW,
+            SettingsBox::Turns => ProjectField::RealTime,
         }
+    }
+    fn words(self) -> &'static [&'static str] {
+        match self {
+            SettingsBox::Game => &["name", "starts on level"],
+            SettingsBox::Screen => &["view size", "tile size", "one unit pixels of art"],
+            SettingsBox::Turns => &["time real time turn-based", "order energy", "enemies"],
+        }
+    }
+    /// How many rows it has.
+    pub fn rows(self) -> usize {
+        self.words().len()
+    }
+    /// Whether something in it is called like `find`.
+    pub fn has(self, find: &str) -> bool {
+        let find = find.trim().to_lowercase();
+        self.name().to_lowercase().contains(&find) || self.words().iter().any(|w| w.contains(&find))
     }
 }
 
-/// The value a row shows.
-pub fn project_field_value(p: &ProjectData, field: ProjectField) -> String {
-    match field {
-        ProjectField::Name => p.name.clone(),
-        ProjectField::GameplayLoop => match p.gameplay_loop {
-            GameplayLoop::RealTime => "Real time".into(),
-            GameplayLoop::TurnBased => "Turn-based".into(),
-        },
-        ProjectField::TurnModel => format!("{:?}", p.turn_model),
-        ProjectField::AiTurns => p.ai_turns_per_step.to_string(),
-        ProjectField::StartLevel => p.start_level.clone().unwrap_or_else(|| "(none)".into()),
-        ProjectField::View => format!("{} x {}", p.view.0, p.view.1),
-        ProjectField::WorldCell => format!("{} x {}", p.world_cell.0, p.world_cell.1),
-        ProjectField::PixelsPerUnit => format!("{}", p.pixels_per_unit),
+pub const TURN_MODELS: [TurnModel; 3] =
+    [TurnModel::Alternating, TurnModel::Energy, TurnModel::ActionCost];
+
+/// A turn order in words.
+pub fn turn_model_name(model: TurnModel) -> &'static str {
+    match model {
+        TurnModel::Alternating => "Equal: everybody goes once",
+        TurnModel::Energy => "Energy: fast units go more often",
+        TurnModel::ActionCost => "Cost: big actions take longer",
     }
 }
 
-/// The next choice for a cycling row. `levels` are the project's level
-/// file names, for the start level.
-pub fn cycle_project_field(p: &mut ProjectData, field: ProjectField, levels: &[String]) {
-    match field {
-        ProjectField::GameplayLoop => {
-            p.gameplay_loop = match p.gameplay_loop {
-                GameplayLoop::RealTime => GameplayLoop::TurnBased,
-                GameplayLoop::TurnBased => GameplayLoop::RealTime,
-            }
-        }
-        ProjectField::TurnModel => {
-            p.turn_model = match p.turn_model {
-                TurnModel::Alternating => TurnModel::Energy,
-                TurnModel::Energy => TurnModel::ActionCost,
-                TurnModel::ActionCost => TurnModel::Alternating,
-            }
-        }
-        ProjectField::StartLevel if !levels.is_empty() => {
-            let at = p.start_level.as_ref().and_then(|s| levels.iter().position(|l| l == s));
-            let next = at.map(|i| (i + 1) % levels.len()).unwrap_or(0);
-            p.start_level = Some(levels[next].clone());
-        }
-        _ => {}
-    }
+/// Whether a view fills the usual screens exactly. A game is drawn as many whole
+/// times bigger as the screen has room for, and what is left stays black.
+pub fn fits_every_screen((w, h): (u32, u32)) -> bool {
+    const SCREENS: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
+    w > 0 && h > 0 && SCREENS.iter().all(|(sw, sh)| sw % w == 0 && sh % h == 0 && sw / w == sh / h)
 }
 
-/// `640,360`, `640 x 360` or `640 360` as two numbers.
-fn typed_size(text: &str) -> Option<(u32, u32)> {
-    let parts: Vec<&str> =
-        text.split([',', 'x', 'X', ' ']).map(str::trim).filter(|s| !s.is_empty()).collect();
-    match parts.as_slice() {
-        [w, h] => Some((w.parse().ok()?, h.parse().ok()?)),
-        _ => None,
-    }
-}
-
-/// Applies a typed value; `Err` says what was wrong.
+/// Puts typed text in a field. A number outside its limits is moved inside them,
+/// as everywhere in the kit. `Err` says what was wrong, and changes nothing.
 pub fn set_project_field(
     p: &mut ProjectData,
     field: ProjectField,
     text: &str,
 ) -> Result<(), String> {
     let t = text.trim();
+    if field == ProjectField::Name {
+        if t.is_empty() {
+            return Err("A project needs a name.".into());
+        }
+        p.name = t.to_string();
+        return Ok(());
+    }
+    let Some((_, least, most)) = field.number(p) else { return Ok(()) };
+    let new = t.replace(',', ".").parse::<f64>().ok().filter(|v| v.is_finite());
+    let new = new.ok_or_else(|| format!("'{t}' is not a number."))?.clamp(least, most);
+    let whole = new.round() as u32;
     match field {
-        ProjectField::Name if !t.is_empty() => p.name = t.to_string(),
-        ProjectField::Name => return Err("a project needs a name".into()),
-        ProjectField::View => match typed_size(t) {
-            Some(size) if is_view_size(size) => p.view = size,
-            Some(_) => return Err("a view is from 160,96 to 4096,4096 pixels".into()),
-            None => return Err(format!("'{t}' isn't a size like 640,360")),
-        },
-        ProjectField::WorldCell => match typed_size(t) {
-            Some((w, h)) if (1..=1024).contains(&w) && (1..=1024).contains(&h) => {
-                p.world_cell = (w, h)
-            }
-            _ => return Err(format!("'{t}' isn't a size like 16,16")),
-        },
-        ProjectField::AiTurns => match t.parse::<u32>() {
-            Ok(n) if (1..=1024).contains(&n) => p.ai_turns_per_step = n,
-            _ => return Err(format!("'{t}' isn't a whole number from 1 to 1024")),
-        },
-        ProjectField::PixelsPerUnit => match t.parse::<f32>() {
-            Ok(v) if v.is_finite() && v > 0.0 => p.pixels_per_unit = v,
-            _ => return Err(format!("'{t}' isn't a positive number")),
-        },
+        ProjectField::ViewW => p.view.0 = whole,
+        ProjectField::ViewH => p.view.1 = whole,
+        ProjectField::CellW => p.world_cell.0 = whole,
+        ProjectField::CellH => p.world_cell.1 = whole,
+        ProjectField::AiTurns => p.ai_turns_per_step = whole,
+        ProjectField::PixelsPerUnit => p.pixels_per_unit = new as f32,
         _ => {}
     }
     Ok(())
@@ -228,7 +202,7 @@ impl EditorState {
     }
 
     /// File > Project Settings...: load the project's `project.ron` (or
-    /// start from defaults named after the folder) and show the dialog.
+    /// start from defaults named after the folder) and show the page.
     pub(super) fn open_project_settings(&mut self) {
         let Some(folder) = self.project_folder.clone() else {
             self.console_log
@@ -253,33 +227,6 @@ impl EditorState {
         self.mode = EditorMode::ProjectSettings;
     }
 
-    /// A click on a row: cycle it, or open its prompt.
-    pub(super) fn project_settings_click(&mut self, field: ProjectField) {
-        let Some(project) = self.settings.as_mut().map(|s| &mut s.data) else { return };
-        if field.cycles() {
-            let folder = self.project_folder.clone().unwrap_or_default();
-            let levels: Vec<String> = ProjectData::levels_in(&folder)
-                .iter()
-                .filter_map(|p| std::path::Path::new(p).file_name())
-                .map(|n| n.to_string_lossy().into_owned())
-                .collect();
-            cycle_project_field(project, field, &levels);
-            self.use_project_settings();
-        } else {
-            let text = project_field_value(project, field);
-            self.start_text_input_with(TextInputPurpose::ProjectSetting(field), text);
-        }
-    }
-
-    /// A prompt's value, then back to the dialog.
-    pub(super) fn commit_project_setting(&mut self, field: ProjectField, text: &str) {
-        let Some(project) = self.settings.as_mut().map(|s| &mut s.data) else { return };
-        match set_project_field(project, field, text) {
-            Ok(()) => self.use_project_settings(),
-            Err(why) => self.console_log.push(LogEntry::warn(format!("Project Settings: {why}"))),
-        }
-    }
-
     /// The editor shows the settings as they are here, saved or not.
     pub(super) fn use_project_settings(&mut self) {
         let Some(project) = self.settings.as_ref().map(|s| &s.data) else { return };
@@ -292,36 +239,69 @@ impl EditorState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bristlebit::project::{is_view_size, GameplayLoop};
 
     fn project() -> ProjectData {
         ProjectData::new("Demo", GameplayLoop::RealTime)
     }
 
     #[test]
-    fn choice_rows_cycle_and_wrap() {
+    fn typed_values_are_checked() {
         let mut p = project();
-        cycle_project_field(&mut p, ProjectField::GameplayLoop, &[]);
-        assert_eq!(p.gameplay_loop, GameplayLoop::TurnBased);
-        for _ in 0..3 {
-            cycle_project_field(&mut p, ProjectField::TurnModel, &[]);
+        set_project_field(&mut p, ProjectField::CellW, " 16 ").unwrap();
+        assert_eq!(p.world_cell, (16, 16));
+        set_project_field(&mut p, ProjectField::PixelsPerUnit, "12,5").unwrap();
+        assert_eq!(p.pixels_per_unit, 12.5);
+        let before = p.clone();
+        for (field, text) in [
+            (ProjectField::Name, "  "),
+            (ProjectField::CellW, "wide"),
+            (ProjectField::ViewW, ""),
+            (ProjectField::AiTurns, "inf"),
+        ] {
+            assert!(set_project_field(&mut p, field, text).is_err(), "{field:?} {text}");
         }
-        assert_eq!(p.turn_model, TurnModel::Alternating, "three steps go all the way round");
-        let levels = vec!["a.level".to_string(), "b.level".to_string()];
-        p.start_level = Some("b.level".into());
-        cycle_project_field(&mut p, ProjectField::StartLevel, &levels);
-        assert_eq!(p.start_level.as_deref(), Some("a.level"));
+        assert_eq!(p, before);
+    }
+
+    /// Whatever is typed, the game can be played with it.
+    #[test]
+    fn a_number_outside_its_limits_is_moved_inside() {
+        for text in ["-5", "0", "99999999999"] {
+            let mut p = project();
+            for field in [
+                ProjectField::ViewW,
+                ProjectField::ViewH,
+                ProjectField::CellW,
+                ProjectField::CellH,
+                ProjectField::PixelsPerUnit,
+                ProjectField::AiTurns,
+            ] {
+                set_project_field(&mut p, field, text).unwrap();
+            }
+            assert!(is_view_size(p.view), "{:?}", p.view);
+            assert!((1..=1024).contains(&p.world_cell.0) && (1..=1024).contains(&p.world_cell.1));
+            assert!(p.pixels_per_unit > 0.0 && (1..=1024).contains(&p.ai_turns_per_step));
+        }
     }
 
     #[test]
-    fn typed_values_are_checked() {
-        let mut p = project();
-        set_project_field(&mut p, ProjectField::WorldCell, "16, 16").unwrap();
-        assert_eq!(p.world_cell, (16, 16));
-        assert!(set_project_field(&mut p, ProjectField::WorldCell, "0,16").is_err());
-        set_project_field(&mut p, ProjectField::PixelsPerUnit, "16").unwrap();
-        assert_eq!(p.pixels_per_unit, 16.0);
-        assert!(set_project_field(&mut p, ProjectField::PixelsPerUnit, "-1").is_err());
-        assert!(set_project_field(&mut p, ProjectField::Name, "  ").is_err());
-        assert_eq!(project_field_value(&p, ProjectField::WorldCell), "16 x 16");
+    fn the_view_of_new_projects_fits_every_screen_and_the_old_one_does_not() {
+        assert!(fits_every_screen(bristlebit::project::NEW_PROJECT_VIEW));
+        assert!(fits_every_screen((320, 180)));
+        assert!(!fits_every_screen((640, 384)));
+        assert!(!fits_every_screen((1280, 720)), "one and a half times on a 1080p screen");
+        assert!(!fits_every_screen((0, 0)));
+    }
+
+    #[test]
+    fn a_setting_is_found_by_its_own_name_and_by_its_box() {
+        let found = |find: &str| -> Vec<&str> {
+            SettingsBox::ALL.into_iter().filter(|b| b.has(find)).map(|b| b.name()).collect()
+        };
+        assert_eq!(found(""), ["Game", "Screen", "Turns"]);
+        assert_eq!(found("View"), ["Screen"]);
+        assert_eq!(found("enem"), ["Turns"]);
+        assert!(found("gravity").is_empty());
     }
 }

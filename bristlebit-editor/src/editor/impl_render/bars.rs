@@ -320,7 +320,8 @@ impl EditorState {
 fn page_keys(page: PageId) -> Vec<(String, String)> {
     let own: &[(&str, &str)] = match page {
         PageId::Script => &[("Ctrl+S", "save"), ("Ctrl+F", "find"), ("F5", "play")],
-        PageId::Tiles | PageId::ProjectSettings => &[("Ctrl+S", "save"), ("Ctrl+Z", "undo")],
+        PageId::Tiles => &[("Ctrl+S", "save"), ("Ctrl+Z", "undo")],
+        PageId::ProjectSettings => &[("Ctrl+S", "save"), ("Ctrl+Z", "undo"), ("Tab", "next")],
         PageId::Tilesets => &[("Click", "name a picture"), ("Enter", "import")],
         PageId::Clips => &[
             ("Space", "play or pause"),
@@ -330,6 +331,11 @@ fn page_keys(page: PageId) -> Vec<(String, String)> {
         ],
         PageId::Map | PageId::Graph | PageId::EditorSettings => &[],
     };
-    let back = ("Esc", "back to the map");
+    // Each as its picture says it.
+    let back = match page {
+        PageId::ProjectSettings => ("Esc", "back"),
+        PageId::EditorSettings => ("Esc", "back to the map"),
+        _ => ("Esc", "back to map"),
+    };
     own.iter().chain([&back]).map(|(k, what)| (k.to_string(), what.to_string())).collect()
 }

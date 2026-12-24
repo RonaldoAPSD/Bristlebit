@@ -102,22 +102,6 @@ impl EditorState {
             );
         }
 
-        // Step 9-6: Project Settings — see ui/panels/project_settings_panel.rs.
-        if let (PageId::ProjectSettings, Some(p)) = (self.page, &self.settings) {
-            ui::draw_project_settings_modal(
-                painter,
-                self.font.as_mut(),
-                &self.theme,
-                &self.theme_chrome_tex,
-                &p.data,
-                p.watch.is_unsaved(&p.data),
-                screen_w,
-                top,
-                screen_h,
-                &mut self.ui_frame,
-            );
-        }
-
         // Step 8-3: the clip editor — see ui/panels/clip_editor_panel.rs.
         if self.page == PageId::Clips {
             let rows = self.clip_rows();

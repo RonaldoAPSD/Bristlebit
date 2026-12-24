@@ -326,9 +326,7 @@ fn change(h: &mut EditorHarness, page: PageId) {
             h.type_text("blue");
         }
         PageId::Clips => press(h, WidgetId::ClipLoop),
-        PageId::ProjectSettings => {
-            press(h, WidgetId::ProjectSettingsRow(ProjectField::GameplayLoop))
-        }
+        PageId::ProjectSettings => press(h, WidgetId::ProjectSettingsRow(ProjectField::TurnBased)),
         PageId::Map | PageId::Graph | PageId::EditorSettings => unreachable!(),
     }
     h.frame();

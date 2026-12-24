@@ -7,8 +7,9 @@
 // that painting makes, and the player through `Command::UpdatePlayer`.
 
 use super::super::commands::Command;
+use super::super::project_settings::set_project_field;
 use super::super::ui::{set_text, Answers, Ask, Subject};
-use super::super::{EditorMode, EditorState, InspTarget};
+use super::super::{EditorMode, EditorState, InspTarget, Typed};
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::level::{PlayerRecord, TileRecord};
 use bristlebit_sim::scripting::{parse_color, LogEntry};
@@ -58,9 +59,9 @@ impl EditorState {
         for why in answers.problems {
             self.console_log.push(LogEntry::warn(format!("Inspector: {why}")));
         }
-        self.inspector_typing = None;
+        self.typing = None;
         let Some(target) = target else { return };
-        self.inspector_typing = answers.typing.map(|(id, field)| (id, target, field));
+        self.typing = answers.typing.map(|(id, field)| (id, Typed::Inspector(target, field)));
         self.replace_target(target, subject);
         match (answers.ask, target) {
             (Some(Ask::OpenScript(path)), _) => self.open_script(&path),
@@ -83,14 +84,27 @@ impl EditorState {
     /// else is about to be selected, saved or closed: the field would be gone
     /// before it could hand its text over.
     pub(in crate::editor) fn enter_typed_text(&mut self) {
-        let Some((id, text)) = self.kit.take_edit() else { return };
-        let Some((_, target, field)) = self.inspector_typing.take().filter(|t| t.0 == id) else {
+        // Any other field keeps its text, and hands it over in the next frame.
+        let Some((id, into)) = self.typing.filter(|(id, _)| self.kit.focus() == Some(*id)) else {
             return;
         };
-        let Some(mut subject) = self.inspector_subject(target) else { return };
-        match set_text(&mut subject, field, &text) {
-            Ok(()) => self.replace_target(target, subject),
-            Err(why) => self.console_log.push(LogEntry::warn(format!("Inspector: {why}"))),
+        let Some((_, text)) = self.kit.take_edit().filter(|(of, _)| *of == id) else { return };
+        self.typing = None;
+        match into {
+            Typed::Inspector(target, field) => {
+                let Some(mut subject) = self.inspector_subject(target) else { return };
+                match set_text(&mut subject, field, &text) {
+                    Ok(()) => self.replace_target(target, subject),
+                    Err(why) => self.console_log.push(LogEntry::warn(format!("Inspector: {why}"))),
+                }
+            }
+            Typed::Setting(field) => {
+                let Some(settings) = self.settings.as_mut() else { return };
+                match set_project_field(&mut settings.data, field, &text) {
+                    Ok(()) => self.use_project_settings(),
+                    Err(why) => self.say(why),
+                }
+            }
         }
     }
 

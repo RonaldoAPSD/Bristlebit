@@ -213,6 +213,7 @@ impl Ui<'_, '_> {
         let id = self.id(label);
         let t = self.typing(id, rect, rect.x + letter, value, false);
         let s = self.style;
+        let color = if self.is_enabled() { color } else { s.dim };
         let edge = if t.r.focused || t.r.hover { s.accent } else { color };
         self.text(rect, "[", edge);
         self.text(Rect::new(rect.x + w - letter, rect.y, letter, ROW), "]", edge);

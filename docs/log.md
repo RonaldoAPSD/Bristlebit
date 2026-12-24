@@ -51,7 +51,13 @@ When this file passes 20 entries, move the oldest into
   window lost the keyboard while the mouse was over the map, and the press that opened one went on to the button under it.
 - **Part 2, still different from 19:** the names of files with changes are longer, `Emberfall (town)`, because two levels can have one name. No `start as`
   and `music` in New Level (5-3, 2-8). A field starts with all of it selected, as everywhere in the kit; the old boxes added to the end.
-- **Old tests that needed more than another key or row:** in part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
+- **Part 3, done:** Project Settings has the boxes Game, Screen and Turns, with a list of them at the left (`impl_render/project_settings.rs`).
+  Everything is typed or picked in place. `typing` (`Typed`) remembers which field of a page is typed in, so Ctrl+S, F5, another page and
+  closing the window take that text along; Escape gives it up. A number outside its limits is moved inside them.
+- **Part 3, still different from 14:** only what exists has a box or a row; docs/ui/README.md says when the others come. The list has an X, because it is a
+  panel like any other. The rows about turns are grey in real time. `[ Save ]` and `[ Close ]` are gone, as in the picture: Ctrl+S and Esc. The view
+  says "black edges on some screens" when it does not fit them all. The three turn orders have names in words: Equal, Energy, Cost.
+- **Old tests that needed more than another key or row:** in part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
   selection), `r132_…` (two fields for the size), `r202_…` (the window stays). In part 1 `r196_an_import_with_names_…` (Escape, as above); two that open the tile editor run one
   more frame; `script_editor_click_past_…` goes to the Script page first.
 - **Next chat should know:** a test must never choose Import Tileset, Export or Script Functions in a menu: they open a window of the system and

@@ -3,6 +3,7 @@
 
 use bristlebit::renderer::{color::Color, UiPainter};
 
+use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::ui::{self, UiRect};
 use super::super::{EditorMode, EditorState};
@@ -91,6 +92,9 @@ impl EditorState {
         match id {
             PanelId::Viewport => {} // `draw_map`
             PanelId::Inspector => self.draw_inspector_panel(painter, area),
+            PanelId::Hierarchy if self.page == PageId::ProjectSettings => {
+                self.draw_settings_list(painter, area)
+            }
             PanelId::Hierarchy => self.draw_hierarchy(painter, area),
             PanelId::Palette => self.draw_palette(painter, area),
             PanelId::FileBrowser => self.draw_files(painter, area),

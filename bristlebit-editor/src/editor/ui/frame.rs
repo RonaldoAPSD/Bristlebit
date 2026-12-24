@@ -134,8 +134,8 @@ pub enum WidgetId {
     ImporterCancel,
     /// Step 9-6: a row of the Project Settings dialog, and its Close.
     ProjectSettingsRow(crate::editor::project_settings::ProjectField),
-    ProjectSettingsClose,
-    ProjectSettingsSave,
+    /// A line of the list beside them.
+    SettingsBox(crate::editor::project_settings::SettingsBox),
     /// Step 8-3: the clip editor's widgets — a saved clip in its list (by
     /// index into the project's clips, name order), its text fields, the
     /// loop toggle, the tileset switcher, the sheet (one continuous area;

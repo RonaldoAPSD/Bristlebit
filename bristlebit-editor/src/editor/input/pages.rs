@@ -5,7 +5,7 @@
 use super::super::impl_state::By;
 use super::super::pages::PageId;
 use super::super::panel::PanelId;
-use super::super::ui::{ToolKind, WidgetId};
+use super::super::ui::ToolKind;
 use super::super::{shortcuts, EditorMode, EditorState};
 use bristlebit::input::{InputManager, Key};
 use bristlebit::mouse::MouseState;
@@ -17,6 +17,14 @@ impl EditorState {
             return;
         }
         if self.update_moving_panel(input, mouse) {
+            return;
+        }
+        let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
+        let saves = ctrl && input.just_pressed(Key::S) || input.just_pressed(Key::F5);
+        if saves && self.typing.is_some() && self.kit.takes_text() {
+            // What is being typed belongs to it, also without Enter.
+            self.enter_typed_text();
+            self.page_keys(input);
             return;
         }
         // Escape closes a list or gives up a field first, and then the page.
@@ -37,7 +45,6 @@ impl EditorState {
             EditorMode::PaletteEditor => self.handle_palette_editor_input(input, mouse),
             EditorMode::TilesetImport => self.handle_tileset_import_input(input, mouse),
             EditorMode::ClipEditor => self.handle_clip_editor_input(input, mouse),
-            EditorMode::ProjectSettings => self.handle_project_settings_input(input, mouse),
             _ => {}
         }
     }
@@ -74,22 +81,5 @@ impl EditorState {
     pub(in crate::editor) fn is_on_work(&self, mouse: &MouseState) -> bool {
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
         mouse.in_bounds && self.panels.panel_at(px, py) == Some(PanelId::Viewport)
-    }
-
-    /// A click on a row edits it.
-    fn handle_project_settings_input(&mut self, input: &InputManager, mouse: &MouseState) {
-        if input.just_pressed(Key::Escape) {
-            self.leave_page();
-        } else if mouse.left_just_pressed() && mouse.in_bounds {
-            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            match self.ui_frame.hit(px, py) {
-                Some(WidgetId::ProjectSettingsRow(f)) => self.project_settings_click(f),
-                Some(WidgetId::ProjectSettingsClose) => self.leave_page(),
-                Some(WidgetId::ProjectSettingsSave) => {
-                    self.save_docs(vec![self.working_on()], None);
-                }
-                _ => {}
-            }
-        }
     }
 }

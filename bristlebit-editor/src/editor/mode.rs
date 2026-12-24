@@ -44,8 +44,15 @@ pub enum TextInputPurpose {
     NewSceneName,
     /// Step 1-16: a folder in the one the Files panel shows.
     NewFolderName,
-    /// Step 9-6: a Project Settings value row — returns to the page.
-    ProjectSetting(super::project_settings::ProjectField),
+}
+
+/// What the text in a field of the kit is for, while it is typed. When something
+/// else is about to happen, `enter_typed_text` puts it there: closing the window
+/// must not lose a name that nobody had pressed Enter after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Typed {
+    Inspector(InspTarget, super::ui::InspectorField),
+    Setting(super::project_settings::ProjectField),
 }
 
 /// Replaces ~15 mutually-exclusive `bool`/`Option` fields that used to live

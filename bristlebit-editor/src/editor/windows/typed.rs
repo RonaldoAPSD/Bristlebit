@@ -89,7 +89,6 @@ impl EditorState {
                 self.mode = EditorMode::PlaceSpawn(Some(name));
                 self.say("Click on grid to place named spawn. Esc to cancel.");
             }
-            TextInputPurpose::ProjectSetting(field) => self.commit_project_setting(field, &text),
         }
     }
 

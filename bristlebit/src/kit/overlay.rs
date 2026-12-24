@@ -325,7 +325,11 @@ impl Ui<'_, '_> {
         if shown.is_empty() && !near {
             self.text(rect, "(none)", s.dim);
         } else {
-            let edge = if near { s.accent } else { s.text };
+            let edge = match (near, self.is_enabled()) {
+                (true, _) => s.accent,
+                (_, true) => s.text,
+                _ => s.dim,
+            };
             let color = if self.is_enabled() && !shown.is_empty() { s.text } else { s.dim };
             self.text(rect, "[", edge);
             let inner = Rect::new(rect.x + letter, rect.y, letter * (room - 2) as f32, ROW);

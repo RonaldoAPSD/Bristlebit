@@ -41,7 +41,7 @@ use documents::{DiskCopy, LevelDoc, Open, PaletteDoc, ScriptDoc, SettingsDoc, Wa
 use grid::LevelGrid;
 pub use impl_render::ConsoleFilter;
 pub use impl_state::ClipRow;
-pub use mode::{EditorMode, InspTarget, TextInputPurpose};
+pub use mode::{EditorMode, InspTarget, TextInputPurpose, Typed};
 use pages::PageId;
 use palette::TilePalette;
 use panel::{PanelId, PanelManager};
@@ -320,8 +320,13 @@ pub struct EditorState {
     pub(super) context: Option<context::ContextMenu>,
     pub(super) open_level_box: open_level::OpenLevelBox,
     pub(super) inspector_memory: ui::Memory,
-    /// The field of the Inspector that is typed in, and whose it is.
-    pub(super) inspector_typing: Option<(bristlebit::kit::Id, InspTarget, ui::InspectorField)>,
+    /// The field that is typed in, and what it is for.
+    pub(super) typing: Option<(bristlebit::kit::Id, Typed)>,
+    /// The Project Settings page: which box is marked in its list, which one gets
+    /// the keyboard, and what is looked for.
+    pub(super) settings_box: project_settings::SettingsBox,
+    pub(super) settings_wanted: Option<project_settings::SettingsBox>,
+    pub(super) settings_find: String,
     /// The project's levels and scripts, as its files name them.
     pub(super) project_levels: Vec<String>,
     pub(super) project_scripts: Vec<String>,
@@ -444,7 +449,10 @@ impl EditorState {
             context: None,
             open_level_box: Default::default(),
             inspector_memory: Default::default(),
-            inspector_typing: None,
+            typing: None,
+            settings_box: project_settings::SettingsBox::Game,
+            settings_wanted: None,
+            settings_find: String::new(),
             project_levels: Vec::new(),
             project_scripts: Vec::new(),
             settings: None,
