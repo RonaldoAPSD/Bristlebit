@@ -64,6 +64,9 @@ fn words(p: &Prompt, folder: &str) -> Words {
         TextInputPurpose::NewFolderName => {
             w("New folder", "Create", "name", 24, &format!("In {folder}"))
         }
+        TextInputPurpose::NewGroupName => {
+            w("New group", "Create", "name", 19, "The tile that is picked goes in it.")
+        }
         TextInputPurpose::NamedSpawn => {
             w("Add spawn", "Place it", "name", 19, "Then click the map where it goes.")
         }

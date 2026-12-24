@@ -38,6 +38,13 @@ impl Ui<'_, '_> {
         let rect = self.place(Some(w), BAR);
         self.button_in(rect, label, look)
     }
+    /// `[Save]`: the same without the spaces, for three in a narrow panel.
+    pub fn tight_button(&mut self, label: &str, look: Look) -> Response {
+        let text = format!("[{label}]");
+        let w = self.width(&text) + 2.0 * PAD;
+        let rect = self.place(Some(w), BAR);
+        self.button_with(rect, label, &text, look)
+    }
     /// A tall button as wide as the region.
     pub fn wide_button(&mut self, label: &str, look: Look) -> bool {
         let rect = self.place(None, 44.0);
@@ -46,6 +53,9 @@ impl Ui<'_, '_> {
     }
 
     fn button_in(&mut self, rect: Rect, label: &str, look: Look) -> Response {
+        self.button_with(rect, label, &format!("[ {label} ]"), look)
+    }
+    fn button_with(&mut self, rect: Rect, label: &str, words: &str, look: Look) -> Response {
         let id = self.id(label);
         let mut r = self.press(id, rect);
         if look == Look::Primary && self.layer > 0 && self.is_enabled() {
@@ -67,7 +77,7 @@ impl Ui<'_, '_> {
             }
         }
         let inner = Rect::new(rect.x + PAD, rect.y, rect.w - PAD, rect.h);
-        self.text(inner, &format!("[ {label} ]"), text);
+        self.text(inner, words, text);
         if r.focused {
             self.ring(rect);
         }

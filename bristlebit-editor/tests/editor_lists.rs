@@ -10,7 +10,7 @@ use bristlebit::renderer::color::Color;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::grid::LevelGrid;
 use bristlebit_editor::editor::ui::{HierarchySelection, InspectorField, WidgetId};
-use bristlebit_editor::editor::{EditorMode, EditorState, PaletteField};
+use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::level::TileRecord;
 use common::{canvas_pixel_for_grid, middle_of, press, EditorHarness};
 use std::path::PathBuf;
@@ -117,7 +117,7 @@ fn a_tile_gets_a_group_in_the_tile_editor() {
     assert_eq!(h.state.palette_selected(), 1);
     let rows = h.state.palette_layout_len();
     press(&mut h, WidgetId::PaletteEditBtn);
-    press(&mut h, WidgetId::PaletteEditorField(PaletteField::Group));
+    press(&mut h, WidgetId::PaletteGroupBtn);
     h.type_text("Ground");
     h.key(Key::Enter);
     h.key(Key::Escape);

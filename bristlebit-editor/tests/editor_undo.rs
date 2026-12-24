@@ -10,7 +10,7 @@ mod common;
 use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit_editor::editor::ui::{MenuKind, ToolKind, ToolbarAction, WidgetId};
-use bristlebit_editor::editor::EditorMode;
+use bristlebit_editor::editor::{EditorMode, PaletteField};
 use common::{
     canvas_pixel_for_grid, click_menu_item, ensure_workspace_root_cwd, open_menu, select_dock_tab,
     EditorHarness,
@@ -294,22 +294,14 @@ fn editing_a_palette_item_in_its_editor_is_undoable() {
     let solid_rect = h
         .state
         .ui_frame()
-        .rect_of(WidgetId::PaletteEditorToggle { is_solid: true })
+        .rect_of(WidgetId::TileField(PaletteField::Solid))
         .expect("the palette editor's Solid toggle was not drawn");
     h.click(solid_rect.x + 1.0, solid_rect.y + 1.0);
 
-    // [ Save & Close ].
-    let save_rect = h
-        .state
-        .ui_frame()
-        .rect_of(WidgetId::PaletteEditorSaveClose)
-        .expect("the palette editor's [ Save & Close ] button was not drawn");
-    h.click(save_rect.x + 1.0, save_rect.y + 1.0);
-
-    assert!(
-        matches!(h.state.mode(), EditorMode::Paint(ToolKind::Paint)),
-        "Save & Close must exit the editor"
-    );
+    // Saved or not, leaving the page keeps the change.
+    h.key(Key::Escape);
+    assert!(matches!(h.state.mode(), EditorMode::Paint(ToolKind::Paint)));
+    h.frame();
     assert_eq!(h.state.undo_len(), undo_before + 1, "one change, one step to undo");
 
     h.press_key(Key::LeftCtrl);

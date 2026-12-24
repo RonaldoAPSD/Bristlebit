@@ -85,24 +85,25 @@ pub struct ColourPick {
 const NONE: &str = "(none)";
 const NOTHING: &str = "none";
 
-/// The palette of colours offered first: the ones levels are made of.
-const OFFERED: [(u8, u8, u8); 16] = [
-    (0, 0, 0),
-    (29, 43, 83),
-    (126, 37, 83),
-    (0, 135, 81),
-    (171, 82, 54),
-    (95, 87, 79),
-    (194, 195, 199),
-    (255, 241, 232),
-    (255, 0, 77),
-    (255, 163, 0),
-    (255, 236, 39),
-    (0, 228, 54),
-    (41, 173, 255),
-    (131, 118, 156),
-    (255, 119, 168),
-    (255, 204, 170),
+/// The colours offered first: the ones levels are made of. The tile editor has the
+/// same.
+pub const OFFERED: [Color; 16] = [
+    Color::Rgb(0, 0, 0),
+    Color::Rgb(29, 43, 83),
+    Color::Rgb(126, 37, 83),
+    Color::Rgb(0, 135, 81),
+    Color::Rgb(171, 82, 54),
+    Color::Rgb(95, 87, 79),
+    Color::Rgb(194, 195, 199),
+    Color::Rgb(255, 241, 232),
+    Color::Rgb(255, 0, 77),
+    Color::Rgb(255, 163, 0),
+    Color::Rgb(255, 236, 39),
+    Color::Rgb(0, 228, 54),
+    Color::Rgb(41, 173, 255),
+    Color::Rgb(131, 118, 156),
+    Color::Rgb(255, 119, 168),
+    Color::Rgb(255, 204, 170),
 ];
 
 /// A path shown by its file name only, without its ending.
@@ -534,11 +535,10 @@ impl Form<'_> {
         let x = (pick.under.x + 18.0 - SIZE.0).max(0.0);
         let y = (pick.under.y + 24.0).min(screen.h - SIZE.1).max(0.0);
         let mut done = false;
-        let offered = OFFERED.map(|(r, g, b)| Color::Rgb(r, g, b));
         let open = ui.sheet_under(Rect::new(x, y, SIZE.0, SIZE.1), |ui| {
             ui.space(8.0);
             ui.padded(|ui| {
-                for (n, line) in offered.chunks(8).enumerate() {
+                for (n, line) in OFFERED.chunks(8).enumerate() {
                     if let Some(c) = ui.swatches(["first", "second"][n], line, pick.draft) {
                         pick.draft = c;
                         pick.hsv = c.to_hsv(0xffffff);

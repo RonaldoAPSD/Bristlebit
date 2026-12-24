@@ -92,8 +92,10 @@ pub enum WidgetId {
     PalettePictures,
     /// The palette's "[+ New]" button.
     PaletteNewBtn,
-    /// The palette's "[ Edit ]" button.
+    /// The palette's "[ Edit ]" button, and "[ + Group ]" in its place on the
+    /// page of the tile editor.
     PaletteEditBtn,
+    PaletteGroupBtn,
     /// One row (header or item) of the palette list, by index into
     /// `TilePalette::build_layout()` — same "index, not the resolved value"
     /// reasoning as `MenuItem`.
@@ -111,24 +113,28 @@ pub enum WidgetId {
     WindowText,
     WindowWidth,
     WindowHeight,
-    /// 7C-1: the advanced color picker modal's title-bar close button.
-    ColorPickerClose,
-    /// 7C-1: the advanced color picker's hue bar. Unlike every other
-    /// widget above, this one is a continuous drag area, not a discrete
-    /// click target — the input handler reads this widget's own registered
-    /// rect back via `UiFrame::rect_of` to turn a mouse position into a hue
-    /// percentage, instead of recomputing the bar's origin independently of
-    /// `draw_color_picker_modal` (the exact class of bug E5 names).
-    ColorPickerHueBar,
-    /// 7C-1: the advanced color picker's saturation/value map — same
-    /// continuous-drag reasoning as `ColorPickerHueBar`.
-    ColorPickerSvMap,
-    /// 7C-1: the advanced color picker's Apply button.
-    ColorPickerApply,
+    /// The page of the tile editor: the characters, a colour that is offered, the
+    /// two choices of what the own colour is for, the picker with its hues, a
+    /// colour the project has already, and the fields and buttons of its Inspector.
+    TileLetters,
+    TileSwatch {
+        front: bool,
+        n: usize,
+    },
+    TileOwnColour {
+        front: bool,
+    },
+    TilePicker,
+    TileHues,
+    TileUsed(usize),
+    TileField(PaletteField),
+    TileSave,
+    TileCopy,
+    TileDelete,
     /// Step 8-2: the tileset importer's text fields (click to focus).
     ImporterField(crate::editor::importer::ImportField),
-    /// Step 8-2: the importer's sheet preview — one continuous area, like
-    /// `ColorPickerHueBar`; the input side maps a click back to a cell.
+    /// Step 8-2: the importer's sheet preview — one continuous area;
+    /// the input side maps a click back to a cell.
     ImporterSheet,
     ImporterImport,
     ImporterCancel,
@@ -155,42 +161,6 @@ pub enum WidgetId {
     ClipSave,
     ClipAddToPalette,
     ClipClose,
-    /// 7C-1: the advanced color picker's Cancel button.
-    ColorPickerCancel,
-    /// 7C-1: one swatch of the palette editor's foreground/background color
-    /// grid, by `(is_fg, index into ui::widgets::PALETTE_COLORS)`.
-    PaletteEditorSwatch {
-        is_fg: bool,
-        index: usize,
-    },
-    /// R65 (§3 in the master plan, 7D-3 checkpoint 4): the palette editor
-    /// modal's own title-bar close button — was hit-tested by comparing
-    /// `mouse.cell_y == my` against `mx + mw - 4..mx + mw - 1` (integer
-    /// cells), independently of where `draw_palette_editor_modal` actually
-    /// draws `"[X]"` in real px.
-    PaletteEditorClose,
-    /// R65: the whole Name/Glyph/Tag row a click anywhere on it focuses for
-    /// typing — was `mouse.cell_y == my + N` for a fixed `N` per field,
-    /// independently of the field's own drawn row.
-    PaletteEditorField(PaletteField),
-    /// R65: the Solid or Trigger toggle text — was a fixed `cx..cx+10`/
-    /// `cx+13..cx+25` cell range on one shared row, independently of each
-    /// toggle's own measured label width.
-    PaletteEditorToggle {
-        is_solid: bool,
-    },
-    /// R65: the foreground or background "custom color" label that opens
-    /// the advanced color picker — was a fixed `cx..cx+30` cell range,
-    /// independently of the label's own measured width.
-    PaletteEditorCustomColor {
-        is_fg: bool,
-    },
-    /// R65: the palette editor's "[ Save & Close ]" button — was a fixed
-    /// `mx+2..mx+20` cell range on the bottom row.
-    PaletteEditorSaveClose,
-    /// R65: the palette editor's "[ Delete ]" button — was a fixed
-    /// `mx+22..mx+34` cell range on the bottom row.
-    PaletteEditorDelete,
     /// 7C-1: one row of an open right-click context menu, by index into
     /// `ContextMenu::items` — same "index, not the resolved value"
     /// reasoning as `MenuItem`.
@@ -403,9 +373,9 @@ mod tests {
     #[test]
     fn rect_of_returns_the_exact_rect_a_widget_was_pushed_with() {
         let mut frame = UiFrame::new();
-        frame.push(WidgetId::ColorPickerHueBar, UiRect::new(12.0, 34.0, 288.0, 20.0));
+        frame.push(WidgetId::ImporterSheet, UiRect::new(12.0, 34.0, 288.0, 20.0));
         assert_eq!(
-            frame.rect_of(WidgetId::ColorPickerHueBar),
+            frame.rect_of(WidgetId::ImporterSheet),
             Some(UiRect::new(12.0, 34.0, 288.0, 20.0))
         );
     }
@@ -413,6 +383,6 @@ mod tests {
     #[test]
     fn rect_of_returns_none_for_a_widget_never_pushed_this_frame() {
         let frame = UiFrame::new();
-        assert_eq!(frame.rect_of(WidgetId::ColorPickerSvMap), None);
+        assert_eq!(frame.rect_of(WidgetId::ClipSheet), None);
     }
 }

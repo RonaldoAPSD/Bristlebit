@@ -19,7 +19,7 @@ use bristlebit_editor::editor::prefs::PrefsStore;
 use bristlebit_editor::editor::project_settings::ProjectField;
 use bristlebit_editor::editor::shortcuts::{Chord, SHORTCUTS};
 use bristlebit_editor::editor::ui::{menu_entries, MenuKind, Page, ToolbarAction, WidgetId, MENUS};
-use bristlebit_editor::editor::{EditorMode, EditorState};
+use bristlebit_editor::editor::{EditorMode, EditorState, PaletteField};
 use bristlebit_sim::level::TileRecord;
 use common::{
     canvas_pixel_for_grid, click_menu_item, click_page, middle_of, open_menu, press, EditorHarness,
@@ -319,7 +319,7 @@ fn what_is_about_the_map_is_grey_on_every_other_page() {
 fn change(h: &mut EditorHarness, page: PageId) {
     match page {
         PageId::Script => h.type_text("x"),
-        PageId::Tiles => press(h, WidgetId::PaletteEditorToggle { is_solid: true }),
+        PageId::Tiles => press(h, WidgetId::TileField(PaletteField::Solid)),
         PageId::Tilesets => {
             let (x, y) = middle_of(h, WidgetId::ImporterSheet);
             h.click(x + 8.0, y);

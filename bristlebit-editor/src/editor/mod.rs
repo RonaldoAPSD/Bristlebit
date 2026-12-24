@@ -50,15 +50,20 @@ use theme_loader::{list_available_themes, load_editor_theme_named, DEFAULT_THEME
 pub use ui::HierarchySelection;
 use ui::{MenuKind, UiFrame};
 
-// `Hash` (7D-3, master plan §5.4): lets this double as a `WidgetId`
-// variant's own payload (`WidgetId::PaletteEditorField`), the same reason
-// `HierarchySelection`/`InspectorField` derive it.
+/// What can be changed about a tile of the palette, on the page of the tile editor.
+/// A part of `WidgetId`, so that tests find each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PaletteField {
     Name,
-    Tag,
     Group,
     Glyph,
+    Sprite,
+    Clip,
+    Solid,
+    Trigger,
+    Tag,
+    /// The colour that is typed: `#4FA85C`.
+    Code,
 }
 
 /// R14 (7A-2, docs/bristlebit-master-plan.md): the seed of the fuller
@@ -154,9 +159,8 @@ pub struct EditorState {
     /// What is looked for in the Hierarchy, and the groups that are folded.
     pub(super) hierarchy_find: String,
     pub(super) hierarchy_folded: std::collections::BTreeSet<String>,
-    pub(super) palette_editing_idx: usize,
-    /// Meaningful only while `mode == EditorMode::PaletteEditor`.
-    pub(super) palette_editor_focus: Option<PaletteField>,
+    /// The colour picker on the page of the tile editor.
+    pub(super) tile_colour: impl_render::ColourMemory,
     /// Step 8-2 (docs/bristlebit-master-plan.md §5.7): the project's tilesets
     /// and their sheet images — what the canvas draws sprite tiles with and
     /// the palette draws thumbnails with. Reloaded with the palette on
@@ -282,8 +286,6 @@ pub struct EditorState {
     /// Cleared by the next click.
     pub(super) graph_notice: Option<&'static str>,
     pub(super) graph_clipboard: Option<bristlebit_sim::graph::Node>,
-    /// Meaningful only while `mode == EditorMode::ColorPicker { .. }`.
-    pub(super) color_picker_hsv: (f32, f32, f32),
     /// 7C-4 (master plan §5.3): the one field that replaces
     /// `palette_editor_open`/`palette_search_focused`/`text_input`/
     /// `modal`/`selecting`/`cutting`/`sel_anchor`/`pasting`/`active_tool`/
@@ -374,8 +376,7 @@ impl EditorState {
             palette_pictures: false,
             hierarchy_find: String::new(),
             hierarchy_folded: Default::default(),
-            palette_editing_idx: 0,
-            palette_editor_focus: None,
+            tile_colour: Default::default(),
             sprites: sprites::SpriteAssets::default(),
             tileset_import: None,
             anim_time: 0.0,
@@ -434,7 +435,6 @@ impl EditorState {
             graph_editing_param: None,
             graph_notice: None,
             graph_clipboard: None,
-            color_picker_hsv: (0.0, 1.0, 1.0),
             mode: EditorMode::default(),
             world_cell: bristlebit::project::PlaySettings::default().world_cell_px(),
             kit: Default::default(),

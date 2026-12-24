@@ -27,6 +27,9 @@ impl EditorState {
             self.page_keys(input);
             return;
         }
+        if self.page == PageId::Tiles && !self.kit.takes_text() {
+            self.type_a_character(input);
+        }
         // Escape closes a list or gives up a field first, and then the page.
         let busy = self.kit.takes_text();
         let is_kits = self.kit_input(input, mouse, step);
@@ -42,7 +45,6 @@ impl EditorState {
         }
         match self.mode {
             EditorMode::Script => self.handle_script_mode_input(input, mouse),
-            EditorMode::PaletteEditor => self.handle_palette_editor_input(input, mouse),
             EditorMode::TilesetImport => self.handle_tileset_import_input(input, mouse),
             EditorMode::ClipEditor => self.handle_clip_editor_input(input, mouse),
             _ => {}
@@ -75,6 +77,19 @@ impl EditorState {
             }
         }
         any
+    }
+
+    /// "Type: pick a character", on the page of the tile editor while no field is
+    /// typed in. Space presses the part that has the keyboard, if there is one.
+    fn type_a_character(&mut self, input: &mut InputManager) {
+        input.begin_text_capture();
+        let has_focus = self.kit.has_focus();
+        let good = |c: &char| !c.is_control() && !(has_focus && *c == ' ');
+        let typed = input.take_text().chars().rfind(good);
+        let n = self.palette.selected;
+        if let (Some(ch), Some(tile)) = (typed, self.palette.tiles.get_mut(n)) {
+            tile.glyph = ch;
+        }
     }
 
     /// Whether the mouse is on the work area, and not on a panel or a bar.

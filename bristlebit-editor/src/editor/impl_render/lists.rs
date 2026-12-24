@@ -8,6 +8,7 @@ use bristlebit::renderer::color::Color;
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
+use super::super::pages::PageId;
 use super::super::palette::{PaletteRow, TileDefinition};
 use super::super::panel::PanelId;
 use super::super::ui::{ToolbarAction, UiRect, WidgetId};
@@ -137,26 +138,30 @@ impl EditorState {
 
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         let mut find = self.palette.search.clone();
-        let mut pictures = self.palette_pictures;
+        // On the page of the tile editor it is the list of what can be edited.
+        let is_page = self.page == PageId::Tiles;
+        let mut pictures = self.palette_pictures && !is_page;
         let mut ui =
             Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "palette", area);
         ui.fill(area, style.panel);
         ui.space(6.0);
         let mut places = Vec::new();
         ui.padded(|ui| {
-            ui.row(ROW, |ui| {
-                let letter = ui.letters(1);
-                if ui.pill("List", !pictures) {
-                    pictures = false;
-                }
-                places.push((WidgetId::PaletteList, ui.last()));
-                ui.space(letter);
-                if ui.pill("Pictures", pictures) {
-                    pictures = true;
-                }
-                places.push((WidgetId::PalettePictures, ui.last()));
-            });
-            ui.space(2.0);
+            if !is_page {
+                ui.row(ROW, |ui| {
+                    let letter = ui.letters(1);
+                    if ui.pill("List", !pictures) {
+                        pictures = false;
+                    }
+                    places.push((WidgetId::PaletteList, ui.last()));
+                    ui.space(letter);
+                    if ui.pill("Pictures", pictures) {
+                        pictures = true;
+                    }
+                    places.push((WidgetId::PalettePictures, ui.last()));
+                });
+                ui.space(2.0);
+            }
             let room = find_room(ui, area.w);
             ui.search("Find", &mut find, room);
             places.push((WidgetId::PaletteSearchBar, ui.last()));
@@ -218,14 +223,19 @@ impl EditorState {
             (picked, toggled, shown) = (answer.picked, answer.toggled, answer.shown);
         }
         let buttons = Rect::new(rest.x + PAD, rest.y + rest.h - BAR - GAP, rest.w - 2.0 * PAD, BAR);
-        let (mut new, mut edit) = (false, false);
+        let (mut new, mut edit, mut group) = (false, false, false);
         ui.inside(buttons, |ui| {
             ui.row(BAR, |ui| {
                 new = ui.button_as("+ Tile", Look::Quiet).clicked;
                 places.push((WidgetId::PaletteNewBtn, ui.last()));
                 ui.space(GAP);
-                edit = ui.button_as("Edit", Look::Quiet).clicked;
-                places.push((WidgetId::PaletteEditBtn, ui.last()));
+                if is_page {
+                    group = ui.button_as("+ Group", Look::Quiet).clicked;
+                    places.push((WidgetId::PaletteGroupBtn, ui.last()));
+                } else {
+                    edit = ui.button_as("Edit", Look::Quiet).clicked;
+                    places.push((WidgetId::PaletteEditBtn, ui.last()));
+                }
             });
         });
         painter.clip(None);
@@ -250,7 +260,9 @@ impl EditorState {
         self.ui_frame.clip(None);
 
         self.palette.search = find;
-        self.palette_pictures = pictures;
+        if !is_page {
+            self.palette_pictures = pictures;
+        }
         if let Some(name) = toggled {
             if !self.palette.collapsed.remove(&name) {
                 self.palette.collapsed.insert(name);
@@ -264,6 +276,9 @@ impl EditorState {
         }
         if edit {
             self.asked = Some(ToolbarAction::EditTile(self.palette.selected));
+        }
+        if group {
+            self.asked = Some(ToolbarAction::NewGroup);
         }
     }
 

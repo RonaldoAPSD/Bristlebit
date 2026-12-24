@@ -129,14 +129,6 @@ impl EditorState {
         &self.palette.tiles[idx]
     }
 
-    /// Which tile the palette editor modal is currently open on
-    /// (`EditorMode::PaletteEditor`'s own implicit argument, not carried by
-    /// the mode itself) — a test opening the editor via the panel's own
-    /// `[Edit]` button needs this to read back the right tile afterward.
-    pub fn palette_editing_idx(&self) -> usize {
-        self.palette_editing_idx
-    }
-
     /// How many rows the Palette has, groups included. `WidgetId::PaletteRow`
     /// counts the same rows.
     pub fn palette_layout_len(&self) -> usize {

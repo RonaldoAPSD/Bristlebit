@@ -8,10 +8,8 @@ mod clip_editor_panel;
 mod file_browser;
 mod importer_panel;
 mod inspector;
-mod modals;
 
 pub use clip_editor_panel::*;
 pub use file_browser::*;
 pub use importer_panel::*;
 pub use inspector::*;
-pub use modals::*;

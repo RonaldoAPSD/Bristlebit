@@ -24,7 +24,8 @@ impl EditorState {
             PageId::EditorSettings => self.draw_editor_settings(painter),
             PageId::ProjectSettings => self.draw_settings_boxes(painter),
             // These still have the old look, until their parts of step 1-17.
-            PageId::Tiles | PageId::Tilesets | PageId::Clips => self.draw_old_page(painter),
+            PageId::Tilesets | PageId::Clips => self.draw_old_page(painter),
+            PageId::Tiles => self.draw_tile_page(painter),
             PageId::Graph => {} // has the whole window to itself, until 7b
         }
     }
@@ -58,7 +59,7 @@ impl EditorState {
         self.panels.viewport().content_rect().into()
     }
 
-    /// The tile editor, the importer or the clip editor, in the middle of the
+    /// The importer or the clip editor, in the middle of the
     /// window, between the bars.
     fn draw_old_page(&mut self, painter: &mut UiPainter) {
         let unit = self.kit_unit();

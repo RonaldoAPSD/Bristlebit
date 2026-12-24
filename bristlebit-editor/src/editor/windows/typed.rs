@@ -84,6 +84,12 @@ impl EditorState {
                 self.create_project_file(&file, &scene_template(name));
             }
             TextInputPurpose::NewFolderName => self.make_folder(&name),
+            TextInputPurpose::NewGroupName => {
+                let n = self.palette.selected;
+                if let Some(tile) = self.palette.tiles.get_mut(n) {
+                    tile.group = name;
+                }
+            }
             TextInputPurpose::SpawnNameAt { gx, gy } => self.add_spawn_at(&name, gx, gy),
             TextInputPurpose::NamedSpawn => {
                 self.mode = EditorMode::PlaceSpawn(Some(name));

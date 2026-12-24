@@ -58,7 +58,7 @@ impl PageId {
             | EditorMode::PlaceSpawn(_) => PageId::Map,
             EditorMode::Script => PageId::Script,
             EditorMode::Graph { .. } => PageId::Graph,
-            EditorMode::PaletteEditor | EditorMode::ColorPicker { .. } => PageId::Tiles,
+            EditorMode::PaletteEditor => PageId::Tiles,
             EditorMode::TilesetImport => PageId::Tilesets,
             EditorMode::ClipEditor => PageId::Clips,
             EditorMode::ProjectSettings => PageId::ProjectSettings,
@@ -107,6 +107,10 @@ impl PageId {
                 (PanelId::Console, "Console", Place::Bottom),
                 (PanelId::FileBrowser, "Files", Place::Bottom),
             ],
+            PageId::Tiles => &[
+                (PanelId::Palette, "Palette", Place::LeftTop),
+                (PanelId::Inspector, "Inspector", Place::RightTop),
+            ],
             PageId::ProjectSettings => &[(PanelId::Hierarchy, "Project settings", Place::LeftTop)],
             _ => &[],
         }
@@ -124,7 +128,7 @@ impl PageId {
     /// Whether the work area is made of the UI kit. The map and the text of a
     /// script are not, and take the mouse and the keyboard themselves.
     pub fn is_kit(self) -> bool {
-        matches!(self, PageId::EditorSettings | PageId::ProjectSettings)
+        matches!(self, PageId::EditorSettings | PageId::ProjectSettings | PageId::Tiles)
     }
 }
 
@@ -142,7 +146,7 @@ impl EditorState {
         self.kit.blur();
         self.context = None;
         self.layers_open = false;
-        self.palette_editor_focus = None;
+        self.tile_colour = Default::default();
         self.clip.focus = None;
         if let Some(import) = self.tileset_import.as_mut() {
             import.focus = None;
@@ -225,6 +229,10 @@ impl EditorState {
             | AddSpawnAt(..) | PasteAt(..) | PlayAt(..) | SetSpawn | AddNamedSpawn
             | RenameLevel | ResizeLevel | CollisionLayers | ToggleGrid | TogglePhysics
             | ResetView | SaveAs | PlayFromHere | CloseLevel(_) | CloseOtherLevels(_) => map,
+
+            // ── About the tile that is being edited ──────────────────────────
+            CopyTile | NewGroup => self.page == PageId::Tiles,
+            DeleteTile => self.page == PageId::Tiles && self.palette.len() > 1,
 
             // ── About the panels of this page ────────────────────────────────
             ToggleInspector => self.panels.has(PanelId::Inspector),

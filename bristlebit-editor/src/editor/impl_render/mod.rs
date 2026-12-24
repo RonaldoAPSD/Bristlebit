@@ -30,6 +30,10 @@ mod modes;
 mod pages;
 mod project_settings;
 mod settings_page;
+mod tile_inspector;
+mod tile_page;
+pub(super) use tile_inspector::set_tile_text;
+pub(super) use tile_page::ColourMemory;
 // Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;
 

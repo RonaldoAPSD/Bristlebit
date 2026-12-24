@@ -149,6 +149,10 @@ pub enum ToolbarAction {
     PickTile(usize),
     /// Opens the tile and colour editor on it.
     EditTile(usize),
+    // On that page: a copy of the tile, away with it, and a new group for it.
+    CopyTile,
+    DeleteTile,
+    NewGroup,
     SetBrushSize(usize),
     /// Hides or shows a layer in the editor, or locks it (`editor/layers.rs`).
     ToggleLayerShown(u8),

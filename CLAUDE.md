@@ -95,6 +95,7 @@ cargo test --workspace
 | Tilemap (static tiles, Step 8-1) | bristlebit-sim/src/components/tilemap.rs, bristlebit-sim/src/level/bake.rs |
 | Animation clips | bristlebit-sim/src/clip_asset.rs, bristlebit-sim/src/simulation/tilesets.rs, bristlebit-editor/src/editor/clip_editor.rs, ui/panels/clip_editor_panel.rs |
 | Asset browser + drag-and-drop | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs, ui/panels/file_browser.rs |
+| Tile and colour editor | bristlebit-editor/src/editor/impl_render/tile_page.rs, tile_inspector.rs; tests: bristlebit-editor/tests/editor_tiles.rs |
 | Tilesets | bristlebit-sim/src/tileset.rs, bristlebit-sim/src/simulation/tilesets.rs (load-time resolution), bristlebit-editor/src/editor/{sprites,importer}.rs, ui/panels/importer_panel.rs |
 | What a collider hits (`CollisionMask`), and layer names as bits | bristlebit-sim/src/layers.rs; tests: bristlebit/tests/hits_nothing.rs, collision_layers.rs |
 | Components | bristlebit-sim/src/components/ |

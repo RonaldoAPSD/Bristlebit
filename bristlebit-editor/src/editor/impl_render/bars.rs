@@ -222,8 +222,8 @@ impl EditorState {
             PageId::Map | PageId::Graph => String::new(),
             PageId::Script => format!("line {}", self.script.cursor.1 + 1),
             PageId::Tiles => {
-                let tile = self.palette.tiles.get(self.palette_editing_idx);
-                tile.map(|t| t.name.clone()).unwrap_or_default()
+                let tile = self.palette.current();
+                tile.name.clone()
             }
             PageId::Tilesets => {
                 let import = self.tileset_import.as_ref();
@@ -320,7 +320,7 @@ impl EditorState {
 fn page_keys(page: PageId) -> Vec<(String, String)> {
     let own: &[(&str, &str)] = match page {
         PageId::Script => &[("Ctrl+S", "save"), ("Ctrl+F", "find"), ("F5", "play")],
-        PageId::Tiles => &[("Ctrl+S", "save"), ("Ctrl+Z", "undo")],
+        PageId::Tiles => &[("Type", "pick a character"), ("Tab", "next part"), ("Ctrl+S", "save")],
         PageId::ProjectSettings => &[("Ctrl+S", "save"), ("Ctrl+Z", "undo"), ("Tab", "next")],
         PageId::Tilesets => &[("Click", "name a picture"), ("Enter", "import")],
         PageId::Clips => &[

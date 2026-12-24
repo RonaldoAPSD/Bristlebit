@@ -18,7 +18,6 @@ mod kit_input;
 // Step 8-3: the clip editor dialog — see that file's header comment.
 mod clip_editor;
 mod pages;
-mod palette_editor;
 mod panels;
 pub(in crate::editor) mod script_editor;
 mod shortcuts;
@@ -75,10 +74,6 @@ impl EditorState {
             mode @ (EditorMode::Question(_) | EditorMode::Prompt(_) | EditorMode::OpenLevel) => {
                 self.mode = mode;
                 self.update_window(input, mouse, delta_time);
-                return;
-            }
-            EditorMode::ColorPicker { is_fg } => {
-                self.handle_color_picker_input(is_fg, input, mouse);
                 return;
             }
             EditorMode::Graph { gx, gy } => {

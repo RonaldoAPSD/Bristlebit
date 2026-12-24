@@ -216,14 +216,16 @@ fn r65_palette_editor_fields_hit_where_drawn_with_an_odd_cell_remainder() {
     let tag_rect = h
         .state
         .ui_frame()
-        .rect_of(WidgetId::PaletteEditorField(PaletteField::Tag))
+        .rect_of(WidgetId::TileField(PaletteField::Tag))
         .expect("the palette editor's Tag row was not drawn");
     // The far edge of the row, not the top-left corner — a half-row drift
     // (the old bug) would still land inside a rect clicked at its origin.
     h.click(tag_rect.x + tag_rect.w - 1.0, tag_rect.y + tag_rect.h - 1.0);
     h.type_text("boss");
+    h.key(Key::Enter);
+    h.frame();
 
-    let idx = h.state.palette_editing_idx();
+    let idx = h.state.palette_selected();
     assert_eq!(
         h.state.palette_tile(idx).tag,
         "boss",

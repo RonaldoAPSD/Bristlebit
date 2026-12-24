@@ -91,6 +91,9 @@ impl EditorState {
     pub(super) fn draw_contents(&mut self, painter: &mut UiPainter, id: PanelId, area: UiRect) {
         match id {
             PanelId::Viewport => {} // `draw_map`
+            PanelId::Inspector if self.page == PageId::Tiles => {
+                self.draw_tile_inspector(painter, area)
+            }
             PanelId::Inspector => self.draw_inspector_panel(painter, area),
             PanelId::Hierarchy if self.page == PageId::ProjectSettings => {
                 self.draw_settings_list(painter, area)

@@ -7,6 +7,7 @@
 // that painting makes, and the player through `Command::UpdatePlayer`.
 
 use super::super::commands::Command;
+use super::super::impl_render::set_tile_text;
 use super::super::project_settings::set_project_field;
 use super::super::ui::{set_text, Answers, Ask, Subject};
 use super::super::{EditorMode, EditorState, InspTarget, Typed};
@@ -96,6 +97,11 @@ impl EditorState {
                 match set_text(&mut subject, field, &text) {
                     Ok(()) => self.replace_target(target, subject),
                     Err(why) => self.console_log.push(LogEntry::warn(format!("Inspector: {why}"))),
+                }
+            }
+            Typed::Tile(n, field) => {
+                if let Some(tile) = self.palette.tiles.get_mut(n) {
+                    set_tile_text(tile, field, &text);
                 }
             }
             Typed::Setting(field) => {

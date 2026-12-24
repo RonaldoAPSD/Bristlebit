@@ -57,7 +57,15 @@ When this file passes 20 entries, move the oldest into
 - **Part 3, still different from 14:** only what exists has a box or a row; docs/ui/README.md says when the others come. The list has an X, because it is a
   panel like any other. The rows about turns are grey in real time. `[ Save ]` and `[ Close ]` are gone, as in the picture: Ctrl+S and Esc. The view
   says "black edges on some screens" when it does not fit them all. The three turn orders have names in words: Equal, Energy, Cost.
-- **Old tests that needed more than another key or row:** in part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
+- **Part 4, done:** the tile and colour editor is a page (`impl_render/tile_page.rs`, `tile_inspector.rs`), about the tile picked in the Palette. A
+  character is picked or simply typed. A colour is offered, mixed, typed as code or numbers, or taken from what the project has already.
+  Sprite and clip are picked from lists, `[ + Group ]` is new, and so is `[Copy]`. `[Delete]` asks nothing: undo brings the tile back, and
+  nothing is saved until the user saves. The page says that tiles already placed keep their old look.
+- **Part 4, still different from 13:** no `terrain`, `layer` and count of uses (3-2). Extra: "no colour" at the end of both rows, a choice of what the own
+  colour is for, and the character ` at the end. The sprite stands on the tile's own colour and not on grass. The buttons of the Palette stay at
+  the bottom, as on the map.
+- **Old tests that needed more than another key or row:** in part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
+  `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
   selection), `r132_…` (two fields for the size), `r202_…` (the window stays). In part 1 `r196_an_import_with_names_…` (Escape, as above); two that open the tile editor run one
   more frame; `script_editor_click_past_…` goes to the Script page first.
 - **Next chat should know:** a test must never choose Import Tileset, Export or Script Functions in a menu: they open a window of the system and

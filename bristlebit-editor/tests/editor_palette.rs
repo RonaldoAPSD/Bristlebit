@@ -109,7 +109,6 @@ fn r95_the_color_pickers_hue_bar_and_map_are_painted_where_they_are_hit_tested_a
             h.frame();
         };
         click(&mut h, WidgetId::PaletteEditBtn);
-        click(&mut h, WidgetId::PaletteEditorCustomColor { is_fg: true });
         h.start_recording();
         h.frame();
 
@@ -121,7 +120,7 @@ fn r95_the_color_pickers_hue_bar_and_map_are_painted_where_they_are_hit_tested_a
                 _ => None,
             })
             .collect();
-        for id in [WidgetId::ColorPickerHueBar, WidgetId::ColorPickerSvMap] {
+        for id in [WidgetId::TileHues, WidgetId::TilePicker] {
             let r = h.state.ui_frame().rect_of(id).unwrap_or_else(|| panic!("{scale:?}: {id:?}"));
             let area = space.rect_to_logical(Rect::new(r.x, r.y, r.w, r.h));
             // Its swatches are fills that tile the registered rect exactly:
@@ -131,17 +130,15 @@ fn r95_the_color_pickers_hue_bar_and_map_are_painted_where_they_are_hit_tested_a
                 [(area.x + 1.0, area.y + 1.0), (area.x + area.w - 1.0, area.y + area.h - 1.0)]
             {
                 assert!(
-                    fills.iter().any(|f| contains(*f, cx, cy) && f.w <= area.w * 0.5),
+                    fills
+                        .iter()
+                        .any(|f| contains(*f, cx, cy) && f.w * f.h <= area.w * area.h * 0.5),
                     "{scale:?}: {id:?}'s swatches must be painted inside its own hit rect"
                 );
             }
-            // ...and the whole widget stays inside the dialog, whose close
-            // button sits at its top-right corner.
-            let close = h.state.ui_frame().rect_of(WidgetId::ColorPickerClose).unwrap();
-            assert!(
-                r.x + r.w <= close.x + close.w + 0.5,
-                "{scale:?}: {id:?} must not run past the dialog's right edge"
-            );
+            // ...and the whole widget stays inside the page.
+            let page = h.state.panels().viewport().content_rect();
+            assert!(r.x >= page.x && r.right() <= page.right() + 0.5, "{scale:?}: {id:?}");
         }
     }
 }

@@ -53,9 +53,25 @@ impl EditorState {
             Cancel => self.cancel(),
             PickTile(n) => self.palette.select(n),
             EditTile(n) => {
-                self.palette_editing_idx = n.min(self.palette.tiles.len().saturating_sub(1));
+                self.palette.select(n);
                 self.mode = EditorMode::PaletteEditor;
             }
+            CopyTile => {
+                let mut copy = self.palette.current().clone();
+                copy.name = self.palette.free_name(&copy.name);
+                let at = (self.palette.selected + 1).min(self.palette.len());
+                self.palette.tiles.insert(at, copy);
+                self.palette.selected = at;
+            }
+            // Undo brings it back, and nothing is saved yet. What is placed on the
+            // maps stays there.
+            DeleteTile => {
+                let at = self.palette.selected.min(self.palette.len() - 1);
+                let gone = self.palette.tiles.remove(at);
+                self.palette.selected = at.min(self.palette.len() - 1);
+                self.say(format!("{} is deleted. Ctrl+Z brings it back.", gone.name));
+            }
+            NewGroup => self.start_text_input(TextInputPurpose::NewGroupName),
             SetLayer(layer) => {
                 self.active_layer = layer;
                 self.ignore_drag = true;

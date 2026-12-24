@@ -362,6 +362,30 @@ impl TilePalette {
         self.tiles.get(self.selected).unwrap_or(&self.tiles[0])
     }
 
+    /// The groups there are, in the order they first come up.
+    pub fn groups(&self) -> Vec<String> {
+        let mut groups: Vec<String> = Vec::new();
+        for tile in self.tiles.iter().filter(|t| !t.group.is_empty()) {
+            if !groups.contains(&tile.group) {
+                groups.push(tile.group.clone());
+            }
+        }
+        groups
+    }
+
+    /// `Tree 2` for a copy of `Tree`, or the next number that nobody has.
+    pub fn free_name(&self, name: &str) -> String {
+        let is_number = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+        let base = match name.rsplit_once(' ') {
+            Some((base, n)) if is_number(n) => base,
+            _ => name,
+        };
+        let mut free = (2..)
+            .map(|n| format!("{base} {n}"))
+            .filter(|new| !self.tiles.iter().any(|t| t.name == *new));
+        free.next().unwrap_or_default()
+    }
+
     /// Number of tile entries in the palette.
     pub fn len(&self) -> usize {
         self.tiles.len()

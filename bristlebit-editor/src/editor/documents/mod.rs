@@ -158,7 +158,7 @@ impl EditorState {
             EditorMode::ClipEditor => DocId::Clip(self.clip.front().unwrap_or_default()),
             EditorMode::TilesetImport => DocId::Tileset,
             EditorMode::ProjectSettings => DocId::Settings,
-            EditorMode::PaletteEditor | EditorMode::ColorPicker { .. } => DocId::Palette,
+            EditorMode::PaletteEditor => DocId::Palette,
             EditorMode::Graph { .. } => level,
             _ if self.clicked_in_palette => DocId::Palette,
             _ => level,
@@ -192,7 +192,7 @@ impl EditorState {
     }
 
     fn is_palette_editor(&self) -> bool {
-        matches!(self.mode, EditorMode::PaletteEditor | EditorMode::ColorPicker { .. })
+        matches!(self.mode, EditorMode::PaletteEditor)
     }
 
     /// The counts in the title bar: what Undo and Redo would go through.
@@ -262,13 +262,11 @@ impl EditorState {
         let last = tiles.len().saturating_sub(1);
         self.palette.tiles = tiles;
         self.palette.selected = self.palette.selected.min(last);
-        self.palette_editing_idx = self.palette_editing_idx.min(last);
     }
 
     /// Notes what changed in the small documents. Once after every update step.
     pub(super) fn look_at_documents(&mut self) {
-        let typing = self.palette_editor_focus.map(|field| (field as u8, self.palette_editing_idx));
-        self.palette_doc.watch.look(&self.palette.tiles, typing);
+        self.palette_doc.watch.look(&self.palette.tiles, None);
         if let Some(s) = self.settings.as_mut() {
             s.watch.look(&s.data, None);
         }

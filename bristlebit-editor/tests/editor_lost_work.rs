@@ -11,7 +11,7 @@ use bristlebit::input::Key;
 use bristlebit::project::{GameplayLoop, ProjectData};
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::ui::{MenuKind, ToolbarAction, WidgetId};
-use bristlebit_editor::editor::{EditorMode, EditorState};
+use bristlebit_editor::editor::{EditorMode, EditorState, PaletteField};
 use common::{click_menu_item, open_menu, select_dock_tab, EditorHarness};
 use std::path::{Path, PathBuf};
 
@@ -251,7 +251,7 @@ fn r124_an_edited_palette_counts_as_unsaved_work() {
     let (mut h, dir) = project("r124_palette");
     click_widget(&mut h, WidgetId::PaletteEditBtn);
     h.frame();
-    click_widget(&mut h, WidgetId::PaletteEditorToggle { is_solid: true });
+    click_widget(&mut h, WidgetId::TileField(PaletteField::Solid));
     h.key(Key::Escape); // leaves without [ Save & Close ]
     h.ctrl(Key::S); // saving the level does not save the palette
     assert!(!h.state.unsaved());
@@ -359,7 +359,7 @@ fn r207_a_palette_that_cannot_be_read_is_never_written_over_without_asking() {
     assert!(!h.state.unsaved(), "nothing was changed yet");
     click_widget(&mut h, WidgetId::PaletteEditBtn);
     h.frame();
-    click_widget(&mut h, WidgetId::PaletteEditorToggle { is_solid: true });
+    click_widget(&mut h, WidgetId::TileField(PaletteField::Solid));
     h.key(Key::Escape);
 
     let save = |h: &mut EditorHarness| {

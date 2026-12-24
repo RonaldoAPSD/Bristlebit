@@ -44,6 +44,8 @@ pub enum TextInputPurpose {
     NewSceneName,
     /// Step 1-16: a folder in the one the Files panel shows.
     NewFolderName,
+    /// Step 1-17: a group for the tile that is being edited.
+    NewGroupName,
 }
 
 /// What the text in a field of the kit is for, while it is typed. When something
@@ -53,6 +55,8 @@ pub enum TextInputPurpose {
 pub enum Typed {
     Inspector(InspTarget, super::ui::InspectorField),
     Setting(super::project_settings::ProjectField),
+    /// Of the n-th tile of the palette.
+    Tile(usize, super::PaletteField),
 }
 
 /// Replaces ~15 mutually-exclusive `bool`/`Option` fields that used to live
@@ -74,8 +78,7 @@ pub enum Typed {
 /// before — folding them into the enum would mean projecting a `&mut`
 /// through a `match` on every keystroke for no benefit.
 ///
-/// Leaving a page (`PaletteEditor`'s `ColorPicker` aside, which returns there)
-/// resets `mode` to `Paint(ToolKind::Paint)`. A window (`Prompt`, `Question`,
+/// Leaving a page resets `mode` to `Paint(ToolKind::Paint)`. A window (`Prompt`, `Question`,
 /// `OpenLevel`) instead holds the mode it interrupted, and gives it back.
 #[derive(Debug)]
 pub enum EditorMode {
@@ -100,12 +103,6 @@ pub enum EditorMode {
         gy: i32,
     },
     PaletteEditor,
-    /// `true` edits the palette's current foreground color, `false` its
-    /// background — always entered from, and always returns to,
-    /// `PaletteEditor`.
-    ColorPicker {
-        is_fg: bool,
-    },
     /// A window that asks for a name or a size: see editor/windows/. Like a
     /// question it goes back to the mode it interrupted.
     Prompt(super::windows::Prompt),

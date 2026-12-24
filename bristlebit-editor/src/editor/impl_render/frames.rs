@@ -51,7 +51,7 @@ impl EditorState {
     fn panel_title(&self, id: PanelId) -> String {
         // So are the settings, and the list of them is what names their page.
         let mark = match (self.page, id) {
-            (PageId::Map, PanelId::Palette) => self.is_unsaved(DocId::Palette),
+            (PageId::Map | PageId::Tiles, PanelId::Palette) => self.is_unsaved(DocId::Palette),
             (PageId::ProjectSettings, PanelId::Hierarchy) => self.is_unsaved(DocId::Settings),
             _ => false,
         };
