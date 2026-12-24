@@ -91,11 +91,12 @@ When this file passes 20 entries, move the oldest into
 - **Part 6, decided without asking:** what `[ + ]` does, because the picture does not say. File > Animation Clips shows the first clip of the project
   and no empty one. A clip that does not loop stops at its end, and Play begins again. Pause stops at the frame that shows.
 - **Part 6, to know:** a new name was the only way to copy a clip in the editor. There is none now, except copying its file and changing the name inside it as well.
-- **Found and left:** R223, undo after the first save of a tileset brings back its old name. Part 8, or before.
-- **Checked after part 6:** 1131 tests passed and 1 ignored, `check.ps1`, and the replay test three times, on Windows. Linux was not tested.
+- **Found, and fixed right after part 6 (Pichu asked for it):** R223, undo after the first save of a tileset brought back its old name, and the next save
+  made a second tileset. Its test is in `editor_tilesets.rs`.
+- **Checked after part 6 and R223:** 1132 tests passed and 1 ignored, `check.ps1`, and the replay test three times, on Windows. Linux was not tested.
 - **Try by hand (6):** make a clip from an own sheet, save it, add it to the palette and paint with it; F5 with a clip that is not saved; a long clip
   with more frames than fit in a row; take the name of a used picture away and look at the clip.
-- **Stopped here, after part 6, with everything pushed.** Left: 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
+- **Stopped here, after part 6 and R223, with everything pushed.** Left: 7a Script (07), 7b Graph (03, with R79 and R177), 8 clean up.
 - **Parts 7 and 8 should know:**
   - **7a:** the help comes from one lookup, name to text, out of the reference that is built in (`script_functions.rs`); write in design.md that 3-1
     replaces it. The Script page has its Console and Files under the text. Scripts get tabs with `tab_strip`. `page_keys` skips an open search.

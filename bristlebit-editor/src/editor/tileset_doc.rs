@@ -175,13 +175,17 @@ impl TilesetDoc {
     pub fn is_unsaved(&self) -> bool {
         self.new_sheet || self.watch.is_unsaved(&self.content)
     }
-    /// It is saved: as `data`, in `folder`.
+    /// It is saved: as `data`, in `folder`. From here on its name is that file's, and
+    /// undo does not bring back an earlier one: the next save would make a second
+    /// tileset (R223).
     pub fn mark_saved(&mut self, data: &TilesetData, folder: &str) {
         self.disk = Some(DiskCopy::read(&SpriteAssets::tileset_path(folder, &data.name)));
         self.source = SpriteAssets::dir(folder).join(&data.image);
         self.image = Some(data.image.clone());
         self.new_sheet = false;
         self.error = None;
+        self.look();
+        self.watch.rewrite(|content| content.name.clone_from(&data.name));
         self.watch.mark_saved(&self.content);
     }
 

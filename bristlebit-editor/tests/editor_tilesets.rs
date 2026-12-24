@@ -501,6 +501,32 @@ fn only_a_new_tileset_can_be_given_a_name() {
     assert!(h.state.ui_frame().rect_of(name).is_none(), "it has a file now");
 }
 
+/// R223: undo after the first save brought back the name from before it, and the
+/// next save made a second tileset under that one.
+#[test]
+fn r223_undo_does_not_bring_back_a_name_from_before_the_file() {
+    let dir = project("r223");
+    let mut h = harness_in(&dir);
+    h.state.begin_tileset_import(&dir.join("sheet.png")).unwrap();
+    h.frame();
+    name_cell(&mut h, 0, 0, "wall");
+    enter(&mut h, TilesetField::Name, "things");
+    name_cell(&mut h, 1, 0, "door");
+    press(&mut h, WidgetId::TilesetSave);
+    assert!(h.state.unsaved_labels().is_empty());
+    for left in [vec!["wall"], vec![]] {
+        h.ctrl(Key::Z);
+        assert_eq!(names(&h), left, "each press undoes something that can be seen");
+        assert_eq!(h.state.tileset().unwrap().content.name, "things");
+    }
+    h.ctrl(Key::Y);
+    h.ctrl(Key::S);
+    assert_eq!(on_disk(&dir, "things").regions.len(), 1);
+    assert!(!dir.join("assets/tilesets/sheet.ron").exists(), "there is only the one");
+    h.ctrl(Key::Y);
+    assert_eq!(names(&h), ["wall", "door"], "redo still works");
+}
+
 #[test]
 fn an_old_palette_file_without_sprites_still_loads() {
     let dir = project("old_palette");
