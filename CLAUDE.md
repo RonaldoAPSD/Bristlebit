@@ -31,7 +31,7 @@ cargo run -- --editor <path/to/level.level>    # Open a level in the editor
 cargo test --workspace
 ```
 
-`rust-toolchain.toml` pins the Rust version. CI is off until step 1-14, so nothing tests Linux.
+`rust-toolchain.toml` pins the Rust version. CI is off until step 1-14, so Linux is tested by hand when a phase is done, not after each step.
 
 `cargo test` does not rebuild the program. Run `cargo build --workspace --bins
 --examples` before testing the built executable by hand.

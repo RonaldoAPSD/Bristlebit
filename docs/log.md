@@ -129,13 +129,16 @@ When this file passes 20 entries, move the oldest into
   `check.ps1` allows the size of a letter in three files of the editor now, not nine. The tutorials and the checklist speak of the pages. 19 pictures in the tutorials are new (R193),
   taken on copies of the projects; the two of the New Project screens wait for 1-18. Found fixed already: R97 (tested now) and R107 (all of it was rebuilt).
 - **Part 8, decided without asking:** the tutorial for the tactics game says `player 2` where it said `player 1`: the Inspector counts from 1 and scripts from 0.
-- **Found, not fixed:** R224 and R225.
+- **Found, not fixed:** R224 and R225. `LevelGrid::clear_all` is used by nothing.
 - **"Done when", gone through on 2026-12-24 after part 8:** 03, 07, 11, 12, 13, 14 and 19, each looked at again at 1440 by 900 beside its picture. Those of parts 2 to 6 are as they were.
-  Each matches but for the differences listed above. Nothing in the editor is drawn the old way but the start screen, which is 1-18.
+  Each matches but for the differences listed above. Only the start screen is drawn the old way, in letters on a grid (`start_screen/`, and `draw_menu_item` in `ui/widgets.rs`, which only it uses).
+  The map itself is drawn in cells of the game, and that stays (`ui/canvas.rs`). Taken again after Escape was changed: every pixel the same.
 - **Checked, on Windows:** 1167 tests passed, 0 failed, 1 ignored (12 fewer than 7b, which only tested deleted functions, and 3 new); `check.ps1`; replay three times; no clippy warnings that were not there at 0a751ab.
-- **Linux** passed at 0a751ab (1135 tests, 1 ignored, Rust 1.97), which is part 6. Nothing after it was tested there: not 7a, 7b and 8.
+- **Linux** passed at 0a751ab (1135 tests, 1 ignored, Rust 1.97), which is part 6. Nothing after it was tested there: not 7a, 7b and 8. It is tested again when Phase 1 is done, not after each step (Pichu).
 - **Not done:** nothing of 1-17.
-- **Try by hand,** all of 1-17 in one list. The checklist has the same with more detail ("Step 1-17", sections 6 to 10):
+- **Decided afterwards (Pichu):** Escape gives up a value typed in the graph; `T` stays the key for Tidy; edges from the picture of a theme come back later (the ideas in the roadmap).
+  New step 1-19, the player as a normal object, comes before 1-18. Its text in the roadmap is a draft made from the code.
+- **Try by hand at the end of Phase 1,** one list for all its steps so far. 1 to 10 are 1-17, the rest the steps before it. The checklist has the same with more detail, by step number:
   1. Pages: go from page to page with the tabs, the menus and Escape, with something half typed on each. Nothing is lost and nothing is saved by itself. Move a panel
      on one page: the others stay as they are, also after a restart.
   2. Windows: New Level with a size, a name that is taken, Rename, Save As, Open Level. Close the editor with a changed level, script, clip, tileset, palette and settings.
@@ -150,6 +153,23 @@ When this file passes 20 entries, move the oldest into
      press Ctrl+Z: it says why nothing happens. Take the tile out of the file with another program and press Ctrl+S. An older graph of yours, if there is one.
   9. All of it once at 3x in Editor Settings, and once in a small window.
   10. Drag a clip and a picture from Files to the map and to the palette: what follows the mouse is readable and never over the place to drop it.
+  11. Main screen (1-16): the menus by mouse and by Alt, arrows and Enter. Tabs of several levels. Hide a layer and lock another. Every tool; ten rectangles quickly on a screen faster than
+      60 Hz. The right-click menus. Find and fold in the Hierarchy and the Palette. The filters of the Console.
+  12. Panels (1-13): drag each to every side and let one float. Double-click a title, then click the name at the edge. Escape during a drag. The layout is the same after a restart; Ctrl+0.
+  13. Inspector (1-11): every field by mouse, then with F2, Tab, arrows, Space, Enter and Escape. Type a tag and click another tile. Untick all of the player's "hits", F5, walk through a
+      wall, and take it back (R210). Leave the editor alone: Task Manager shows no graphics use. `cargo run --example ui_kit`: F1, F2, F3, also with a gamepad.
+  14. Lost work (1-2, 1-15): two levels and two scripts changed, then Save All. The window's X, Close Project and Export with changes, also during F5. A script changed here and in another program.
+      A new project with a name in use, and a project whose levels are in subfolders.
+  15. While F5 runs (1-9, 1-10): change a script, once with a mistake; change `scripts/common.rhai` in the roguelike. Restart a level that is not saved.
+  16. Emberfall: from New Game. Escape in a shop closes only the menu. A battle's backdrop covers the whole view. Save and Continue, also your old save.
+  17. Roguelike: from New Game. Aim a fireball with the arrows and with the mouse near the bottom, cancel one with Backspace, choose a bonus at a new level. Save right after a monster hits
+      you, and Continue, also your old save.
+  18. Shooter: move, fire, die, press R, and play the boss. Ember Front: two people at one keyboard, then the Great War map against the computer, with keys and with the mouse.
+  19. Screen (1-8): resize the window during a game, F11 twice, and back to the editor from a full-screen preview. On a 1080p, 1440p or 4K screen F11 leaves no border. F3 shows the real frame rate.
+  20. Graphs (1-4, 1-10): a score, a dice roll, and two objects that add to one global (2 a step). Close the level and open it again: the graph is still there.
+  21. Export (1-3, 1-9): a demo, and a project with levels in a subfolder. Play it, save, close it, Continue. The game has the plain icon; the editor has the hedgehog on the taskbar, the title
+      bar and the file (1-1).
+  22. Shrink a level past its spawn points, then Ctrl+Z (1-3).
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the

@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** 1-18. Skip 1-14, which waits for Pichu (the GitHub billing lock). **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-19. Skip 1-14, which waits for Pichu (the GitHub billing lock). **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -38,7 +38,7 @@ Phase 2 comes before Phase 3, so events are built once, with both looks and name
 
 ## One chat per step
 
-Use a new chat for each step, not each phase. Phase 1 alone has 19 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
+Use a new chat for each step, not each phase. Phase 1 alone has 20 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
 
 **To start a step:**
 
@@ -49,7 +49,7 @@ Start the next Bristlebit step. Read CLAUDE.md, the newest entry in docs/log.md,
 **To end a step, finished or not:**
 
 ```
-Close out this step. Run its "Done when" check, the tests and scripts/check.ps1, and show me the real results. Then update the marker and the Next step line in docs/roadmap.md, remove fixed defects from docs/defects.md and add new ones, and update docs/design.md if the design changed. Add an entry to docs/log.md, including what I should try by hand when the phase ends. Commit with the step number first, push, and while CI is off, say that Linux was not tested. If anything is unfinished, mark the step [~] and say exactly where you stopped.
+Close out this step. Run its "Done when" check, the tests and scripts/check.ps1, and show me the real results. Then update the marker and the Next step line in docs/roadmap.md, remove fixed defects from docs/defects.md and add new ones, and update docs/design.md if the design changed. Add an entry to docs/log.md, including what I should try by hand when the phase ends. Commit with the step number first, push, and while CI is off, say which commit last passed on Linux: it is tested when the phase is done, not after each step. If anything is unfinished, mark the step [~] and say exactly where you stopped.
 ```
 
 **To end a phase, in its own chat:**
@@ -86,11 +86,12 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-15** | Every open file is a document with its own undo, save and unsaved mark. Several levels, scripts and clips stay open at once (R90, R196 to R201, R204, R205) | One place decides what happens on close, rename and overwrite |
 | `[x]` **1-16** | The main screen on the UI kit: title bar, menus, tabs, map, Palette, Hierarchy, Files, Console and status bar. The Hierarchy lists every object, and the Console scrolls and filters (R160, R161) | It matches its agreed pictures |
 | `[x]` **1-17** | Every other screen that exists today, on the UI kit: Script tab, node graph, tilesets, animation clips, tile and colour editor, project settings, dialogs and text boxes. The big dialogs become tabs, and values are typed in place. The node graph gets the new look here; its rebuild stays in 5-4 | Each matches its agreed picture, and nothing in the editor is drawn the old way |
+| `[ ]` **1-19** | The player is a normal object. Today a level holds it as a record of its own (`PlayerRecord`): exactly one, beside the tiles, with a character but no sprite, clip, graph, exit or turn settings, and it cannot be copied or deleted. Afterwards it is an object like the others, with the same Inspector. This changes the level format, so the plan is agreed with Pichu first, and old levels must still load | The player gets a sprite, a clip and a graph in the Inspector and shows them on the map, the four demos play as before, and a level made before opens unchanged |
 | `[ ]` **1-18** | The start screen and New Project rebuilt on the UI kit in the editor's own look: recent projects and samples; one New Project page with name and folder. Until 5-3 adds templates it offers an empty project and copies of the demos. The look choice comes with 2-1, unsaved-work notices with 5-9 and update notices with 7-6 (R80, R105, R154 to R156, R168) | The last project opens in one click, and a new one is made without leaving the page |
 | `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). On Linux, CI also starts the engine on a virtual screen with the Vulkan drivers hidden and confirms it is still running after a few seconds. That is R163's test. **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
 
-Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. The rows from 1-11 on are in the order they are done, which is not the order of their numbers: the pictures come first, and 1-13 to 1-18 all need 1-11. Each step is its own commit, and the engine runs after every one.
+Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. The rows from 1-11 on are in the order they are done, which is not the order of their numbers: the pictures come first, and 1-13 to 1-19 all need 1-11. Each step is its own commit, and the engine runs after every one.
 
 Tabs, menu items and fields for features that do not exist yet stay out until the step that adds the feature adds them too.
 
@@ -223,7 +224,7 @@ A phase is finished when all of these are true:
 
 1. `cargo build --workspace --bins --examples` and `cargo test --workspace` pass.
 2. `cargo clippy --workspace --all-targets` shows no new warnings since the last gate.
-3. `scripts/check.ps1` (Windows) and `scripts/check.sh` (Linux) pass. While CI is off (until 1-14), nothing runs on Linux, so say that Linux was not tested.
+3. `scripts/check.ps1` (Windows) and `scripts/check.sh` (Linux) pass. While CI is off (until 1-14), Linux is tested by hand once, when the phase is done, and not after each step.
 4. `cargo test --test replay` passes three times, each in a fresh process.
 5. The checklist sections the phase touched are run by hand and ticked.
 6. Every demo plays from start to finish.
