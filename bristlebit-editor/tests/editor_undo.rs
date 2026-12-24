@@ -218,7 +218,9 @@ fn r132_undoing_a_level_resize_restores_every_spawn() {
 
     open_menu(&mut h, MenuKind::Level);
     click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::ResizeLevel));
-    h.type_text("5x4");
+    h.type_text("5");
+    h.key(Key::Tab);
+    h.type_text("4");
     h.key(Key::Enter);
     let small = spawns(&h);
     assert_eq!(h.state.grid().width, 5);

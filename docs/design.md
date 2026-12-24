@@ -291,6 +291,7 @@ A page fills the window between the bars: the map, a script, the graph, the tile
 - **`can_do` is the one place that says which action works on which page.** It lists every action and has no "all others", so a new one does not compile until somebody has decided. A line of a menu that would do nothing is grey, and its key does nothing.
 - **Leaving never saves and never loses anything.** A page shows documents, and those stay open.
 - **`mode` says what the user is doing, `page` where.** `settle_page` lets the second follow the first, once after each step.
+- **A window gives back what it interrupted** (`editor/windows/`), on Escape, the X and Cancel. It keeps the keyboard wherever the mouse is, and the press that opened it does nothing in it.
 - `tests/editor_pages.rs` tries every line of every menu and every key on every page, and every way of leaving one.
 
 ## Documents

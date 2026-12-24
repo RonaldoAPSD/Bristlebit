@@ -10,7 +10,7 @@ use super::super::layers::layer_name;
 use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::questions::{AfterSave, QuestionKind};
-use super::super::ui::{ToolKind, ToolbarAction};
+use super::super::ui::{InspectorField, ToolKind, ToolbarAction};
 use super::super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
 use bristlebit_sim::level::TileRecord;
@@ -85,16 +85,9 @@ impl EditorState {
             },
             ToggleSolid => self.edit_cell_at(cell, |t| t.solid = !t.solid),
             ToggleTrigger => self.edit_cell_at(cell, |t| t.trigger = !t.trigger),
-            EditTag => self.prompt_about(cell, |t, gx, gy| {
-                (t.tag.clone(), TextInputPurpose::TileTag { gx, gy })
-            }),
-            AttachScript => self.prompt_about(cell, |t, gx, gy| {
-                (t.script.clone().unwrap_or_default(), TextInputPurpose::ScriptPath { gx, gy })
-            }),
-            EditExit => self.prompt_about(cell, |t, gx, gy| {
-                let exit = t.next_level.clone().unwrap_or_default();
-                (exit, TextInputPurpose::TileNextLevel { gx, gy })
-            }),
+            EditTag => self.edit_in_inspector(cell, InspectorField::Tag),
+            AttachScript => self.edit_in_inspector(cell, InspectorField::Script),
+            EditExit => self.edit_in_inspector(cell, InspectorField::Exit),
 
             EditScriptOf(what) => self.edit_script_of(what),
             EditGraphOf(what) => self.edit_graph_of(what),
@@ -120,10 +113,7 @@ impl EditorState {
             ResizeLevel => self.start_text_input(TextInputPurpose::ResizeLevel),
             // Step 9.5-5: the names collider layers and masks resolve against,
             // starting with the level's current list.
-            CollisionLayers => {
-                self.start_text_input(TextInputPurpose::CollisionLayers);
-                self.prompt_buffer = self.level.grid.collision_layers.join(", ");
-            }
+            CollisionLayers => self.start_text_input(TextInputPurpose::CollisionLayers),
 
             // ── View ─────────────────────────────────────────────────────────
             ShowMap => {
@@ -322,20 +312,18 @@ impl EditorState {
         });
     }
 
-    /// Asks for a text about the tile the mouse is on, starting with what it is
-    /// now.
-    fn prompt_about(
-        &mut self,
-        cell: Option<(i32, i32)>,
-        ask: impl FnOnce(&TileRecord, i32, i32) -> (String, TextInputPurpose),
-    ) {
-        let Some((x, y)) = cell else { return };
-        let Some(tile) = self.level.grid.get(x, y, self.active_layer) else { return };
-        let (text, purpose) = ask(tile, x, y);
+    /// Goes to a field of the Inspector, about the tile the mouse is on.
+    fn edit_in_inspector(&mut self, cell: Option<(i32, i32)>, field: InspectorField) {
+        let Some(at) = cell.filter(|at| self.shown_tile(*at).is_some()) else { return };
         if !self.may_change_layer() {
             return;
         }
-        self.prompt_buffer = text;
-        self.mode = EditorMode::Prompt(purpose);
+        self.hierarchy_sel = None;
+        self.inspected_pos = Some(at);
+        if matches!(self.mode, EditorMode::Inspect) {
+            self.selected_pos = Some(at);
+        }
+        self.panels.show(PanelId::Inspector);
+        self.inspector_memory.wanted = Some(field);
     }
 }

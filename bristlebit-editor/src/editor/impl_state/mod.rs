@@ -10,7 +10,6 @@
 use super::commands::Command;
 use super::palette::same_paint;
 use super::ui::{bresenham, transform_offset};
-use super::EditorMode;
 use super::EditorState;
 use bristlebit::engine::Transition;
 use bristlebit_sim::scripting::LogEntry;
@@ -287,15 +286,6 @@ impl EditorState {
     // `make_player_tile_record` (a `TileRecord` copy of the player for
     // the Inspector to draw) was removed at Step 9-6 — the Inspector shows
     // the `PlayerRecord` itself now (`ui::InspSubject::Player`).
-
-    pub(super) fn start_text_input(&mut self, purpose: super::TextInputPurpose) {
-        self.prompt_buffer = match &purpose {
-            super::TextInputPurpose::LevelName => self.level.grid.name.clone(),
-            super::TextInputPurpose::SaveAs => self.level.disk.path().to_string(),
-            _ => String::new(),
-        };
-        self.mode = EditorMode::Prompt(purpose);
-    }
 
     /// Plays the level in front, as it is on the screen, from `start` or from
     /// the player's own spawn. The other open files go along when the game

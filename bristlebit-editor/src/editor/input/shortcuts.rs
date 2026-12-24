@@ -2,6 +2,7 @@
 // what each does, is in the shortcut table (`editor/shortcuts.rs`).
 
 use super::super::impl_state::By;
+use super::super::pages::PageId;
 use super::super::{shortcuts, EditorFocus, EditorMode, EditorState};
 use bristlebit::input::{InputManager, Key};
 use bristlebit::mouse::MouseState;
@@ -36,6 +37,9 @@ impl EditorState {
         self.alt_alone = (self.alt_alone || tapped) && !something_else;
         if self.alt_alone && !held {
             self.alt_alone = false;
+            if PageId::of(&self.mode).is_none() {
+                return; // the menus are behind a window
+            }
             self.enter_typed_text();
             self.open_menus = true;
         }

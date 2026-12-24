@@ -24,26 +24,11 @@ pub enum InspTarget {
     Spawn(usize),
 }
 
+/// What a window asks for (`editor/windows/`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextInputPurpose {
     LevelName,
     SaveAs,
-    ScriptPath {
-        gx: i32,
-        gy: i32,
-    },
-    TileNextLevel {
-        gx: i32,
-        gy: i32,
-    },
-    TileTag {
-        gx: i32,
-        gy: i32,
-    },
-    TileGlyph {
-        gx: i32,
-        gy: i32,
-    },
     NamedSpawn,
     /// Step 1-16: the name of a spawn for a cell that was picked before.
     SpawnNameAt {
@@ -54,15 +39,12 @@ pub enum TextInputPurpose {
     /// Step 9.5-5: the level's collision layer names, comma-separated.
     CollisionLayers,
     NewLevelName,
-    PaletteName,
     NewScriptName,
-    PaletteFgCustom,
-    PaletteBgCustom,
     /// Step 9-6: File > New Scene's name.
     NewSceneName,
     /// Step 1-16: a folder in the one the Files panel shows.
     NewFolderName,
-    /// Step 9-6: a Project Settings value row — returns to the dialog.
+    /// Step 9-6: a Project Settings value row — returns to the page.
     ProjectSetting(super::project_settings::ProjectField),
 }
 
@@ -85,17 +67,9 @@ pub enum TextInputPurpose {
 /// before — folding them into the enum would mean projecting a `&mut`
 /// through a `match` on every keystroke for no benefit.
 ///
-/// Closing an overlay (`PaletteEditor`'s `ColorPicker` aside, which always
-/// returns there — it's the only mode that ever opens one) resets `mode` to
-/// `Paint(ToolKind::Paint)`, not whatever was active before the overlay
-/// opened. Every one of `PlaceSpawn`/`Script`/`Graph`/`PaletteEditor`/
-/// `Prompt` was already reachable
-/// this way (a keyboard shortcut or a panel click that doesn't itself check
-/// `mode`), so in principle one could open a prompt while mid-paste
-/// and, under the old code, resume pasting after dismissing it — an
-/// interaction no shipped demo or documented workflow exercises, and one
-/// this refactor deliberately no longer preserves rather than adding a mode
-/// stack to keep alive.
+/// Leaving a page (`PaletteEditor`'s `ColorPicker` aside, which returns there)
+/// resets `mode` to `Paint(ToolKind::Paint)`. A window (`Prompt`, `Question`,
+/// `OpenLevel`) instead holds the mode it interrupted, and gives it back.
 #[derive(Debug)]
 pub enum EditorMode {
     Paint(ToolKind),
@@ -125,9 +99,10 @@ pub enum EditorMode {
     ColorPicker {
         is_fg: bool,
     },
-    Prompt(TextInputPurpose),
-    /// Something is about to lose work: see editor/questions.rs. Unlike the
-    /// other overlays, it goes back to the mode it interrupted.
+    /// A window that asks for a name or a size: see editor/windows/. Like a
+    /// question it goes back to the mode it interrupted.
+    Prompt(super::windows::Prompt),
+    /// Something is about to lose work: see editor/questions.rs.
     Question(super::questions::Question),
     /// Step 8-2: the tileset importer dialog. Its in-progress state is
     /// `EditorState::tileset_import` (edited every frame, so a field, not a

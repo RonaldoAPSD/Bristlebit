@@ -3,20 +3,17 @@
 // "Save before closing?", "That name is taken", "Delete cave.level?" and, since
 // step 1-15, "Changed by another program".
 //
-// A `Question` is a list of tick boxes (maybe none) above a row of buttons.
-// Enter presses the amber button, Tab moves to the next thing, Space presses
-// or ticks it, and Escape always cancels. Cancelling puts the editor back
-// exactly where it was: `back` holds the mode the question interrupted.
+// A `Question` is a list of tick boxes (maybe none) above a row of buttons. How
+// it looks and which keys it has is the same for every window: `editor/windows/`.
+// Cancelling puts the editor back exactly where it was: `back` holds the mode the
+// question interrupted.
 //
 // When to ask, and what the answers do to the files, is decided in
-// documents/saving.rs. Step 1-17 gives the box its new look.
+// documents/saving.rs.
 
 use super::documents::{short_name, DocId, Pending};
-use super::ui::WidgetId;
 use super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
-use bristlebit::input::{InputManager, Key};
-use bristlebit::mouse::MouseState;
 
 /// One tick box of the save question.
 #[derive(Debug)]
@@ -44,7 +41,11 @@ pub enum AfterSave {
 /// What a name was typed for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameAction {
-    NewLevel,
+    /// With the size it gets, in cells.
+    NewLevel {
+        w: usize,
+        h: usize,
+    },
     RenameLevel,
     SaveAs,
     Clip,
@@ -54,11 +55,22 @@ pub enum NameAction {
 impl NameAction {
     fn thing(self) -> &'static str {
         match self {
-            NameAction::NewLevel | NameAction::RenameLevel | NameAction::SaveAs => "level",
+            NameAction::NewLevel { .. } | NameAction::RenameLevel | NameAction::SaveAs => "level",
             NameAction::Clip => "clip",
             NameAction::Tileset => "tileset",
         }
     }
+}
+
+/// What there is in a file that the editor has not seen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outside {
+    /// Another program changed it, and there are changes here too.
+    Changed,
+    /// The document never had a file, and now there is one in its place.
+    New,
+    /// The editor could not make sense of it, and shows something else (R216).
+    Unreadable,
 }
 
 #[derive(Debug)]
@@ -80,8 +92,7 @@ pub enum QuestionKind {
     /// The first file of `pending` holds something the editor has not seen.
     ChangedOutside {
         label: String,
-        /// The document never had a file, and now there is one in its place.
-        is_new: bool,
+        why: Outside,
         pending: Pending,
     },
     Delete {
@@ -101,9 +112,9 @@ pub enum ButtonLook {
 #[derive(Debug)]
 pub struct Question {
     pub kind: QuestionKind,
-    /// What the keyboard is on: the tick boxes first, then the buttons.
-    pub focus: usize,
-    back: Box<EditorMode>,
+    /// Not drawn yet, so its first button has to get the keyboard.
+    pub(super) is_new: bool,
+    pub(super) back: Box<EditorMode>,
 }
 
 impl Question {
@@ -112,7 +123,10 @@ impl Question {
             QuestionKind::Save { then: AfterSave::Export, .. } => "Save before exporting?".into(),
             QuestionKind::Save { .. } => "Save before closing?".into(),
             QuestionKind::NameTaken { .. } => "That name is taken".into(),
-            QuestionKind::ChangedOutside { is_new: true, .. } => "That name is taken".into(),
+            QuestionKind::ChangedOutside { why: Outside::New, .. } => "That name is taken".into(),
+            QuestionKind::ChangedOutside { why: Outside::Unreadable, .. } => {
+                "Its file cannot be read".into()
+            }
             QuestionKind::ChangedOutside { .. } => "Changed by another program".into(),
             QuestionKind::Delete { path, .. } => format!("Delete {}?", file_name(path)),
         }
@@ -126,9 +140,15 @@ impl Question {
                 format!("There is already a {} called", action.thing()),
                 format!("{}. Nothing has been changed.", short_name(typed)),
             ],
-            QuestionKind::ChangedOutside { label, is_new: true, .. } => vec![
+            QuestionKind::ChangedOutside { label, why: Outside::New, .. } => vec![
                 format!("There is already a file for {label},"),
-                "and it was not made here. Nothing has been changed.".to_string(),
+                "and it was not made here.".to_string(),
+                "Nothing has been changed.".to_string(),
+            ],
+            QuestionKind::ChangedOutside { label, why: Outside::Unreadable, .. } => vec![
+                format!("The file of the {label} has"),
+                "something in it that cannot be read here.".to_string(),
+                "Saving would replace all of it.".to_string(),
             ],
             QuestionKind::ChangedOutside { label, .. } => vec![
                 format!("{label} was changed by another program"),
@@ -142,6 +162,19 @@ impl Question {
             lines.push(OPEN.to_string());
         }
         lines
+    }
+
+    /// The name in `lines` that it is about.
+    pub fn name(&self) -> Option<&str> {
+        match &self.kind {
+            QuestionKind::NameTaken { typed, .. } => {
+                // As `short_name` writes it.
+                let file = typed.rsplit(['/', '\\']).next().unwrap_or(typed);
+                Some(file.strip_suffix(".level").unwrap_or(file))
+            }
+            QuestionKind::ChangedOutside { label, .. } => Some(label),
+            QuestionKind::Save { .. } | QuestionKind::Delete { .. } => None,
+        }
     }
 
     pub fn ticks(&self) -> &[DocTick] {
@@ -168,6 +201,10 @@ impl Question {
                 ("Rename".to_string(), Plain),
                 ("Replace".to_string(), Danger),
             ],
+            // There is nothing of theirs to take.
+            QuestionKind::ChangedOutside { why: Outside::Unreadable, .. } => {
+                vec![("Cancel".to_string(), Plain), ("Replace it".to_string(), Danger)]
+            }
             QuestionKind::ChangedOutside { .. } => vec![
                 ("Cancel".to_string(), Plain),
                 ("Keep mine".to_string(), Danger),
@@ -227,70 +264,12 @@ impl EditorState {
     /// Opens a question over whatever the editor was doing. The keyboard
     /// starts on the first button, which is always the one that is safe.
     pub(super) fn ask(&mut self, kind: QuestionKind) {
-        self.active_menu = None;
-        if let EditorMode::Select { start, .. } = &mut self.mode {
-            // The button comes up while the question is there, and going back
-            // must not cut what was only half selected.
-            *start = None;
-        }
-        let back = Box::new(std::mem::take(&mut self.mode));
-        let mut question = Question { kind, focus: 0, back };
-        question.focus = question.ticks().len();
-        self.mode = EditorMode::Question(question);
-    }
-
-    pub(super) fn handle_question_input(
-        &mut self,
-        mut q: Question,
-        input: &InputManager,
-        mouse: &MouseState,
-    ) {
-        let ticks = q.ticks().len();
-        let count = ticks + q.buttons().len();
-        let shift = input.is_held(Key::LeftShift) || input.is_held(Key::RightShift);
-
-        // What was pressed this frame: a tick box or button, by its number.
-        let mut pressed = None;
-        if input.just_pressed(Key::Escape) {
-            self.mode = *q.back;
-            return;
-        } else if input.just_pressed(Key::Tab) {
-            q.focus = (q.focus + if shift { count - 1 } else { 1 }) % count;
-        } else if input.just_pressed(Key::Enter) {
-            // On a tick box there is no amber button, so it means the first.
-            pressed = Some(q.focus.max(ticks));
-        } else if input.just_pressed(Key::Space) {
-            pressed = Some(q.focus);
-        } else if mouse.left_just_pressed() && mouse.in_bounds {
-            // The click must not go on to paint on the level underneath.
-            self.ignore_drag = true;
-            let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-            match self.ui_frame.hit(px, py) {
-                Some(WidgetId::QuestionTick(i)) => pressed = Some(i),
-                Some(WidgetId::QuestionButton(i)) => pressed = Some(ticks + i),
-                Some(WidgetId::QuestionClose) => {
-                    self.mode = *q.back;
-                    return;
-                }
-                _ => {}
-            }
-        }
-
-        match pressed {
-            Some(i) if i < ticks => {
-                if let QuestionKind::Save { docs, .. } = &mut q.kind {
-                    docs[i].save = !docs[i].save;
-                }
-                q.focus = i;
-                self.mode = EditorMode::Question(q);
-            }
-            Some(i) if i < count => self.answer(q, i - ticks),
-            _ => self.mode = EditorMode::Question(q), // still open
-        }
+        let back = self.interrupt();
+        self.mode = EditorMode::Question(Question { kind, is_new: true, back });
     }
 
     /// The user pressed the button at `button` in `Question::buttons`' order.
-    fn answer(&mut self, q: Question, button: usize) {
+    pub(super) fn answer(&mut self, q: Question, button: usize) {
         self.mode = *q.back;
         match (q.kind, button) {
             (QuestionKind::Save { docs, then }, 0) => {
@@ -313,12 +292,17 @@ impl EditorState {
             ) => self.asset_name_answered(action, typed, free, pending, button),
             (QuestionKind::NameTaken { action, free, .. }, 0) => self.use_level_name(action, free),
             (QuestionKind::NameTaken { action, typed, .. }, 1) => {
-                self.prompt_buffer = typed;
-                self.mode = EditorMode::Prompt(match action {
+                let purpose = match action {
                     NameAction::RenameLevel => TextInputPurpose::LevelName,
                     NameAction::SaveAs => TextInputPurpose::SaveAs,
                     _ => TextInputPurpose::NewLevelName,
-                });
+                };
+                self.start_text_input_with(purpose, typed);
+                if let (NameAction::NewLevel { w, h }, EditorMode::Prompt(p)) =
+                    (action, &mut self.mode)
+                {
+                    p.size = (w, h);
+                }
             }
             (QuestionKind::NameTaken { action, typed, .. }, _) => {
                 self.use_level_name(action, typed)

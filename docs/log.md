@@ -45,7 +45,14 @@ When this file passes 20 entries, move the oldest into
 - **Part 1, changed on the way:** Escape leaves the importer without a question, because nothing is lost: File > Import Tileset goes back to it.
   `[ Cancel ]` still asks. Tools, Grid and Collision are grey away from the map. "?" from the menu shows on every page; it was
   only seen back on the map.
-- **Old tests that needed more than another key or row:** `r196_an_import_with_names_…` (Escape, as above); two that open the tile editor run one
+- **Part 2, done:** `editor/windows/` has every window: names, sizes, questions and Open Level. They look as in 19 and give back the
+  mode they interrupted; a text box used to end on the map with the brush. New Level asks for the size too. What cannot be done is
+  said in the window, which stays. Tag, Script and Exit (I, T, D) go to the field in the Inspector. Fixed: R216, and two found on the way: a
+  window lost the keyboard while the mouse was over the map, and the press that opened one went on to the button under it.
+- **Part 2, still different from 19:** the names of files with changes are longer, `Emberfall (town)`, because two levels can have one name. No `start as`
+  and `music` in New Level (5-3, 2-8). A field starts with all of it selected, as everywhere in the kit; the old boxes added to the end.
+- **Old tests that needed more than another key or row:** in part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
+  selection), `r132_…` (two fields for the size), `r202_…` (the window stays). In part 1 `r196_an_import_with_names_…` (Escape, as above); two that open the tile editor run one
   more frame; `script_editor_click_past_…` goes to the Script page first.
 - **Next chat should know:** a test must never choose Import Tileset, Export or Script Functions in a menu: they open a window of the system and
   the test waits for ever.

@@ -22,7 +22,6 @@ mod palette_editor;
 mod panels;
 pub(in crate::editor) mod script_editor;
 mod shortcuts;
-mod text;
 
 impl EditorState {
     pub(super) fn handle_update(&mut self, ctx: UpdateContext) {
@@ -73,8 +72,9 @@ impl EditorState {
         // arms below need to call other `&mut self` methods that
         // can't run while `self.mode` is still borrowed.
         match std::mem::take(&mut self.mode) {
-            EditorMode::Question(question) => {
-                self.handle_question_input(question, input, mouse);
+            mode @ (EditorMode::Question(_) | EditorMode::Prompt(_) | EditorMode::OpenLevel) => {
+                self.mode = mode;
+                self.update_window(input, mouse, delta_time);
                 return;
             }
             EditorMode::ColorPicker { is_fg } => {
@@ -97,23 +97,8 @@ impl EditorState {
                 self.update_page(input, mouse, delta_time);
                 return;
             }
-            EditorMode::OpenLevel => {
-                self.mode = EditorMode::OpenLevel;
-                let enter = input.just_pressed(bristlebit::input::Key::Enter);
-                let escape = input.just_pressed(bristlebit::input::Key::Escape);
-                self.update_open_level(enter, escape);
-                if escape {
-                    return;
-                }
-                self.kit_input(input, mouse, delta_time);
-                return;
-            }
             EditorMode::PlaceSpawn(named) => {
                 self.handle_place_spawn_input(named, input, mouse);
-                return;
-            }
-            EditorMode::Prompt(purpose) => {
-                self.handle_text_input(purpose, input);
                 return;
             }
             mode @ (EditorMode::Paint(_)

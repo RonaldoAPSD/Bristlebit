@@ -69,6 +69,8 @@ pub struct Memory {
     pub colour: Option<ColourPick>,
     /// The new stat's row is open.
     pub adding: bool,
+    /// A key asked for this field: it gets the keyboard in the next frame.
+    pub wanted: Option<Field>,
 }
 
 /// The open colour box.
@@ -162,6 +164,15 @@ impl Form<'_> {
         if ui.is_shown(head) {
             self.out.places.push((Field::Section(name), head));
         }
+        let holds = |field: Field| match field {
+            Field::Tag => name == "Tag",
+            Field::Exit => name == "Exit",
+            Field::Script => name == "Script",
+            _ => false,
+        };
+        if self.memory.wanted.is_some_and(holds) {
+            ui.unfold(name);
+        }
         ui.section(name, summary, open, |ui| add(self, ui));
     }
 
@@ -170,6 +181,9 @@ impl Form<'_> {
     /// selected.
     fn text(&mut self, ui: &mut Ui, field: Field, value: &str, room: usize, into: &mut Subject) {
         let id = ui.id("text");
+        if self.memory.wanted.take_if(|wanted| *wanted == field).is_some() {
+            ui.give_keyboard(id);
+        }
         if ui.has_keyboard(id) {
             self.out.typing = Some((id, field));
         }
@@ -502,6 +516,9 @@ impl Form<'_> {
         let items: Vec<Item> =
             names.iter().map(|n| Item::new(n.as_deref().unwrap_or(NOTHING))).collect();
         let at = at.or(Some(names.len() - 1));
+        if self.memory.wanted.take_if(|wanted| *wanted == field).is_some() {
+            ui.open_list("pick");
+        }
         let picked = ui.dropdown("pick", shown.as_deref().unwrap_or(""), room, &items, at);
         self.here(ui, field);
         picked.map(|n| names[n].clone())

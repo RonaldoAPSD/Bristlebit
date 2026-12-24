@@ -105,8 +105,12 @@ pub enum WidgetId {
     /// A question's tick box, button and [X] (editor/questions.rs), each by
     /// its number in the question's own list.
     QuestionTick(usize),
-    QuestionButton(usize),
-    QuestionClose,
+    /// A window (`editor/windows/`), its buttons from the left, and its fields.
+    Window,
+    WindowButton(usize),
+    WindowText,
+    WindowWidth,
+    WindowHeight,
     /// 7C-1: the advanced color picker modal's title-bar close button.
     ColorPickerClose,
     /// 7C-1: the advanced color picker's hue bar. Unlike every other

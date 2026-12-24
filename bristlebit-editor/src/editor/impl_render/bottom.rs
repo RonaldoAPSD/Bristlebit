@@ -84,7 +84,7 @@ fn card_for(raw: &str) -> Card {
 
 impl EditorState {
     /// Which folder the Files panel is in, beside its tab: `rpg / scripts`.
-    pub(super) fn panel_detail(&self, id: PanelId) -> Option<String> {
+    pub(in crate::editor) fn panel_detail(&self, id: PanelId) -> Option<String> {
         let folder = self.project_folder.as_ref().filter(|_| id == PanelId::FileBrowser)?;
         let root = std::path::Path::new(folder).file_name();
         let root = root.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

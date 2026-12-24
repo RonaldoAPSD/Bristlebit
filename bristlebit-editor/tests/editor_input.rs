@@ -193,7 +193,9 @@ fn r12_stray_keystrokes_with_nothing_focused_do_not_flood_the_next_prompt() {
     h.press_key(Key::LeftShift);
     h.ctrl(Key::S); // Ctrl+Shift+S: Save As prompt
     h.release_key(Key::LeftShift);
-    assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::SaveAs)));
+    assert!(
+        matches!(h.state.mode(), EditorMode::Prompt(p) if p.purpose == TextInputPurpose::SaveAs)
+    );
 
     // One settling frame so the prompt's own field can arm text capture
     // for the first time (see `EditorHarness::type_text`'s doc comment).
@@ -211,9 +213,14 @@ fn typing_into_the_save_as_prompt_appends_to_its_buffer() {
     h.press_key(Key::LeftShift);
     h.ctrl(Key::S);
     h.release_key(Key::LeftShift);
-    assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::SaveAs)));
+    assert!(
+        matches!(h.state.mode(), EditorMode::Prompt(p) if p.purpose == TextInputPurpose::SaveAs)
+    );
 
     let before = h.state.prompt_buffer().to_string();
+    // All of it is selected at first, as in every field of the kit.
+    h.frame();
+    h.key(Key::End);
     h.type_text("_v2");
     assert_eq!(h.state.prompt_buffer(), format!("{before}_v2"));
 }
@@ -227,7 +234,9 @@ fn r11_non_ascii_text_in_a_prompt_does_not_panic_and_round_trips() {
     let mut h = EditorHarness::new();
     open_menu(&mut h, MenuKind::Level);
     click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
-    assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::LevelName)));
+    assert!(
+        matches!(h.state.mode(), EditorMode::Prompt(p) if p.purpose == TextInputPurpose::LevelName)
+    );
 
     h.type_text("café 🎮");
     assert!(h.state.prompt_buffer().ends_with("café 🎮"));
@@ -239,6 +248,8 @@ fn backspace_removes_one_character_from_a_prompt() {
     open_menu(&mut h, MenuKind::Level);
     click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
     let seeded = h.state.prompt_buffer().to_string();
+    h.frame();
+    h.key(Key::End);
     h.type_text("X");
     h.key(Key::Backspace);
     assert_eq!(h.state.prompt_buffer(), seeded);
@@ -258,17 +269,20 @@ fn escape_cancels_a_prompt_without_committing_it() {
 
 #[test]
 fn enter_commits_a_level_rename_prompt() {
-    let mut h = EditorHarness::new();
+    // In a folder of its own: another test may have saved `harness.level` just
+    // now, and renaming would move that file.
+    let dir = std::env::temp_dir().join(format!("bristlebit-{}-rename", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("fresh.level").to_string_lossy().into_owned();
+    let mut h = EditorHarness::with_state(bristlebit_editor::editor::EditorState::new(&path));
     open_menu(&mut h, MenuKind::Level);
     click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
-    // RenameLevel seeds `prompt_buffer` with the level's current name
-    // (`self.prompt_buffer = self.grid.name.clone()`), so typed text
-    // appends rather than replacing it.
-    let seeded = h.state.prompt_buffer().to_string();
+    // It starts with the level's name, all of it selected: typing replaces it.
+    assert_eq!(h.state.prompt_buffer(), h.state.grid().name);
     h.type_text("Renamed");
     h.key(Key::Enter);
     assert!(matches!(h.state.mode(), EditorMode::Paint(ToolKind::Paint)));
-    assert_eq!(h.state.grid().name, format!("{seeded}Renamed"));
+    assert_eq!(h.state.grid().name, "Renamed");
 }
 
 // ── Other EditorMode transitions ─────────────────────────────────────────────

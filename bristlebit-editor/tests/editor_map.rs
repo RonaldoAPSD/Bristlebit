@@ -84,7 +84,9 @@ fn each_open_level_has_a_tab() {
     press(&mut h, WidgetId::LevelTab(1));
     assert_eq!(tiles(&h), 1, "with its changes");
     press(&mut h, WidgetId::NewLevelTab);
-    assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::NewLevelName)));
+    assert!(
+        matches!(h.state.mode(), EditorMode::Prompt(p) if p.purpose == TextInputPurpose::NewLevelName)
+    );
 }
 
 #[test]

@@ -245,6 +245,13 @@ impl Ui<'_, '_> {
         *find != before
     }
 
+    /// What a field holds so far, while it is typed in. For a form whose button
+    /// has to know at once whether there is something in it.
+    pub fn typed_in(&self, label: &str) -> Option<String> {
+        let id = self.id(label);
+        self.state.edit.as_ref().filter(|(of, _)| *of == id).map(|(_, e)| e.text())
+    }
+
     /// One character: `[s]`. Typing one is enough.
     pub fn letter_field(&mut self, label: &str, value: char) -> Option<char> {
         let id = self.id(label);
@@ -261,7 +268,8 @@ impl Ui<'_, '_> {
     }
 
     /// `[0.75]`: a number from `least` to `most`. Up and down change it by
-    /// `step`. Something that is not a number changes nothing.
+    /// `step`. Something that is not a number changes nothing. A `room` of 0 is as
+    /// narrow as the number, with a little more while it is typed in: `[48] x [30]`.
     pub fn number(
         &mut self,
         label: &str,
@@ -278,7 +286,11 @@ impl Ui<'_, '_> {
             by += step * f64::from(u8::from(self.state.input.take_key(KitKey::Up)));
             by -= step * f64::from(u8::from(self.state.input.take_key(KitKey::Down)));
         }
-        let (_, entered) = self.bracket_field(label, &shown, room.max(shown.len()), text);
+        let room = match room {
+            0 => shown.len() + if self.state.focus == Some(id) { 2 } else { 0 },
+            _ => room.max(shown.len()),
+        };
+        let (_, entered) = self.bracket_field(label, &shown, room, text);
         let mut new = entered.and_then(|t| t.trim().replace(',', ".").parse::<f64>().ok());
         if by != 0.0 {
             let typed = self.state.edit.take().map(|(_, e)| e.text());

@@ -10,7 +10,6 @@ mod importer_panel;
 mod inspector;
 mod modals;
 mod project_settings_panel;
-mod question;
 
 pub use chrome::*;
 pub use clip_editor_panel::*;
@@ -19,4 +18,3 @@ pub use importer_panel::*;
 pub use inspector::*;
 pub use modals::*;
 pub use project_settings_panel::*;
-pub use question::*;

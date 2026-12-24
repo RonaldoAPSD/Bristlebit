@@ -327,7 +327,7 @@ fn script_editor_click_past_a_multibyte_character_then_typing_does_not_panic() {
     editor.script.name = Some("test.rhai".to_string());
     editor.script.buffer = vec!["a\u{e9}".to_string()]; // "aé": 2 chars, 3 bytes
     editor.script.cursor = (0, 0);
-    editor.mode = EditorMode::Script;
+    editor.mode = crate::editor::EditorMode::Script;
     editor.ui_space = bristlebit::renderer::UiSpace::identity((640.0, 384.0));
     editor.panels.apply_layout(640.0, 384.0, 0.5);
     editor.settle_page();

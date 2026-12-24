@@ -30,6 +30,7 @@ pub mod questions;
 pub mod shortcuts;
 pub mod sprites;
 mod theme_loader;
+pub mod windows;
 
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
 use bristlebit::renderer::{Font, Texture, UiSpace};
@@ -189,11 +190,6 @@ pub struct EditorState {
     pub(super) line_anchor: Option<(i32, i32)>,
     /// How many cells wide the brush and the eraser are.
     pub(super) brush_size: usize,
-    /// The text currently typed into an open `EditorMode::Prompt` — kept
-    /// separate from the enum for the same reason `script_buffer` is
-    /// (7C-4, master plan §5.3): a growable buffer mutated every keystroke
-    /// is awkward to project a `&mut` into out of a `match` on `self.mode`.
-    pub(super) prompt_buffer: String,
     pub(super) clipboard: Vec<(i32, i32, TileRecord)>,
     pub(super) paste_flip_x: bool,
     pub(super) paste_flip_y: bool,
@@ -308,6 +304,9 @@ pub struct EditorState {
     pub(super) kit_mouse_in: Option<PanelId>,
     /// The mouse is on the bars at the top and may use them.
     pub(super) kit_mouse_on_bars: bool,
+    /// The button pressed in a window while drawing (`windows/mod.rs`), from the
+    /// left. The inner `None` is the X.
+    pub(super) answered: Option<Option<usize>>,
     /// What was chosen in a menu or on a tab while drawing. The next step does it.
     pub(super) asked: Option<ui::ToolbarAction>,
     /// Alt is down, and nothing else has been pressed since. Letting go of it
@@ -384,7 +383,7 @@ impl EditorState {
             rect_anchor: None,
             line_anchor: None,
             brush_size: 1,
-            prompt_buffer: String::new(),
+            answered: None,
             clipboard: Vec::new(),
             paste_flip_x: false,
             paste_flip_y: false,

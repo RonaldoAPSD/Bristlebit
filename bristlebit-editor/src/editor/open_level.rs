@@ -5,20 +5,22 @@ use bristlebit::kit::style::{BAR, GAP, ROW};
 use bristlebit::kit::{Row, Style, Ui};
 use bristlebit::renderer::UiPainter;
 
-use super::ui::{ToolKind, ToolbarAction, WidgetId};
+use super::ui::{ToolbarAction, WidgetId};
+use super::windows::ZONE;
 use super::{EditorMode, EditorState};
 
-/// What the kit calls it (`KitState::zone`).
-const ZONE: &str = "Open Level";
 const SIZE: (f32, f32) = (470.0, 420.0);
 
 #[derive(Default)]
 pub(crate) struct OpenLevelBox {
     find: String,
     at: Option<usize>,
-    /// Enter was pressed while typing. Carried out after the letters that came
-    /// with it have been taken, which is while drawing.
-    enter: bool,
+    /// Enter was pressed while typing: opens the marked one, or else the first.
+    /// Carried out after the letters that came with it have been taken, which is
+    /// while drawing.
+    pub(super) enter: bool,
+    /// What it interrupted, for closing it again.
+    pub(super) back: Option<Box<EditorMode>>,
 }
 
 impl OpenLevelBox {
@@ -34,21 +36,10 @@ impl EditorState {
         self.finish_edits();
         // There may be new ones, from another program.
         self.refresh_project_files();
-        self.open_level_box = OpenLevelBox::default();
+        let back = self.interrupt();
+        self.open_level_box = OpenLevelBox { back: Some(back), ..OpenLevelBox::default() };
         self.mode = EditorMode::OpenLevel;
         self.kit.focus_first_in(ZONE);
-    }
-
-    /// Enter while typing opens the marked one, or else the first. One Escape
-    /// closes the window, also while typing: there is nothing in it to lose.
-    pub(super) fn update_open_level(&mut self, enter: bool, escape: bool) {
-        if escape {
-            self.kit.blur();
-            self.mode = EditorMode::Paint(ToolKind::Paint);
-            return;
-        }
-        self.mode = EditorMode::OpenLevel;
-        self.open_level_box.enter |= enter && self.kit.takes_text();
     }
 
     /// The path of a file the project names `name`.
@@ -113,7 +104,7 @@ impl EditorState {
         if let Some(name) = name {
             self.asked = Some(ToolbarAction::ShowLevel(self.in_project(&name)));
         } else if closed || cancelled {
-            self.asked = Some(ToolbarAction::ShowMap);
+            self.answered = Some(None);
         }
     }
 }

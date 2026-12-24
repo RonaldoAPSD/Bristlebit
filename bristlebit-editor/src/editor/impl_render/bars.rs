@@ -168,7 +168,10 @@ impl EditorState {
         let screen = painter.screen();
         let area = Rect::new(0.0, screen.h - STATUS_BAR, screen.w, STATUS_BAR);
 
-        let (lead, then) = if self.page != PageId::Map {
+        let window = PageId::of(&self.mode).is_none();
+        let (lead, then) = if window {
+            (String::new(), String::new())
+        } else if self.page != PageId::Map {
             (self.page_lead(), "|".to_string())
         } else {
             let at = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
@@ -177,6 +180,12 @@ impl EditorState {
             (lead, format!("[LAYER: {}]", layer_name(self.active_layer)))
         };
         let keys = match self.page {
+            // As in picture 19.
+            _ if window => {
+                [("Enter", "the amber button"), ("Tab", "next"), ("Esc", "cancel, always safe")]
+                    .map(|(key, what)| (key.to_string(), what.to_string()))
+                    .to_vec()
+            }
             PageId::Map => self.map_keys(),
             page => page_keys(page),
         };
@@ -191,9 +200,14 @@ impl EditorState {
                 ui.label_as(&lead, style.accent);
                 ui.space(two);
             }
-            ui.label_as(&then, style.text);
-            for (key, what) in &keys {
+            if !then.is_empty() {
+                ui.label_as(&then, style.text);
                 ui.space(two);
+            }
+            for (n, (key, what)) in keys.iter().enumerate() {
+                if n > 0 {
+                    ui.space(two);
+                }
                 ui.label_as(key, style.accent);
                 ui.label_as(&format!(":{what}"), style.text);
             }

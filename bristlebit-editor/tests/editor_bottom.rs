@@ -135,6 +135,9 @@ fn r202_new_folder_makes_a_folder_and_goes_there() {
     for bad in ["../out", "a/b", "..", "c:x"] {
         make(&mut h, bad);
         assert!(said(&mut h, "cannot be called"), "{bad}");
+        // The window says so and stays, to try another name.
+        assert!(matches!(h.state.mode(), EditorMode::Prompt(_)));
+        h.key(Key::Escape);
     }
     assert!(!dir.join("out").exists() && !dir.parent().unwrap().join("out").exists());
     let up = card(&h, "[UP]");

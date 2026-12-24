@@ -9,7 +9,7 @@ use std::path::Path;
 use super::super::grid::LevelGrid;
 use super::super::questions::{NameAction, QuestionKind};
 use super::super::sprites::SpriteAssets;
-use super::super::{EditorState, DEFAULT_LEVEL_H, DEFAULT_LEVEL_W};
+use super::super::EditorState;
 use super::{free_name, DiskCopy, DocId, LevelDoc, Pending};
 use bristlebit_sim::scripting::LogEntry;
 
@@ -39,7 +39,8 @@ impl EditorState {
         let key = file_key(&path);
         // Keeping a level's own file is not taking someone else's. On Windows
         // that includes a rename that only changes capitals.
-        if action != NameAction::NewLevel && self.level.disk.is_at(&key) {
+        let is_new = matches!(action, NameAction::NewLevel { .. });
+        if !is_new && self.level.disk.is_at(&key) {
             return false;
         }
         Path::new(&path).exists() || self.level.find(|d| d.disk.is_at(&key)).is_some()
@@ -69,8 +70,8 @@ impl EditorState {
                 .with_file_name(format!("{typed}.level"))
                 .to_string_lossy()
                 .into_owned(),
-            (NameAction::NewLevel, Some(folder)) => format!("{folder}/{typed}.level"),
-            (NameAction::NewLevel, None) => format!("{typed}.level"),
+            (NameAction::NewLevel { .. }, Some(folder)) => format!("{folder}/{typed}.level"),
+            (NameAction::NewLevel { .. }, None) => format!("{typed}.level"),
             _ => typed.to_string(),
         }
     }
@@ -80,7 +81,7 @@ impl EditorState {
     pub(in crate::editor) fn use_level_name(&mut self, action: NameAction, typed: String) {
         let path = self.level_path_for(action, &typed);
         let done = match action {
-            NameAction::NewLevel => self.create_level(typed, &path),
+            NameAction::NewLevel { w, h } => self.create_level(typed, &path, (w, h)),
             NameAction::RenameLevel => self.rename_level(typed, &path),
             _ => self.save_level_as(&path),
         };
@@ -99,24 +100,26 @@ impl EditorState {
         }
     }
 
-    /// Makes a folder in the one the Files panel shows, and goes into it (R202).
-    pub(in crate::editor) fn make_folder(&mut self, name: &str) {
-        let Some(root) = self.project_folder.clone() else {
-            return self.say("There is no project to make a folder in.");
+    /// Why the folder the Files panel shows cannot have one called `name`.
+    pub(in crate::editor) fn why_no_folder(&self, name: &str) -> Option<String> {
+        let Some(root) = &self.project_folder else {
+            return Some("There is no project to make a folder in.".to_string());
         };
-        if name.is_empty() {
-            return;
-        }
         // Nothing that would lead somewhere else, or that Windows cannot have.
         let bad = |c: char| c.is_control() || "/\\:*?\"<>|".contains(c);
         if name.starts_with('.') || name.ends_with('.') || name.contains(bad) {
-            return self.say(format!("A folder cannot be called {name}."));
+            return Some(format!("A folder cannot be called {name}."));
         }
+        let is_there = Path::new(root).join(self.in_folder(name)).exists();
+        is_there.then(|| format!("There is already something called {name} here."))
+    }
+
+    /// Makes a folder in the one the Files panel shows, and goes into it (R202).
+    /// The name has been looked at.
+    pub(in crate::editor) fn make_folder(&mut self, name: &str) {
+        let Some(root) = self.project_folder.clone() else { return };
         let inside = self.in_folder(name);
         let path = Path::new(&root).join(&inside);
-        if path.exists() {
-            return self.say(format!("There is already something called {name} here."));
-        }
         match std::fs::create_dir(&path) {
             Ok(()) => {
                 self.current_folder = inside;
@@ -133,8 +136,13 @@ impl EditorState {
 
     /// Starts an empty level at `path` and shows it. The one that was in front
     /// stays open.
-    fn create_level(&mut self, name: String, path: &str) -> Result<(), String> {
-        let mut grid = LevelGrid::new(DEFAULT_LEVEL_W, DEFAULT_LEVEL_H);
+    fn create_level(
+        &mut self,
+        name: String,
+        path: &str,
+        (w, h): (usize, usize),
+    ) -> Result<(), String> {
+        let mut grid = LevelGrid::new(w, h);
         grid.name = name;
         let mut doc = LevelDoc::new(path, grid);
         doc.write().map_err(|e| format!("Could not make the level: {e}"))?;

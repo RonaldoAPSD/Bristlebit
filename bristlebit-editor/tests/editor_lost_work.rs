@@ -52,6 +52,7 @@ fn pick(h: &mut EditorHarness, menu: MenuKind, pred: impl Fn(&ToolbarAction) -> 
 fn click_widget(h: &mut EditorHarness, id: WidgetId) {
     let r = h.state.ui_frame().rect_of(id).unwrap_or_else(|| panic!("{id:?} was not drawn"));
     h.click(r.x + 2.0, r.y + 2.0);
+    h.frame(); // what was pressed while drawing is done in the next step
 }
 
 /// Clicks `name` in the Files panel.
@@ -216,7 +217,7 @@ fn r124_each_unsaved_file_has_its_own_tick_box() {
     h.type_text("// edited ");
     close_window(&mut h); // straight from the fullscreen script editor
     click_widget(&mut h, WidgetId::QuestionTick(0)); // not the level
-    click_widget(&mut h, WidgetId::QuestionButton(0));
+    click_widget(&mut h, WidgetId::WindowButton(0));
     assert!(matches!(h.state.take_transition(), Some(Transition::Quit)));
     assert_eq!(read(dir.join("main.level")), level, "the level's box was not ticked");
     assert!(read(dir.join("a.rhai")).contains("// edited"), "the script's was");
@@ -302,7 +303,7 @@ fn r164_a_taken_name_offers_a_free_one() {
 #[test]
 fn r164_a_taken_name_can_be_typed_again() {
     let (mut h, dir) = new_level_called_cave("r164_again");
-    click_widget(&mut h, WidgetId::QuestionButton(1));
+    click_widget(&mut h, WidgetId::WindowButton(1));
     assert!(matches!(h.state.mode(), EditorMode::Prompt(_)));
     answer(&mut h, "grotto");
     assert!(dir.join("grotto.level").exists());
@@ -317,7 +318,7 @@ fn r164_replace_replaces_and_cancel_changes_nothing() {
 
     pick(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
     answer(&mut h, "cave");
-    click_widget(&mut h, WidgetId::QuestionButton(2));
+    click_widget(&mut h, WidgetId::WindowButton(2));
     assert_eq!(h.state.grid().name, "cave");
     assert!(!dir.join("main.level").exists(), "it is the same level under a new name");
     assert_eq!(read(dir.join("cave.level")), main, "and it has the cave's file now");
@@ -373,6 +374,6 @@ fn r207_a_palette_that_cannot_be_read_is_never_written_over_without_asking() {
     assert_eq!(read(&file), theirs);
 
     save(&mut h);
-    click_widget(&mut h, WidgetId::QuestionButton(1)); // Keep mine
+    click_widget(&mut h, WidgetId::WindowButton(1)); // Keep mine
     assert!(read(&file).contains("Wall"));
 }

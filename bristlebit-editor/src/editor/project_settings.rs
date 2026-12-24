@@ -266,17 +266,13 @@ impl EditorState {
             cycle_project_field(project, field, &levels);
             self.use_project_settings();
         } else {
-            self.prompt_buffer = project_field_value(project, field);
-            if field == ProjectField::WorldCell {
-                self.prompt_buffer = format!("{},{}", project.world_cell.0, project.world_cell.1);
-            }
-            self.mode = EditorMode::Prompt(TextInputPurpose::ProjectSetting(field));
+            let text = project_field_value(project, field);
+            self.start_text_input_with(TextInputPurpose::ProjectSetting(field), text);
         }
     }
 
     /// A prompt's value, then back to the dialog.
     pub(super) fn commit_project_setting(&mut self, field: ProjectField, text: &str) {
-        self.mode = EditorMode::ProjectSettings;
         let Some(project) = self.settings.as_mut().map(|s| &mut s.data) else { return };
         match set_project_field(project, field, text) {
             Ok(()) => self.use_project_settings(),

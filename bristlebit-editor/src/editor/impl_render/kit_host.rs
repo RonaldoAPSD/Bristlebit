@@ -8,6 +8,7 @@ use bristlebit::mouse::MouseState;
 use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
 use bristlebit_sim::math::Rect;
 
+use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::ui::{UiRect, STATUS_BAR, TOP_BARS};
 use super::super::{EditorMode, EditorState};
@@ -60,6 +61,8 @@ impl EditorState {
                 | EditorMode::ClipEditor
                 | EditorMode::ProjectSettings
                 | EditorMode::OpenLevel
+                | EditorMode::Prompt(_)
+                | EditorMode::Question(_)
                 | EditorMode::EditorSettings
         )
     }
@@ -89,7 +92,7 @@ impl EditorState {
     pub(super) fn begin_kit(&mut self, mouse: &MouseState) {
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
         let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_moving();
-        let window = matches!(self.mode, EditorMode::OpenLevel);
+        let window = PageId::of(&self.mode).is_none();
         let on_bars = self.is_on_bars(mouse);
         self.kit_mouse_on_bars = free && on_bars && !window;
         self.kit_mouse_in = self.kit_panel_at(px, py).filter(|_| free && !window && !on_bars);

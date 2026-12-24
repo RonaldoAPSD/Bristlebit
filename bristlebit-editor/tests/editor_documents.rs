@@ -487,7 +487,7 @@ fn r200_a_clip_never_takes_another_ones_name_without_asking() {
 
     h.key(Key::Escape);
     new_torch(&mut h);
-    click_widget(&mut h, WidgetId::QuestionButton(2)); // Replace
+    click_widget(&mut h, WidgetId::WindowButton(2)); // Replace
     let clip: ClipData = ron::from_str(&read(&torch)).unwrap();
     assert_eq!(clip.frames, ["c"]);
 }
@@ -549,13 +549,13 @@ fn a_file_changed_outside_is_never_written_over_without_asking() {
     assert!(h.state.script_unsaved());
 
     h.ctrl(Key::S);
-    click_widget(&mut h, WidgetId::QuestionButton(1)); // Keep mine
+    click_widget(&mut h, WidgetId::WindowButton(1)); // Keep mine
     assert!(read(&file).contains("// mine"));
     assert!(!h.state.script_unsaved());
     h.key(Key::Escape);
 
     edit(&mut h);
-    click_widget(&mut h, WidgetId::QuestionButton(2)); // Take theirs
+    click_widget(&mut h, WidgetId::WindowButton(2)); // Take theirs
     assert_eq!(h.state.script_buffer(), ["// theirs"]);
     assert!(!h.state.script_unsaved());
 }
@@ -581,7 +581,7 @@ fn closing_goes_on_after_the_question_in_between() {
     assert_eq!(h.state.unsaved_labels(), ["a.rhai"], "the level was saved before the question");
 
     close_and_save(&mut h);
-    click_widget(&mut h, WidgetId::QuestionButton(1));
+    click_widget(&mut h, WidgetId::WindowButton(1));
     assert!(matches!(h.state.take_transition(), Some(Transition::Quit)));
     assert!(read(dir.join("a.rhai")).contains("// mine"));
 }
@@ -617,7 +617,7 @@ fn replacing_a_level_that_is_open_says_so_and_closes_it() {
 
     pick(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
     answer(&mut h, "cave");
-    click_widget(&mut h, WidgetId::QuestionButton(2)); // Replace
+    click_widget(&mut h, WidgetId::WindowButton(2)); // Replace
     assert_eq!((h.state.grid().name.as_str(), tiles(&h)), ("cave", 0), "main, renamed");
     h.ctrl(Key::S);
     assert!(h.state.unsaved_labels().is_empty(), "the old cave is not open any more");
@@ -717,7 +717,7 @@ fn r204_save_as_with_its_own_name_asks_like_save_does() {
     answer(&mut h, &path.to_string_lossy());
     assert_eq!(question(&h).expect("it asks").0, "Changed by another program");
     assert_eq!(read(&path), theirs);
-    click_widget(&mut h, WidgetId::QuestionButton(1)); // Keep mine
+    click_widget(&mut h, WidgetId::WindowButton(1)); // Keep mine
     assert!(!h.state.unsaved());
     assert_ne!(read(&path), theirs);
 }

@@ -15,7 +15,7 @@ use bristlebit_sim::tileset::TilesetData;
 use super::super::clip_editor::{ClipEditor, ClipField};
 use super::super::importer::{ImportField, TilesetImport};
 use super::super::palette::TilePalette;
-use super::super::questions::{AfterSave, NameAction, QuestionKind};
+use super::super::questions::{AfterSave, NameAction, Outside, QuestionKind};
 use super::super::sprites::SpriteAssets;
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
@@ -80,10 +80,15 @@ impl EditorState {
                     return false;
                 }
                 if self.disk(id).is_some_and(|d| d.changed_outside()) {
-                    let is_new = !self.disk(id).is_some_and(|d| d.was_read());
-                    if is_new || self.is_unsaved(id) {
+                    let was_read = self.disk(id).is_some_and(|d| d.was_read());
+                    if !was_read || self.is_unsaved(id) {
                         let label = self.doc_label(id);
-                        self.ask(QuestionKind::ChangedOutside { label, is_new, pending });
+                        let why = match was_read {
+                            true => Outside::Changed,
+                            false if self.is_unreadable(id) => Outside::Unreadable,
+                            false => Outside::New,
+                        };
+                        self.ask(QuestionKind::ChangedOutside { label, why, pending });
                         return false;
                     }
                     // Nothing of the user's is in it, so theirs is the one to keep.
@@ -170,6 +175,13 @@ impl EditorState {
         // It may be a file the Files panel does not know yet.
         self.refresh_project_files();
         Ok(())
+    }
+
+    /// Whether there is something in its file that the editor cannot use. The
+    /// palette is the one that is shown all the same, with the built-in tiles.
+    fn is_unreadable(&self, id: DocId) -> bool {
+        let path = self.disk(id).map(|d| d.path().to_string());
+        id == DocId::Palette && path.is_some_and(|path| TilePalette::load(&path).is_err())
     }
 
     /// Whether the name typed for a clip or a tileset is another one's: that

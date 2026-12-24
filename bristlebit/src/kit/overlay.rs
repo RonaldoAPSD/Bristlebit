@@ -295,6 +295,15 @@ impl Ui<'_, '_> {
         r
     }
 
+    /// Opens the list of the dropdown `label`, as a click on it would. Call it just
+    /// before that dropdown.
+    pub fn open_list(&mut self, label: &str) {
+        let id = self.id(label);
+        self.give_keyboard(id);
+        self.open_popup(id, 0);
+        self.state.popup = Some((id, 0));
+    }
+
     /// `[Stand still  v]`, `room` letters wide between the brackets. Returns
     /// the row that was chosen, if it is another one. With nothing to show it
     /// is a quiet `(none)`, until the mouse or the keyboard comes near.

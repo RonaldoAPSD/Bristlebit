@@ -127,6 +127,13 @@ impl Ui<'_, '_> {
         self.space(6.0);
     }
 
+    /// Opens the section `name`, wherever it is folded: for something in it that is
+    /// about to get the keyboard. Call it before `section`.
+    pub fn unfold(&mut self, name: &str) {
+        let id = self.id(name);
+        self.state.folded.insert(id, true);
+    }
+
     /// Left closes what is open, and right opens what is closed.
     pub(super) fn fold_by_arrow(&mut self, id: super::state::Id, open: bool) -> bool {
         let key = if open { KitKey::Left } else { KitKey::Right };

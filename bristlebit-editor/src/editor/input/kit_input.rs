@@ -9,6 +9,7 @@ use bristlebit::input::{InputManager, Key};
 use bristlebit::mouse::MouseState;
 
 use super::super::impl_render::zone_name;
+use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::ui::WidgetId;
 use super::super::EditorState;
@@ -29,7 +30,7 @@ const MOVES: [Key; 9] = [
 impl EditorState {
     /// Collects one step's presses for the kit. Returns whether they are its
     /// alone.
-    pub(super) fn kit_input(
+    pub(in crate::editor) fn kit_input(
         &mut self,
         input: &mut InputManager,
         mouse: &MouseState,
@@ -95,10 +96,11 @@ impl EditorState {
             }
             return on.is_some() && typing;
         }
-        if !typing && mouse.in_bounds && self.kit.has_focus() {
+        let window = PageId::of(&self.mode).is_none();
+        if !typing && !window && mouse.in_bounds && self.kit.has_focus() {
             // A list has the arrow keys while the mouse is on it or beside it.
             // Over the map they move the map again. The Inspector keeps them: F2
-            // gives it the keyboard wherever the mouse is.
+            // gives it the keyboard wherever the mouse is. So does a window.
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
             // A script wants them back too. A page made of the kit is one of its lists.
             let on_map =

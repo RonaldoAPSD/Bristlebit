@@ -100,8 +100,12 @@ impl EditorState {
         self.asset_drag.as_ref()
     }
 
+    /// What is typed so far in the window that asks for something.
     pub fn prompt_buffer(&self) -> &str {
-        &self.prompt_buffer
+        match &self.mode {
+            EditorMode::Prompt(p) => &p.text,
+            _ => "",
+        }
     }
 
     pub fn rect_anchor(&self) -> Option<(i32, i32)> {

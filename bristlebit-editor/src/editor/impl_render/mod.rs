@@ -9,10 +9,9 @@ use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
 use bristlebit_sim::math::Rect;
 
 use super::panel::PanelId;
-use super::ui::{self, TOP_BARS};
+use super::ui::TOP_BARS;
 use super::EditorMode;
 use super::EditorState;
-use super::TextInputPurpose;
 
 mod bars;
 mod bottom;
@@ -141,9 +140,7 @@ impl EditorState {
 
         self.draw_top_bars(&mut painter);
         self.draw_status_bar(&mut painter, mouse);
-        if matches!(self.mode, EditorMode::OpenLevel) {
-            self.draw_open_level(&mut painter);
-        }
+        self.draw_window(&mut painter);
         self.draw_context_menu(&mut painter);
         self.finish_kit(&mut painter);
         self.draw_dragged_panel(&mut painter);
@@ -154,59 +151,8 @@ impl EditorState {
 
         self.draw_drag_hints(&mut painter);
 
-        if let EditorMode::Prompt(purpose) = &self.mode {
-            let resize_hint = format!(
-                "New size WxH (current {}x{})",
-                self.level.grid.width, self.level.grid.height
-            );
-            let prompt = match purpose {
-                TextInputPurpose::LevelName => "Level name",
-                TextInputPurpose::SaveAs => "Save as",
-                TextInputPurpose::ScriptPath { .. } => "Script path",
-                TextInputPurpose::TileNextLevel { .. } => "Exit level path",
-                TextInputPurpose::TileTag { .. } => "Tile tag",
-                TextInputPurpose::TileGlyph { .. } => "Glyph char",
-                TextInputPurpose::NamedSpawn | TextInputPurpose::SpawnNameAt { .. } => "Spawn name",
-                TextInputPurpose::ResizeLevel => resize_hint.as_str(),
-                TextInputPurpose::CollisionLayers => {
-                    "Collision layers (separated by commas or spaces; up to 32)"
-                }
-                TextInputPurpose::NewLevelName => "New level name",
-                TextInputPurpose::PaletteName => "Palette item name",
-                TextInputPurpose::NewScriptName => "New script name (e.g. scripts/ai.rhai)",
-                TextInputPurpose::NewSceneName => "Scene name (e.g. pause, inventory)",
-                TextInputPurpose::NewFolderName => "New folder name",
-                TextInputPurpose::PaletteFgCustom => "Custom FG Hex (e.g. #FF8C00)",
-                TextInputPurpose::PaletteBgCustom => "Custom BG Hex (e.g. #222222)",
-                TextInputPurpose::ProjectSetting(field) => field.prompt(),
-            };
-            ui::draw_text_input(
-                &mut painter,
-                self.font.as_mut(),
-                &self.theme,
-                &self.theme_chrome_tex,
-                prompt,
-                &self.prompt_buffer,
-                screen_w,
-                screen_h,
-            );
-        }
-
         if self.show_help {
             self.draw_help_page(&mut painter);
-        }
-
-        if let EditorMode::Question(q) = &self.mode {
-            ui::draw_question(
-                &mut painter,
-                self.font.as_mut(),
-                &self.theme,
-                &self.theme_chrome_tex,
-                q,
-                screen_w,
-                screen_h,
-                &mut self.ui_frame,
-            );
         }
     }
 }

@@ -107,7 +107,9 @@ fn creating_a_new_level_via_the_level_menu_refreshes_the_file_browser() {
 
     open_menu(&mut h, MenuKind::File);
     click_menu_item(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::NewLevel));
-    assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::NewLevelName)));
+    assert!(
+        matches!(h.state.mode(), EditorMode::Prompt(p) if p.purpose == TextInputPurpose::NewLevelName)
+    );
 
     h.type_text("Test");
     h.key(Key::Enter);
@@ -146,7 +148,9 @@ fn renaming_a_level_also_renames_its_file_on_disk() {
 
     open_menu(&mut h, MenuKind::Level);
     click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
-    assert!(matches!(h.state.mode(), EditorMode::Prompt(TextInputPurpose::LevelName)));
+    assert!(
+        matches!(h.state.mode(), EditorMode::Prompt(p) if p.purpose == TextInputPurpose::LevelName)
+    );
 
     // RenameLevel seeds the prompt buffer with the current name — clear
     // it before typing the real new name.
