@@ -14,8 +14,14 @@
 //   level.rs, script.rs — those two kinds. The others are too small for a file
 //                of their own: what they hold is in clip_editor.rs, importer.rs,
 //                palette.rs and project_settings.rs
-//   saving.rs  — the ONE place that saves, reads again, and decides what
-//                happens on close, rename, replace and delete
+//   saving.rs  — saves, reads again and deletes, and decides what happens on
+//                close and when a file is in the way
+//   naming.rs  — what New Level, Rename and Save As do with a name
+//
+// The last two are the ONE place that touches these files. The exceptions make
+// something new and never replace anything: New Script and New Scene
+// (`create_project_file`), and a picture dropped on the map
+// (`import_single_sprite`).
 //
 // Several levels, scripts and clips can be open at once. Going to another one
 // asks nothing and loses nothing; only closing the project or the window asks.
@@ -23,6 +29,7 @@
 mod disk;
 mod history;
 mod level;
+mod naming;
 mod open;
 mod saving;
 mod script;

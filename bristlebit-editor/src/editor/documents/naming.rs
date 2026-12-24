@@ -1,4 +1,4 @@
-// editor/impl_state/level_files.rs — what New Level, Rename Level and Save As
+// editor/documents/naming.rs — what New Level, Rename Level and Save As
 // do once a name has been typed (step 1-2, docs/roadmap.md, R164). All three
 // put a level under a name that may already belong to another one, so they
 // share one check: a name in use is never taken without asking first.
@@ -6,17 +6,22 @@
 use bristlebit::files::file_key;
 use std::path::Path;
 
-use super::super::documents::{free_name, DiskCopy, DocId, LevelDoc, Pending};
 use super::super::grid::LevelGrid;
 use super::super::questions::{NameAction, QuestionKind};
 use super::super::sprites::SpriteAssets;
-use super::super::{DEFAULT_LEVEL_H, DEFAULT_LEVEL_W};
-use super::EditorState;
+use super::super::{EditorState, DEFAULT_LEVEL_H, DEFAULT_LEVEL_W};
+use super::{free_name, DiskCopy, DocId, LevelDoc, Pending};
 use bristlebit_sim::scripting::LogEntry;
 
 impl EditorState {
     /// A name was typed: use it, or ask when it is another level's.
     pub(in crate::editor) fn request_level_name(&mut self, action: NameAction, typed: String) {
+        if action == NameAction::SaveAs && self.level.disk.is_at(&file_key(&typed)) {
+            // R204: under its own name it is a save like any other, with the
+            // same questions.
+            self.save();
+            return;
+        }
         if !self.is_name_taken(action, &typed) {
             self.use_level_name(action, typed);
             return;

@@ -35,8 +35,10 @@ When this file passes 20 entries, move the oldest into
 - **Fixed:** R90, and six found on the way: R196 (closing lost clip and import changes), R197 (palette changes marked the
   level), R198 (collision layers had no undo), R199 (deleting an open file), R200 (a clip or import took another's name),
   R201 (clicking a graph node was a change). R196 to R200 were run against the old code first, and all failed there.
+- **Found in the close-out, fixed:** R204 (Save As with the level's own name wrote over another program's changes) and
+  R205 (importing a different picture with a tileset's name replaced that tileset's own). Both had a failing test first.
 - **Removed:** the old yes/no box. Deleting is a question like the others, as in picture 19.
-- **Checked:** 971 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. Six parts broken on
+- **Checked:** 973 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy warnings. Six parts broken on
   purpose, one at a time: each makes a test fail (two needed a better test first). On Windows, by screenshot, on copies:
   stars, menu, all four questions, settings, clips, and F5 with an unsaved script and an unsaved cell size.
   File > Export Game was only tested up to its question. **Linux was not tested.**
@@ -48,7 +50,8 @@ When this file passes 20 entries, move the oldest into
 - **Not done:** nothing. Found and left: R202 (New Folder does nothing) for 1-16, R203 (only six clips listed) for 1-17.
 - **Next chat should know:** 1-16 is next. Its level tabs are `EditorState::level.iter()`, in the order they were opened;
   `Open::close` exists, but closing one tab still needs a question of its own. Note a change to a level with
-  `level.record` or `level.change`; never set a flag. Files are written only in `documents/saving.rs`.
+  `level.record` or `level.change`; never set a flag. Files are
+  handled only in `documents/` (`saving.rs`, `naming.rs`).
 
 ### 1-13 The panel system, 2026-12-23, done
 

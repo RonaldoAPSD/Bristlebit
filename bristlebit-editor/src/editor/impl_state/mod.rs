@@ -412,9 +412,6 @@ impl EditorState {
 // 600-line budget).
 mod export;
 
-// New Level, Rename Level and Save As: see `level_files.rs`.
-mod level_files;
-
 // The canvas viewport seam (`mouse_to_grid`/`center_on`/`clamp_scroll`)
 // lives in its own file too (7D-3 checkpoint 7, master plan §5.4) — see
 // `viewport.rs`'s own header comment.

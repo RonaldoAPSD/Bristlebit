@@ -45,7 +45,7 @@ impl EditorState {
             self.mode = EditorMode::Paint(ToolKind::Paint);
             match purpose {
                 // These three put a level under a name, which may be in use:
-                // see impl_state/level_files.rs.
+                // see documents/naming.rs.
                 TextInputPurpose::LevelName => {
                     if !buffer.is_empty() {
                         self.request_level_name(NameAction::RenameLevel, buffer);

@@ -1,5 +1,6 @@
-// editor/documents/saving.rs — the one place that decides what happens to files:
-// saving, reading again, opening, replacing and deleting.
+// editor/documents/saving.rs — decides what happens to the files of documents:
+// saving, reading again, opening, replacing and deleting. Giving a level a name
+// is next door, in naming.rs.
 //
 // Nothing here writes over something the user has not seen. Saving stops with a
 // question when another program has changed the file, or when the name belongs
@@ -192,11 +193,13 @@ impl EditorState {
                 let name = import.to_tileset().ok()?.name;
                 let is_taken = |name: &str| {
                     let path = SpriteAssets::tileset_path(folder, name);
-                    // The sheet is copied to a file of that name too.
+                    // The picture is copied to a file of that name too, and
+                    // may not take another one's place (R205).
                     let sheet = import.sheet_path(folder, name);
-                    let own_sheet = file_key(&import.source) == file_key(&sheet);
-                    !own(&path)
-                        && (std::path::Path::new(&path).exists() || sheet.exists() && !own_sheet)
+                    let is_same =
+                        || std::fs::read(&sheet).ok() == std::fs::read(&import.source).ok();
+                    std::path::Path::new(&path).exists() && !own(&path)
+                        || sheet.exists() && !is_same()
                 };
                 is_taken(&name)
                     .then(|| (NameAction::Tileset, name.clone(), free_name(&name, is_taken)))

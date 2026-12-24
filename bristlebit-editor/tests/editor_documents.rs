@@ -703,3 +703,48 @@ fn f5_plays_a_level_that_another_program_changed() {
     assert_eq!(level.name, "theirs");
     assert_eq!(h.state.grid().name, "theirs", "and it is what the editor shows");
 }
+
+// ── Found in the close-out ───────────────────────────────────────────────────
+
+/// R204: Save As with the level's own name wrote over what another program had
+/// put in the file.
+#[test]
+fn r204_save_as_with_its_own_name_asks_like_save_does() {
+    let (mut h, dir) = project("r204");
+    let path = dir.join("main.level");
+    paint(&mut h, 5, 5);
+    let theirs = read(&path).replace("main", "theirs");
+    std::fs::write(&path, &theirs).unwrap();
+    pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::SaveAs));
+    answer(&mut h, &path.to_string_lossy());
+    assert_eq!(question(&h).expect("it asks").0, "Changed by another program");
+    assert_eq!(read(&path), theirs);
+    click_widget(&mut h, WidgetId::QuestionButton(1)); // Keep mine
+    assert!(!h.state.unsaved());
+    assert_ne!(read(&path), theirs);
+}
+
+/// R205: a picture from elsewhere that has the name of a tileset took the place
+/// of that tileset's own picture.
+#[test]
+fn r205_another_picture_never_replaces_a_tilesets_own_without_asking() {
+    let (mut h, dir) = project("r205");
+    let sheet = dir.join("assets/tilesets/fx.png");
+    let before = std::fs::read(&sheet).unwrap();
+    std::fs::copy(dir.join("loose.png"), dir.join("fx.png")).unwrap();
+    h.state.begin_tileset_import(&dir.join("fx.png")).unwrap();
+    h.frame();
+    click_widget(&mut h, WidgetId::ImporterImport);
+    assert_eq!(question(&h).expect("it asks").0, "That name is taken");
+    assert_eq!(std::fs::read(&sheet).unwrap(), before);
+    h.key(Key::Escape);
+    h.key(Key::Escape);
+
+    // The same picture again is only cut up anew.
+    std::fs::copy(&sheet, dir.join("fx.png")).unwrap();
+    h.state.begin_tileset_import(&dir.join("fx.png")).unwrap();
+    h.frame();
+    click_widget(&mut h, WidgetId::ImporterImport);
+    assert!(question(&h).is_none());
+    assert!(matches!(h.state.mode(), EditorMode::Paint(_)));
+}

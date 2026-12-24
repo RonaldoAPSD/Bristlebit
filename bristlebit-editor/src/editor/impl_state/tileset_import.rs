@@ -3,7 +3,7 @@
 // plus a copy of the sheet, and adding a palette entry per named region.
 //
 // Step 8-2 (docs/bristlebit-master-plan.md §5.7). A sibling of export.rs /
-// level_files.rs / viewport.rs — another `impl EditorState` block in its
+// viewport.rs — another `impl EditorState` block in its
 // own file, since impl_state/mod.rs is near CLAUDE.md's 750-line limit. The
 // dialog's own state and arithmetic are in `editor/importer.rs`; this file
 // is the part that touches the filesystem and the rest of `EditorState`.

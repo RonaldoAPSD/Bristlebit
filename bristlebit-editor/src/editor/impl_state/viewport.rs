@@ -4,7 +4,7 @@
 // docs/bristlebit-master-plan.md §5.4) once that file's own R70 fix and this
 // checkpoint's points<->logical conversion together pushed it back over
 // CLAUDE.md's 750-line hard limit — the same "own file, no room left" reason
-// `export.rs`/`level_files.rs` (`mod.rs`'s own header comment) already
+// `export.rs` (`mod.rs`'s own header comment) already
 // split out of it. This is also exactly the "one viewport seam module" this
 // step's own plan called for: `mouse_to_grid`/`center_on`/`clamp_scroll`
 // (`viewport_tiles`, its one private helper) are the sole place canvas code
