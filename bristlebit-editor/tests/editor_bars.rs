@@ -10,7 +10,7 @@ use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::grid::LevelGrid;
 use bristlebit_editor::editor::ui::{InspectorField, MenuKind, Page, ToolKind, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
-use common::{canvas_pixel_for_grid, click_page, open_menu, EditorHarness};
+use common::{canvas_pixel_for_grid, click_page, middle_of, open_menu, EditorHarness};
 
 /// A project of its own with these levels, the first one open.
 fn project(tag: &str, levels: &[&str]) -> EditorHarness {
@@ -45,12 +45,6 @@ fn texts(h: &mut EditorHarness) -> Vec<String> {
 
 fn shows(h: &mut EditorHarness, words: &str) -> bool {
     texts(h).iter().any(|t| t == words)
-}
-
-fn middle(h: &EditorHarness, id: WidgetId) -> (f32, f32) {
-    let r = h.state.ui_frame().rect_of(id).unwrap_or_else(|| panic!("{id:?} is not shown"));
-    let k = h.state.ui_space().pt_to_logical();
-    ((r.x + r.w / 2.0) * k, (r.y + r.h / 2.0) * k)
 }
 
 #[test]
@@ -199,12 +193,12 @@ fn the_graph_tab_opens_the_graph_of_the_selected_tile() {
 #[test]
 fn the_play_button_plays_the_level() {
     let mut h = EditorHarness::new();
-    let (x, y) = middle(&h, WidgetId::PlayButton);
+    let (x, y) = middle_of(&h, WidgetId::PlayButton);
     h.click(x, y);
     assert!(h.state.is_moving(), "a frame has to come that starts it");
     // The harness takes the transition, as the engine would.
     let mut h = EditorHarness::new();
-    let (x, y) = middle(&h, WidgetId::PlayButton);
+    let (x, y) = middle_of(&h, WidgetId::PlayButton);
     h.press_left_at(x, y);
     h.release_left();
     h.frame();

@@ -12,16 +12,15 @@ use bristlebit::kit::{Item, Mark};
 use MenuKind::*;
 use ToolbarAction::*;
 
-/// The menus, from left to right. Layers moves to the tool strip and Theme to
-/// Editor Settings later in step 1-16; the pictures have neither.
-pub const MENUS: [(MenuKind, &str); 8] = [
+/// The menus, from left to right. Theme moves to Editor Settings later in
+/// step 1-16; the pictures do not have it.
+pub const MENUS: [(MenuKind, &str); 7] = [
     (File, "File"),
     (Edit, "Edit"),
     (Level, "Level"),
     (View, "View"),
     (Tools, "Tools"),
     (Help, "Help"),
-    (Layers, "Layers"),
     (Theme, "Theme"),
 ];
 
@@ -106,10 +105,10 @@ pub fn menu_entries(kind: MenuKind, themes: &[String]) -> Vec<MenuLine> {
             SetTool(ToolKind::Rect),
             SetTool(ToolKind::Line),
             SetTool(ToolKind::Fill),
+            SetTool(ToolKind::Erase),
             EnterInspect,
         ])],
         Help => vec![all(vec![OpenDocs, ToggleHelp])],
-        Layers => vec![all(vec![SetLayer(0), SetLayer(1), SetLayer(2)])],
         Theme => vec![
             themes.iter().map(|name| named(name.clone(), SetTheme(name.clone()))).collect(),
             UiScaleChoice::ALL.iter().map(|&c| named(c.menu_label(), SetUiScale(c))).collect(),
@@ -128,7 +127,6 @@ impl MenuState {
             ToggleConsole => Mark::Tick(self.show_console),
             ToggleGrid => Mark::Tick(self.show_grid),
             TogglePhysics => Mark::Tick(self.show_physics),
-            SetLayer(layer) => Mark::Choice(*layer == self.active_layer),
             SetTheme(name) => Mark::Choice(*name == self.current_theme),
             SetUiScale(choice) => Mark::Choice(*choice == self.current_ui_scale),
             _ => return None,

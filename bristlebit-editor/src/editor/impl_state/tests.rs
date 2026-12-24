@@ -268,13 +268,13 @@ fn multi_erase_batches_every_erased_cell_into_one_undo_step() {
             editor.level.grid.place(gx, gy, lyr, wall.clone());
         }
     }
-    editor.erase_size = 3; // half=1 -> a 3x3 brush
+    editor.brush_size = 3; // half=1 -> a 3x3 brush
 
     editor.erase_brush(6, 6);
     assert_eq!(
         editor.level.history.steps().0,
         1,
-        "a multi-cell erase (erase_size > 1) must be exactly one undo step"
+        "a multi-cell erase (brush_size > 1) must be exactly one undo step"
     );
     for gy in 5..=7 {
         for gx in 5..=7 {

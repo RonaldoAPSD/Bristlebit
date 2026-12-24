@@ -16,12 +16,62 @@ use bristlebit::engine::Transition;
 use bristlebit_sim::scripting::LogEntry;
 use std::collections::VecDeque;
 
+/// How far a brush reaches back and on from the cell the mouse is on: a size of
+/// 3 reaches one cell each way, one of 2 only on.
+pub(super) fn brush_reach(size: usize) -> (i32, i32) {
+    let size = size.max(1) as i32;
+    ((size - 1) / 2, size / 2)
+}
+
+/// Every cell a brush of this size covers around `(x, y)`.
+fn brush_cells(size: usize, (x, y): (i32, i32)) -> impl Iterator<Item = (i32, i32)> {
+    let (back, on) = brush_reach(size);
+    (y - back..=y + on).flat_map(move |cy| (x - back..=x + on).map(move |cx| (cx, cy)))
+}
+
 impl EditorState {
+    /// One place the brush was on, as part of a stroke. Cells that already look
+    /// and behave like that are left alone (R101, R209).
+    pub(super) fn paint_stroke(&mut self, at: (i32, i32)) {
+        if !self.may_change_layer() {
+            return;
+        }
+        let layer = self.active_layer;
+        for (x, y) in brush_cells(self.brush_size, at) {
+            if !self.level.grid.in_bounds(x, y) {
+                continue;
+            }
+            let mut tile = self.palette.current().to_tile_record(x, y);
+            tile.layer = layer;
+            let before = self.level.grid.get(x, y, layer).cloned();
+            if !before.as_ref().is_some_and(|b| same_paint(b, &tile)) {
+                self.level.record_stroke((x, y, layer), before, Some(tile.clone()));
+                self.level.grid.place(x, y, layer, tile);
+            }
+        }
+    }
+
+    /// The same for the eraser.
+    pub(super) fn erase_stroke(&mut self, at: (i32, i32)) {
+        if !self.may_change_layer() {
+            return;
+        }
+        let layer = self.active_layer;
+        for (x, y) in brush_cells(self.brush_size, at) {
+            if let Some(removed) = self.level.grid.erase(x, y, layer) {
+                self.level.record_stroke((x, y, layer), Some(removed), None);
+            }
+        }
+    }
+
     // `mouse_to_grid`/`center_on`/`clamp_scroll` (and their shared private
     // `viewport_tiles` helper) live in `viewport.rs` now (7D-3 checkpoint 7,
     // master plan §5.4) — see that file's own header comment.
 
     pub(super) fn stamp_rect(&mut self, anchor: (i32, i32), current: (i32, i32)) {
+        if !self.may_change_layer() {
+            return;
+        }
         let x0 = anchor.0.min(current.0);
         let y0 = anchor.1.min(current.1);
         let x1 = anchor.0.max(current.0);
@@ -45,6 +95,9 @@ impl EditorState {
     }
 
     pub(super) fn stamp_line(&mut self, anchor: (i32, i32), end: (i32, i32)) {
+        if !self.may_change_layer() {
+            return;
+        }
         let mut cells = Vec::new();
         let lyr = self.active_layer;
         for (gx, gy) in bresenham(anchor, end) {
@@ -62,6 +115,9 @@ impl EditorState {
     }
 
     pub(super) fn flood_fill(&mut self, sx: i32, sy: i32) {
+        if !self.may_change_layer() {
+            return;
+        }
         let lyr = self.active_layer;
         let target_tile = self.level.grid.get(sx, sy, lyr).cloned();
         let new_def = self.palette.current();
@@ -108,15 +164,14 @@ impl EditorState {
     }
 
     pub(super) fn erase_brush(&mut self, gx: i32, gy: i32) {
-        let half = (self.erase_size as i32) / 2;
+        if !self.may_change_layer() {
+            return;
+        }
         let mut cells = Vec::new();
         let lyr = self.active_layer;
-        for dy in -half..=half {
-            for dx in -half..=half {
-                let (ex, ey) = (gx + dx, gy + dy);
-                if let Some(removed) = self.level.grid.erase(ex, ey, lyr) {
-                    cells.push((ex, ey, lyr, Some(removed), None));
-                }
+        for (x, y) in brush_cells(self.brush_size, (gx, gy)) {
+            if let Some(removed) = self.level.grid.erase(x, y, lyr) {
+                cells.push((x, y, lyr, Some(removed), None));
             }
         }
         if !cells.is_empty() {
@@ -125,6 +180,9 @@ impl EditorState {
     }
 
     pub(super) fn stamp_paste(&mut self, cursor: (i32, i32)) {
+        if !self.may_change_layer() {
+            return;
+        }
         let max_dx = self.clipboard.iter().map(|(dx, _, _)| *dx).max().unwrap_or(0);
         let max_dy = self.clipboard.iter().map(|(_, dy, _)| *dy).max().unwrap_or(0);
         let mut cells = Vec::new();
@@ -180,6 +238,9 @@ impl EditorState {
 
     pub(super) fn cut_selection(&mut self, anchor: (i32, i32), current: (i32, i32)) {
         self.copy_selection(anchor, current);
+        if !self.may_change_layer() {
+            return;
+        }
         let x0 = anchor.0.min(current.0);
         let y0 = anchor.1.min(current.1);
         let x1 = anchor.0.max(current.0);

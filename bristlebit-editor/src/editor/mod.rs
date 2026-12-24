@@ -19,7 +19,9 @@ mod impl_render;
 mod impl_state;
 pub mod importer;
 mod input;
+mod layers;
 mod mode;
+mod names;
 mod open_level;
 pub mod questions;
 pub mod shortcuts;
@@ -175,7 +177,8 @@ pub struct EditorState {
     /// (7C-4, master plan §5.3).
     pub(super) rect_anchor: Option<(i32, i32)>,
     pub(super) line_anchor: Option<(i32, i32)>,
-    pub(super) erase_size: usize,
+    /// How many cells wide the brush and the eraser are.
+    pub(super) brush_size: usize,
     /// The text currently typed into an open `EditorMode::Prompt` — kept
     /// separate from the enum for the same reason `script_buffer` is
     /// (7C-4, master plan §5.3): a growable buffer mutated every keystroke
@@ -297,6 +300,11 @@ pub struct EditorState {
     /// opens the menus.
     pub(super) alt_alone: bool,
     pub(super) open_menus: bool,
+    /// The layer list is open, and whether it was when the mouse was pressed.
+    pub(super) layers_open: bool,
+    pub(super) layers_were_open: bool,
+    /// The level whose tab has its right-click menu open.
+    pub(super) tab_menu: Option<u32>,
     pub(super) open_level_box: open_level::OpenLevelBox,
     pub(super) inspector_memory: ui::Memory,
     /// The field of the Inspector that is typed in, and whose it is.
@@ -359,7 +367,7 @@ impl EditorState {
             pending_transition: None,
             rect_anchor: None,
             line_anchor: None,
-            erase_size: 1,
+            brush_size: 1,
             prompt_buffer: String::new(),
             clipboard: Vec::new(),
             paste_flip_x: false,
@@ -414,6 +422,9 @@ impl EditorState {
             asked: None,
             alt_alone: false,
             open_menus: false,
+            layers_open: false,
+            layers_were_open: false,
+            tab_menu: None,
             open_level_box: Default::default(),
             inspector_memory: Default::default(),
             inspector_typing: None,

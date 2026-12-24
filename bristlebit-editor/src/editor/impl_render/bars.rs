@@ -11,6 +11,7 @@ use bristlebit::mouse::MouseState;
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
+use super::super::layers::layer_name;
 use super::super::panel::PanelId;
 use super::super::shortcuts;
 use super::super::ui::{
@@ -153,7 +154,6 @@ impl EditorState {
             show_console: self.panels.is_drawn(PanelId::Console),
             show_file_browser: self.panels.is_drawn(PanelId::FileBrowser),
             show_physics: self.show_physics,
-            active_layer: self.active_layer,
             current_theme: self.theme.name.clone(),
             current_ui_scale: self.prefs.ui_scale,
         }
@@ -183,8 +183,7 @@ impl EditorState {
             let at = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
             let lead = at.or(self.selected_pos).or(self.inspected_pos);
             let lead = lead.map(|(x, y)| format!("({x},{y})")).unwrap_or_default();
-            let layer = shortcuts::of(&ToolbarAction::SetLayer(self.active_layer));
-            (lead, format!("[LAYER: {}]", layer.map_or("?", |l| l.name)))
+            (lead, format!("[LAYER: {}]", layer_name(self.active_layer)))
         };
         let keys = if script { script_keys() } else { self.map_keys() };
 
@@ -259,9 +258,12 @@ impl EditorState {
                     ToolKind::Rect => mouse("Drag", "rectangle"),
                     ToolKind::Line => mouse("Click", "start of a line"),
                     ToolKind::Fill => mouse("Click", "fill"),
+                    ToolKind::Erase => mouse("Click", "erase"),
                 };
                 out.push(does);
-                out.push(mouse("Right click", "erase"));
+                if *tool != ToolKind::Erase {
+                    out.push(mouse("Right click", "erase"));
+                }
             }
             _ => {}
         }

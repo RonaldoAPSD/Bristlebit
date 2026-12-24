@@ -5,7 +5,6 @@
 // in points, until step 1-16. The Inspector is made of the UI kit
 // (`inspector.rs`).
 
-use bristlebit::mouse::MouseState;
 use bristlebit::renderer::{color::Color, UiPainter};
 
 use super::super::assets;
@@ -13,12 +12,14 @@ use super::super::panel::PanelId;
 use super::super::ui::{self, UiRect};
 use super::super::{EditorMode, EditorState};
 
+/// Behind the map: a little lighter than what is outside the level.
+const MAP_BACK: Color = Color::Rgb(11, 13, 16);
+
 impl EditorState {
     /// The map, in `viewport`: points, and the same in logical pixels.
     pub(super) fn draw_map(
         &mut self,
         painter: &mut UiPainter,
-        mouse: &MouseState,
         grid_cursor: Option<(i32, i32)>,
         viewport: UiRect,
         viewport_logical: UiRect,
@@ -26,7 +27,7 @@ impl EditorState {
         // The very rect `mouse_to_grid` measures from, so what is drawn and what
         // is clicked cannot disagree (R66-A, §3 in the old master plan).
         self.cut_to(painter, viewport);
-        painter.fill(viewport.into(), Color::Black);
+        painter.fill(viewport.into(), MAP_BACK);
         let renderer = painter.surface();
         // Step 9-5: one view (scroll, zoom, viewport, world
         // cell) for every canvas draw below.
@@ -38,21 +39,11 @@ impl EditorState {
         // `viewport_logical`, not the points-space `viewport`
         // above, and the raw `renderer` escape hatch, not
         // `painter`.
+        let hidden = self.level.layers.hidden;
         ui::draw_void(renderer, &self.level.grid, &view);
         ui::draw_level_boundary(renderer, &self.level.grid, &view);
-        if self.show_grid {
-            ui::draw_grid_overlay(renderer, &self.level.grid, &view);
-        }
-        ui::draw_grid(
-            renderer,
-            &self.level.grid,
-            &self.sprites,
-            self.anim_time,
-            self.active_layer,
-            &view,
-        );
-        ui::draw_spawn_marker(renderer, self.level.grid.spawn_point, &view);
-        ui::draw_extra_spawns(renderer, &self.level.grid.extra_spawns, &view);
+        ui::draw_grid(renderer, &self.level.grid, &self.sprites, self.anim_time, hidden, &view);
+        ui::draw_player_start(renderer, &self.level.grid, &view);
 
         // ── Mode overlays ─────────────────────────────────────────────
         let sel_anchor =
@@ -79,28 +70,14 @@ impl EditorState {
         } else if let Some(anchor) = self.line_anchor {
             let current = grid_cursor.unwrap_or(anchor);
             ui::draw_line_preview(renderer, anchor, current, self.palette.current().glyph, &view);
-        } else {
-            ui::draw_cursor_highlight(
-                renderer,
-                mouse,
-                &self.palette,
-                matches!(self.mode, EditorMode::Inspect),
-                &view,
-            );
         }
 
         // Physics overlay — tints solid/trigger tiles.
         if self.show_physics {
-            ui::draw_physics_overlay(renderer, &self.level.grid, self.active_layer, &view);
+            ui::draw_physics_overlay(renderer, &self.level.grid, self.active_layer, hidden, &view);
         }
 
-        // Erase brush preview — only when right button held and brush > 1 cell.
-        if mouse.right_held() && self.erase_size > 1 {
-            if let Some(cursor) = grid_cursor {
-                ui::draw_erase_preview(renderer, cursor, self.erase_size, &view);
-            }
-        }
-
+        self.draw_map_marks(painter, viewport, &view, grid_cursor);
         // Reset Scissor
         painter.clip(None);
     }

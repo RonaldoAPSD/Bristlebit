@@ -71,7 +71,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R202 | S3 | Right-click > New Folder in the Files panel does nothing, and says nothing | `input/context_menu.rs`, `NewFolder` | 1-16 |
 | R203 | S3 | The clip editor lists six clips at most and does not scroll, so the others cannot be opened | `ui/panels/clip_editor_panel.rs`, `max_rows` | 1-17 |
 | R213 | S4 | Importing a sheet again keeps only one of two regions that start in the same cell, such as a tree and its trunk. The importer cannot make those, only a tileset file edited by hand has them (read in the code) | `importer.rs`, `names` | 1-17 |
-| R214 | S3 | A click on the map that goes down and up within one step, as a tap on a touchpad can, paints nothing: painting only asks whether the button is still down (confirmed 2026-12-24) | `input/canvas.rs` | 1-16 |
 | R216 | S4 | Saving over a `project.palette.ron` that cannot be read asks "That name is taken ... it was not made here", which is not what is wrong. "Take theirs" then only says that it cannot be read | `questions.rs`, `ChangedOutside`; `DiskCopy::unread` | 1-17 |
 | R193 | S4 | Three tutorial pictures show the Inspector from before 1-11, and `rpg/01_project_settings.png` the settings from before 1-15. The words are up to date. They wait until the whole editor has its new look, so they are taken once | `docs/tutorials/img/`: `first/06_inspector.png`, `rpg/05_inspector_script.png`, `tactics/04_red_commander.png` | 1-17 |
 

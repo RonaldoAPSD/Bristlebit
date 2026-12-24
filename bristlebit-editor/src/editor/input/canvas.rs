@@ -1,6 +1,5 @@
 // editor/input/canvas.rs — Canvas interaction, painting, tools, and scrolling.
 
-use super::super::palette::same_paint;
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
 use bristlebit::input::Key;
@@ -34,6 +33,10 @@ impl EditorState {
         if !mouse.left_held() && !mouse.right_held() {
             self.level.end_stroke();
         }
+        // Down now, or down and up again since the last step, as a tap on a
+        // touchpad can be (R214).
+        let left = mouse.left_held() || mouse.left_just_pressed();
+        let right = mouse.right_held() || mouse.right_just_pressed();
 
         // ── Middle-mouse drag pan ─────────────────────────────────────────────
         if mouse.middle_just_pressed() {
@@ -197,159 +200,55 @@ impl EditorState {
             _ => return, // unreachable given the match above, but no unwrap needed
         };
 
-        // ── Toolbar sticky tools (no modifier needed) ─────────────────────────
-        if !shift && !alt {
-            match tool {
-                ToolKind::Rect => {
-                    // R13 (7A-2, docs/bristlebit-master-plan.md): without the
-                    // `!self.ignore_drag` guard every other paint path in
-                    // this file already uses, a click that dismisses a menu
-                    // or closes a dropdown (which sets `ignore_drag` for
-                    // exactly this reason) also drops a rect anchor or
-                    // stamps one straight onto the canvas underneath it.
-                    if mouse.left_just_pressed() && !self.ignore_drag {
-                        if let Some(pos) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                            self.rect_anchor = Some(pos);
-                        }
-                    }
-                    self.finish_rect(mouse);
-                    // 7C-6 (master plan §5.3, D18): `right_held` for
-                    // brush size 1, same restructuring as the base Paint
-                    // tool's own copy of this drag — see that one's own
-                    // comment for why `right_just_pressed`/`right_held`
-                    // can't be two separate branches here.
-                    if self.erase_size == 1 {
-                        if mouse.right_held() {
-                            if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y)
-                            {
-                                let lyr = self.active_layer;
-                                if let Some(removed) = self.level.grid.erase(gx, gy, lyr) {
-                                    self.level.record_stroke((gx, gy, lyr), Some(removed), None);
-                                }
-                            }
-                        }
-                    } else if mouse.right_just_pressed() {
-                        if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                            self.erase_brush(gx, gy);
-                        }
-                    }
-                    return;
-                }
-                ToolKind::Line => {
-                    // R13: see the matching comment on ToolKind::Rect above.
-                    if mouse.left_just_pressed() && !self.ignore_drag {
-                        if let Some(pos) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                            if self.line_anchor.is_none() {
-                                self.line_anchor = Some(pos);
-                            } else {
-                                self.stamp_line(self.line_anchor.unwrap(), pos);
-                                self.line_anchor = None;
-                                self.mode = EditorMode::Paint(ToolKind::Paint);
-                                self.ignore_drag = true;
-                            }
-                        }
-                    }
-                    if mouse.right_just_pressed() {
-                        if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                            self.erase_brush(gx, gy);
-                        }
-                    }
-                    return;
-                }
-                ToolKind::Fill => {
-                    // R13: see the matching comment on ToolKind::Rect above.
-                    if mouse.left_just_pressed() && !self.ignore_drag {
-                        if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                            self.flood_fill(gx, gy);
-                        }
-                    }
-                    if mouse.right_just_pressed() {
-                        if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                            self.erase_brush(gx, gy);
-                        }
-                    }
-                    return;
-                }
-                ToolKind::Paint => {}
+        // ── The right button erases, with every tool that draws ───────────────
+        let cell = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
+        if right && !self.ignore_drag {
+            if let Some(at) = cell {
+                self.erase_stroke(at);
             }
         }
+        if tool == ToolKind::Erase {
+            if let (true, false, Some(at)) = (left, self.ignore_drag, cell) {
+                self.erase_stroke(at);
+            }
+            return;
+        }
 
-        // ── Mouse: rectangle tool (Shift+drag) ────────────────────────────────
-        if shift {
-            if mouse.left_just_pressed() {
-                if let Some(pos) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                    self.rect_anchor = Some(pos);
-                }
+        // R13: a press that only closed something sets `ignore_drag`, and must
+        // not start anything here.
+        let pressed = cell.filter(|_| mouse.left_just_pressed() && !self.ignore_drag);
+        // Shift+drag draws a rectangle with every tool.
+        if shift || tool == ToolKind::Rect && !alt {
+            if pressed.is_some() {
+                self.rect_anchor = pressed;
             }
             self.finish_rect(mouse);
             return;
-        } else {
-            self.rect_anchor = None;
         }
-
-        // ── Mouse: alt+drag = scatter paint ──────────────────────────────────
-        if alt && mouse.left_held() && !self.ignore_drag {
-            if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                if !self.level.grid.in_bounds(gx, gy) {
-                    return;
-                }
-                let lyr = self.active_layer;
-                // A coin for every cell: each has its own chance to be painted.
-                if rand::random::<bool>() {
-                    let mut new_tile = self.palette.current().to_tile_record(gx, gy);
-                    new_tile.layer = lyr;
-                    let existing = self.level.grid.get(gx, gy, lyr).cloned();
-                    self.level.record_stroke((gx, gy, lyr), existing, Some(new_tile.clone()));
-                    self.level.grid.place(gx, gy, lyr, new_tile);
-                }
-            }
-            return;
-        }
-
-        // ── Normal left-click paint ───────────────────────────────────────────
-        if mouse.left_held() && !self.ignore_drag {
-            if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                if !self.level.grid.in_bounds(gx, gy) {
-                    return;
-                }
-                let lyr = self.active_layer;
-                let mut new_tile = self.palette.current().to_tile_record(gx, gy);
-                new_tile.layer = lyr;
-                let existing = self.level.grid.get(gx, gy, lyr).cloned();
-                // Everything a palette entry paints counts, the same as for
-                // Fill. This had a list of its own, which first left out the
-                // sprite and the clip (R101) and then the two colours (R209):
-                // painting over a tile that differed only in those did nothing.
-                if !existing.as_ref().is_some_and(|t| same_paint(t, &new_tile)) {
-                    self.level.record_stroke((gx, gy, lyr), existing, Some(new_tile.clone()));
-                    self.level.grid.place(gx, gy, lyr, new_tile);
-                }
-            }
-        }
-
-        // ── Right-click erase (brush size) ───────────────────────────────────
-        // 7C-6 (master plan §5.3, D18): brush size 1 checks `right_held`
-        // (true on the press frame too, same as the paint path above),
-        // not `right_just_pressed`/`right_held` as two separate branches —
-        // routing the FIRST cell of a drag through the one-shot
-        // `erase_brush` below and only the REST through the batch used to
-        // still split one drag into two undo steps (a single-cell
-        // `erase_brush` push, plus a batch for everything after it). Brush
-        // sizes > 1 are unaffected: `erase_brush` stamps a shaped area
-        // once per click there, not a continuous per-cell drag, so it
-        // keeps using `right_just_pressed`.
-        if self.erase_size == 1 {
-            if mouse.right_held() {
-                if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                    let lyr = self.active_layer;
-                    if let Some(removed) = self.level.grid.erase(gx, gy, lyr) {
-                        self.level.record_stroke((gx, gy, lyr), Some(removed), None);
+        self.rect_anchor = None;
+        match tool {
+            ToolKind::Line if !alt => {
+                let Some(at) = pressed else { return };
+                match self.line_anchor.take() {
+                    None => self.line_anchor = Some(at),
+                    Some(from) => {
+                        self.stamp_line(from, at);
+                        self.mode = EditorMode::Paint(ToolKind::Paint);
+                        self.ignore_drag = true;
                     }
                 }
             }
-        } else if mouse.right_just_pressed() {
-            if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                self.erase_brush(gx, gy);
+            ToolKind::Fill if !alt => {
+                if let Some((x, y)) = pressed {
+                    self.flood_fill(x, y);
+                }
+            }
+            _ => {
+                let Some(at) = cell.filter(|_| left && !self.ignore_drag) else { return };
+                // Alt+drag scatters: a coin for every step the brush is there.
+                if !alt || rand::random::<bool>() {
+                    self.paint_stroke(at);
+                }
             }
         }
     }

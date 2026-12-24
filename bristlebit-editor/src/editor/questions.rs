@@ -36,6 +36,9 @@ pub enum AfterSave {
     /// The tileset importer is left. Unlike the other screens it cannot be
     /// gone back to: File > Import Tileset begins with picking a picture.
     CloseTileset,
+    /// One level, by its number in `Open`, or all but that one.
+    CloseLevel(u32),
+    CloseOtherLevels(u32),
 }
 
 /// What a name was typed for.
@@ -195,9 +198,13 @@ impl EditorState {
         }
         self.finish_edits();
         let mut docs = self.unsaved_docs();
-        if then == AfterSave::CloseTileset {
-            docs.retain(|d| *d == DocId::Tileset);
-        }
+        // Only what goes away is asked about.
+        docs.retain(|d| match then {
+            AfterSave::CloseTileset => *d == DocId::Tileset,
+            AfterSave::CloseLevel(n) => *d == DocId::Level(n),
+            AfterSave::CloseOtherLevels(n) => matches!(d, DocId::Level(m) if *m != n),
+            _ => true,
+        });
         if docs.is_empty() {
             return false;
         }
@@ -361,6 +368,12 @@ impl EditorState {
             AfterSave::CloseProject => self.pending_transition = Some(Transition::ToStart),
             AfterSave::Export => self.export_game(),
             AfterSave::CloseTileset => self.close_tileset_import(),
+            AfterSave::CloseLevel(n) => self.close_levels(&[n]),
+            AfterSave::CloseOtherLevels(n) => {
+                let others: Vec<u32> =
+                    self.level.iter().map(|(m, _)| m).filter(|m| *m != n).collect();
+                self.close_levels(&others);
+            }
         }
     }
 }

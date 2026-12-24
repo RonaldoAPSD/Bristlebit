@@ -42,7 +42,7 @@ impl EditorState {
         }
 
         // ── Ignore drag state ─────────────────────────────────────────────────
-        if self.ignore_drag && !mouse.left_held() {
+        if self.ignore_drag && !mouse.left_held() && !mouse.right_held() {
             self.ignore_drag = false;
         }
         // A rectangle being drawn when another screen or a question opened is
@@ -196,6 +196,9 @@ impl EditorState {
         }
 
         self.note_what_was_clicked(mouse);
+        if self.close_tab_by_middle_click(mouse) {
+            return;
+        }
 
         // ── Specialized interaction modes (panels, canvas, shortcuts) ──────────
 
@@ -222,6 +225,17 @@ impl EditorState {
             }
             Some(PanelId::FileBrowser | PanelId::Console) | None => {}
         }
+    }
+
+    /// The middle button on a level's tab closes it. `true` when it did.
+    fn close_tab_by_middle_click(&mut self, mouse: &bristlebit::mouse::MouseState) -> bool {
+        let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        let hit = self.ui_frame.hit(px, py).filter(|_| mouse.middle_just_pressed());
+        let Some(super::ui::WidgetId::LevelTab(n)) = hit else { return false };
+        if self.level.iter().count() > 1 {
+            self.run_action(super::ui::ToolbarAction::CloseLevel(n), By::Click);
+        }
+        true
     }
 
     /// Ctrl+Z, Ctrl+Y and Ctrl+S on a screen of its own: they are for the

@@ -7,6 +7,7 @@ use bristlebit_sim::level::{LevelData, TileRecord};
 
 use super::super::commands::Command;
 use super::super::grid::LevelGrid;
+use super::super::layers::LayerLocks;
 use super::{short_name, DiskCopy, History};
 
 /// The cells one stroke of the brush has changed: what was there before it, and
@@ -28,6 +29,8 @@ pub struct LevelDoc {
     pub scroll: (f32, f32),
     pub target_scroll: (f32, f32),
     pub zoom: f32,
+    /// Hidden and locked layers. Not in the file, like the view.
+    pub layers: LayerLocks,
 }
 
 impl LevelDoc {
@@ -41,6 +44,7 @@ impl LevelDoc {
             scroll: (0.0, 0.0),
             target_scroll: (0.0, 0.0),
             zoom: 1.0,
+            layers: LayerLocks::default(),
         }
     }
 

@@ -6,7 +6,7 @@
 // bottom leave is the map's.
 
 use super::{DockSide, PanelId, PanelManager, Place};
-use crate::editor::ui::{UiRect, STATUS_BAR, TOP_BARS};
+use crate::editor::ui::{UiRect, MAP_STRIPS, STATUS_BAR, TOP_BARS};
 use bristlebit::kit::style::{BAR, GAP};
 use bristlebit_sim::math::Rect;
 
@@ -16,7 +16,7 @@ pub const EDGE: f32 = 34.0;
 const LEAST_W: f32 = 120.0;
 const LEAST_H: f32 = 84.0;
 const MAP_W: f32 = 200.0;
-const MAP_H: f32 = 120.0;
+const MAP_H: f32 = 120.0 + MAP_STRIPS;
 
 /// The sizes the user can change, in kit units.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -119,7 +119,9 @@ impl PanelManager {
                     None => continue,
                 }
             };
-            let title = if p.id == PanelId::Viewport { 0.0 } else { BAR.min(rect.h) };
+            // The map has its tabs and tools there.
+            let title = if p.id == PanelId::Viewport { MAP_STRIPS } else { BAR };
+            let title = title.min(rect.h);
             let content = Rect::new(rect.x, rect.y + title, rect.w, rect.h - title);
             let (rect, content) = (self.to_points(rect), self.to_points(content));
             let p = &mut self.panels[i];

@@ -3,10 +3,12 @@
 // shown beside cannot do different things.
 
 use super::super::commands::Command;
+use super::super::documents::DocId;
 use super::super::impl_render::zone_name;
+use super::super::impl_render::BIGGEST_BRUSH;
+use super::super::layers::layer_name;
 use super::super::panel::PanelId;
 use super::super::questions::AfterSave;
-use super::super::shortcuts;
 use super::super::ui::{ToolKind, ToolbarAction};
 use super::super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
@@ -53,16 +55,18 @@ impl EditorState {
             SetLayer(layer) => {
                 self.active_layer = layer;
                 self.ignore_drag = true;
-                let name = shortcuts::of(&action).map_or("?", |row| row.name);
-                self.say(format!("LAYER: {name}"));
+                self.say(format!("LAYER: {}", layer_name(layer)));
             }
-            EraserSize => {
-                self.erase_size = match self.erase_size {
+            BrushSize => {
+                self.brush_size = match self.brush_size {
                     1 => 3,
                     3 => 5,
                     _ => 1,
                 }
             }
+            SetBrushSize(size) => self.brush_size = size.clamp(1, BIGGEST_BRUSH),
+            ToggleLayerShown(layer) => self.toggle_layer_shown(layer),
+            ToggleLayerLocked(layer) => self.toggle_layer_locked(layer),
             FillHere => {
                 if let Some((x, y)) = cell {
                     self.flood_fill(x, y);
@@ -186,6 +190,17 @@ impl EditorState {
                 self.mode = EditorMode::Paint(ToolKind::Paint);
                 self.open_level(&path);
             }
+            ShowOpenLevel(n) => self.show_doc(DocId::Level(n)),
+            CloseLevel(n) => {
+                if !self.ask_to_save(AfterSave::CloseLevel(n)) {
+                    self.go_on(AfterSave::CloseLevel(n));
+                }
+            }
+            CloseOtherLevels(n) => {
+                if !self.ask_to_save(AfterSave::CloseOtherLevels(n)) {
+                    self.go_on(AfterSave::CloseOtherLevels(n));
+                }
+            }
             NewLevel => self.start_text_input(TextInputPurpose::NewLevelName),
             NewScript => self.start_text_input(TextInputPurpose::NewScriptName),
             NewScene => self.start_text_input(TextInputPurpose::NewSceneName),
@@ -241,7 +256,13 @@ impl EditorState {
     /// The tile that is selected, if there is one on this layer.
     pub(in crate::editor) fn selected_tile(&self) -> Option<(i32, i32)> {
         let at = self.selected_pos.filter(|_| matches!(self.mode, EditorMode::Inspect))?;
-        self.level.grid.get(at.0, at.1, self.active_layer).map(|_| at)
+        self.shown_tile(at).map(|_| at)
+    }
+
+    /// The tile at a cell of the layer in use, unless that layer is hidden.
+    pub(in crate::editor) fn shown_tile(&self, (x, y): (i32, i32)) -> Option<&TileRecord> {
+        let shown = !self.is_layer_hidden(self.active_layer);
+        self.level.grid.get(x, y, self.active_layer).filter(|_| shown)
     }
 
     /// The tile whose graph the Graph tab would show: the one the Inspector is
@@ -249,7 +270,7 @@ impl EditorState {
     pub(in crate::editor) fn graph_target(&self) -> Option<(i32, i32)> {
         let selecting = matches!(self.mode, EditorMode::Inspect);
         let (x, y) = if selecting { self.selected_pos } else { self.inspected_pos }?;
-        self.level.grid.get(x, y, self.active_layer)?.graph.as_ref().map(|_| (x, y))
+        self.shown_tile((x, y))?.graph.as_ref().map(|_| (x, y))
     }
 
     /// The cell in the middle of what the map shows, if the level goes that far.
@@ -267,6 +288,9 @@ impl EditorState {
     ) {
         let layer = self.active_layer;
         let Some(before) = self.level.grid.get(x, y, layer).cloned() else { return };
+        if !self.may_change_layer() {
+            return;
+        }
         let after = change(&before);
         self.level.change(Command::cell(x, y, layer, Some(before), after));
     }
@@ -289,6 +313,9 @@ impl EditorState {
         let Some((x, y)) = cell else { return };
         let Some(tile) = self.level.grid.get(x, y, self.active_layer) else { return };
         let (text, purpose) = ask(tile, x, y);
+        if !self.may_change_layer() {
+            return;
+        }
         self.prompt_buffer = text;
         self.mode = EditorMode::Prompt(purpose);
     }

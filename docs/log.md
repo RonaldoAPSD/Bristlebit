@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-16 The main screen, started 2026-12-24, in progress: 2 of 8 parts done
+### 1-16 The main screen, started 2026-12-24, in progress: 3 of 8 parts done
 
 - **The eight parts,** one commit each: 1 the kit serves every panel; 2 title bar, menus, page tabs, status bar; 3 level
   tabs, tool strip, layer list, map; 4 Hierarchy and Palette with groups; 5 Files and Console; 6 shortcuts, right-click
@@ -46,10 +46,16 @@ When this file passes 20 entries, move the oldest into
 - **Part 2, still different from 01 and 09:** letters 3% narrower, as in 1-11. The Layers and Theme menus are there until
   parts 3 and 6. The Graph screen has its own top lines until 1-17. Save messages show where the project's name is.
 - **Part 2, one key with two meanings:** H is the Hierarchy, and turns the piece over while pasting. The test allows only that
-  one. Pichu has not decided yet whether it may stay.
+  one. Pichu was asked and did not object, so it stays; K is free if it has to move.
+- **Part 3, done:** level tabs (`map_strips.rs`; right-click or middle-click closes one, and only that level is asked about),
+  the tool strip with Erase and one size for the brush and the eraser, the layer list, and grid, frames and names over the tiles
+  (`map_marks.rs`). `layers.rs` says whether a layer may be changed; every tool, key, drop and the Inspector ask it. Saving, F5
+  and export are tested with hidden and locked layers. `names.rs` is the one guess of a tile's palette entry. Fixed: R214.
+- **Part 3, decided without asking:** other layers are not dimmed any more, because the pictures show them bright; hide or
+  lock them instead. The right button now erases for as long as it is held, at every size. No ASCII/Sprites switch until 2-1.
 - **Old tests that needed more than another key or row:** in `panel/tests.rs` five numbers, because the bars are 20 units
   lower now (68 and 862, as in the picture); `the_theme_menu_lists_one_entry_per_available_theme`, because the line between two groups is no
-  entry of its own any more; `r88_…`, because the status bar shows whole cells. `click_menu_item` runs one more frame.
+  entry of its own any more; `r88_…`, because the status bar shows whole cells. `click_menu_item` runs one more frame. Part 3: none.
 
 ### R210 A collider that hits nothing, 2026-12-24, done
 

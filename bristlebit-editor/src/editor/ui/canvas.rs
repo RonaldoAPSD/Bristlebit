@@ -120,7 +120,7 @@ pub fn draw_grid(
     grid: &LevelGrid,
     sprites: &SpriteAssets,
     anim_time: f32,
-    active_layer: u8,
+    hidden: [bool; 3],
     view: &CanvasView,
 ) {
     // Optimized range: only iterate tiles potentially on screen — the
@@ -133,7 +133,7 @@ pub fn draw_grid(
     let x1 = x0 + cw_grid + 2;
     let y1 = y0 + ch_grid + 2;
 
-    for l in 0..3 {
+    for l in (0..3).filter(|l| !hidden[*l as usize]) {
         for (&(gx, gy, lyr), tile) in &grid.tiles {
             if lyr != l {
                 continue;
@@ -142,13 +142,6 @@ pub fn draw_grid(
                 continue;
             }
 
-            let (mut fg, mut bg) = (tile.fg, tile.bg);
-            if lyr != active_layer {
-                fg = dim_color(fg);
-                if bg != Color::Reset {
-                    bg = dim_color(bg);
-                }
-            }
             // Step 8-3: an animated tile shows its clip's current frame
             // (`anim_time`, the editor's own clock) first; then its sprite;
             // then its glyph — the same precedence play mode draws with.
@@ -170,13 +163,10 @@ pub fn draw_grid(
                 {
                     continue;
                 }
-                // Inactive layers dim, the same as a glyph's colors do.
-                let tint =
-                    if lyr != active_layer { Color::Rgb(110, 110, 110) } else { Color::White };
-                renderer.draw_texture_px(dest, tex, Some(src), tint);
+                renderer.draw_texture_px(dest, tex, Some(src), Color::White);
                 continue;
             }
-            draw_scaled_tile(renderer, gx, gy, tile.glyph, fg, bg, view);
+            draw_scaled_tile(renderer, gx, gy, tile.glyph, tile.fg, tile.bg, view);
         }
     }
 }
@@ -192,29 +182,6 @@ fn dim_color(c: Color) -> Color {
         Color::Cyan => Color::DarkCyan,
         Color::Magenta => Color::DarkMagenta,
         _ => Color::DarkGrey,
-    }
-}
-
-pub fn draw_grid_overlay(renderer: &mut dyn DrawSurface, grid: &LevelGrid, view: &CanvasView) {
-    // Visibility range in grid cells
-    let (cw_grid, ch_grid) = view.visible_cells();
-
-    let start_gx = view.scroll.0.floor() as i32;
-    let start_gy = view.scroll.1.floor() as i32;
-
-    for gy in start_gy..(start_gy + ch_grid + 1) {
-        for gx in start_gx..(start_gx + cw_grid + 1) {
-            let on_col = gx % 5 == 0;
-            let on_row = gy % 5 == 0;
-            if !on_col && !on_row {
-                continue;
-            }
-            if (0..3).any(|l| grid.get(gx, gy, l).is_some()) {
-                continue;
-            }
-            let ch = if on_col && on_row { '+' } else { '.' };
-            draw_scaled_tile(renderer, gx, gy, ch, Color::DarkGrey, Color::Reset, view);
-        }
     }
 }
 
@@ -245,100 +212,11 @@ pub fn draw_level_boundary(renderer: &mut dyn DrawSurface, grid: &LevelGrid, vie
     draw_scaled_tile(renderer, gw, gh, '+', Color::DarkGrey, Color::Reset, view);
 }
 
-pub fn draw_cursor_highlight(
-    renderer: &mut dyn DrawSurface,
-    mouse: &bristlebit::mouse::MouseState,
-    palette: &crate::editor::palette::TilePalette,
-    select_mode: bool,
-    view: &CanvasView,
-) {
-    if !mouse.in_bounds || !view.viewport.contains(mouse.pixel_x, mouse.pixel_y) {
-        return;
-    }
-
-    // Find grid cell under mouse (inverse of pixel math) — must fold in
-    // `scroll` exactly like `impl_state.rs::mouse_to_grid` does, and the
-    // draw call below must use the real `scroll` too (Phase 7 Part 1e,
-    // docs/bristlebit-phase7-plan.md, E1). Before this fix the two zeroed
-    // `scroll` out entirely: at whole-number scroll that's indistinguishable
-    // from correct (an integer offset cancels between the inverse and the
-    // draw), but during a smooth pan `scroll` sits at a fractional value —
-    // dropping it made the highlight snap to whichever whole cell the
-    // fraction happened to round toward while every other draw call in this
-    // file (`draw_grid`, the marker, etc.) kept drawing at the true
-    // fractional offset, so the highlight visibly drifted off the tile it
-    // was supposed to be sitting on for the length of the pan.
-    //
-    // 7C-3 (master plan §5.3, E4): reads the mouse's true sub-cell pixel
-    // position (`mouse.pixel_x`/`pixel_y`) against `viewport` directly,
-    // rather than `mouse.cell_x`/`cell_y` against the deleted `Layout`'s
-    // cell-quantized `canvas_x`/`canvas_y` — the exact same formula
-    // `mouse_to_grid` (`impl_state/mod.rs`) now uses, so the two can never
-    // disagree about which tile the mouse is over, at any zoom or scroll.
-    // Step 9-5: both go through `CanvasView::pixel_to_grid` now.
-    let (gx, gy) = view.pixel_to_grid(mouse.pixel_x, mouse.pixel_y);
-
-    if select_mode {
-        // Correct color for select mode as per plan: stark Dark Blue background for visibility
-        draw_scaled_tile(renderer, gx, gy, '+', Color::Yellow, Color::DarkBlue, view);
-    } else {
-        let tile = palette.current();
-        // Correct color for paint mode as per plan: stark White background to make it pop
-        draw_scaled_tile(renderer, gx, gy, tile.glyph, tile.fg, Color::White, view);
-    }
-}
-
-pub fn draw_spawn_marker(renderer: &mut dyn DrawSurface, spawn: (f32, f32), view: &CanvasView) {
-    draw_scaled_tile(
-        renderer,
-        spawn.0.round() as i32,
-        spawn.1.round() as i32,
-        '@',
-        Color::Green,
-        Color::Reset,
-        view,
-    );
-}
-
-pub fn draw_extra_spawns(
-    renderer: &mut dyn DrawSurface,
-    spawns: &[(String, f32, f32)],
-    view: &CanvasView,
-) {
-    // Cell-space canvas bounds, derived from `viewport` (pixels) — the
-    // label below is drawn via `Renderer::draw_str`, which is still
-    // cell-based, so this stays in cells rather than switching the bounds
-    // check itself to `viewport.contains` (7C-3, master plan §5.3, E4).
-    let vp = view.viewport;
-    let canvas_x = (vp.x / CELL_W).round() as usize;
-    let canvas_y = (vp.y / CELL_H).round() as usize;
-    let canvas_w = (vp.w / CELL_W).round() as usize;
-    let canvas_h = (vp.h / CELL_H).round() as usize;
-
-    for (name, x, y) in spawns {
-        let gx = x.round() as i32;
-        let gy = y.round() as i32;
-        draw_scaled_tile(renderer, gx, gy, '!', Color::Magenta, Color::Reset, view);
-
-        let (px, py) = view.grid_to_pixel(gx, gy);
-        let label: String = name.chars().take(3).collect();
-        // Clipping for label. The label sits one marker-WIDTH to the right
-        // of the marker glyph, not a flat +1 character cell (Phase 7 Part
-        // 1e, docs/bristlebit-phase7-plan.md, E3) — the marker itself is drawn
-        // `CELL_W * zoom` pixels wide (`draw_scaled_tile` scales it), so at
-        // zoom 1.0 that's exactly one cell and the old flat `+1` happened to
-        // match, but at any other zoom the marker's on-screen footprint no
-        // longer lines up with a single character cell and the label ended
-        // up overlapping it instead of sitting beside it.
-        // Step 9-5: one grid cell is `cell_px().0` pixels wide, more than
-        // one glyph cell when the world cell is wider than 8 px.
-        let lx = ((px as f32 + view.cell_px().0) / CELL_W).round() as usize;
-        let ly = (py as f32 / CELL_H).round() as usize;
-        if lx >= canvas_x && lx < canvas_x + canvas_w && ly >= canvas_y && ly < canvas_y + canvas_h
-        {
-            renderer.draw_str(lx, ly, &label, Color::Magenta, Color::Reset);
-        }
-    }
+/// The player's own character where they start.
+pub fn draw_player_start(renderer: &mut dyn DrawSurface, grid: &LevelGrid, view: &CanvasView) {
+    let (x, y) = grid.spawn_point;
+    let (x, y) = (x.round() as i32, y.round() as i32);
+    draw_scaled_tile(renderer, x, y, grid.player.glyph, grid.player.fg, Color::Reset, view);
 }
 
 pub fn draw_rect_preview(
@@ -486,9 +364,10 @@ pub fn draw_physics_overlay(
     renderer: &mut dyn DrawSurface,
     grid: &LevelGrid,
     active_layer: u8,
+    hidden: [bool; 3],
     view: &CanvasView,
 ) {
-    for l in 0..3 {
+    for l in (0..3).filter(|l| !hidden[*l as usize]) {
         for (&(gx, gy, lyr), tile) in &grid.tiles {
             if lyr != l {
                 continue;
@@ -509,31 +388,6 @@ pub fn draw_physics_overlay(
                 bg = dim_color(bg);
             }
             draw_scaled_tile(renderer, gx, gy, tile.glyph, fg, bg, view);
-        }
-    }
-}
-
-pub fn draw_erase_preview(
-    renderer: &mut dyn DrawSurface,
-    grid_pos: (i32, i32),
-    erase_size: usize,
-    view: &CanvasView,
-) {
-    if erase_size <= 1 {
-        return;
-    }
-    let half = (erase_size as i32) / 2;
-    for dy in -half..=half {
-        for dx in -half..=half {
-            draw_scaled_tile(
-                renderer,
-                grid_pos.0 + dx,
-                grid_pos.1 + dy,
-                'X',
-                Color::Red,
-                Color::DarkRed,
-                view,
-            );
         }
     }
 }

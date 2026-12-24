@@ -29,21 +29,12 @@ impl EditorState {
         }
     }
 
-    /// What stands in the amber line: the name it has in the palette, else its
-    /// sprite's, else its tag.
+    /// What stands in the amber line.
     fn inspector_name(&self, subject: &ui::Subject) -> String {
         match subject {
             ui::Subject::Player(_) => "Player".to_string(),
             ui::Subject::Spawn(name) => format!("Spawn: {name}"),
-            ui::Subject::Tile(t) => {
-                let same = |d: &&super::super::palette::TileDefinition| {
-                    super::super::palette::same_paint(&d.to_tile_record(t.x, t.y), t)
-                };
-                let named = self.palette.tiles.iter().find(same).map(|d| d.name.clone());
-                let sprite = t.sprite.as_ref().map(|s| s.region.clone());
-                let tag = Some(t.tag.clone()).filter(|tag| !tag.is_empty());
-                named.or(sprite).or(tag).unwrap_or_else(|| "Tile".to_string())
-            }
+            ui::Subject::Tile(tile) => self.tile_name(tile),
         }
     }
 

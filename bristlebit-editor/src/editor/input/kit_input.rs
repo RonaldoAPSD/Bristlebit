@@ -56,15 +56,27 @@ impl EditorState {
         if mouse.in_bounds && self.kit.is_covering(at.0, at.1) {
             // On a list or box the kit has open, which may lie over the map.
             self.ignore_drag |= pressed;
+            if self.layers_open && !typing {
+                // The layer list takes no keys: 1 to 3 pick a layer there too.
+                self.handle_shortcuts(input, mouse);
+            }
+            return true;
+        }
+        if mouse.right_just_pressed() && self.kit.popup_is_open() {
+            // The same as for the left button: it only closes the list.
+            self.kit.blur();
+            self.ignore_drag = true;
             return true;
         }
         if pressed {
+            self.layers_were_open = self.layers_open;
             let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
             let on = self.kit_panel_at(px, py).filter(|id| {
                 self.panels.get(*id).content_rect().contains(px, py)
                     && !matches!(self.ui_frame.hit(px, py), Some(WidgetId::ResizeHandle(_)))
             });
-            if self.kit.popup_is_open() || self.inspector_memory.colour.is_some() {
+            let list = self.kit.popup_is_open() || self.layers_open;
+            if list || self.inspector_memory.colour.is_some() {
                 // The press only closes what is open. The button may stay down
                 // after that, and must not paint then either.
                 self.ignore_drag = true;
@@ -76,7 +88,7 @@ impl EditorState {
                 // tile.
                 self.enter_typed_text();
             }
-            if self.is_on_bars(mouse) {
+            if self.is_on_bars(mouse) || self.is_on_map_strips(px, py) {
                 self.ignore_drag = true;
                 return true;
             }

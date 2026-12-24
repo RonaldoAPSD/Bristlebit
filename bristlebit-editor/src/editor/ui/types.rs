@@ -94,6 +94,7 @@ pub enum ToolKind {
     Rect,
     Line,
     Fill,
+    Erase,
 }
 
 // `Eq, Hash` added in Phase 7 Part 1d (docs/bristlebit-phase7-plan.md) so
@@ -109,7 +110,6 @@ pub enum MenuKind {
     View,
     Tools,
     Help,
-    Layers,
     Theme,
 }
 
@@ -155,7 +155,6 @@ pub struct MenuState {
     pub show_physics: bool,
     /// Whether Delete has something to delete.
     pub something_selected: bool,
-    pub active_layer: u8,
     pub current_theme: String,
     /// What the user chose, so `Auto` and not the scale it comes to.
     pub current_ui_scale: crate::editor::prefs::UiScaleChoice,
@@ -181,7 +180,12 @@ pub enum ToolbarAction {
     SetLayer(u8),
     /// Picks the n-th tile of the palette to paint with.
     PickTile(usize),
-    EraserSize,
+    /// The next of a few sizes.
+    BrushSize,
+    SetBrushSize(usize),
+    /// Hides or shows a layer in the editor, or locks it (`editor/layers.rs`).
+    ToggleLayerShown(u8),
+    ToggleLayerLocked(u8),
     /// A line from, and then to, the cell the mouse is on.
     LineHere,
     FillHere,
@@ -230,6 +234,10 @@ pub enum ToolbarAction {
     OpenLevel,
     /// The level in this file, opened if it was not.
     ShowLevel(String),
+    /// One that is open already, by its number in `Open`.
+    ShowOpenLevel(u32),
+    CloseLevel(u32),
+    CloseOtherLevels(u32),
     Save,
     SaveAs,
     /// Step 1-15: every open file that has changes.

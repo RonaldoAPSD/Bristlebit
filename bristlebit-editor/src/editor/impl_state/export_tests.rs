@@ -126,3 +126,27 @@ fn r133_export_says_success_only_when_everything_was_copied() {
     assert!(said.contains("one.level") && said.contains("NOT complete"), "{said}");
     let _ = std::fs::remove_dir_all(&base);
 }
+
+// ── Step 1-16: hidden and locked layers are the editor's only ────────────────
+
+#[test]
+fn an_exported_level_has_its_hidden_and_locked_layers() {
+    use bristlebit::files::OnDisk;
+    use bristlebit_sim::level::LevelData;
+    let (base, proj, out) = folders("layers_export");
+    write(&proj, &["project.ron"]);
+    let mut editor = EditorState::new(&proj.join("main.level").to_string_lossy());
+    for layer in 0..3 {
+        editor.active_layer = layer;
+        editor.stamp_rect((2, 2), (4, 4));
+    }
+    editor.toggle_layer_shown(0);
+    editor.toggle_layer_locked(1);
+    editor.toggle_layer_shown(2);
+    assert!(editor.save());
+    editor.export_to(&proj, &out);
+    let level = out.join("proj_Export").join("main.level");
+    let level = LevelData::load(&level.to_string_lossy()).unwrap();
+    assert_eq!(level.all_tiles().len(), 27, "nine on each of the three layers");
+    let _ = std::fs::remove_dir_all(&base);
+}

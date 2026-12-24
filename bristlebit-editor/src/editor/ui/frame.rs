@@ -64,6 +64,17 @@ pub enum WidgetId {
     MenuBar,
     PageTab(Page),
     PlayButton,
+    /// Above the map: a tab for each open level, the tools in their order, the
+    /// size of the brush, and the list of layers.
+    LevelTab(u32),
+    NewLevelTab,
+    Tool(usize),
+    BrushSmaller,
+    BrushBigger,
+    LayersButton,
+    LayerRow(u8),
+    LayerShown(u8),
+    LayerLocked(u8),
     StatusBar,
     /// Step 1-16: the window of File > Open Level.
     OpenLevelBox,

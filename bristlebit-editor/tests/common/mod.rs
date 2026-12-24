@@ -290,6 +290,17 @@ impl EditorHarness {
         self.end_frame();
     }
 
+    /// The button goes down and up again before the next step, as a tap on a
+    /// touchpad can.
+    pub fn tap(&mut self, button: MouseButton, px: f32, py: f32) {
+        self.begin_frame();
+        self.move_mouse(px, py);
+        self.mouse.handle_pressed(button);
+        self.mouse.handle_released(button);
+        self.end_frame();
+        self.frame();
+    }
+
     /// A mouse-wheel scroll of `dy` "notches" with the pointer resting at
     /// logical pixel `(px, py)` — one frame, since a real wheel event and
     /// the panel handler that reads `mouse.wheel_y` both fire within the
@@ -529,6 +540,19 @@ pub fn select_dock_tab(h: &mut EditorHarness, id: bristlebit_editor::editor::pan
     // 7D-3 checkpoint 7: points -> logical, same as `open_menu` above.
     let k = h.state.ui_space().pt_to_logical();
     h.click((rect.x + 1.0) * k, (rect.y + 1.0) * k);
+    h.frame();
+}
+
+/// The middle of a widget, in logical pixels.
+pub fn middle_of(h: &EditorHarness, id: WidgetId) -> (f32, f32) {
+    let r = h.state.ui_frame().rect_of(id).unwrap_or_else(|| panic!("{id:?} is not shown"));
+    let k = h.state.ui_space().pt_to_logical();
+    ((r.x + r.w / 2.0) * k, (r.y + r.h / 2.0) * k)
+}
+/// Clicks a widget, and gives the editor a step to do what it asks for.
+pub fn press(h: &mut EditorHarness, id: WidgetId) {
+    let (x, y) = middle_of(h, id);
+    h.click(x, y);
     h.frame();
 }
 

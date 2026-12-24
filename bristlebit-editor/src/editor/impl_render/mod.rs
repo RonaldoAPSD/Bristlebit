@@ -23,6 +23,9 @@ mod help_page;
 mod inspector;
 mod kit_host;
 pub(super) use kit_host::zone_name;
+mod map_marks;
+mod map_strips;
+pub(super) use map_strips::BIGGEST_BRUSH;
 mod modes;
 // Step 8-4: the asset drag ghost and the asset/palette modals.
 mod overlays;
@@ -139,7 +142,8 @@ impl EditorState {
         let mut docked = true;
         for id in self.panels.in_draw_order() {
             if id == PanelId::Viewport {
-                self.draw_map(&mut painter, mouse, grid_cursor, viewport, viewport_logical);
+                self.draw_map(&mut painter, grid_cursor, viewport, viewport_logical);
+                self.draw_map_strips(&mut painter);
                 continue;
             }
             if docked && self.panels.get(id).floats {

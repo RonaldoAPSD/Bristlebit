@@ -111,7 +111,8 @@ impl Panel {
         }
     }
 
-    /// The part below the title, in points. For the map that is all of it.
+    /// The part below the title, in points. For the map: below the level tabs and
+    /// the tools.
     pub fn content_rect(&self) -> UiRect {
         self.content
     }

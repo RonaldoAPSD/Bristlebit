@@ -101,14 +101,15 @@ impl EditorState {
             InspTarget::Spawn(n) => Subject::Spawn(
                 self.level.grid.extra_spawns.get(n).map(|(name, _, _)| name.clone())?,
             ),
-            InspTarget::Tile { gx, gy } => {
-                Subject::Tile(self.level.grid.get(gx, gy, self.active_layer)?.clone())
-            }
+            InspTarget::Tile { gx, gy } => Subject::Tile(self.shown_tile((gx, gy))?.clone()),
         })
     }
 
     /// Opens the node graph of a tile, making an empty one if it has none.
     pub(in crate::editor) fn open_graph(&mut self, gx: i32, gy: i32) {
+        if !self.may_change_layer() {
+            return;
+        }
         self.edit_tile(gx, gy, |t| {
             t.graph.get_or_insert_with(Default::default);
         });
@@ -128,7 +129,7 @@ impl EditorState {
         let Some(before) = self.level.grid.get(gx, gy, layer).cloned() else { return };
         let mut after = before.clone();
         change(&mut after);
-        if format!("{before:?}") == format!("{after:?}") {
+        if format!("{before:?}") == format!("{after:?}") || !self.may_change_layer() {
             return;
         }
         self.level.record(Command::Batch {

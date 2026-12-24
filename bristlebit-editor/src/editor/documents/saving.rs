@@ -239,6 +239,12 @@ impl EditorState {
                     self.mode = EditorMode::TilesetImport;
                 }
             }
+            DocId::Level(n) if self.level.get(n).is_some() => {
+                self.finish_edits();
+                self.level.show(n);
+                self.refresh_doc(id);
+                self.arrive_in_level();
+            }
             _ => {}
         }
     }
@@ -327,10 +333,7 @@ impl EditorState {
         self.finish_edits();
         let key = file_key(path);
         match self.level.find(|d| d.disk.is_at(&key)) {
-            Some(n) => {
-                self.level.show(n);
-                self.refresh_doc(DocId::Level(n));
-            }
+            Some(n) => return self.show_doc(DocId::Level(n)),
             None => match LevelDoc::load(path) {
                 Ok(doc) => {
                     self.level.open(doc);
@@ -343,6 +346,20 @@ impl EditorState {
             },
         }
         self.arrive_in_level();
+    }
+
+    /// Takes levels away, with what was not saved in them. The last one stays:
+    /// there is always a level on the map page.
+    pub(in crate::editor) fn close_levels(&mut self, levels: &[u32]) {
+        let front = self.level.front();
+        for n in levels {
+            if self.level.iter().count() > 1 {
+                self.level.close(*n);
+            }
+        }
+        if self.level.front() != front {
+            self.arrive_in_level();
+        }
     }
 
     /// Another level is in front: nothing on the screen may still mean the one

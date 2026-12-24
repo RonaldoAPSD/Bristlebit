@@ -191,6 +191,9 @@ impl EditorState {
             }
         };
         self.palette.select(entry);
+        if !self.may_change_layer() {
+            return;
+        }
         let layer = self.active_layer;
         let mut tile = self.palette.tiles[entry].to_tile_record(gx, gy);
         tile.layer = layer;
