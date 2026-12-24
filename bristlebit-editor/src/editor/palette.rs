@@ -357,18 +357,6 @@ impl TilePalette {
         }
     }
 
-    /// Select by keyboard number key (1–9 → indices 0–8).
-    ///
-    /// Returns true if the index was in range (the selection changed).
-    pub fn select_by_key(&mut self, key_number: usize) -> bool {
-        if key_number >= 1 && key_number <= self.tiles.len() {
-            self.selected = key_number - 1;
-            true
-        } else {
-            false
-        }
-    }
-
     /// Return a reference to the currently selected tile definition.
     pub fn current(&self) -> &TileDefinition {
         self.tiles.get(self.selected).unwrap_or(&self.tiles[0])

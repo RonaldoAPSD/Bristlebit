@@ -12,7 +12,7 @@
 // and whether an error/find row is reserved) — called fresh in draw() and
 // in each input handler, it always returns the exact same rects, the same
 // "single source of truth" fix already applied to every other panel in
-// this step (`ChromeMetrics`/`Panel::content_rect`), just as a per-call
+// this step (`script_rect`/`Panel::content_rect`), just as a per-call
 // pure function instead of a stored value (nothing here is expensive
 // enough to need caching between calls).
 

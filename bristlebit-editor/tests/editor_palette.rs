@@ -34,7 +34,7 @@ fn harness_at(render_scale: u32, ui_scale: UiScaleChoice) -> EditorHarness {
     )
 }
 
-/// Every scale the Theme menu offers, against the harness's realistic
+/// Every scale Editor Settings offers, against the harness's realistic
 /// `render_scale: 2` — 1.5x is the one the live bug was seen at.
 fn scales() -> Vec<UiScaleChoice> {
     vec![

@@ -25,7 +25,7 @@
 // UNITS: sizes are kept in the UI kit's units, which are pixels of the agreed
 // pictures. They stay right when the interface scale changes, and so does a
 // layout that was saved. Everything asked from outside (`rect`, `panel_at`) is
-// in the editor's older points, until steps 1-16 and 1-17 have moved the rest
+// in the editor's older points, until step 1-17 has moved the rest
 // of the editor to the kit. `unit` is how many points one kit unit is.
 
 use super::ui::UiRect;

@@ -23,7 +23,7 @@ impl EditorState {
     /// `canvas_h`, which used to rebuild an independent cell-quantized copy
     /// of the same rect every frame. Using the real sub-cell pixel position
     /// (rather than pre-floored cell coordinates) also makes this agree
-    /// with `ui/canvas.rs::draw_cursor_highlight`'s identical formula at
+    /// with what `impl_render/map_marks.rs` draws around that cell at
     /// every zoom level, not just whole-number ones — see that function's
     /// own comment on E1 for why the two must never independently drift.
     pub(in crate::editor) fn mouse_to_grid(

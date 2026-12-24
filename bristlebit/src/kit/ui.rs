@@ -160,11 +160,6 @@ impl<'a, 'p> Ui<'a, 'p> {
         let bottom = r.area.y + r.area.h;
         Rect::new(r.x, r.y, (right - r.x).max(0.0), (bottom - r.y).max(0.0))
     }
-    /// How far down the parts so far reach, from the top of the region.
-    pub fn used_height(&self) -> f32 {
-        self.region.bottom - self.region.area.y
-    }
-
     /// The place for a part this big. Without a width it takes all there is.
     pub fn place(&mut self, w: Option<f32>, h: f32) -> Rect {
         let rest = self.rest();

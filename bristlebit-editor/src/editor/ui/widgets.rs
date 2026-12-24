@@ -1,31 +1,7 @@
-// editor/ui/widgets.rs — Shared draw-and-register widget primitives
-// (master plan §5.3, step 7C-1).
-//
-// `UiFrame::push`'s whole point (see `frame.rs`'s own header comment) is
-// that a widget's hit rect is registered at the exact point it's drawn.
-// Before this step, that discipline only covered panel chrome, tabs, the
-// palette panel, and Inspector rows — seven other sites (
-// advanced color picker, palette editor color grids, context menu, graph
-// palette, hierarchy rows, file browser rows, and StartScreen) each still
-// hit-tested by recomputing the same layout math a second time in their
-// input handler, the exact drift risk defect E5 names. These four
-// functions are the shared shape every one of those sites turned out to
-// need: draw one thing, and push its rect in the same call, so the two
-// can never again go out of sync.
-//
-// `draw_row`/`draw_menu_item` cover the widgets built from more than one
-// `draw_str` call (a hierarchy row is one call; a StartScreen menu item is
-// two, label plus description); sites whose visual shape is bespoke enough
-// that none of these fit (the file browser's icon+name row, StartScreen's
-// folder/project browsers, the template cards) still push their own rect
-// directly, exactly as `ui/panels/dock.rs`'s Inspector rows already did
-// before this step — see that file's own `draw_inspector` for the
-// precedent. `draw_button`/`draw_swatch`, this pair's own former CELL_W/
-// CELL_H-addressed siblings, were deleted in 7D-3's chrome audit
-// (docs/bristlebit-master-plan.md §5.4, checkpoint 6) once their own last
-// caller converted to `draw_button_px`/`draw_swatch_px` — `draw_row` stays
-// (still `graph_ui.rs`'s own cell-grid, per the 7C-9 decision gate), as
-// does `draw_menu_item` (`start_screen/`, deliberately excluded).
+// editor/ui/widgets.rs — small parts of the screens that still have the old look,
+// until steps 1-17 and 1-18: the dialogs, the node graph and the start screen.
+// Each draws one thing and registers where it can be clicked in the same call, so
+// the two cannot come apart (defect E5). New screens are made of the UI kit.
 
 use super::frame::{UiFrame, WidgetId};
 use super::rect::UiRect;
@@ -63,10 +39,7 @@ pub fn draw_text_row(
     painter.text(font, text, Vec2::new(rect.x, baseline_y), px, fg)
 }
 
-/// Same shape as `draw_row_px`, kept as its own named function for the
-/// same reason `draw_row`/`draw_swatch_px` are (this file's own header
-/// comment): each documents a different KIND of call site (a modal
-/// action) even though the bodies are identical.
+/// A button of a dialog.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_button_px(
     painter: &mut UiPainter,
@@ -83,8 +56,7 @@ pub fn draw_button_px(
     frame.push(id, UiRect::new(rect.x, rect.y, rect.w, rect.h));
 }
 
-/// Same reasoning as `draw_button_px`'s own doc comment for why this
-/// duplicates `draw_row_px`'s body under its own name.
+/// A colour that can be picked. The same as a button, by its own name.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_swatch_px(
     painter: &mut UiPainter,
@@ -151,31 +123,7 @@ pub fn draw_tile_preview_in(
     }
 }
 
-/// The pixel-space twin of `draw_row` below — a full-row list entry
-/// (hierarchy rows, file browser rows) drawn through `draw_text_row` at a
-/// real pixel rect, with its hit rect pushed at that EXACT same rect
-/// (`UiRect::new`, not re-derived from a cell count via `from_cells`) —
-/// same "draw and push together" discipline 7C-1 established, just in
-/// pixel space (docs/bristlebit-master-plan.md §5.4, the `UiRect::from_cells`
-/// removal).
-#[allow(clippy::too_many_arguments)]
-pub fn draw_row_px(
-    painter: &mut UiPainter,
-    frame: &mut UiFrame,
-    font: &mut dyn Font,
-    id: WidgetId,
-    rect: Rect,
-    px: f32,
-    label: &str,
-    fg: Color,
-    bg: Color,
-) {
-    draw_text_row(painter, font, label, rect, px, fg, bg);
-    frame.push(id, UiRect::new(rect.x, rect.y, rect.w, rect.h));
-}
-
-/// A single-line, full-row list entry — context menu items, hierarchy
-/// rows, and graph-palette rows are all this shape.
+/// A row of the node graph's list of nodes, in cells.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_row(
     renderer: &mut dyn DrawSurface,

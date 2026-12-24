@@ -59,10 +59,10 @@ pub fn draw_script_editor(
 ) {
     // The buffer's own background is the theme's `InputBg` role — a script
     // buffer is an editable text surface, same reasoning `chrome.rs`'s
-    // `draw_text_input`/`draw_inspector` (`dock.rs`) apply to their own
+    // `draw_text_input`/`draw_inspector`  apply to their own
     // editable fields. The header/find-bar bars use the same
-    // black-on-accent "text-on-accent" treatment as `dock.rs`'s panel
-    // headers (`draw_hierarchy`, `draw_console`) — no themed role for that
+    // black-on-accent "text-on-accent" treatment as the other old
+    // headers — no themed role for that
     // combination exists yet (7D-1's own documented gap).
     let bg_col = theme.role_color(PaletteRole::InputBg);
     let accent = theme.role_color(PaletteRole::Accent);
@@ -308,7 +308,7 @@ fn block_comment_starts(buffer: &[String]) -> Vec<bool> {
 /// The Rhai token colors below (keyword Cyan, string Yellow, number
 /// Magenta, ...) stay literal, un-themed — 7D-2 (master plan §5.4): this
 /// is Rhai syntax highlighting, a semantic signal about the CONTENT being
-/// edited, not decorative editor chrome, same reasoning `dock.rs` applies
+/// edited, not decorative editor chrome, same reasoning as for the Console
 /// to console log levels and file-browser icon kinds.
 ///
 /// R73: no longer takes a selection range or draws a per-character

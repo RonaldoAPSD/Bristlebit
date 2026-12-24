@@ -13,7 +13,7 @@ use super::super::widgets::{
     draw_button_px, draw_swatch_px, draw_text_row, draw_tile_glyph_in, draw_tile_preview_in,
     PALETTE_COLORS,
 };
-use bristlebit::renderer::{color::Color, DrawSurface, Font, Texture, UiPainter, CELL_H, CELL_W};
+use bristlebit::renderer::{color::Color, Font, Texture, UiPainter, CELL_H, CELL_W};
 use bristlebit::theme::{PaletteRole, Theme};
 use bristlebit_sim::math::Rect;
 
@@ -149,8 +149,8 @@ pub fn draw_palette_editor_modal(
     let r = row_rect(3);
     frame.push(WidgetId::PaletteEditorField(PaletteField::Glyph), UiRect::new(r.x, r.y, r.w, r.h));
     // The glyph preview stays on the engine's own bitmap-font pipeline —
-    // same "literal in-game preview, not chrome" reasoning `dock.rs`'s
-    // `draw_palette_panel` already documents for its own glyph preview —
+    // same "literal in-game preview, not chrome" reasoning as for
+    // the character of a tile in the Palette —
     // drawn into the blank between the quotes, in points (R95).
     if !is_glyph_focused {
         let slot_x = glyph_x + painter.measure(font, "['", text_px);
@@ -253,7 +253,7 @@ pub fn draw_palette_editor_modal(
     // swatch colors themselves are literal RGB entries a user is picking
     // from — content, not chrome — so `PALETTE_COLORS` stays untouched by
     // theming, same reasoning as the console/hierarchy/file-browser
-    // semantic colors (`dock.rs`).
+    // semantic colors of the Console.
     draw_text_row(painter, font, "Foreground Color:", row_rect(7), text_px, dim, panel_bg);
     let swatch_w = painter.measure(font, "[#]", text_px);
     for (i, &col) in PALETTE_COLORS.iter().enumerate() {
@@ -570,17 +570,4 @@ pub fn draw_color_picker_modal(
         dim,
         panel_bg,
     );
-}
-
-/// A bare, frameless swatch strip — unlike `draw_palette_editor_modal`'s
-/// grid, this has no call site anywhere in the editor today (grep-verified,
-/// 7D-2). Left un-themed: it draws only `PALETTE_COLORS` swatches, no
-/// chrome surface of its own to theme.
-pub fn draw_color_picker(renderer: &mut dyn DrawSurface, x: usize, y: usize, w: usize) {
-    renderer.draw_rect_filled(x, y, w, 3, ' ', Color::White, Color::Black);
-    for (i, &col) in PALETTE_COLORS.iter().enumerate() {
-        let cx = x + 1 + (i % 8) * 2;
-        let cy = y + 1 + (i / 8);
-        renderer.draw_char(cx, cy, '■', col, Color::Black);
-    }
 }

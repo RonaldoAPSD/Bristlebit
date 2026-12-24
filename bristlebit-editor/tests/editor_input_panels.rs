@@ -145,7 +145,7 @@ fn r72_the_file_browser_wheel_can_scroll_all_the_way_to_the_last_file() {
 
     let panel = h.state.panels().get(bristlebit_editor::editor::panel::PanelId::FileBrowser);
     let content = panel.content_rect();
-    // Scroll far past the real ceiling — `handle_file_browser_click` must
+    // Scroll far past the real ceiling — the panel must
     // clamp to it, not to a smaller, cell-rounded approximation of it.
     h.wheel(content.x + 1.0, content.y + 1.0, -100.0);
     h.frame(); // what scrolls shows it one frame later, as everywhere in the kit

@@ -34,7 +34,7 @@ fn harness_at(render_scale: u32, ui_scale: u8) -> EditorHarness {
 }
 
 #[test]
-fn setting_ui_scale_via_the_theme_menu_takes_effect_on_the_next_frame_and_persists() {
+fn setting_ui_scale_in_editor_settings_takes_effect_on_the_next_frame_and_persists() {
     // The harness default (`render_scale: 2`) means `ui_scale` starts at
     // `Auto`'s resolved `2` — picking "3x" from the menu must
     // both persist the preference AND change what `ui_space()` reports on
@@ -82,8 +82,8 @@ fn auto_ui_scale_resolves_from_the_displays_own_os_scale_factor() {
 fn chrome_geometry_scales_with_ui_scale_at_a_fixed_render_scale() {
     // The title bar's own background (`ui/panels/chrome.rs`'s
     // `draw_title_bar`: `painter.fill(Rect::new(0.0, 0.0, pixel_w, row_h),
-    // bg)`) is the one chrome rect whose HEIGHT is a pure `ChromeMetrics`
-    // constant (`row_h` == `metrics.bar_h`, in points) with no dependence
+    // bg)`) is the one chrome rect whose HEIGHT is a constant of the UI
+    // kit with no dependence
     // on how much of the window's own points BUDGET the docked side panels
     // are currently eating — unlike that budget itself (`pixel_w` above,
     // `UiSpace::screen_pt()`), which shrinks as `ui_scale` grows (a bigger
@@ -233,7 +233,7 @@ fn r88_the_status_bars_coordinate_readout_matches_the_real_hovered_cell_when_ui_
 /// panicking, the same bar every other `UiScaleChoice` in this file already
 /// clears.
 #[test]
-fn one_point_five_ui_scale_is_selectable_from_the_theme_menu_and_takes_effect() {
+fn one_point_five_ui_scale_is_selectable_in_editor_settings_and_takes_effect() {
     let mut h = EditorHarness::new();
     choose_look(&mut h, "1.5x");
 

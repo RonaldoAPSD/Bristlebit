@@ -166,7 +166,7 @@ fn deleting_a_named_spawn_via_the_context_menu_is_undoable() {
         "right-clicking a hierarchy row must open its context menu"
     );
 
-    // A Spawn selection's context menu is built (`context_menu_trigger.rs`)
+    // A Spawn selection's context menu is built (`context.rs`)
     // as ["Focus Camera", "Duplicate", "Delete"] — index 2 is "Delete".
     let delete_idx = 2;
     let item_rect = h
@@ -320,7 +320,7 @@ fn editing_a_palette_item_in_its_editor_is_undoable() {
 
 /// Right-clicks `victim`'s File Browser row and clicks "Delete" — items =
 /// `["New Level", "New Script", "New Folder", "Delete"]` for a file row
-/// (`context_menu_trigger.rs`), so "Delete" is index 3. Leaves the confirm
+/// (`context.rs`), so "Delete" is index 3. Leaves the confirm
 /// modal open; the caller decides Y or N.
 fn open_delete_file_confirm(h: &mut EditorHarness) {
     let row_rect = h

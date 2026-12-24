@@ -11,7 +11,7 @@
 // thumbnail plays), previews the selected one, and lets one be dragged onto
 // the palette (adds palette entries) or onto a canvas tile (paints it).
 //
-// Kept apart from the drawing (`ui/panels/dock.rs`) and from the drop
+// Kept apart from the drawing (`impl_render/bottom.rs`) and from the drop
 // actions (`impl_state/asset_drop.rs`): this file is the pure part — which
 // row is which asset, and what to show for it — so it has plain unit tests.
 //

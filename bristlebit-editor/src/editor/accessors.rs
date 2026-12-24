@@ -133,10 +133,8 @@ impl EditorState {
         self.palette_editing_idx
     }
 
-    /// Row count of the built (headers + visible items) Palette layout —
-    /// what `draw_palette_panel`/`handle_palette_click` both scroll against
-    /// (`WidgetId::PaletteRow(idx)` indexes into this same layout), distinct
-    /// from `palette_tile_count`'s raw tile count.
+    /// How many rows the Palette has, groups included. `WidgetId::PaletteRow`
+    /// counts the same rows.
     pub fn palette_layout_len(&self) -> usize {
         self.palette.build_layout().len()
     }

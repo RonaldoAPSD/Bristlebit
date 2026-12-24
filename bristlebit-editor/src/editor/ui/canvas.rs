@@ -401,7 +401,7 @@ mod tests {
 
     /// The exact inverse of `grid_to_pixel`, working in raw sub-cell pixels
     /// rather than the whole-character-cell units `impl_state.rs::
-    /// mouse_to_grid`/`draw_cursor_highlight` quantize real mouse input to
+    /// mouse_to_grid` quantizes real mouse input to
     /// first. Kept test-only and separate from those two: they only ever
     /// need to invert an already-cell-snapped screen position, but pinning
     /// `grid_to_pixel`'s own forward/inverse relationship (Phase 7 Part 1f,
@@ -414,7 +414,7 @@ mod tests {
 
     #[test]
     fn grid_to_pixel_round_trips_through_its_own_inverse_across_scroll_zoom_and_viewport_origin() {
-        // E1 was exactly this invariant breaking: `draw_cursor_highlight`
+        // E1 was exactly this invariant breaking: the highlight under the mouse
         // computed its grid cell with one implicit scroll (zero) and drew
         // with another (the real one), so forward and inverse silently
         // stopped agreeing at any fractional scroll. This pins that

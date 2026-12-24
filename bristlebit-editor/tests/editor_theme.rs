@@ -88,7 +88,7 @@ fn selecting_the_current_theme_from_its_own_menu_round_trips_without_crashing() 
     // Only one theme ships today (`bristle-clean`) — this can't yet prove
     // switching between two DIFFERENT themes' content, but it exercises
     // the entire click -> hit-test -> action -> reload pipeline
-    // end-to-end: `MenuKind::Theme`'s dynamic entries, `WidgetId::MenuItem`
+    // end-to-end: the list of themes in Editor Settings, `WidgetId::SettingsTheme`
     // hit resolution against them, `ToolbarAction::SetTheme` extraction,
     // and `EditorState::switch_theme`'s reload. Any break in that chain
     // (wrong entries function, index mismatch, unhandled action) fails

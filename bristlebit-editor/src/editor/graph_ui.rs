@@ -55,7 +55,7 @@ pub fn port_screen_pos(
 /// 9-sliced border would need its own per-node draw-call budget for a
 /// shape this simple. Port glyph/label colors (White=Exec, Yellow=data-in,
 /// Cyan=data-out) stay literal — they signal PORT KIND, not chrome, same
-/// "semantic color" reasoning `dock.rs` applies to log levels and entity
+/// "semantic color" reasoning the Console applies to log levels and entity
 /// kinds.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_node(

@@ -1,27 +1,7 @@
-// editor/input/panels/mod.rs — UI panels and menu interaction for level editor.
-//
-// Split into `mod.rs` + five sibling files in Phase 7 Part 1f
-// (docs/bristlebit-phase7-plan.md) purely to keep every file under CLAUDE.md's
-// 600-line hard limit — this file was 606 lines as a single flat file (was
-// 575 lines before Phase 7's own Part 1c/1d/1e work touched it), all one
-// `handle_panel_input` function. No behavioral change from the split: each
-// extracted section becomes its own `pub(super)` method, returning `bool`
-// wherever the original code used a bare `return;` to short-circuit the
-// rest of `handle_panel_input` for that frame — `true` means "this section
-// consumed the input, stop"; `false` means "fall through to the next
-// section," exactly matching what reaching the end of that `if` block
-// without hitting `return` already meant before the split.
-//
-//   (this file)         — titles, tabs, gaps and edges of the panels, and
-//                          what is being dragged
-//   context_menu_trigger — right-click opens a context menu (distinct from
-//                          `input/context_menu.rs`, which drives an
-//                          ALREADY-OPEN one)
-//   menu_bar             — top menu bar label click + open dropdown click
-//   files                 — File Browser panel clicks
-//   hierarchy_and_palette — Hierarchy and Palette panel clicks
-//   inspector             — Inspector panel field clicks (the last section;
-//                          nothing follows it, so it needs no bool return)
+// editor/input/panels.rs — the mouse on what is around the panels: titles, tabs,
+// the gaps between them and the names at the edge. The insides of the panels are
+// made of the UI kit and answer while they are drawn (`input/kit_input.rs`); the
+// right-click menus are in `editor/context.rs`.
 
 use super::super::panel::PanelId;
 use super::super::ui::WidgetId;
@@ -99,7 +79,7 @@ impl EditorState {
 
     /// What was pressed above follows the mouse until it is let go. `true` while
     /// it does.
-    pub(in crate::editor::input) fn update_moving_panel(
+    pub(super) fn update_moving_panel(
         &mut self,
         input: &bristlebit::input::InputManager,
         mouse: &bristlebit::mouse::MouseState,
