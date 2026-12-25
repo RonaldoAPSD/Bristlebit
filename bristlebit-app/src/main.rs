@@ -6,9 +6,10 @@ use std::path::PathBuf;
 
 mod app;
 mod standalone;
-use app::{load_project, run_editor_app, run_play_app, run_play_from_start};
+use app::{load_project, run_editor_app, run_play_from_start};
 
 use bristlebit::prelude::*;
+use bristlebit::session::run_game;
 use bristlebit_editor::prelude::{
     EditorState, Places, PrefsStore, RecentStore, Setup, StartScreen,
 };
@@ -127,9 +128,7 @@ fn play_level(engine: &mut Engine, path: &str, launch: Launch) -> io::Result<()>
             std::process::exit(1);
         }
     };
-    let (settings, _) = load_project(&ProjectData::folder_of(path));
-    engine.fit_window_to(settings.view_size());
-    run_play_app(engine, data, settings, launch)
+    run_game(engine, data, launch)
 }
 
 /// The start screen, then whatever it opens, round and round until the user

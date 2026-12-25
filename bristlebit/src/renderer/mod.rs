@@ -94,11 +94,7 @@ pub(crate) const MIN_UI_SCALE: f32 = 2.0;
 /// console — the common case) never sees; this makes the failure visible
 /// before the process disappears.
 fn fatal_gpu_error(message: &str) -> ! {
-    rfd::MessageDialog::new()
-        .set_title("Bristlebit — Graphics Error")
-        .set_description(message)
-        .set_level(rfd::MessageLevel::Error)
-        .show();
+    crate::message::show_error("Bristlebit — Graphics Error", message);
     std::process::exit(1);
 }
 

@@ -8,7 +8,7 @@
 //   making.rs    making a project, or a copy of a demo, and undoing half of one
 //   about.rs     what the start screen says about a project
 //   picture.rs   a small picture of a level, or of a demo
-//   opening.rs   which level a project opens on
+//   opening.rs   opening one, on the right level
 //   dates.rs     "today, 14:20"
 //
 // Tests never touch the user's own folders. What asks the system for them is in

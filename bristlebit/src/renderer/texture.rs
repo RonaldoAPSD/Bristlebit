@@ -5,6 +5,12 @@ use std::path::Path;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// The kinds of picture that can be used, by the end of the file's name: in the
+/// editor, in a preview and in an exported game alike. This is the one list of
+/// them. Cargo.toml names the same kinds for the `image` crate, and a test below
+/// fails when the two are not the same.
+pub const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "bmp", "gif"];
+
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// A stable runtime handle for a loaded texture, backed by `Texture::id`.
@@ -31,9 +37,15 @@ pub struct Texture {
 }
 
 impl Texture {
-    /// Load a texture from a file (PNG, JPG, etc).
+    /// Load a texture from a file: one of `IMAGE_EXTENSIONS`.
     pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, String> {
-        Ok(Self::from_image(image::open(path).map_err(|e| e.to_string())?))
+        let image = image::open(path).map_err(|e| match e {
+            image::ImageError::Unsupported(e) => {
+                format!("{e}. Bristlebit reads PNG, JPEG, BMP and GIF pictures")
+            }
+            e => e.to_string(),
+        })?;
+        Ok(Self::from_image(image))
     }
 
     /// The same for a file that is built into the program.
@@ -85,5 +97,39 @@ impl Texture {
             height,
             pixels: vec![fill; (width as usize) * (height as usize)],
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The list and the features of the `image` crate say the same. If a crate of
+    /// the editor brought another decoder in, the editor would show a picture that
+    /// the exported game cannot, and this fails.
+    #[test]
+    fn every_kind_of_picture_on_the_list_can_be_read_and_no_other() {
+        for format in image::ImageFormat::all() {
+            let listed = format.extensions_str().iter().any(|e| IMAGE_EXTENSIONS.contains(e));
+            assert_eq!(format.reading_enabled(), listed, "{format:?}");
+        }
+    }
+
+    #[test]
+    fn each_of_them_loads_and_another_kind_says_which_ones_do() {
+        let dir = std::env::temp_dir().join(format!("bristlebit-pictures-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for kind in IMAGE_EXTENSIONS {
+            let path = dir.join(format!("a.{kind}"));
+            image::RgbImage::from_pixel(8, 8, image::Rgb([200, 200, 200])).save(&path).unwrap();
+            let texture = Texture::load(&path).unwrap_or_else(|e| panic!("{kind}: {e}"));
+            assert_eq!((texture.width, texture.height), (8, 8), "{kind}");
+            // JPEG keeps a colour only nearly.
+            assert!((195..=205).contains(&(texture.pixels[0] & 0xFF)), "{kind}");
+        }
+        std::fs::write(dir.join("a.webp"), "RIFF").unwrap();
+        let why = Texture::load(dir.join("a.webp")).err().unwrap();
+        assert!(why.contains("PNG, JPEG, BMP and GIF"), "{why}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

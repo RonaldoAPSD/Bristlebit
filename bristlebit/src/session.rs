@@ -12,11 +12,12 @@
 // It needs no window, so `tests/play_session.rs` plays whole games through it.
 
 use std::collections::BTreeMap;
+use std::io;
 
-use crate::engine::{GameState, RenderContext, Transition, UpdateContext};
+use crate::engine::{Engine, GameState, RenderContext, Transition, UpdateContext};
 use crate::level_source::{ProjectFiles, UnsavedFiles};
 use crate::play::{PlayState, ScriptWatch};
-use crate::project::PlaySettings;
+use crate::project::{PlaySettings, ProjectData};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::level_source::LevelSource;
@@ -133,6 +134,19 @@ impl PlaySession {
         self.watch = ScriptWatch::default();
         self.has_restarted = true;
     }
+}
+
+/// Plays the game that begins with `level` in a window of its own, until the player
+/// leaves it. Its project's `project.ron` says how. For a level named on the command
+/// line, and for an exported game.
+pub fn run_game(engine: &mut Engine, level: LevelData, launch: Launch) -> io::Result<()> {
+    let project = ProjectData::load(&ProjectData::folder_of(&level.path)).ok();
+    let settings = project.map(|p| p.play_settings()).unwrap_or_default();
+    engine.fit_window_to(settings.view_size());
+    engine.push_state(Box::new(PlaySession::new(level, settings, launch)));
+    engine.run()?;
+    engine.pop_state();
+    Ok(())
 }
 
 /// Gives a level what it needs from outside before it starts.

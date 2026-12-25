@@ -23,13 +23,16 @@ pub mod gamepad;
 pub mod input;
 pub mod kit;
 pub mod level_source;
+pub mod message;
 pub mod mouse;
 pub mod play;
+pub mod player_program;
 pub mod press_buffer;
 pub mod project;
 pub mod renderer;
 pub mod session;
 pub mod sim;
+pub mod start_level;
 pub mod state_stack;
 pub mod theme;
 pub mod ui;
@@ -46,7 +49,7 @@ pub mod ui;
 /// to know or care that `World`/`LevelData`/etc. physically live in a
 /// different crate — exactly the same one-import experience the
 /// pre-Step-5i single crate gave. Does **not** re-export `EditorState`/
-/// `run_editor_app`/`run_play_app`/`StartScreen` — those moved out of this
+/// `run_editor_app`/`StartScreen` — those moved out of this
 /// crate entirely (see this file's header comment); reach them via
 /// `bristlebit_editor` and the `bristlebit-app` bin crate directly.
 pub mod prelude {

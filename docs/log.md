@@ -22,6 +22,14 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-12 A separate game player, 2026-12-24, stopped partway
+
+- **The parts,** one commit each: 1 what both programs use, in the `bristlebit` crate; 2 the player and how it is built; 3 Export; 4 the four demos exported and played, and the documents.
+- **Part 1, done:** which level a game starts on is in `bristlebit/src/start_level.rs`, for the start screen, the editor and the player. `run_game` (`session.rs`) plays one in a window of its own.
+  The kinds of picture are one list, `IMAGE_EXTENSIONS` (`renderer/texture.rs`): PNG, JPEG, BMP and GIF. The `image` crate is built with those four only, and a test compares the two.
+- **Stopped working, on purpose:** pictures of other kinds (WebP, TGA, TIFF, QOI, ICO, HDR, EXR, DDS, PNM, farbfeld). The Files panel and Import Tileset never offered them, but a script or a tileset written by hand could
+  name one, and it was drawn. It is magenta now, and the message says which kinds can be read.
+
 ### 1-18 The start screen and New Project, 2026-12-24, done
 
 - **The parts,** one commit each: 1 the files behind the screens; 2 the start screen and New Project; 3 the start of the program; 4 tutorials,

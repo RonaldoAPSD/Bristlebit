@@ -176,7 +176,7 @@ impl Making {
             self.file(&folder.join(file), &contents)?;
         }
         self.settings(folder, &project)?;
-        let level = super::opening::find_level(&slashes(folder), None)?;
+        let level = bristlebit::start_level::find_level(&slashes(folder), None)?;
         level.map(|found| found.name).ok_or_else(|| "There is no level in the demo.".to_string())
     }
 

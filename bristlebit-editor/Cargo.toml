@@ -58,5 +58,6 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 # Step 8-2: `tests/editor_importer.rs` writes a small PNG sprite sheet to
 # import. Not a new crate in the tree — `bristlebit` already depends on the
 # same `image` 0.25 for `Texture::load`; this only makes it nameable from
-# this crate's tests.
-image = "0.25"
+# this crate's tests. Without the default features, or the tests would run with
+# decoders that the programs do not have.
+image = { version = "0.25", default-features = false, features = ["png"] }

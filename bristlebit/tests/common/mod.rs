@@ -51,7 +51,7 @@ fn ensure_workspace_root_cwd() {
 
 impl TurnHarness {
     /// Load a real `.level` file and run its `on_start` scripts, the same
-    /// way `app.rs::run_play_app` does before the engine's first frame.
+    /// way `session::run_game` does before the engine's first frame.
     #[allow(dead_code)]
     pub fn load(path: &str) -> Self {
         ensure_workspace_root_cwd();

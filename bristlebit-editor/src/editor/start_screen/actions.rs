@@ -9,9 +9,9 @@ use std::time::SystemTime;
 use bristlebit::engine::Transition;
 use bristlebit::input::{InputManager, Key};
 use bristlebit::project::{ProjectData, StartResult};
+use bristlebit::start_level::{is_project, level_to_play, CannotPlay};
 
 use super::super::guides::{pages_folder, Guide};
-use super::super::projects::opening::{find_level, is_project};
 use super::super::projects::recent::{full, seconds};
 use super::super::projects::{making, nesting, opening, slashes};
 use super::{Ask, Page, Question, StartScreen};
@@ -160,17 +160,15 @@ impl StartScreen {
     /// Plays what is saved, from the level the game starts on. The editor is not
     /// opened, and the game comes back here.
     fn play(&mut self, folder: &str) {
-        match find_level(folder, None) {
-            Ok(Some(level)) => match level.passed_over {
-                // Another level would not be the game.
-                Some(why) => self.say_bad(format!("The game could not be played. {why}")),
-                None => self.pending = Some(Transition::ToPlay(level.data)),
-            },
-            Ok(None) if Path::new(folder).is_dir() => {
+        match level_to_play(folder) {
+            Ok(level) => self.pending = Some(Transition::ToPlay(level)),
+            Err(CannotPlay::NoLevel) if Path::new(folder).is_dir() => {
                 self.say_bad("There is no level to play in this project yet.");
             }
-            Ok(None) => self.say_bad(format!("The folder {folder} is not there.")),
-            Err(why) => self.say_bad(format!("The game could not be played. {why}")),
+            Err(CannotPlay::NoLevel) => self.say_bad(format!("The folder {folder} is not there.")),
+            Err(CannotPlay::Damaged(why)) => {
+                self.say_bad(format!("The game could not be played. {why}"));
+            }
         }
     }
 

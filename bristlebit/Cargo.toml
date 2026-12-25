@@ -38,9 +38,10 @@ pollster = "0.3"
 # font8x8: an embedded 8×8-pixel bitmap font covering the ASCII range (0–127).
 font8x8 = "0.2"
 
-# image: for loading PNG/JPG textures.
-# 7B-1: 0.24 -> 0.25.
-image = "0.25"
+# image: for loading pictures. Only the kinds a game may use, which are listed in
+# `IMAGE_EXTENSIONS` (renderer/texture.rs): the other decoders made every exported
+# game bigger (step 1-12).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }
 
 # serde: (De)Serialize on this crate's own types that round-trip through
 # RON (project.ron, mouse/gamepad button enums).

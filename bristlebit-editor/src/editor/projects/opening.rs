@@ -1,82 +1,14 @@
-// editor/projects/opening.rs — which level a project opens on: the one that was
-// open last, else the one the game starts on, else the first. One that is gone
-// or cannot be read is passed over, and the editor says so.
+// editor/projects/opening.rs — opening a project in the editor: on the level that
+// was open last, else the one the game starts on, else the first
+// (`bristlebit::start_level`). One that is gone or cannot be read is passed over,
+// and the editor says so.
 
 use std::path::Path;
 
-use bristlebit::files::OnDisk;
 use bristlebit::project::{ProjectData, StartResult};
-use bristlebit_sim::level::LevelData;
+use bristlebit::start_level::find_level;
 
 use super::slashes;
-
-/// Whether a folder holds a project: it has settings, or at least a level.
-pub fn is_project(folder: &str) -> bool {
-    ProjectData::exists_in(folder) || !ProjectData::levels_in(folder).is_empty()
-}
-
-/// A level that was found.
-pub struct Found {
-    /// As the project names it.
-    pub name: String,
-    pub data: LevelData,
-    /// Why the one that should have come first could not be read, in a sentence.
-    pub passed_over: Option<String>,
-}
-
-/// The names of a project's levels, in the order in which to try them.
-fn in_order(folder: &str, last: Option<&str>) -> Vec<String> {
-    let levels: Vec<String> = ProjectData::all_levels_in(folder)
-        .iter()
-        .map(|path| path.strip_prefix(&format!("{folder}/")).unwrap_or(path).to_string())
-        .collect();
-    let is_there = |name: &str| {
-        // A list and a settings file can be changed by hand: nothing outside.
-        let is_inside = !name.split(['/', '\\']).any(|part| part == "..");
-        is_inside && !Path::new(name).is_absolute() && Path::new(folder).join(name).is_file()
-    };
-    // Written with other capitals it is the same level on Windows only, and a
-    // project may come from there.
-    let find = |name: &str| {
-        let same = || levels.iter().find(|l| l.eq_ignore_ascii_case(name)).cloned();
-        if is_there(name) {
-            Some(name.replace('\\', "/"))
-        } else {
-            same()
-        }
-    };
-    let start = ProjectData::load(folder).ok().and_then(|p| p.start_level);
-    let mut order: Vec<String> = Vec::new();
-    for name in
-        [last, start.as_deref()].into_iter().flatten().filter_map(find).chain(levels.clone())
-    {
-        if !order.contains(&name) {
-            order.push(name);
-        }
-    }
-    order
-}
-
-/// The first level that can be read. `Ok(None)` is a project without any.
-pub fn find_level(folder: &str, last: Option<&str>) -> Result<Option<Found>, String> {
-    let mut problem: Option<String> = None;
-    for name in in_order(folder, last) {
-        match LevelData::load(&format!("{folder}/{name}")) {
-            Ok(data) => {
-                return Ok(Some(Found { name, data, passed_over: problem }));
-            }
-            Err(e) => {
-                problem.get_or_insert_with(|| format!("{name} can't be read: {}.", first_line(&e)));
-            }
-        }
-    }
-    problem.map_or(Ok(None), Err)
-}
-
-/// Enough of a message for one place on the screen.
-pub fn first_line(why: &str) -> &str {
-    why.lines().next().unwrap_or_default().trim_end_matches('.')
-}
 
 /// What the editor needs to open the project in `folder`. Reads only.
 pub fn open(folder: &str, last: Option<&str>) -> Result<StartResult, String> {
@@ -100,7 +32,9 @@ pub fn open(folder: &str, last: Option<&str>) -> Result<StartResult, String> {
 mod tests {
     use super::super::test_folder;
     use super::*;
+    use bristlebit::files::OnDisk;
     use bristlebit::project::GameplayLoop;
+    use bristlebit_sim::level::LevelData;
 
     fn project(name: &str, levels: &[&str], start: Option<&str>) -> String {
         let dir = slashes(test_folder(&format!("open_{name}")));

@@ -106,17 +106,3 @@ pub fn run_play_from_start(engine: &mut Engine, level: LevelData) -> io::Result<
         _ => crate::AfterGame::StartScreen,
     })
 }
-
-/// Plays the game that begins with `level`, until the player leaves it.
-/// `launch` says whether that is a level file or an exported game.
-pub fn run_play_app(
-    engine: &mut Engine,
-    level: LevelData,
-    settings: PlaySettings,
-    launch: Launch,
-) -> io::Result<()> {
-    engine.push_state(Box::new(PlaySession::new(level, settings, launch)));
-    engine.run()?;
-    engine.pop_state();
-    Ok(())
-}

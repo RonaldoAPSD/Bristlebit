@@ -11,9 +11,9 @@ use std::time::SystemTime;
 
 use bristlebit::files::OnDisk;
 use bristlebit::project::ProjectData;
+use bristlebit::start_level::{find_level, first_line};
 use bristlebit_sim::level::LevelData;
 
-use super::opening::{find_level, first_line};
 use super::picture::Preview;
 
 pub struct About {

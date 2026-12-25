@@ -38,9 +38,9 @@ pub const CLIP_PREFIX: &str = "~~ ";
 /// And that of a script.
 const SCRIPT_PREFIX: &str = "{} ";
 
-/// The image formats the File Browser lists and thumbnails — the same set
-/// File > Import Tileset... offers in its OS picker.
-pub const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "bmp", "gif"];
+/// What the Files panel lists and shows as a picture, and what Import Tileset
+/// offers: exactly what a game can read.
+pub use bristlebit::renderer::texture::IMAGE_EXTENSIONS;
 
 /// What can be dragged.
 #[derive(Debug, Clone, PartialEq)]

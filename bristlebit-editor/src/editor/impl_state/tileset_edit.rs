@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use bristlebit::files::file_key;
 use bristlebit::renderer::color::Color;
+use bristlebit::renderer::texture::IMAGE_EXTENSIONS;
 use bristlebit::renderer::Texture;
 use bristlebit_sim::scripting::LogEntry;
 use bristlebit_sim::tileset::{SpriteRef, TilesetData};
@@ -132,7 +133,7 @@ impl EditorState {
         }
         let picked = rfd::FileDialog::new()
             .set_title("Import Tileset - Pick a Sprite Sheet")
-            .add_filter("Images", &["png", "jpg", "jpeg", "bmp", "gif"])
+            .add_filter("Images", &IMAGE_EXTENSIONS)
             .pick_file();
         if let Some(path) = picked {
             if let Err(e) = self.begin_tileset_import(&path) {

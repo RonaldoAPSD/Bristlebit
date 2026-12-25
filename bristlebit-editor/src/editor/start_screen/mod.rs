@@ -407,7 +407,7 @@ impl GameState for StartScreen {
     fn receive_script_log(&mut self, entries: Vec<LogEntry>) {
         let errors: Vec<_> = entries.iter().filter(|e| e.level == LogLevel::Error).collect();
         if let Some(first) = errors.first() {
-            let text = super::projects::opening::first_line(&first.text);
+            let text = bristlebit::start_level::first_line(&first.text);
             let more = match errors.len() {
                 1 => String::new(),
                 n => format!(" And {} more.", n - 1),
