@@ -1,0 +1,905 @@
+start roguelike title.level
+@ 
+4b15e300 56ae8073 43137f34 61ef3e7e 249def22
+@ down
+2ee89467
+@ 
+7f54c6bd e3b48d1d 1ace1a63
+@ enter
+17eb0668
+@ 
+8d93166c 5e67a525 ae024cd7 47e9da88 3c28c7ab 340b69ef 5bc23715 5a9fac0d b356b097 15151f6b 0824c66f 06977f6b
+4540707a
+@ up
+9c5cc620
+@ 
+498dca96 2451296d 3c209be4
+@ up
+22b54570
+@ 
+34f4fef7 db41c2ad 3c55a633
+@ up
+d7f63f5a
+@ 
+6bf731bd 470668d3 c682606a
+@ up
+4d634804
+@ 
+46c1d1f3 6797b318 f6689c5a
+@ up
+3425d50e
+@ 
+c38f1552 6d73a4ca af07f89f
+@ up
+618415e0
+@ 
+6857cf9f 7d410395 4f476755
+@ up
+159a8370
+@ 
+60153dcc fb1e04d5 ba4d29d4
+@ up
+7a76daa0
+@ 
+7d55f431 a588bdad afe3a61f
+@ up
+f5464ee2
+@ 
+11857130 d9d2bfbd 3867fbbc
+@ up
+fb8516c5
+@ 
+4321eb19 dcca64db 932c1301
+@ up
+d4094acb
+@ 
+f82e62bb bfbfe4d1 214fc503
+@ up
+acb1793f
+@ 
+1d31aac7 b142045a e1da89cc
+@ up
+97b2069d
+@ 
+c2eb512e 3f0bc7b9 81e26cda
+@ up
+b7feee65
+@ 
+a7da6ec0 c6eadb14 faadd89f
+@ left
+dc781062
+@ 
+c26d2a79 35f7769c b53d0bad
+@ up
+5b11db2a
+@ 
+5699d109 9ec7af9a f19a7005
+@ up
+4cbad736
+@ 
+d2828853 e84f2bcd 61cf1c0d
+@ up
+2f84f3c8
+@ 
+0309ae47 f06277b4 d077496b
+@ up
+544565c4
+@ 
+61d7753d ad2e4008 ca196594
+@ up
+ea50256b
+@ 
+f5906cba ee459763 eca0ba0e
+@ up
+7b781516
+@ 
+cee9fdf8 9d50aeae fec1f63c
+@ up
+74f66f97
+@ 
+260703cf c233eef9 f0b380a7
+@ up
+696b63c5
+@ 
+2630145d 89af7e98 9fcabd13
+@ up
+6b57468b
+@ 
+0ade63fd 40d218cf 6573fc4f
+@ up
+396b7d3a
+@ 
+285852cc 909c5424 fc83d313
+@ up
+33e2a942
+@ 
+aa2e12cb ba29550c a2c11ac2
+@ up
+8b4fb76b
+@ 
+43778077 a7f36b51 e27b490e
+@ up
+206a2797
+@ 
+50fbd4a3 1d94fd34 64246706
+@ left
+5bfae41c
+@ 
+0c1a63fe 67d447c3 1940ba01
+@ up
+cc7dc25e
+@ 
+1c437513 7c80c73e 5b97f6d8
+@ up
+ff184731
+@ 
+f5ade91a 3fba071a 9b7aa6b2
+@ up
+057a87ea
+@ 
+9bb4fe7b 0ccb9fa0 96d5034f
+@ up
+8b76d686
+@ 
+605c845b 7f474d8e 5238dc8e
+@ right
+6b4ef8ee
+@ 
+9e5b490e 871db215 cc02248b
+@ down
+8508edf8
+@ 
+50c987f0 7eb662c2 c66709a4
+@ down
+1a80949c
+@ 
+3b29d5a5 623fadeb 00f544ec
+@ g
+636248f7
+@ 
+0faed238 e1361710 61ab370d
+@ left
+3f911e4b
+@ 
+dd3288ac 11fc23e1 b14ded41
+@ left
+ad10bd6c
+@ 
+32cc1ea8 d5fd1e7d b7933010
+@ up
+557840c9
+@ 
+280d03d9 6d35167f af0bb1b6
+@ left
+d4ca64e6
+@ 
+79c4be69 925fda1e 8548ba1c
+@ left
+c7f0276b
+@ 
+f93a47b4 436cf840 bd2222d3
+@ left
+64dc615d
+@ 
+65ab4133 cadaab6d a17991c7
+@ left
+a1590db4
+@ 
+7d994fb7 bbe14f23 95be1c83
+@ left
+ed3058e6
+@ 
+e03f785e 52574cf2 bd9926af
+@ left
+d6da1d0e
+@ 
+90e63ae8 6a03f211 c7025d15
+@ left
+083cee4b
+@ 
+c8fd3a13 064bdec3 0c092ed8
+@ left
+887c5f00
+@ 
+f59efa27 b46961fa 01243186
+@ up
+536dd3ac
+@ 
+c18facea 2edad0ac 0db06d80
+@ up
+a6e90591
+@ 
+440a05ee 205e47a0 1b4df322
+@ up
+5d363e7b
+@ 
+d8f99a8b 4d3fb6cb be8ba85a
+@ up
+40423ec4
+@ 
+6db91e7d 1e7ae88d 74274d2d
+@ up
+098637e6
+@ 
+bdb02aec 484839ae 08b4fd63
+@ g
+5e5e1796
+@ 
+7aedbacb f3b94509 9b13b805
+@ down
+2cb4c6ee
+@ 
+063cd53e 02602c66 93cf843f
+@ down
+9b78abc4
+@ 
+23bfb275 532d7cd4 629bcea8
+@ down
+daaabfbb
+@ 
+4eb92d29 8a61cebd 35555a09
+@ down
+8f483dbc
+@ 
+7faed47b 4bc58300 04f0f3f7
+@ down
+847e88b7
+@ 
+682a792a 0afd8d3c c16329f0
+@ down
+7e696873
+@ 
+4b04c56c 4e2b9658 468cb527
+@ down
+d9f25b27
+@ 
+fba5f10a 3b83c98a 42dfac11
+@ down
+2684da51
+@ 
+cad84537 8951926c 6d55ed92
+@ down
+e8864973
+@ 
+580017b0 6f151faf 95e9ef08
+@ down
+bb81dc20
+@ 
+11cba7c8 50035ebc 2fe239f6
+@ down
+53c9c32d
+@ 
+c91d7c8c aadc51dc b6be81c9
+@ down
+c8567cf2
+@ 
+367a4d11 17b4540b 09d43f44
+@ i
+8bf18739
+@ 
+f40de3c0 f1afb63c ddc26b04
+@ down
+c52e7776
+@ 
+2ac197db 556e6f3f 91bd97e4
+@ down
+3b0b575f
+@ 
+ddb18187 1d2630f2 752fa7f8
+@ down
+3cee2e61
+@ 
+97b356b3 9b3e2854 680afeed
+@ down
+5172d487
+@ 
+4434fe90 5703c256 fa96d4d4
+@ down
+26099695
+@ 
+93e62fda ea99f645 5495afff
+@ down
+5f41c814
+@ 
+6e76ec26 20e115c9 62114fe3
+@ down
+5316909e
+@ 
+6fd0ce36 ca5cecff cd0a49b6
+@ down
+42f3aca6
+@ 
+09b7a63e 416a6713 c81155d1
+@ down
+e6d25597
+@ 
+e65a2092 f86cb4d3 d7a43924
+@ enter
+7b7a01ec
+@ 
+520ce0a6 05ea267a 765eb681 0eca9ece 5d417dd6
+@ right
+7c59a14c
+@ 
+93dc8742 4562a201 d901f5a0
+@ right
+7b5c55fb
+@ 
+ce007311 4a506ddf 3e6c1753
+@ right
+e7d5c7bb
+@ 
+2c37ae2c 2ba73c0d fc5f5c7a
+@ down
+13bbc196
+@ 
+73da4a22 30eb1004 aed49608
+@ down
+8e55c13d
+@ 
+df2824bc a03d34b5 66d2fe83
+@ down
+360a5f29
+@ 
+7dcd5b7d dee3ee9f 648cd970
+@ down
+14eebccb
+@ 
+9a6b57e8 5165cebf 6b5cac51
+@ enter
+21c4ebc4
+@ 
+16388654 2f36ac2d 09de87a5
+@ i
+a5623d13
+@ 
+a645cd7d 4b7342cd 8dcd5f01
+@ down
+096b1dd0
+@ 
+49ff350e 31a39da8 22a4886b
+@ down
+67040460
+@ 
+acbc3764 bc829c20 43b58448
+@ down
+e9670f1d
+@ 
+e018c9f1 b29bbff1 b8544751
+@ down
+88c86773
+@ 
+61e2d5fd 9ccf4764 79c6672f
+@ down
+7c1092c6
+@ 
+91473d95 13cb00fc 7b2b90c5
+@ down
+dec36b8b
+@ 
+ddd402de 7d4981dc 0638d5d4
+@ down
+3b6ce917
+@ 
+ccb595f5 d275bd34 fd886dab
+@ down
+cd45e245
+@ 
+b85b8e09 36c8d25b dd9676bb
+@ down
+b3e7c7d6
+@ 
+2b3b4e29 0f3d5688 ad0d8437
+@ enter
+3b54d28f
+@ 
+e5a06dae 6e059246 47bf98a7 cad392f7 b41f51a5
+@ right
+0b16ad31
+@ 
+ae440ade ac49163e 63bde465
+@ down
+ae4997a0
+@ 
+78bf6f08 f599a863 8bc511dc
+@ down
+3101191f
+@ 
+b65c7bc9 2886a762 3b98d7bc
+@ g
+c12cee9e
+@ 
+8dd2d497 1276bfda 1f6f770f
+@ left
+15053a34
+@ 
+3545cd64 b4bc3c67 76e9a9fe
+@ left
+50814897
+@ 
+50af6413 559270c9 6b7a5847
+@ left
+e25b35c7
+@ 
+d6ad23a2 733a1a96 3e365249
+@ left
+dba0dd84
+@ 
+d3535659 4934d19e 8e9d9a03
+@ down
+923c0efd
+@ 
+399e6721 4ed96ea9 d3805805
+@ left
+c19a5601
+@ 
+7f463493 dd58e657 ba6470bb
+@ left
+c66c3b5f
+@ 
+991c1854 a4f834d4 451bc993
+@ left
+7716eeb6
+@ 
+3a40ca9b 17314c31 8e664f08
+@ down
+64816fd2
+@ 
+86fe098f c1241b34 410d4097
+@ down
+38f31a05
+@ 
+829e68b7 6fd2e756 ce2175a9
+@ left
+1b8deeb9
+@ 
+57b8a679 2507412a fc5702de
+@ left
+ad504148
+@ 
+4d9b704f a562ddee 19f31eed
+@ left
+eb0c06df
+@ 
+1ba1de1a c5ac7ee2 db304ceb
+@ left
+af6e0a8a
+@ 
+8a938242 fec73902 aef991a8
+@ left
+8e53a40f
+@ 
+2ccc63d1 fb1b24e7 d96bb9b4
+@ left
+4e42bad8
+@ 
+51d64e42 03e62926 f0535a61
+@ left
+1a8e7910
+@ 
+d34e33ad 2ee7bff5 778e0556
+@ down
+b2456a79
+@ 
+2ef480a9 631f4bab b5823a76
+@ left
+02e7e914
+@ 
+b18d2861 6a79fa7f 338f8a3b
+@ left
+55489503
+@ 
+3ea6fbf7 36457707 69d57df4
+@ left
+7b4b8a37
+@ 
+4c4c577e 06a1d003 40cc1ec1
+@ left
+7988f84e
+@ 
+7cd13c3c 8299c1f3 8c8bf5f9
+@ left
+b4b5b95c
+@ 
+cbe5023f ecf0d429 fef08e6e
+@ left
+b62ca916
+@ 
+93b9e777 e7b57c60 5b3911af
+@ g
+fdb6a99c
+@ 
+3635f64f a7dd15b4 f6a4fcfd
+@ left
+3259357e
+@ 
+e8ae125c 61343c66 0f4215af
+@ left
+e4568964
+@ 
+a3c0ee87 14c88299 ce741e0d
+@ left
+12f42f7b
+@ 
+3c58c0c7 0c54f33c 3d645335
+@ left
+ac6b6869
+@ 
+7f5f97cc e8f59f25 321f0a61
+@ left
+b1d1f1b1
+@ 
+9c3d06ba b519a3d1 95a7f059
+@ left
+f896ec80
+@ 
+aedd4c7b 6690d76b f7b00167
+@ left
+60456f42
+@ 
+0ce144d3 634485cc 89c08b9c
+@ down
+e7d66d54
+@ 
+6fc00efc 037ccee7 d085f52b
+@ down
+11c594f6
+@ 
+b590647c a674f07d ae3c0aa7
+@ down
+d8705ef8
+@ 
+8dfc155d e277ad34 2914f9ec
+@ down
+38809ebc
+@ 
+c1deab0a d0106705 9fae0462
+@ down
+0ddfdedd
+@ 
+aa4c3b73 cb4bec2a 0468280a
+@ down
+dcac622c
+@ 
+c2b2b646 f7c7ebf1 3a6345ff
+@ down
+f6959824
+@ 
+84845e83 3e78148c 6edb5a17
+@ down
+6aa67eec
+@ 
+625e5185 e73914b6 acf1e58e
+@ down
+b20a8cca
+@ 
+d14b3901 844f3697 2257c80d
+@ left
+7e7868ed
+@ 
+b2261524 08b381a7 208943e1
+@ left
+43db4b72
+@ 
+177f860a d1814b2c 5687f211
+@ left
+8de44f8d
+@ 
+91403829 ed27ab69 7ce036b6
+@ down
+5ab04f3d
+@ 
+a5792030 dfe170ab 4120187c
+@ down
+0f4a9487
+@ 
+0a03f749 8d3438b5 302f1326
+@ g
+878b7edf
+@ 
+703aba52 c3594bf1 36593f11
+@ right
+4a30e4b3
+@ 
+f247d733 a9894c6e 35fd104d
+@ right
+5aa707e3
+@ 
+0a3af10a 688e527a e5535664
+@ right
+1cb0903c
+@ 
+6bde2578 922d2fbc 97fe59c0
+@ down
+e340d880
+@ 
+2dda7b6e 4f76fd5d 8ac39c9f
+@ down
+dd313e78
+@ 
+10ba1f23 fc1f51eb 22c959c0
+@ down
+9e35cd05
+@ 
+b2763c1b cfdbbc9f ea547f5a
+@ down
+2bf15cd2
+@ 
+7fb3574e 16a7312c bd7157f1
+@ right
+b7eba3af
+@ 
+31ec47c3 07a29278 0f1e340f
+@ right
+9abd958e
+@ 
+de6b512e 782ac6b9 841efcaa
+@ right
+74de985b
+@ 
+8016fef3 143e23aa 4424dd85
+@ right
+18d93065
+@ 
+df7d8961 bcfa2b9d 92348996
+@ i
+86667917
+@ 
+dad00f40 efa5458f bfef68e3
+@ down
+46c587ea
+@ 
+b727e96c f84b93f1 d70e658b
+@ down
+11f36b92
+@ 
+cc4218f9 efbd3fb9 6178a4b5
+@ down
+ebed1e93
+@ 
+4bf09caa 9e538db1 2d35900f
+@ down
+9f819443
+@ 
+5e525fda 3bfc9c79 bef42d2b
+@ down
+d5dc88a0
+@ 
+dbe6ae41 1ab551fb 2514dbaf
+@ down
+7aa0b26f
+@ 
+80927f89 ca3253a8 3fa8f600
+@ down
+cf1dbc4a
+@ 
+44f15b57 feef024f 6e06aa25
+@ down
+3a5edccc
+@ 
+a9f79347 9a49b37e 78a3c340
+@ down
+d8370946
+@ 
+6d8d3f91 60b2fc7e 30d9c9ca
+@ down
+4fb14df8
+@ 
+1fb52704 85d141a7 0ed1b76c
+@ enter
+69685dea
+@ 
+90065ec8 ea12e321 ef0c8d1b 630b8bd5 6a606d81
+@ right
+4102bb94
+@ 
+d12e3bc6 f699bd06 dc2a5cb3
+@ right
+6eff220c
+@ 
+56ac17e1 b9d3fd54 d734171b
+@ right
+7c9745d6
+@ 
+cde89b1f 25216654 078aa9f0
+@ right
+0d74949c
+@ 
+56dce762 f96f2686 d4273ea4
+@ up
+85514561
+@ 
+04a74740 6d7715fe 5af6d82f
+@ up
+43fa80e6
+@ 
+75d6803c b15ca796 91008699
+@ enter
+66dc3115
+@ 
+fafaee71 176459af 6d835b69
+@ right
+74f5b364
+@ 
+e39cef28 b5b95961 0c6c68dc
+@ right
+c246d1c4
+@ 
+d1ded5a1 5597c92b 390c0711
+@ right
+37108996
+@ 
+10c71472 163ba9c0 54de88c5
+@ right
+9dd083f4
+@ 
+9289964d c519b060 1ff42b3a
+@ right
+3e61a4df
+@ 
+8c46ad47 289faa3c 287f6bad
+@ right
+caa06441
+@ 
+8e4c4d74 8aefb156 06942953
+@ right
+f2a0a316
+@ 
+34d20e8c 801fd6b3 13107ce1
+@ right
+9f6c79a7
+@ 
+c6190491 b8fa2c59 2ce12b26
+@ right
+e70dd412
+@ 
+cfdb4423 9742fee0 90d37687
+@ right
+68a5607c
+@ 
+1de7d899 ca404fde 55c3cb9d
+@ right
+679cda1c
+@ 
+5a91e5e8 3afa99ea ab36dd80
+@ right
+efb67991
+@ 
+62ee49d5 93632e02 89169a3f
+@ right
+f9fe20f2
+@ 
+3bae8eed 5271e26a 63932234
+@ right
+efb64a47
+@ 
+9c5f9880 f36c1046 fd727837
+@ down
+a1e96a73
+@ 
+1de1a744 e6726aa3 e42221c5
+@ down
+66c247bd
+@ 
+0070b695 8a03deb9 468fe130
+@ g
+a878ef33
+@ 
+f2b58317 aeafce4b 8714341d
+@ up
+3b6febf0
+@ 
+f6e770c1 016c7a4e 01cbd5b5
+@ up
+6a88146c
+@ 
+52827c90 91900c37 8d6fce53
+@ left
+45363851
+@ 
+6ae867db 9549a0d7 381395e0
+@ left
+e575b68b
+@ 
+026f878f d56cce43 1d343e60
+@ left
+025e8142
+@ 
+5b9b9134 c979c4a7 838b57ac
+@ left
+b74f43ae
+@ 
+463c94ae f25a76da bb50f33e
+@ left
+f110d80a
+@ 
+06bb8eb7 dad6457f 5e196519
+@ left
+e742b125
+@ 
+b91a246d 8dd9e966 1be20e2e
+@ left
+f262bd26
+@ 
+97c890d2 5fee1250 43935021
+@ left
+5bf3e4dd
+@ 
+830dddf7 9cb9d4bd e3d56ea3
+@ left
+f26c3a5a
+@ 
+049f8800 6dcbe796 1599067b
+@ left
+69983a61
+@ 
+bbde98fe bf2cd52d 480bf13e
+@ up
+db06c8b9
+@ 
+cb42afba 929bc264 7b755398
+@ up
+1d3fd78e
+@ 
+b7934f79 24fb9b56 a135f949
+@ up
+ef3c891c
+@ 
+cc16422f 8cd94f20 629012f9
+@ up
+7056feec
+@ 
+79c5dcc2 0e54ea3a c1192ef4
+@ up
+a135c833
+@ 
+92467b95 f013d6e0 13cf40b3
+@ up
+85d57731
+@ 
+37353e44 2b8db697 bf4dd884
+@ i
+a4347254
+@ 
+d2746871 0f30a24d 41301128
+@ enter
+bad43430
+@ 
+72cfd239 9abc74aa 0d079666 9d254a44 91cc27c1
+@ up
+a2a8a6f1
+@ 
+db44bb4c a4fe0ed5 11baa7c1
+@ right
+39c31622
+@ 
+1e2f905f 87fc844d e8336cf5
+@ right
+4d4d9df0
+@ 
+a7a97962 b38effba 1bb96e56
+@ right
+5cb02f01
+@ 
+37f0349b 37ea6c09 944b12da
+@ up
+3f4a9d19
+@ 
+3b84049f 0f192df8 0ab11988
+@ up
+d2142ae3
+@ 
+1739997b 476a6b7a c1c97ecc
+@ up
+4f9df2ad
+@ 
+51e0bdfd 4b12fd8f 4d39a7ca
+@ up
+41df48ad
+@ 
+daa0091e 9203b689 76f1f630
+@ up
+9e9f67fb
+@ 
+46c988e5 97b8689d 83fc007f 2e039ce3 d7440259 0b4c97c8 1cfc44ab e291b211 1ad49f44 c793bca6 f31370f7 684c0aa2
+b2f37efd

@@ -1,0 +1,12 @@
+// Not part of the demo: its script opens the saved game beside it, because the
+// shooter has no title screen that could.
+(
+    version: 10,
+    name: "Continue",
+    width: 10,
+    height: 10,
+    spawns: { "player": (1.0, 1.0) },
+    tiles: [],
+    player: (script: Some("scripts/continue.rhai")),
+    seed: 1,
+)

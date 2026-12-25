@@ -22,6 +22,23 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-19 Objects, and the player is one of them, 2026-12-24, in progress
+
+- **The plan** was agreed with Pichu, in 8 parts with one commit each: 1 recordings; 2 level format 11, old levels, the game; 3 levels
+  without a player; 4 objects in the editor; 5 Add Object and Add Player; 6 dragging; 7 the demos; 8 tutorials and documents.
+- **Decided (Pichu):**
+  - Triggers and animated tiles from the Palette are ground when the brush paints them. In old levels they become objects. `Make Object` in the
+    right-click menu of a ground tile makes it an object with the same look and settings.
+  - Add Player uses the collision layer `player` and adds that name to the level when it is missing. The engine never treats it in a special way.
+    Converted players keep exactly what they had.
+  - Names of objects are only for the editor for now.
+  - A copy of a player loses the camera only if another object still has it. Cutting and pasting one changes nothing about it. If all 8
+    players are taken, nobody drives the copy.
+  - If a demo relies on old behaviour that is worse for the engine, the demo is fixed.
+- **Part 1, done:** `bristlebit/tests/recordings.rs` plays the four demos back, about 26,000 ticks with fights, shots, turns, exits, menus,
+  dialogue, saving and continuing, and compares the whole game after every tick (`tests/recorded/`). The levels, scripts and one saved
+  game of each demo are frozen in `tests/fixtures/level_format_10`, whose README says how it was made and what to do when one fails.
+
 ### 1-17 Every other screen, 2026-12-24, done
 
 - **The parts,** one commit each: 1 pages with their own panels; 2 questions and text boxes; 3 Project Settings; 4 the tile and colour editor;
