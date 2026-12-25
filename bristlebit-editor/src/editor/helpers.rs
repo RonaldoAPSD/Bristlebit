@@ -1,9 +1,6 @@
 // editor/helpers.rs — Standalone helper functions for the level editor.
 
-use crate::editor::grid::LevelGrid;
 use bristlebit::input::Key;
-use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::TileRecord;
 
 pub fn key_to_char(key: Key, shift: bool) -> Option<char> {
     match key {
@@ -111,29 +108,3 @@ pub const TEXT_INPUT_KEYS: &[Key] = &[
     Key::Backquote,
     Key::Space,
 ];
-
-pub fn apply_basic_room(grid: &mut LevelGrid) {
-    let w = grid.width as i32;
-    let h = grid.height as i32;
-    for gy in 0..h {
-        for gx in 0..w {
-            let on_edge = gx == 0 || gx == w - 1 || gy == 0 || gy == h - 1;
-            let tile = if on_edge {
-                TileRecord::new(gx, gy, 1, '#', Color::Grey, Color::Reset, true, false, "wall")
-            } else {
-                TileRecord::new(
-                    gx,
-                    gy,
-                    1,
-                    '.',
-                    Color::DarkGrey,
-                    Color::Reset,
-                    false,
-                    false,
-                    "floor",
-                )
-            };
-            grid.place(gx, gy, 1, tile);
-        }
-    }
-}

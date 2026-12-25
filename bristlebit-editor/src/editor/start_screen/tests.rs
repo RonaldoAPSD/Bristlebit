@@ -62,9 +62,6 @@ fn r152_new_project_never_replaces_a_project_with_the_same_name() {
     // Differently typed, but it becomes the same folder.
     let mut s = new_project_in(&dir, "My Game");
     press(&mut s, Key::Enter);
-    if s.screen == Screen::NewTemplate {
-        press(&mut s, Key::Enter);
-    }
     if let Some(r) = opened(&mut s) {
         let _ = EditorState::new_from_result(r);
     }
@@ -73,8 +70,6 @@ fn r152_new_project_never_replaces_a_project_with_the_same_name() {
     assert_eq!(s.screen, Screen::NewName, "back to pick something else");
 
     s.name_buf = "My Game Two".to_string();
-    press(&mut s, Key::Enter);
-    assert_eq!(s.screen, Screen::NewTemplate, "a free name carries on in the same folder");
     press(&mut s, Key::Enter);
     let r = opened(&mut s).expect("the project is made");
     assert!(r.project_folder.ends_with("my_game_two"), "{}", r.project_folder);
@@ -108,15 +103,4 @@ fn r153_opening_a_project_with_no_level_yet_keeps_its_project_file() {
     EditorState::new_from_result(r).expect("the editor opens it");
     let after = std::fs::read_to_string(dir.join("project.ron")).unwrap();
     assert_eq!(after, before, "project.ron was reset");
-}
-
-#[test]
-fn r153_a_project_with_several_levels_in_subfolders_lists_them() {
-    let dir = temp("r153_many");
-    existing_project(&dir, "act1/town.level");
-    existing_project(&dir, "act2/town.level");
-    let mut s = StartScreen::new();
-    s.open_project(&dir.to_string_lossy(), &mut false);
-    assert_eq!(s.screen, Screen::LevelPicker);
-    assert_eq!(s.level_list.len(), 2, "{:?}", s.level_list);
 }

@@ -102,8 +102,8 @@ pub mod prelude {
     pub use crate::files::OnDisk;
 
     // ── Project ───────────────────────────────────────────────────────────
+    pub use crate::project::StartResult;
     pub use crate::project::{GameplayLoop, ProjectData};
-    pub use crate::project::{StartResult, StartTemplate};
     // `TurnModel` (Step 7.5-7, docs/bristlebit-master-plan.md §5.6) lives in
     // bristlebit-sim (`Simulation::set_turn_model` consumes it) but is
     // selected via `ProjectData::turn_model` — re-exported here alongside

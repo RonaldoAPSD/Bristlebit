@@ -209,19 +209,15 @@ pub fn view_in_cells((w, h): (u32, u32)) -> (f32, f32) {
     (w as f32 / crate::renderer::CELL_W as f32, h as f32 / crate::renderer::CELL_H as f32)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub enum StartTemplate {
-    Empty,
-    BasicRoom,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// The project the start screen has opened or made, for the editor to show.
+#[derive(Debug, Clone)]
 pub struct StartResult {
     pub project_folder: String,
     pub project_name: String,
+    /// The level to show. If it has no file, the editor starts an empty one.
     pub level_path: String,
-    pub template: Option<StartTemplate>,
-    pub gameplay_loop: GameplayLoop,
+    /// Something the user should know, such as a level that could not be read.
+    pub note: Option<String>,
 }
 
 impl ProjectData {

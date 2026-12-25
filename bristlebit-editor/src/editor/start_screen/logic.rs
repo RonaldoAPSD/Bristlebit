@@ -1,11 +1,12 @@
 // editor/start_screen/logic.rs — State machine logic and helper methods for StartScreen.
 
+use super::super::projects::making::{self, StartFrom};
+use super::super::projects::opening;
 use super::super::ui::WidgetId;
 use super::mod_types::*;
 use super::*;
 use crate::editor::helpers::{key_to_char, TEXT_INPUT_KEYS};
 use bristlebit::input::Key;
-use bristlebit::project::ProjectData;
 
 /// Found live by the user (2026-09-12): both the New Project folder
 /// browser and Open Project's own listing used to start at
@@ -44,9 +45,25 @@ impl StartScreen {
             return;
         }
         self.name_taken_in = None;
-        self.folder_buf = folder.to_string_lossy().into_owned();
-        self.template_sel = 0;
-        self.screen = Screen::NewTemplate;
+        let gameplay_loop =
+            if self.loop_sel == 0 { GameplayLoop::RealTime } else { GameplayLoop::TurnBased };
+        let from = StartFrom::Empty {
+            gameplay_loop,
+            tile: bristlebit::project::default_world_cell(),
+            view: bristlebit::project::NEW_PROJECT_VIEW,
+        };
+        self.go_to(making::make(&self.name_buf, &from, &folder));
+    }
+
+    /// Opens a project that was found or made. This old screen has no place to say
+    /// why it could not (R155): the next part of step 1-18 replaces it.
+    fn go_to(&mut self, project: Result<StartResult, String>) {
+        match project {
+            Ok(result) => {
+                self.pending_transition = Some(Transition::ToEditorWithResult(result));
+            }
+            Err(why) => eprintln!("{why}"),
+        }
     }
 
     pub(super) fn auto_folder(&self) -> String {
@@ -105,80 +122,7 @@ impl StartScreen {
     }
 
     pub(super) fn open_project(&mut self, folder: &str, _quit: &mut bool) {
-        let name = ProjectData::name_for(folder);
-        let levels = ProjectData::all_levels_in(folder);
-        let config = ProjectData::load(folder)
-            .unwrap_or_else(|_| ProjectData::new(name.clone(), GameplayLoop::RealTime));
-
-        let mut result = StartResult {
-            project_folder: folder.to_string(),
-            project_name: name.clone(),
-            level_path: String::new(),
-            template: None,
-            gameplay_loop: config.gameplay_loop,
-        };
-
-        if let Some(ref start) = config.start_level {
-            let path = std::path::Path::new(folder).join(start);
-            if path.exists() {
-                result.level_path = path.to_string_lossy().into_owned();
-                self.pending_transition = Some(Transition::ToEditorWithResult(result));
-                return;
-            }
-            if let Ok(rd) = std::fs::read_dir(folder) {
-                for entry in rd.filter_map(|e| e.ok()) {
-                    let name = entry.file_name().to_string_lossy().to_string();
-                    if name.eq_ignore_ascii_case(start) {
-                        result.level_path = entry.path().to_string_lossy().into_owned();
-                        self.pending_transition = Some(Transition::ToEditorWithResult(result));
-                        return;
-                    }
-                }
-            }
-        }
-
-        match levels.len() {
-            0 => {
-                result.level_path = format!("{}/main.level", folder);
-                result.template = Some(StartTemplate::Empty);
-                self.pending_transition = Some(Transition::ToEditorWithResult(result));
-            }
-            1 => {
-                result.level_path = levels.into_iter().next().unwrap();
-                self.pending_transition = Some(Transition::ToEditorWithResult(result));
-            }
-            _ => {
-                self.sel_project = folder.to_string();
-                self.sel_project_name = name;
-                self.level_list = levels;
-                self.level_cursor = 0;
-                self.screen = Screen::LevelPicker;
-            }
-        }
-    }
-
-    pub(super) fn confirm_template(&mut self, _quit: &mut bool) {
-        // Looked at again, because the folder may have been filled since.
-        if is_taken(std::path::Path::new(&self.folder_buf)) {
-            self.name_taken_in = Some(self.fb_path.clone());
-            self.screen = Screen::NewName;
-            return;
-        }
-        let tmpl =
-            if self.template_sel == 0 { StartTemplate::Empty } else { StartTemplate::BasicRoom };
-        let folder = self.folder_buf.clone();
-        let level_path =
-            std::path::Path::new(&folder).join("main.level").to_string_lossy().into_owned();
-        let gameplay_loop =
-            if self.loop_sel == 0 { GameplayLoop::RealTime } else { GameplayLoop::TurnBased };
-
-        self.pending_transition = Some(Transition::ToEditorWithResult(StartResult {
-            level_path,
-            project_folder: folder,
-            project_name: self.name_buf.clone(),
-            template: Some(tmpl),
-            gameplay_loop,
-        }));
+        self.go_to(opening::open(folder, None));
     }
 
     pub(super) fn update_logic(
@@ -363,32 +307,6 @@ impl StartScreen {
                     self.screen = Screen::FolderBrowser;
                 }
             }
-            Screen::NewTemplate => {
-                if (input.just_pressed(Key::Left) || input.just_pressed(Key::Up))
-                    && self.template_sel > 0
-                {
-                    self.template_sel -= 1;
-                }
-                if (input.just_pressed(Key::Right) || input.just_pressed(Key::Down))
-                    && self.template_sel + 1 < TEMPLATE_LABELS.len()
-                {
-                    self.template_sel += 1;
-                }
-                if input.just_pressed(Key::Escape) {
-                    self.screen = Screen::FolderBrowser;
-                }
-                if input.just_pressed(Key::Enter) {
-                    self.confirm_template(quit);
-                }
-                if let Some(WidgetId::StartTemplateItem(i)) = hit {
-                    if i < TEMPLATE_LABELS.len() {
-                        self.template_sel = i;
-                        if click {
-                            self.confirm_template(quit);
-                        }
-                    }
-                }
-            }
             Screen::OpenProject => {
                 if input.just_pressed(Key::Escape) {
                     self.screen = Screen::MainMenu;
@@ -433,39 +351,6 @@ impl StartScreen {
                             }
                         }
                     }
-                }
-            }
-            Screen::LevelPicker => {
-                if input.just_pressed(Key::Escape) {
-                    self.screen = Screen::OpenProject;
-                }
-                if input.just_pressed(Key::Up) && self.level_cursor > 0 {
-                    self.level_cursor -= 1;
-                }
-                if input.just_pressed(Key::Down) && self.level_cursor + 1 < self.level_list.len() {
-                    self.level_cursor += 1;
-                }
-                if let Some(WidgetId::StartBrowserItem(idx)) = hit {
-                    if idx < self.level_list.len() {
-                        self.level_cursor = idx;
-                    }
-                }
-                let confirm = input.just_pressed(Key::Enter)
-                    || (click
-                        && !self.level_list.is_empty()
-                        && matches!(hit, Some(WidgetId::StartBrowserItem(_))));
-                if confirm && !self.level_list.is_empty() {
-                    let path = self.level_list[self.level_cursor].clone();
-                    let config = ProjectData::load(&self.sel_project).unwrap_or_else(|_| {
-                        ProjectData::new(self.sel_project_name.clone(), GameplayLoop::RealTime)
-                    });
-                    self.pending_transition = Some(Transition::ToEditorWithResult(StartResult {
-                        project_folder: self.sel_project.clone(),
-                        project_name: self.sel_project_name.clone(),
-                        level_path: path,
-                        template: None,
-                        gameplay_loop: config.gameplay_loop,
-                    }));
                 }
             }
         }

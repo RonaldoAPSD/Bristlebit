@@ -12,10 +12,11 @@ use std::sync::Once;
 use std::time::{Duration, SystemTime};
 
 use bristlebit::audio::AudioEngine;
-use bristlebit::level_source::UnsavedFiles;
+use bristlebit::level_source::{ProjectFiles, UnsavedFiles};
 use bristlebit::prelude::*;
 use bristlebit::project::PlaySettings;
 use bristlebit::sim::{run_frame, Devices, StepClock};
+use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::scripting::LogEntry;
 
 const VIEW: (usize, usize) = (80, 24);
@@ -428,6 +429,46 @@ fn r187_a_save_in_the_old_place_still_opens() {
     assert_eq!(player.global("best"), "8");
     let old = std::fs::read_to_string(started_from().join("r187_old.sav")).unwrap();
     assert_eq!(old, "7", "the old file is left alone");
+}
+
+/// R230: two copies of a demo, and the demo itself, give their saves the same
+/// name. One of them must not go on with a game of another that is still in the
+/// old place.
+#[test]
+fn r230_a_project_does_not_find_the_save_of_another_one_in_the_old_place() {
+    let script = r#"
+        fn on_start(id, ctx) { ctx.save_game("r230.sav"); ctx.save_data("r230_best.sav", 5); }
+    "#;
+    let first = project("r230_first");
+    let level_of_first = on_disk(level(&first, "main", script));
+    Player::start(level_of_first, Launch::LevelFile).frames(2);
+    for name in ["r230.sav", "r230_best.sav"] {
+        std::fs::rename(first.join(name), started_from().join(name)).unwrap();
+    }
+    let look = r#"
+        fn on_update(id, ctx) {
+            ctx.set_global("best", ctx.load_data("r230_best.sav"));
+            ctx.load_game("r230.sav");
+        }
+    "#;
+    // A saved game says which project it is from, whenever that was made.
+    let mine = ProjectFiles::of_level(&first.join("main.level").to_string_lossy());
+    assert!(mine.read_save("r230.sav").is_ok(), "its own is found");
+    let other = project("r230_other");
+    let start = on_disk(level(&other, "main", look));
+    let files = ProjectFiles::of_level(&start.path);
+    assert!(files.read_save("r230.sav").is_err(), "a game of another project");
+    // Everything else goes by its age.
+    let an_hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    let best = started_from().join("r230_best.sav");
+    std::fs::File::options().write(true).open(&best).unwrap().set_modified(an_hour_ago).unwrap();
+    let mut player = Player::start(start, Launch::LevelFile);
+    player.frames(3);
+    assert_eq!(player.global("best"), "", "a score from before this project was made");
+    assert!(count(&player.session.take_script_log(), "load_game failed") > 0);
+    for name in ["r230.sav", "r230_best.sav"] {
+        let _ = std::fs::remove_file(started_from().join(name));
+    }
 }
 
 /// R188: the editor's Console gets what scripts logged in every level of a

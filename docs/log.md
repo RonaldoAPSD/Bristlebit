@@ -22,6 +22,19 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-18 The start screen and New Project, 2026-12-24, in progress
+
+- **The parts,** one commit each: 1 the files behind the screens; 2 the start screen; 3 New Project; 4 the start of the program; 5 tutorials,
+  pictures and documents.
+- **Part 1, done:** `bristlebit-editor/src/editor/projects/`: the list of recent projects, the Documents folder, folder names, making and copying
+  a project, which level opens, dates, and the picture of a project. The old start screen uses making and opening already. Basic Room is gone,
+  and so is the page that asked for a level. Two new crates: `dirs` asks the system for Documents, and `chrono` knows the time zone.
+- **Part 1, decided without asking:** the list is in its own file, `recent_projects.ron`, beside the editor's settings, because an open editor
+  writes its settings back and would lose what another one added. A damaged list is put aside, not written over. Folders keep letters
+  such as é. An empty folder counts as free.
+- **Fixed:** R230, found here: a save that is not in the project's folder is looked for where the program was started, so two copies of a demo would
+  go on with the same old game. Now a save there only counts if its level is in this project, or if it is newer than the project.
+
 ### 1-19 Objects, and the player is one of them, 2026-12-24, done
 
 - **The plan** was agreed with Pichu, in 8 parts with one commit each: 1 recordings; 2 level format 11, old levels, the game; 3 levels

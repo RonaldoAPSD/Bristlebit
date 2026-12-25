@@ -14,6 +14,7 @@ use std::rc::Rc;
 
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::level_source::LevelSource;
+use bristlebit_sim::save::SaveState;
 
 use crate::files::{file_key, read_text, write_file, OnDisk};
 use crate::project::ProjectData;
@@ -104,6 +105,22 @@ impl ProjectFiles {
     fn save_path(&self, path: &str) -> PathBuf {
         self.folder.join(path)
     }
+
+    /// Whether a save in the old place can be from this project (R230). Every
+    /// project used that one folder, and copies of a demo all give their saves
+    /// the same name, so a new copy would go on with somebody else's game.
+    fn can_be_ours(&self, save: &Path, text: &str) -> bool {
+        // A project that was made after the save cannot have written it.
+        let made = std::fs::metadata(&self.folder).and_then(|m| m.created()).ok();
+        let written = std::fs::metadata(save).and_then(|m| m.modified()).ok();
+        if made.zip(written).is_some_and(|(made, written)| written < made) {
+            return false;
+        }
+        // A saved game knows its level. What `save_data` wrote does not.
+        SaveState::from_ron(text).map_or(true, |game| {
+            same_file(&ProjectData::folder_of(&game.level_path), &self.folder.to_string_lossy())
+        })
+    }
 }
 
 /// Whether two paths, which may be written differently, name the same file.
@@ -145,9 +162,13 @@ impl LevelSource for ProjectFiles {
     fn read_save(&self, path: &str) -> Result<String, String> {
         let kept = self.save_path(path);
         if kept.exists() {
-            read_text(kept)
+            return read_text(kept);
+        }
+        let text = read_text(path)?;
+        if self.can_be_ours(Path::new(path), &text) {
+            Ok(text)
         } else {
-            read_text(path)
+            Err("there is none in this project".to_string())
         }
     }
 

@@ -108,9 +108,39 @@ pub(crate) struct Copied {
 /// Never copied, at any depth: hidden files and folders such as `.git`, the
 /// developer's own `.sav` files, and exported games, this one included.
 pub(crate) fn copy_project_files(project: &Path, out: &Path) -> Copied {
-    let mut copied = Copied::default();
     let this_export = std::fs::canonicalize(out).ok();
-    for entry in entries(project, &mut copied.problems) {
+    let found = game_files(project, this_export.as_deref());
+    let mut copied = Copied { problems: found.problems, left_out: found.left_out };
+    // Carries on after a problem, so the developer sees all of them at once.
+    let mut note = |what: &Path, done: std::io::Result<()>| {
+        if let Err(e) = done {
+            copied.problems.push(format!("Failed to copy {:?}: {e}", project.join(what)));
+        }
+    };
+    for folder in &found.folders {
+        note(folder, std::fs::create_dir_all(out.join(folder)));
+    }
+    for file in &found.files {
+        note(file, std::fs::copy(project.join(file), out.join(file)).map(|_| ()));
+    }
+    copied
+}
+
+/// What of a project is the game, by the paths inside it. A folder comes before
+/// what is in it.
+#[derive(Debug, Default)]
+pub(crate) struct GameFiles {
+    pub folders: Vec<PathBuf>,
+    pub files: Vec<PathBuf>,
+    pub left_out: Vec<String>,
+    pub problems: Vec<String>,
+}
+
+/// The rules are above, by `copy_project_files`. The start screen copies the demos
+/// with them too.
+pub(crate) fn game_files(project: &Path, this_export: Option<&Path>) -> GameFiles {
+    let mut found = GameFiles::default();
+    for entry in entries(project, &mut found.problems) {
         let name = entry.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let game_file = name == "project.ron"
             || name.ends_with(".level")
@@ -119,28 +149,23 @@ pub(crate) fn copy_project_files(project: &Path, out: &Path) -> Copied {
         if name.starts_with('.') {
             continue;
         } else if entry.is_dir() || game_file {
-            copy_into(&entry, out, this_export.as_deref(), &mut copied.problems);
+            look_into(&entry, Path::new(&name), this_export, &mut found);
         } else {
-            copied.left_out.push(name);
+            found.left_out.push(name);
         }
     }
-    copied
+    found
 }
 
-/// Copies one file, or a folder and everything in it, into the folder `to`.
-/// Carries on after a problem, so the developer sees all of them at once.
-fn copy_into(from: &Path, to: &Path, this_export: Option<&Path>, problems: &mut Vec<String>) {
+/// Notes one file, or a folder and everything in it. `inside` is its path in the
+/// project.
+fn look_into(from: &Path, inside: &Path, this_export: Option<&Path>, found: &mut GameFiles) {
     let name = from.file_name().unwrap_or_default();
-    let target = to.join(name);
-    let mut failed = |e: std::io::Error| problems.push(format!("Failed to copy {from:?}: {e}"));
-
     if name.to_string_lossy().starts_with('.') || from.extension().is_some_and(|e| e == "sav") {
         return;
     }
     if !from.is_dir() {
-        if let Err(e) = std::fs::copy(from, &target) {
-            failed(e);
-        }
+        found.files.push(inside.to_path_buf());
         return;
     }
     // An export inside the project would otherwise copy itself for ever.
@@ -149,11 +174,10 @@ fn copy_into(from: &Path, to: &Path, this_export: Option<&Path>, problems: &mut 
     if is_this_export || from.join(".standalone").exists() {
         return;
     }
-    if let Err(e) = std::fs::create_dir_all(&target) {
-        return failed(e);
-    }
-    for entry in entries(from, problems) {
-        copy_into(&entry, &target, this_export, problems);
+    found.folders.push(inside.to_path_buf());
+    for entry in entries(from, &mut found.problems) {
+        let name = entry.file_name().unwrap_or_default().to_os_string();
+        look_into(&entry, &inside.join(name), this_export, found);
     }
 }
 

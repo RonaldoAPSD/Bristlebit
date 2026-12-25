@@ -8,6 +8,7 @@ pub mod palette;
 pub mod panel;
 pub mod prefs;
 pub mod project_settings;
+pub mod projects;
 pub mod start_screen;
 pub mod ui;
 
@@ -538,46 +539,25 @@ impl EditorState {
         }
     }
 
+    /// The editor on a project that the start screen has found or made
+    /// (`projects/opening.rs`). Nothing is written: a project without a level opens
+    /// with an empty one, which gets its file when it is saved (R153).
     pub fn new_from_result(result: bristlebit::project::StartResult) -> Result<Self, String> {
-        use bristlebit::project::{ProjectData, StartTemplate};
-        use helpers::apply_basic_room;
-        match result.template {
-            None => {
-                let mut editor = EditorState::load(&result.level_path)?;
-                editor.project_folder = Some(result.project_folder);
-                editor.project_name = Some(result.project_name);
-                editor.load_palette();
-                editor.load_project_settings();
-                editor.refresh_project_files();
-                Ok(editor)
-            }
-            Some(template) => {
-                std::fs::create_dir_all(&result.project_folder)
-                    .map_err(|e| format!("Cannot create '{}': {}", result.project_folder, e))?;
-                // R153: a project with no levels yet comes this way too, when
-                // it is opened. Its settings are never written over, not even
-                // when they can't be read.
-                let has_settings = ProjectData::exists_in(&result.project_folder);
-                if !has_settings {
-                    ProjectData::new(&result.project_name, result.gameplay_loop)
-                        .save(&result.project_folder)
-                        .map_err(|e| format!("Cannot write project.ron: {}", e))?;
-                }
-                let mut editor = EditorState::new(&result.level_path);
-                editor.level.grid.name = result.project_name.clone();
-                editor.project_folder = Some(result.project_folder);
-                editor.project_name = Some(result.project_name);
-                editor.load_palette();
-                editor.load_project_settings();
-                editor.refresh_project_files();
-                if template == StartTemplate::BasicRoom {
-                    apply_basic_room(&mut editor.level.grid);
-                }
-                // A new project: nothing of the level is in a file yet.
-                editor.level.history.forget_saved();
-                Ok(editor)
-            }
+        let mut editor = if std::path::Path::new(&result.level_path).is_file() {
+            EditorState::load(&result.level_path)?
+        } else {
+            let mut editor = EditorState::new(&result.level_path);
+            editor.level.grid.name = documents::short_name(&result.level_path);
+            editor.level.history.forget_saved();
+            editor
+        };
+        editor.project_name = Some(result.project_name);
+        editor.open_project_folder(result.project_folder);
+        if let Some(note) = result.note {
+            editor.console_log.push(LogEntry::warn(note.clone()));
+            editor.say(note);
         }
+        Ok(editor)
     }
 }
 

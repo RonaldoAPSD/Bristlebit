@@ -2,7 +2,7 @@
 
 use super::ui::UiFrame;
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
-use bristlebit::project::{GameplayLoop, StartResult, StartTemplate};
+use bristlebit::project::{GameplayLoop, StartResult};
 
 mod drawing;
 mod logic;
@@ -18,9 +18,7 @@ pub enum Screen {
     NewName,
     FolderBrowser,
     NewLoop,
-    NewTemplate,
     OpenProject,
-    LevelPicker,
     NewFolder,
 }
 
@@ -29,10 +27,6 @@ mod mod_types {
         ("New Project", "Create a new project folder with levels inside"),
         ("Open Project", "Browse and open an existing Bristlebit project"),
         ("Quit", "Exit Bristlebit"),
-    ];
-    pub const TEMPLATE_LABELS: &[(&str, &str)] = &[
-        ("Empty Canvas", "Blank grid — place everything yourself"),
-        ("Basic Room", "A floor with walls around it"),
     ];
     pub const LOOP_LABELS: &[(&str, &str)] = &[
         ("Real-Time", "Standard updates every frame (action/platformer)"),
@@ -48,12 +42,7 @@ pub struct StartScreen {
     /// Set when the project name typed is already in use in this folder (R152):
     /// the name step says so, and goes straight on once the name is free.
     name_taken_in: Option<std::path::PathBuf>,
-    template_sel: usize,
     loop_sel: usize,
-    sel_project: String,
-    sel_project_name: String,
-    level_list: Vec<String>,
-    level_cursor: usize,
     fb_path: std::path::PathBuf,
     fb_entries: Vec<String>,
     fb_cursor: usize,
@@ -88,12 +77,7 @@ impl StartScreen {
             name_buf: String::new(),
             folder_buf: String::new(),
             name_taken_in: None,
-            template_sel: 0,
             loop_sel: 0,
-            sel_project: String::new(),
-            sel_project_name: String::new(),
-            level_list: Vec::new(),
-            level_cursor: 0,
             fb_path: std::path::PathBuf::new(),
             fb_entries: Vec::new(),
             fb_cursor: 0,
@@ -189,9 +173,6 @@ impl GameState for StartScreen {
                 &self.folder_buf,
                 None,
             ),
-            Screen::NewTemplate => {
-                draw_template_step(ctx.renderer, font, sw, sh, self.template_sel, frame)
-            }
             Screen::OpenProject => draw_browser(
                 ctx.renderer,
                 font,
@@ -205,21 +186,6 @@ impl GameState for StartScreen {
                 "Up/Down: navigate  |  Enter: open  |  Esc: back",
                 true,
                 &self.fb_path,
-                frame,
-            ),
-            Screen::LevelPicker => draw_browser(
-                ctx.renderer,
-                font,
-                sw,
-                sh,
-                &format!(" LEVELS IN: {} ", self.sel_project_name),
-                &self.level_list,
-                self.level_cursor,
-                "No levels found in this project.",
-                "",
-                "Up/Down: navigate  |  Enter: open  |  Esc: back",
-                false,
-                &std::path::PathBuf::from(&self.sel_project),
                 frame,
             ),
         }

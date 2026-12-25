@@ -46,6 +46,14 @@ rand = { version = "0.8", features = ["small_rng"] }
 # on rather than erroring the edit.
 arboard = "3"
 
+# dirs: where the user's Documents folder is (editor/projects/places.rs). The
+# system is asked, because OneDrive and the user can move it.
+dirs = "6"
+
+# chrono: the clock of the wall, for "today, 14:20" on the start screen. Rust's
+# own clock does not know the time zone.
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
+
 [dev-dependencies]
 # Step 8-2: `tests/editor_importer.rs` writes a small PNG sprite sheet to
 # import. Not a new crate in the tree — `bristlebit` already depends on the
