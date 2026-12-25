@@ -110,6 +110,14 @@ pub enum QuestionKind {
     Delete {
         path: String,
         is_open: bool,
+        uses: Vec<String>,
+    },
+    /// The level in front gets another name, and something leads to it under the
+    /// one it has.
+    LevelInUse {
+        from: String,
+        typed: String,
+        uses: Vec<String>,
     },
     /// A picture of a tileset gets another name, or none, and is used under the
     /// one it has.
@@ -125,6 +133,9 @@ pub enum QuestionKind {
 
 /// How many places a question names. The rest is a number.
 const MOST_USES: usize = 8;
+
+const SOME_MISSING: [&str; 2] =
+    ["A script can put a name together itself, so", "some uses may be missing here."];
 
 /// How a button looks when it is not the amber one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,7 +170,19 @@ impl Question {
                 format!("Rename {picture}?")
             }
             QuestionKind::PictureInUse { picture, .. } => format!("Delete {picture}?"),
+            QuestionKind::LevelInUse { from, .. } => format!("Rename {from}?"),
         }
+    }
+
+    /// The places where something is used.
+    fn listed(uses: &[String]) -> Vec<String> {
+        let s = if uses.len() == 1 { "" } else { "s" };
+        let mut lines = vec![format!("It is used in {} place{s}:", uses.len())];
+        lines.extend(uses.iter().take(MOST_USES).map(|u| format!("  {u}")));
+        if uses.len() > MOST_USES {
+            lines.push(format!("  and {} more", uses.len() - MOST_USES));
+        }
+        lines
     }
 
     pub fn lines(&self) -> Vec<String> {
@@ -184,22 +207,30 @@ impl Question {
                 format!("{label} was changed by another program"),
                 "since it was opened here. You have changes too.".to_string(),
             ],
-            QuestionKind::Delete { .. } => vec!["This cannot be undone.".to_string()],
+            QuestionKind::Delete { uses, .. } => {
+                let mut lines = Vec::new();
+                if !uses.is_empty() {
+                    lines = Self::listed(uses);
+                    lines.extend(SOME_MISSING.map(str::to_string));
+                }
+                lines.push("This cannot be undone.".to_string());
+                lines
+            }
+            QuestionKind::LevelInUse { uses, .. } => {
+                let mut lines = Self::listed(uses);
+                lines.push("They keep the old name, and lead nowhere then.".to_string());
+                lines.extend(SOME_MISSING.map(str::to_string));
+                lines
+            }
             QuestionKind::ReplaceScript { object, old, new, .. } => vec![
                 format!("{object} runs {}. An object", file_name(old)),
                 format!("has one script. Run {}", file_name(new)),
                 "instead? The file stays.".to_string(),
             ],
             QuestionKind::PictureInUse { uses, .. } => {
-                let s = if uses.len() == 1 { "" } else { "s" };
-                let mut lines = vec![format!("It is used in {} place{s}:", uses.len())];
-                lines.extend(uses.iter().take(MOST_USES).map(|u| format!("  {u}")));
-                if uses.len() > MOST_USES {
-                    lines.push(format!("  and {} more", uses.len() - MOST_USES));
-                }
+                let mut lines = Self::listed(uses);
                 lines.push("They keep the old name, and lose this picture.".to_string());
-                lines.push("A script can put a name together itself, so".to_string());
-                lines.push("some uses may be missing here.".to_string());
+                lines.extend(SOME_MISSING.map(str::to_string));
                 lines
             }
         };
@@ -223,6 +254,7 @@ impl Question {
             QuestionKind::Save { .. }
             | QuestionKind::ReplaceScript { .. }
             | QuestionKind::Delete { .. }
+            | QuestionKind::LevelInUse { .. }
             | QuestionKind::PictureInUse { .. } => None,
         }
     }
@@ -266,8 +298,9 @@ impl Question {
             QuestionKind::Delete { .. } | QuestionKind::PictureInUse { rename: None, .. } => {
                 vec![("Keep".to_string(), Plain), ("Delete".to_string(), Danger)]
             }
-            QuestionKind::PictureInUse { picture, .. } => {
-                vec![(format!("Keep {picture}"), Plain), ("Rename".to_string(), Danger)]
+            QuestionKind::PictureInUse { picture: name, .. }
+            | QuestionKind::LevelInUse { from: name, .. } => {
+                vec![(format!("Keep {name}"), Plain), ("Rename".to_string(), Danger)]
             }
         }
     }
@@ -385,6 +418,10 @@ impl EditorState {
             (QuestionKind::ReplaceScript { .. }, _) => {} // Keep
             (QuestionKind::Delete { path, .. }, 1) => self.delete_file(&path),
             (QuestionKind::Delete { .. }, _) => {} // Keep
+            (QuestionKind::LevelInUse { typed, .. }, 1) => {
+                self.use_level_name_now(NameAction::RenameLevel, typed);
+            }
+            (QuestionKind::LevelInUse { .. }, _) => {} // Keep
             (QuestionKind::PictureInUse { rename: Some(new), .. }, 1) => {
                 self.set_picture_name(&new)
             }

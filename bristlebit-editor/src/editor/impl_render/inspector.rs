@@ -3,6 +3,7 @@
 
 use bristlebit::kit::{Style, Ui};
 use bristlebit::renderer::UiPainter;
+use bristlebit_sim::level::split_spawn_target;
 
 use super::super::panel::PanelId;
 use super::super::ui::{self, Choices, HierarchySelection, InspectorField, UiRect, WidgetId};
@@ -45,6 +46,17 @@ impl EditorState {
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         let name = subject.as_ref().map(|s| self.inspector_name(s)).unwrap_or_default();
         self.enter_zone(PanelId::Inspector);
+        let gone = match &subject {
+            Some(ui::Subject::Object(o)) => {
+                let exit = o.next_level.as_deref().unwrap_or_default();
+                let exit = split_spawn_target(exit).0;
+                let script = o.script.as_deref().unwrap_or_default();
+                (self.is_gone(exit, &self.project_levels), {
+                    self.is_gone(script, &self.project_scripts)
+                })
+            }
+            _ => (false, false),
+        };
         let choices = Choices {
             sprites: &self.sprites,
             anim_time: self.anim_time,
@@ -52,6 +64,7 @@ impl EditorState {
             scripts: &self.project_scripts,
             levels: &self.project_levels,
             layers: &self.level.grid.collision_layers,
+            gone,
         };
         let memory = &mut self.inspector_memory;
         let mut ui =

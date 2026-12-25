@@ -240,7 +240,8 @@ impl EditorState {
             NewFolder => self.start_text_input(TextInputPurpose::NewFolderName),
             DeleteFile(path) => {
                 let is_open = self.is_file_unsaved(&bristlebit::files::file_key(&path));
-                self.ask(QuestionKind::Delete { path, is_open });
+                let uses = self.uses_of_file(&path);
+                self.ask(QuestionKind::Delete { path, is_open, uses });
             }
             // Step 8-2 — see impl_state/tileset_edit.rs.
             ImportTileset => self.pick_and_begin_tileset_import(),

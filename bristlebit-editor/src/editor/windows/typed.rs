@@ -3,6 +3,7 @@
 
 use super::super::commands::Command;
 use super::super::project_settings::scene_template;
+use super::super::projects::names::is_a_path_inside;
 use super::super::questions::NameAction;
 use super::super::{EditorMode, EditorState, TextInputPurpose};
 use super::Prompt;
@@ -32,6 +33,13 @@ impl EditorState {
                     .then(|| "Only letters, digits and _ can be used.".to_string())
                     .or_else(|| self.is_file_there(&format!("scenes/{name}.rhai")))
             }
+            // R236: none of these leads out of the project.
+            TextInputPurpose::LevelName
+            | TextInputPurpose::SaveAs
+            | TextInputPurpose::NewLevelName => self.why_no_level(plain(name)),
+            TextInputPurpose::NewScriptName if !is_a_path_inside(name) => {
+                Some(format!("A script cannot be called {name}."))
+            }
             TextInputPurpose::NewScriptName => self.is_file_there(&script_file(name)),
             TextInputPurpose::NewFolderName => self.why_no_folder(name),
             _ => None,
@@ -57,11 +65,16 @@ impl EditorState {
         match purpose {
             // These three put a level under a name, which may be in use: see
             // documents/naming.rs.
-            TextInputPurpose::LevelName => self.request_level_name(NameAction::RenameLevel, name),
-            TextInputPurpose::SaveAs => self.request_level_name(NameAction::SaveAs, name),
-            TextInputPurpose::NewLevelName => {
-                self.request_level_name(NameAction::NewLevel { w: size.0, h: size.1 }, name)
+            TextInputPurpose::LevelName => {
+                self.request_level_name(NameAction::RenameLevel, plain(&name).to_string())
             }
+            TextInputPurpose::SaveAs => {
+                self.request_level_name(NameAction::SaveAs, plain(&name).to_string())
+            }
+            TextInputPurpose::NewLevelName => self.request_level_name(
+                NameAction::NewLevel { w: size.0, h: size.1 },
+                plain(&name).to_string(),
+            ),
             TextInputPurpose::ResizeLevel => self.resize_level(size.0, size.1),
             // Step 9.5-5: a collider's layer or mask name that isn't in this list
             // resolves to no bit at all, so masks can't filter by it — a level
@@ -123,6 +136,11 @@ impl EditorState {
             ),
         });
     }
+}
+
+/// The name of a level, also when its file's ending was typed as well.
+fn plain(name: &str) -> &str {
+    name.strip_suffix(".level").unwrap_or(name)
 }
 
 /// `scripts/ai` as the file it means.

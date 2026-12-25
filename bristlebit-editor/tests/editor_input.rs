@@ -182,7 +182,7 @@ fn r14_a_shortcut_key_typed_into_a_script_does_not_fire_it() {
 #[test]
 fn r12_stray_keystrokes_with_nothing_focused_do_not_flood_the_next_prompt() {
     // R12 (7A-2, docs/bristlebit-master-plan.md): before `begin_text_capture`/
-    // `finish_frame_text_capture` existed, every printable key typed with
+    // `finish_text_capture` existed, every printable key typed with
     // no widget capturing it silently piled up in `text_buffer` until
     // some prompt next opened, which then received the whole backlog in
     // one `take_text()` call.

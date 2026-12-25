@@ -105,13 +105,6 @@ pub fn run_frame(
     if steps == MAX_STEPS_PER_FRAME {
         clock.waiting = 0.0;
     }
-    // R55: only after a tick, never on a frame without one. Asking for typed
-    // text is renewed inside `update`, so on a frame with no tick nothing could
-    // have renewed it, and this would throw away what was just typed. At 144
-    // frames a second that lost letters out of ordinary fast typing.
-    if steps > 0 {
-        devices.input.finish_frame_text_capture();
-    }
     // A press that no tick claimed waits for a later frame, for as long as
     // `INPUT_BUFFER_WINDOW` in real time.
     devices.input.decay(frame_dt);
@@ -121,8 +114,8 @@ pub fn run_frame(
 }
 
 /// Exactly one tick of `state`: it claims the key presses that are waiting,
-/// so that no other tick sees them, and updates. Returns whether the program
-/// should close.
+/// so that no other tick sees them, and updates. Letters nobody asked for in it
+/// are dropped with it (R55, R240). Returns whether the program should close.
 pub fn step(
     state: &mut dyn GameState,
     devices: &mut Devices<'_>,
@@ -142,5 +135,6 @@ pub fn step(
         viewport_height,
         audio: &mut *devices.audio,
     });
+    devices.input.finish_text_capture();
     quit
 }

@@ -22,6 +22,13 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-20 What the playtest found, 2026-12-25, in progress
+
+- **The parts,** one commit each: 1 files and names; 2 mouse, keys and typing; 3 scripts; 4 games; 5 the editor; then a place for every other remark of the report.
+- **Part 1, done:** R235, R236, R240, R245, R253. Renaming a level that something leads to asks first and names every place: exits, graphs, scripts and the start level, in open files as they are on the screen. Deleting a level, script, clip,
+  tileset or picture names them too (`uses.rs`). Save As, New Level and Rename take a name such as `town`, or `caves/town` with a folder of the project in front, and refuse everything that leads outside. The Inspector says `gone` behind a level or script that is not there.
+- **Part 1, the causes:** R240 was not in the windows. An editor that rests looks at the keys every 50 ms, which is three steps in one frame, and typed text was cleared once a frame. It is cleared after each step now (`sim::step`).
+
 ### Playtest of Phase 1, 2026-12-25, done
 
 - **What:** a whole game made with the release editor of `89bbe30` as a new developer would, played as an exported game from New Game to the credits. The report is [playtest-phase-1.md](playtest-phase-1.md). Only documents changed.

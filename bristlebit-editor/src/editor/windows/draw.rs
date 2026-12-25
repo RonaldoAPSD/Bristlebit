@@ -44,7 +44,9 @@ fn words(p: &Prompt, folder: &str) -> Words {
     match p.purpose {
         TextInputPurpose::NewLevelName => w("New level", "Create", "name", 19, ""),
         TextInputPurpose::LevelName => w("Rename level", "Rename", "name", 19, ""),
-        TextInputPurpose::SaveAs => w("Save as", "Save", "file", 32, ""),
+        TextInputPurpose::SaveAs => {
+            w("Save as", "Save", "name", 24, "The one it is now stays as it was last saved.")
+        }
         TextInputPurpose::ResizeLevel => {
             w("Resize level", "Resize", "", 0, "Tiles outside the new size are taken away.")
         }

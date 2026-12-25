@@ -16,6 +16,7 @@
 mod draw;
 mod typed;
 
+use super::documents::short_name;
 use super::ui::ToolKind;
 use super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::input::{InputManager, Key};
@@ -81,7 +82,7 @@ impl EditorState {
         let grid = &self.level.grid;
         let text = match purpose {
             TextInputPurpose::LevelName => grid.name.clone(),
-            TextInputPurpose::SaveAs => self.level.disk.path().to_string(),
+            TextInputPurpose::SaveAs => short_name(self.level.disk.path()),
             TextInputPurpose::CollisionLayers => grid.collision_layers.join(", "),
             _ => String::new(),
         };

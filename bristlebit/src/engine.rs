@@ -375,7 +375,7 @@ impl Engine {
         self.update_fullscreen(toggle);
 
         // R55 (7C-5 follow-up, docs/bristlebit-master-plan.md §5.1): used to
-        // also call `self.input.finish_frame_text_capture()` here — see
+        // also call `self.input.finish_text_capture()` here — see
         // `run()`'s own comment on why that's wrong and where the call
         // moved instead.
     }

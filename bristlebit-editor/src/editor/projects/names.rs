@@ -48,6 +48,23 @@ fn is_a_device(name: &str) -> bool {
     number.is_some_and(|n| n.chars().count() == 1 && n.contains(|c| "0123456789¹²³".contains(c)))
 }
 
+/// Whether a file or a folder can be called `name` on every system, and stays where
+/// it is put: no `..`, no other folder in it, and nothing that Windows refuses.
+pub fn is_a_file_name(name: &str) -> bool {
+    let bad = |c: char| c.is_control() || "/\\:*?\"<>|".contains(c);
+    let stem = name.split('.').next().unwrap_or_default().to_lowercase();
+    !name.is_empty()
+        && !name.starts_with('.')
+        && !name.ends_with(['.', ' '])
+        && !name.contains(bad)
+        && !is_a_device(&stem)
+}
+
+/// The same for a name with folders of the project in front of it: `caves/deep`.
+pub fn is_a_path_inside(path: &str) -> bool {
+    path.split('/').all(is_a_file_name)
+}
+
 /// Whether a project can be made at `folder`: nothing is there, or an empty
 /// folder. What cannot be looked into counts as used.
 pub fn is_free(folder: &Path) -> bool {
@@ -85,6 +102,17 @@ pub fn free_name(parent: &Path, name: &str) -> FreeName {
 mod tests {
     use super::super::test_folder;
     use super::*;
+
+    #[test]
+    fn r236_a_file_name_never_leads_anywhere_else() {
+        for good in ["town", "Town 2", "caves/deep", "Café", "v1.5", "console"] {
+            assert!(is_a_path_inside(good), "{good}");
+        }
+        let bad = ["", "..", "../a", "a/../b", "/a", "a/", "C:/a", "C:a", "a\\b", "nul", "a/CON.x"];
+        for bad in bad.into_iter().chain(["a.", "a ", ".hidden", "a?b"]) {
+            assert!(!is_a_path_inside(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn every_name_becomes_a_folder_that_windows_takes() {

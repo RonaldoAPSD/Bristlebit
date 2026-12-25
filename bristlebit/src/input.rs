@@ -247,7 +247,7 @@ pub struct InputManager {
 
     /// R12 (7A-2, docs/bristlebit-master-plan.md): set by `begin_text_capture`
     /// when some focused widget wants this step's `text_buffer` — checked
-    /// (and reset) by `finish_frame_text_capture`. Without this,
+    /// (and reset) by `finish_text_capture`. Without this,
     /// `text_buffer` had exactly one consumer (`take_text`, called only
     /// from the level editor's modal text prompt) while several OTHER
     /// editor surfaces (script editor, palette editor, palette search,
@@ -259,13 +259,12 @@ pub struct InputManager {
     /// check means the buffer is wiped before it can carry over to a
     /// later, unrelated one.
     ///
-    /// R55 (7C-5 follow-up, docs/bristlebit-master-plan.md §5.1): despite the
-    /// name, `finish_frame_text_capture` is called only on a frame that ran a
-    /// tick (`sim::run_frame`), because `begin_text_capture` can only be called
-    /// from inside one. A frame with no ticks is ordinary on any display faster
-    /// than 60Hz. Checking on one of those wiped `text_buffer` out from under
-    /// keystrokes `poll_events` had just captured that same frame, since
-    /// nothing could have renewed the request yet.
+    /// `finish_text_capture` is called after every tick (`sim::step`), and only
+    /// then. Not after a frame without a tick, which is ordinary on any display
+    /// faster than 60Hz: nothing could have renewed the request, and what was just
+    /// typed would be gone (R55). And not once for a frame with several, as an
+    /// editor that rests has: the N that opens Rename in the first tick was still
+    /// there in the second, and became the name (R240).
     text_capture_requested: bool,
 
     /// The user went to another window. `left_window` says so in one step.
@@ -345,15 +344,12 @@ impl InputManager {
         self.text_capture_requested = true;
     }
 
-    /// `Engine::run`'s post-step half of the mechanism described on
-    /// `text_capture_requested`: if nothing asked to keep this step's
-    /// text, wipe it now so it can never carry over into a future,
-    /// unrelated consumer. Either way, the request is one-shot — it must
-    /// be renewed every step via `begin_text_capture`. R55
-    /// (docs/bristlebit-master-plan.md §5.1): must be called only when a
-    /// step actually ran (never unconditionally per real frame) — see
-    /// `Engine::run`'s own call sites for why.
-    pub fn finish_frame_text_capture(&mut self) {
+    /// The other half of the mechanism described on `text_capture_requested`:
+    /// if nothing asked to keep this step's text, wipe it now, so that it can
+    /// never carry over to someone it was not typed for. Either way, the
+    /// request is one-shot: it must be renewed every step via
+    /// `begin_text_capture`. Called at the end of every step, and only there.
+    pub fn finish_text_capture(&mut self) {
         if !self.text_capture_requested {
             self.text_buffer.clear();
         }
@@ -656,7 +652,7 @@ mod tests {
     fn text_buffer_is_cleared_after_a_frame_with_no_capture_request() {
         let mut input = InputManager::new();
         input.text_buffer.push_str("stray keystrokes");
-        input.finish_frame_text_capture();
+        input.finish_text_capture();
         assert!(input.text_buffer.is_empty(), "with no begin_text_capture call this frame, leftover text must not survive into a later, unrelated consumer");
     }
 
@@ -665,7 +661,7 @@ mod tests {
         let mut input = InputManager::new();
         input.text_buffer.push_str("hello");
         input.begin_text_capture();
-        input.finish_frame_text_capture();
+        input.finish_text_capture();
         assert_eq!(
             input.text_buffer, "hello",
             "a widget that called begin_text_capture this frame must still see its text"
@@ -676,9 +672,9 @@ mod tests {
     fn a_capture_request_does_not_carry_over_to_the_next_frame() {
         let mut input = InputManager::new();
         input.begin_text_capture();
-        input.finish_frame_text_capture(); // consumes this frame's request
+        input.finish_text_capture(); // consumes this frame's request
         input.text_buffer.push_str("typed after focus moved away");
-        input.finish_frame_text_capture(); // no request renewed this frame
+        input.finish_text_capture(); // no request renewed this frame
         assert!(input.text_buffer.is_empty(), "begin_text_capture must be renewed every frame — a stale request from an earlier frame must not protect a later one");
     }
 

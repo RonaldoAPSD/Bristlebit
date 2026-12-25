@@ -106,8 +106,8 @@ fn r164_save_as_never_overwrites_a_level_without_asking() {
     let (mut h, dir) = project("r164_save_as");
     let before = read(dir.join("cave.level"));
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::SaveAs));
-    let target = dir.join("cave.level").to_string_lossy().into_owned();
-    answer(&mut h, &target);
+    answer(&mut h, "cave");
+    assert!(asking(&h));
     assert_eq!(read(dir.join("cave.level")), before, "cave.level was replaced");
 }
 
@@ -319,6 +319,7 @@ fn r164_replace_replaces_and_cancel_changes_nothing() {
     pick(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
     answer(&mut h, "cave");
     click_widget(&mut h, WidgetId::WindowButton(2));
+    click_widget(&mut h, WidgetId::WindowButton(1)); // the game starts on main (R235)
     assert_eq!(h.state.grid().name, "cave");
     assert!(!dir.join("main.level").exists(), "it is the same level under a new name");
     assert_eq!(read(dir.join("cave.level")), main, "and it has the cave's file now");
@@ -326,13 +327,12 @@ fn r164_replace_replaces_and_cancel_changes_nothing() {
 
 #[test]
 fn r164_keeping_a_levels_own_name_is_not_taking_one() {
-    let (mut h, dir) = project("r164_own");
+    let (mut h, _) = project("r164_own");
     pick(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
     answer(&mut h, "main");
     assert!(!asking(&h));
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::SaveAs));
-    let own = dir.join("main.level").to_string_lossy().into_owned();
-    answer(&mut h, &own);
+    answer(&mut h, "main");
     assert!(!asking(&h));
 }
 

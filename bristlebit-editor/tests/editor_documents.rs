@@ -578,6 +578,9 @@ fn replacing_a_level_that_is_open_says_so_and_closes_it() {
     pick(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::RenameLevel));
     answer(&mut h, "cave");
     click_widget(&mut h, WidgetId::WindowButton(2)); // Replace
+                                                     // The game starts on main (R235).
+    assert_eq!(question(&h).expect("it is used").0, "Rename main?");
+    click_widget(&mut h, WidgetId::WindowButton(1));
     assert_eq!((h.state.grid().name.as_str(), tiles(&h)), ("cave", 0), "main, renamed");
     h.ctrl(Key::S);
     assert!(h.state.unsaved_labels().is_empty(), "the old cave is not open any more");
@@ -682,7 +685,7 @@ fn r204_save_as_with_its_own_name_asks_like_save_does() {
     let theirs = read(&path).replace("main", "theirs");
     std::fs::write(&path, &theirs).unwrap();
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::SaveAs));
-    answer(&mut h, &path.to_string_lossy());
+    answer(&mut h, "main");
     assert_eq!(question(&h).expect("it asks").0, "Changed by another program");
     assert_eq!(read(&path), theirs);
     click_widget(&mut h, WidgetId::WindowButton(1)); // Keep mine

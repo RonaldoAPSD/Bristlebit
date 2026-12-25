@@ -221,11 +221,9 @@ impl EditorHarness {
         self.gamepad.clear();
     }
 
-    /// `Engine::poll_events`'s `finish_frame_text_capture` call, then
     /// `sim::step`, then the real loop's post-step `decay`, then a render
     /// pass to refresh `UiFrame` for the frame after this one.
     fn end_frame(&mut self) {
-        self.input.finish_frame_text_capture();
         let viewport_width = self.pixel_w / CELL_W;
         let viewport_height = self.pixel_h / CELL_H;
         let mut devices = Devices {
@@ -429,6 +427,33 @@ impl EditorHarness {
         self.release_key(key);
     }
 
+    /// `key` goes down, and what it types arrives, in a drawn frame with `steps`
+    /// steps in it, by the engine's own rules (`sim::run_frame`). An editor that
+    /// rests draws so rarely that there are three. Then the key comes up.
+    pub fn key_in_one_frame(&mut self, key: Key, text: &str, steps: u32) {
+        self.begin_frame();
+        self.input.handle_pressed(key);
+        self.input.text_buffer.push_str(text);
+        self.run_steps(steps);
+        self.release_key(key);
+    }
+
+    /// One drawn frame of the real loop that is worth `steps` steps.
+    fn run_steps(&mut self, steps: u32) {
+        let mut devices = Devices {
+            input: &mut self.input,
+            mouse: &mut self.mouse,
+            gamepad: &mut self.gamepad,
+            audio: &mut self.audio,
+        };
+        // A new clock has one step ready.
+        let mut clock = bristlebit::sim::StepClock::new();
+        let time = (steps as f32 - 0.5) * FRAME_DT;
+        let viewport = (self.pixel_w / CELL_W, self.pixel_h / CELL_H);
+        bristlebit::sim::run_frame(&mut self.state, &mut devices, &mut clock, time, viewport);
+        self.render();
+    }
+
     /// A tap of `key` with Ctrl held down.
     pub fn ctrl(&mut self, key: Key) {
         self.press_key(Key::LeftCtrl);
@@ -465,7 +490,7 @@ impl EditorHarness {
     /// (input.rs, R12) is that a request only protects the frame AFTER
     /// the one it's made in, so the widget that just gained focus needs
     /// one settling frame to call `begin_text_capture` for the first time
-    /// before typed text can survive `finish_frame_text_capture`. Calling
+    /// before typed text can survive `finish_text_capture`. Calling
     /// `type_text` again immediately afterward (the focus hasn't moved)
     /// does not need a second settling frame, but paying for one anyway
     /// is harmless — `begin_text_capture` is renewed every frame the

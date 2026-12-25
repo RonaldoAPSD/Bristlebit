@@ -2,21 +2,30 @@
 // do once a name has been typed (step 1-2, docs/roadmap.md, R164). All three
 // put a level under a name that may already belong to another one, so they
 // share one check: a name in use is never taken without asking first.
+//
+// All three take a plain name, such as `town` (R236). It goes beside the level it
+// is about, and a new level in the project's own folder. A folder of the project
+// can stand in front: `caves/deep`. Nothing that is typed leads out of the project,
+// see `why_no_level`.
+//
+// A level that others lead to is not renamed without a question either (R235).
 
 use bristlebit::files::file_key;
 use std::path::Path;
 
 use super::super::grid::LevelGrid;
+use super::super::projects::names::{is_a_file_name, is_a_path_inside};
 use super::super::questions::{NameAction, QuestionKind};
 use super::super::sprites::SpriteAssets;
 use super::super::EditorState;
-use super::{free_name, DiskCopy, DocId, LevelDoc, Pending};
+use super::{free_name, short_name, DiskCopy, DocId, LevelDoc, Pending};
 use bristlebit_sim::scripting::LogEntry;
 
 impl EditorState {
     /// A name was typed: use it, or ask when it is another level's.
     pub(in crate::editor) fn request_level_name(&mut self, action: NameAction, typed: String) {
-        if action == NameAction::SaveAs && self.level.disk.is_at(&file_key(&typed)) {
+        let path = self.level_path_for(action, &typed);
+        if action == NameAction::SaveAs && self.level.disk.is_at(&file_key(path)) {
             // R204: under its own name it is a save like any other, with the
             // same questions.
             self.save();
@@ -63,27 +72,61 @@ impl EditorState {
         }
     }
 
-    /// The file `typed` means: Save As takes a path, the others a bare name.
+    /// The file a level called `typed` goes in: see the top of this file.
     fn level_path_for(&self, action: NameAction, typed: &str) -> String {
-        match (action, &self.project_folder) {
-            (NameAction::RenameLevel, _) => Path::new(self.level.disk.path())
+        let is_new = matches!(action, NameAction::NewLevel { .. });
+        match &self.project_folder {
+            Some(folder) if is_new || typed.contains('/') => format!("{folder}/{typed}.level"),
+            None if is_new => format!("{typed}.level"),
+            _ => Path::new(self.level.disk.path())
                 .with_file_name(format!("{typed}.level"))
                 .to_string_lossy()
                 .into_owned(),
-            (NameAction::NewLevel { .. }, Some(folder)) => format!("{folder}/{typed}.level"),
-            (NameAction::NewLevel { .. }, None) => format!("{typed}.level"),
-            _ => typed.to_string(),
         }
     }
 
+    /// Why a level cannot be called `name`.
+    pub(in crate::editor) fn why_no_level(&self, name: &str) -> Option<String> {
+        if name.contains("..") || name.contains(['\\', ':']) || name.starts_with('/') {
+            return Some("A level stays in its project. Type a name, such as town.".to_string());
+        }
+        let is_fine = match self.project_folder {
+            Some(_) => is_a_path_inside(name),
+            None => is_a_file_name(name),
+        };
+        (!is_fine).then(|| format!("A level cannot be called {name}."))
+    }
+
     /// Puts a level under `typed`, replacing whatever has that name. Only for
-    /// a name that is free, or that the user has said to replace.
+    /// a name that is free, or that the user has said to replace. Asks first when
+    /// that takes a level away from the exits that lead to it.
     pub(in crate::editor) fn use_level_name(&mut self, action: NameAction, typed: String) {
+        let old = self.level.disk.path().to_string();
+        let moves = self.level_path_for(action, &typed) != old;
+        if action == NameAction::RenameLevel && moves {
+            let uses = self.uses_of_file(&old);
+            if !uses.is_empty() {
+                let from = short_name(&old);
+                self.ask(QuestionKind::LevelInUse { from, typed, uses });
+                return;
+            }
+        }
+        self.use_level_name_now(action, typed);
+    }
+
+    /// The same, and everything has been asked.
+    pub(in crate::editor) fn use_level_name_now(&mut self, action: NameAction, typed: String) {
         let path = self.level_path_for(action, &typed);
+        // The folder in front of it is no part of its name.
+        let name = typed.rsplit('/').next().unwrap_or(&typed).to_string();
+        if let Some(folder) = Path::new(&path).parent().filter(|_| typed.contains('/')) {
+            // If this fails, so does what comes next, and that says why.
+            let _ = std::fs::create_dir_all(folder);
+        }
         let done = match action {
-            NameAction::NewLevel { w, h } => self.create_level(typed, &path, (w, h)),
-            NameAction::RenameLevel => self.rename_level(typed, &path),
-            _ => self.save_level_as(&path),
+            NameAction::NewLevel { w, h } => self.create_level(name, &path, (w, h)),
+            NameAction::RenameLevel => self.rename_level(name, &path),
+            _ => self.save_level_as(name, &path),
         };
         match done {
             // If the level that had the name was open, its file is gone.
@@ -105,9 +148,7 @@ impl EditorState {
         let Some(root) = &self.project_folder else {
             return Some("There is no project to make a folder in.".to_string());
         };
-        // Nothing that would lead somewhere else, or that Windows cannot have.
-        let bad = |c: char| c.is_control() || "/\\:*?\"<>|".contains(c);
-        if name.starts_with('.') || name.ends_with('.') || name.contains(bad) {
+        if !is_a_file_name(name) {
             return Some(format!("A folder cannot be called {name}."));
         }
         let is_there = Path::new(root).join(self.in_folder(name)).exists();
@@ -179,11 +220,16 @@ impl EditorState {
         Ok(())
     }
 
-    fn save_level_as(&mut self, path: &str) -> Result<(), String> {
+    /// The level goes on as another one, with a name and a file of its own. The one
+    /// it was stays as it was last saved. It kept the old name once, and then two
+    /// tabs were called the same (R253).
+    fn save_level_as(&mut self, name: String, path: &str) -> Result<(), String> {
         let old = self.level.disk.clone();
+        let old_name = std::mem::replace(&mut self.level.grid.name, name);
         self.level.disk.moved_to(path);
         if let Err(e) = self.level.write() {
             self.level.disk = old; // still the level it was
+            self.level.grid.name = old_name;
             return Err(format!("Save FAILED: {e}"));
         }
         self.say(format!("Saved {}", self.level.disk.path()));

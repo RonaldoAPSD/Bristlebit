@@ -47,6 +47,8 @@ pub struct Choices<'a> {
     pub scripts: &'a [String],
     pub levels: &'a [String],
     pub layers: &'a [String],
+    /// Whether the level of its exit and its script are not in the project (R245).
+    pub gone: (bool, bool),
 }
 
 /// Something only the editor can do.
@@ -255,10 +257,15 @@ impl Form<'_> {
         on_object(o, |s, o| self.tag(ui, &o.tag, s));
         let exit = o.next_level.clone().unwrap_or_default();
         let (level, spawn) = exit.split_once('#').unwrap_or((&exit, ""));
-        let shown = if level.is_empty() { NONE } else { short(level) };
-        self.section(ui, "Exit", shown, false, |f, ui| f.exit(ui, o, level, spawn));
+        let marked = |name: &str, gone: bool| match gone {
+            true => format!("{name}: gone"),
+            false => name.to_string(),
+        };
+        let gone = self.choices.gone;
+        let shown = marked(if level.is_empty() { NONE } else { short(level) }, gone.0);
+        self.section(ui, "Exit", &shown, false, |f, ui| f.exit(ui, o, level, spawn));
         let script = o.script.clone();
-        let shown = script.as_deref().map_or(NONE, short).to_string();
+        let shown = marked(script.as_deref().map_or(NONE, short), gone.1);
         self.section(ui, "Script", &shown, false, |f, ui| f.script(ui, &mut o.script));
         let shown = o.graph.as_ref().map_or(NONE.into(), |g| match g.nodes.len() {
             1 => "1 node".to_string(),
@@ -490,10 +497,18 @@ impl Form<'_> {
                 t.next_level = new.map(|l| join_exit(&l, spawn));
             }
         });
+        self.say_if_gone(ui, self.choices.gone.0);
         if now.is_some() {
             ui.line("arrive at", |ui| {
                 on_object(t, |s, _| self.text(ui, Field::ExitSpawn, spawn, 15, s));
             });
+        }
+    }
+
+    fn say_if_gone(&self, ui: &mut Ui, gone: bool) {
+        if gone {
+            let color = ui.style.danger;
+            ui.label_as("This file is gone.", color);
         }
     }
 
@@ -504,6 +519,7 @@ impl Form<'_> {
                 *script = new;
             }
         });
+        self.say_if_gone(ui, self.choices.gone.1);
         if let Some(path) = script.clone() {
             let pressed = ui.link("Open");
             self.here(ui, Field::ScriptOpen);

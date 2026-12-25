@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** closing Phase 1 (Phase gate, below). Only 1-14 is left of it, and that waits for Pichu (the GitHub billing lock); it does not block the phase. **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** 1-20, what the playtest found, and then closing Phase 1 (Phase gate, below). Only 1-14 is left of it, and that waits for Pichu (the GitHub billing lock); it does not block the phase. **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).
@@ -38,7 +38,7 @@ Phase 2 comes before Phase 3, so events are built once, with both looks and name
 
 ## One chat per step
 
-Use a new chat for each step, not each phase. Phase 1 alone has 20 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
+Use a new chat for each step, not each phase. Phase 1 alone has 21 steps, and several of them are large. Each chat leaves a note in `docs/log.md` for the next one.
 
 **To start a step:**
 
@@ -89,6 +89,7 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-19** | Objects, and the player is one of them. The brush paints ground and walls. Objects are created, dragged, named, copied and deleted, and one can stand on the ground of its own cell and layer without changing it. `Add Object` and `Add Player` are in the Level menu and on a right-click; pictures, clips, scripts and Palette tiles are dragged onto the map. `PlayerRecord` goes: a player is an object whose actor a player drives, and `Set Player Start` and its key P go with it. A new level is empty, and a game without a player object, such as an RTS or a title screen, is normal. The level format goes up by one, and older levels and saved games still open | A new level has nothing in it. Objects and a player are made from the menu and by dragging, then moved, deleted and brought back with undo, and the ground is unchanged. A level without a player works with keys, mouse and menus. Every old demo level, opened in its old format, plays the same as before for a recorded run. No code creates a player by itself |
 | `[x]` **1-18** | The start screen and New Project rebuilt on the UI kit in the editor's own look: recent projects and samples; one New Project page with name and folder. Until 5-3 adds templates it offers an empty project and copies of the demos. An empty project starts with an empty level: no ground, no objects, no player. The user adds the player with `Add Player` (1-19). The look choice comes with 2-1, unsaved-work notices with 5-9 and update notices with 7-6 (R80, R105, R154 to R156, R168) | The last project opens in one click, and a new one is made without leaving the page |
 | `[x]` **1-12** | A separate game player, `bristlebit-player`, so exported games leave the editor out. **The folders `demos` and `docs/tutorials/img` have to be beside the editor**, or the start screen has no samples and the guides no pictures (`Places`). A game never gets them | An exported roguelike plays, and its program is about 30% smaller than the editor |
+| `[~]` **1-20** | What the playtest found ([playtest-phase-1.md](playtest-phase-1.md)), in five parts: files and names (R235, R236, R240, R245, R253); mouse, keys and typing (R78, R237, R238, R241 to R243, R246, R254 to R257); scripts (R239, R251); games (R184, R234, R244, R247, R249, R250, R252, R262); the editor (R170, R248, R260, R261). Then every other remark of the report gets a step or a place on the ideas list | Each fixed defect has a named test and was tried by hand in the release editor, and nothing is only in the report |
 | `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). On Linux, CI also starts the engine on a virtual screen with the Vulkan drivers hidden and confirms it is still running after a few seconds. That is R163's test. **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
 
 Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. The rows from 1-11 on are in the order they are done, which is not the order of their numbers: the pictures come first, and 1-13 to 1-19 all need 1-11. Each step is its own commit, and the engine runs after every one.
