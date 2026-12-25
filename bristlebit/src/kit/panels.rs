@@ -184,6 +184,7 @@ impl Ui<'_, '_> {
         }
         at = at.clamp(0.0, most);
         let over = self.mouse().is_some_and(|m| super::ui::contains(wheel_area, m));
+        let placed_at = at;
         let (result, high) = self.named(name, |ui| ui.measured(area, at, add));
         let most = (high - area.h).max(0.0);
         // After the parts: an area inside this one has had its turn by now.
@@ -191,9 +192,13 @@ impl Ui<'_, '_> {
             at -= std::mem::take(&mut self.state.input.wheel) * 2.0 * ROW;
         }
         if let Some(focus) = self.state.focus.filter(|_| self.state.reveal) {
-            if let Some(r) =
-                self.state.rect_of(focus).filter(|r| r.x < area.x + area.w && r.x >= area.x)
-            {
+            // Only for a part of its own, and not for one in another area above or
+            // below this one.
+            let top = area.y - placed_at;
+            let is_mine = |r: &Rect| {
+                r.x < area.x + area.w && r.x >= area.x && r.y >= top - 1.0 && r.y < top + high
+            };
+            if let Some(r) = self.state.placed(focus).filter(is_mine) {
                 at += (r.y - area.y).min(0.0) + (r.y + r.h - area.y - area.h).max(0.0);
                 self.state.reveal = false;
             }

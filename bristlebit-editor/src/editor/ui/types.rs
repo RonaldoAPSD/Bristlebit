@@ -1,22 +1,5 @@
 // editor/ui/types.rs — Shared UI types.
 
-/// Cell-space text metrics for the editor's still-monospace, 8px-per-cell
-/// UI (Phase 7 Part 2c, docs/bristlebit-phase7-plan.md) — a thin wrapper over
-/// `Font::measure` that returns whole cells instead of pixels, since every
-/// `ui::draw_*` call site works in cells. Exact under `BitmapFont` (its
-/// own native size, so this reproduces the pre-Part-2c `.len()`
-/// arithmetic bit-for-bit); becomes meaningful the day a caller ever hands
-/// this a `TtfFont` instead. Shared here rather than duplicated per file,
-/// since every `ui/` submodule needs the exact same computation —
-/// `start_screen/drawing.rs` used to keep its own byte-for-byte copy
-/// (before it had any dependency on `ui`), now reaches in for this one
-/// like everything else does (7C-2, master plan §5.3, E2).
-pub fn cells(font: &mut dyn bristlebit::renderer::Font, text: &str) -> usize {
-    (font.measure(text, bristlebit::renderer::CELL_W as f32).0
-        / bristlebit::renderer::CELL_W as f32)
-        .round() as usize
-}
-
 // ── DockSide ──────────────────────────────────────────────────────────────────
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

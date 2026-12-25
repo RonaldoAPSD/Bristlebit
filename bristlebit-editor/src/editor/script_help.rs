@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
-use super::impl_state::REFERENCE;
+use super::guides::REFERENCE;
 
 /// One way to call it.
 #[derive(Debug, Clone, PartialEq, Eq)]

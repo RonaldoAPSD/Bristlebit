@@ -15,6 +15,7 @@
 // the theme they name.
 
 use super::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
+use super::projects::{recent::RecentStore, slashes};
 use super::EditorState;
 use bristlebit::renderer::{
     glyph_atlas_side_for, AssetManager, BitmapFont, DisplayScale, Font, TtfFont,
@@ -168,6 +169,35 @@ impl EditorState {
         self.prefs = prefs;
         self.prefs_store = store;
         self
+    }
+
+    /// The list of projects in which the open level is noted. Like `with_prefs`, only
+    /// `bristlebit-app` gives it the user's.
+    pub fn with_recent(mut self, store: RecentStore) -> Self {
+        self.recent = store;
+        self.remember_level();
+        self
+    }
+
+    /// Notes which level is open, so that the project opens on it next time. At once,
+    /// and not when the editor closes, for the same reason as below.
+    pub(super) fn remember_level(&mut self) {
+        let path = self.level.disk.path();
+        if path == self.level_noted {
+            return;
+        }
+        // One that was never saved has nothing to come back to yet.
+        let Some(folder) = self.project_folder.as_deref() else { return };
+        if !std::path::Path::new(path).is_file() {
+            return;
+        }
+        self.level_noted = path.to_string();
+        let (path, folder) = (slashes(path), slashes(folder));
+        let inside = path.strip_prefix(&folder).and_then(|rest| rest.strip_prefix('/'));
+        let Some(level) = inside else { return };
+        if let Err(why) = self.recent.change(|list| list.is_on_level(&folder, level)) {
+            eprintln!("[projects] couldn't note the open level ({why})");
+        }
     }
 
     /// Saves where the panels are, when that changed (R159). After every step,

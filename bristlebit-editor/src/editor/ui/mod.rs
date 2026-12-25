@@ -8,7 +8,6 @@ mod panels;
 mod rect;
 mod script_layout;
 mod types;
-mod widgets;
 
 pub use canvas::*;
 pub use frame::*;
@@ -18,4 +17,3 @@ pub use panels::*;
 pub use rect::*;
 pub use script_layout::*;
 pub use types::*;
-pub use widgets::*;

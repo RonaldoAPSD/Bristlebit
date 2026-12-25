@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use super::slashes;
 
 /// A game that comes with Bristlebit. It is only ever copied.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Demo {
     /// Its folder in `demos/`.
     pub folder: &'static str,
@@ -15,6 +15,8 @@ pub struct Demo {
     /// What is in it, in a few words.
     pub has: &'static str,
     pub about: &'static str,
+    /// What a small part of its `preview.png` shows: the pixel in the middle of it.
+    pub look_at: (f32, f32),
 }
 
 pub const DEMOS: [Demo; 4] = [
@@ -24,6 +26,7 @@ pub const DEMOS: [Demo; 4] = [
         kind: "RPG, sprites",
         has: "town, talk, battles",
         about: "A small town, a hero, people to talk to and battles in turns.",
+        look_at: (395.0, 95.0),
     },
     Demo {
         folder: "roguelike",
@@ -31,6 +34,7 @@ pub const DEMOS: [Demo; 4] = [
         kind: "Roguelike, ASCII",
         has: "random dungeon, turns",
         about: "Twenty floors that are different every time, monsters and items.",
+        look_at: (180.0, 165.0),
     },
     Demo {
         folder: "tactics",
@@ -38,6 +42,7 @@ pub const DEMOS: [Demo; 4] = [
         kind: "Tactics, sprites",
         has: "grid, two teams",
         about: "Two armies on a map, for two players or against the computer.",
+        look_at: (100.0, 130.0),
     },
     Demo {
         folder: "shooter",
@@ -45,6 +50,7 @@ pub const DEMOS: [Demo; 4] = [
         kind: "Shooter, ASCII",
         has: "waves and a score",
         about: "An arena, waves of enemies, a boss and a best score.",
+        look_at: (323.0, 185.0),
     },
 ];
 
@@ -73,7 +79,7 @@ impl Places {
         let mut old_projects = vec![current.join("Projects")];
         old_projects.extend(near.iter().map(|dir| dir.join("Projects")));
         Places {
-            documents: dirs::document_dir(),
+            documents: documents(),
             demos: found("demos", "rpg/project.ron"),
             guides: found("docs/tutorials", "img"),
             old_projects,
@@ -117,6 +123,13 @@ impl Places {
             .filter(|(_, folder)| folder.join("project.ron").is_file())
             .collect()
     }
+}
+
+/// Asks the system. A build for developers can be told another folder with
+/// `BRISTLEBIT_DOCUMENTS`, to try New Project by hand without filling one's own.
+fn documents() -> Option<PathBuf> {
+    let other = cfg!(debug_assertions).then(|| std::env::var_os("BRISTLEBIT_DOCUMENTS"));
+    other.flatten().map(PathBuf::from).or_else(dirs::document_dir)
 }
 
 /// The folder of the program, and while it is being developed also that of the

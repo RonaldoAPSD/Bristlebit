@@ -5,10 +5,10 @@ use std::io;
 
 mod app;
 mod standalone;
-use app::{load_project, run_editor_app, run_play_app};
+use app::{load_project, run_editor_app, run_play_app, run_play_from_start};
 
 use bristlebit::prelude::*;
-use bristlebit_editor::prelude::{EditorState, PrefsStore, StartScreen};
+use bristlebit_editor::prelude::{EditorState, PrefsStore, RecentStore, Setup, StartScreen};
 
 /// The hedgehog at each size a title bar or taskbar asks for, built into the
 /// program so it never depends on a file being nearby. The `.exe` file's own
@@ -83,7 +83,7 @@ fn main() -> io::Result<()> {
             // editor had been launched as `--editor path/to.level` (it only
             // reached the start screen when launched with no arguments).
             if after_editor(back_to_start) == AfterEditor::StartScreen {
-                run_start_screen(&mut engine)?;
+                run_start_screen(&mut engine, None)?;
             }
         } else if !path.is_empty() {
             play_level(&mut engine, &path, Launch::LevelFile)?;
@@ -100,7 +100,7 @@ fn main() -> io::Result<()> {
         }
         play_level(&mut engine, &level.to_string_lossy(), Launch::ExportedGame)?;
     } else {
-        run_start_screen(&mut engine)?;
+        run_start_screen(&mut engine, None)?;
     }
     Ok(())
 }
@@ -124,31 +124,57 @@ fn play_level(engine: &mut Engine, path: &str, launch: Launch) -> io::Result<()>
 /// quits. Its own function since R106 (master plan §3): both the no-argument
 /// launch and an editor launched with `--editor path/to.level` end up here —
 /// the latter once the user picks File > Close Project.
-fn run_start_screen(engine: &mut Engine) -> io::Result<()> {
+///
+/// `problem` is something it has to say at once: why a project did not open (R155).
+fn run_start_screen(engine: &mut Engine, mut problem: Option<String>) -> io::Result<()> {
     loop {
-        engine.push_state(Box::new(StartScreen::new()));
-
-        match engine.run()? {
-            Some(Transition::ToEditorWithResult(res)) => {
-                engine.pop_state(); // Pop start screen
-                if let Ok(editor) =
-                    EditorState::new_from_result(res).map(|e| e.with_prefs(PrefsStore::user()))
-                {
-                    let folder = editor.project_folder.clone().unwrap_or_else(|| ".".to_string());
-                    let (settings, _) = load_project(&folder);
-                    let back_to_start = run_editor_app(engine, editor, settings)?;
-                    if after_editor(back_to_start) == AfterEditor::Exit {
-                        break; // Quit from editor
+        // A new one each time, so that it has the settings and the projects as the
+        // editor left them.
+        let mut start = StartScreen::new(Setup::of_this_computer());
+        if let Some(why) = problem.take() {
+            start = start.saying(why);
+        }
+        engine.push_state(Box::new(start));
+        let project = loop {
+            match engine.run()? {
+                // The start screen waits under the game, as it is.
+                Some(Transition::ToPlay(level)) => {
+                    if run_play_from_start(engine, level)? == AfterGame::Exit {
+                        return Ok(());
                     }
                 }
+                Some(Transition::ToEditorWithResult(project)) => break project,
+                Some(Transition::Quit) | None => return Ok(()),
+                _ => {}
             }
-            Some(Transition::Quit) | None => break,
-            _ => {
-                engine.pop_state();
+        };
+        engine.pop_state();
+        let folder = project.project_folder.clone();
+        match EditorState::new_from_result(project) {
+            Ok(editor) => {
+                let (settings, _) = load_project(&folder);
+                let back_to_start = run_editor_app(engine, for_the_user(editor), settings)?;
+                if after_editor(back_to_start) == AfterEditor::Exit {
+                    return Ok(());
+                }
             }
+            Err(why) => problem = Some(format!("The project could not be opened. {why}")),
         }
     }
-    Ok(())
+}
+
+/// An editor with the user's own settings and list of projects. Only here do they
+/// come in: an `EditorState` in a test has none (7D-3, master plan §5.4).
+fn for_the_user(editor: EditorState) -> EditorState {
+    editor.with_prefs(PrefsStore::user()).with_recent(RecentStore::user())
+}
+
+/// Where the program goes after a game that was started on the start screen.
+#[derive(Debug, PartialEq)]
+pub(crate) enum AfterGame {
+    StartScreen,
+    /// The window was closed.
+    Exit,
 }
 
 /// What the app does once the editor returns.

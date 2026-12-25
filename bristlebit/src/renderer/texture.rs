@@ -33,7 +33,15 @@ pub struct Texture {
 impl Texture {
     /// Load a texture from a file (PNG, JPG, etc).
     pub fn load<P: AsRef<Path>>(path: P) -> Result<Self, String> {
-        let img = image::open(path).map_err(|e| e.to_string())?;
+        Ok(Self::from_image(image::open(path).map_err(|e| e.to_string())?))
+    }
+
+    /// The same for a file that is built into the program.
+    pub fn from_file_bytes(bytes: &[u8]) -> Result<Self, String> {
+        Ok(Self::from_image(image::load_from_memory(bytes).map_err(|e| e.to_string())?))
+    }
+
+    fn from_image(img: image::DynamicImage) -> Self {
         let (width, height) = img.dimensions();
         let mut pixels = Vec::with_capacity((width * height) as usize);
 
@@ -50,7 +58,7 @@ impl Texture {
             }
         }
 
-        Ok(Texture { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), width, height, pixels })
+        Texture { id: NEXT_ID.fetch_add(1, Ordering::Relaxed), width, height, pixels }
     }
 
     /// Create a 1x1 solid color texture.

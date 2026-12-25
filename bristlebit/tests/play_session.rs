@@ -20,7 +20,8 @@ use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::scripting::LogEntry;
 
 const VIEW: (usize, usize) = (80, 24);
-const LAUNCHES: [Launch; 3] = [Launch::Editor, Launch::LevelFile, Launch::ExportedGame];
+const LAUNCHES: [Launch; 4] =
+    [Launch::Editor, Launch::StartScreen, Launch::LevelFile, Launch::ExportedGame];
 
 /// The folder the "program was started from": never the project's. The whole
 /// test program shares it, because a program has only one.
@@ -177,8 +178,9 @@ fn a_preview_and_an_exported_game_play_the_same() {
         assert!(player.persistent("coins") > 3, "the coins came along");
         ends.push(player.everything());
     }
-    assert!(ends[0] == ends[1], "a preview and a level file part ways");
-    assert!(ends[0] == ends[2], "a preview and an exported game part ways");
+    for (end, launch) in ends.iter().zip(LAUNCHES) {
+        assert!(*end == ends[0], "a preview and a game started by {launch:?} part ways");
+    }
 }
 
 /// Only the preview offers the way back, and each run ends in its own way.
@@ -190,6 +192,7 @@ fn quitting_a_preview_goes_back_to_the_editor() {
         let end = Player::start(start.clone(), launch).frame(1.0 / 60.0);
         match launch {
             Launch::Editor => assert!(matches!(end, Some(Transition::ToEditor))),
+            Launch::StartScreen => assert!(matches!(end, Some(Transition::ToStart))),
             _ => assert!(matches!(end, Some(Transition::Quit)), "{launch:?}"),
         }
     }

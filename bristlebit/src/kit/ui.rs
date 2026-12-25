@@ -197,6 +197,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         let seen = overlap(self.region.clip, rect);
         seen.w > 1.0 && seen.h > 1.0
     }
+    /// The part of `rect` that is not cut off here. For what the host draws itself,
+    /// after the `Ui` is done.
+    pub fn seen(&self, rect: Rect) -> Rect {
+        overlap(self.region.clip, rect)
+    }
     /// Whether the mouse was pressed on a part and is still down.
     pub fn is_dragging(&self) -> bool {
         self.state.active.is_some()

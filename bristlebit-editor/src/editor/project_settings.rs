@@ -7,7 +7,7 @@
 // (`files_to_play`). The page that shows them is
 // impl_render/project_settings.rs.
 
-use bristlebit::project::ProjectData;
+use bristlebit::project::{GameplayLoop, ProjectData, NEW_PROJECT_VIEW};
 use bristlebit_sim::scheduler::TurnModel;
 use bristlebit_sim::scripting::LogEntry;
 
@@ -91,6 +91,31 @@ impl SettingsBox {
     pub fn has(self, find: &str) -> bool {
         let find = find.trim().to_lowercase();
         self.name().to_lowercase().contains(&find) || self.words().iter().any(|w| w.contains(&find))
+    }
+}
+
+/// The two kinds of time, as Project Settings and New Project call them.
+pub const TIMES: [(GameplayLoop, &str); 2] =
+    [(GameplayLoop::RealTime, "Real time"), (GameplayLoop::TurnBased, "Turn-based")];
+
+/// The sizes of a tile that New Project offers. The first is that of a letter. Any
+/// other one can be typed in Project Settings.
+pub const TILES: [(u32, u32); 4] = [(8, 16), (16, 16), (32, 32), (48, 48)];
+
+/// The views that New Project offers.
+pub const VIEWS: [(u32, u32); 3] = [(320, 180), NEW_PROJECT_VIEW, (1280, 720)];
+
+/// `16 x 16`.
+pub fn size_name((w, h): (u32, u32)) -> String {
+    format!("{w} x {h}")
+}
+
+/// What Project Settings and New Project say behind a view.
+pub fn view_fits(view: (u32, u32)) -> &'static str {
+    if fits_every_screen(view) {
+        "fits every screen"
+    } else {
+        "black edges on some screens"
     }
 }
 
@@ -239,7 +264,7 @@ impl EditorState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bristlebit::project::{is_view_size, GameplayLoop};
+    use bristlebit::project::{default_world_cell, is_view_size};
 
     fn project() -> ProjectData {
         ProjectData::new("Demo", GameplayLoop::RealTime)
@@ -292,6 +317,25 @@ mod tests {
         assert!(!fits_every_screen((640, 384)));
         assert!(!fits_every_screen((1280, 720)), "one and a half times on a 1080p screen");
         assert!(!fits_every_screen((0, 0)));
+    }
+
+    /// New Project offers nothing that Project Settings would not take.
+    #[test]
+    fn what_new_project_offers_can_be_set_in_project_settings_too() {
+        let mut p = project();
+        assert_eq!(TILES[0], default_world_cell());
+        assert!(VIEWS.contains(&p.view));
+        for view in VIEWS {
+            assert!(is_view_size(view));
+            set_project_field(&mut p, ProjectField::ViewW, &view.0.to_string()).unwrap();
+            set_project_field(&mut p, ProjectField::ViewH, &view.1.to_string()).unwrap();
+            assert_eq!(p.view, view);
+        }
+        for tile in TILES {
+            set_project_field(&mut p, ProjectField::CellW, &tile.0.to_string()).unwrap();
+            set_project_field(&mut p, ProjectField::CellH, &tile.1.to_string()).unwrap();
+            assert_eq!(p.world_cell, tile);
+        }
     }
 
     #[test]

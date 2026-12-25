@@ -18,7 +18,7 @@ pub mod documents;
 mod graph_layout;
 pub mod graph_nodes;
 pub mod graph_page;
-pub mod helpers;
+pub mod guides;
 mod hierarchy;
 mod impl_render;
 mod impl_state;
@@ -51,6 +51,7 @@ use pages::PageId;
 use palette::TilePalette;
 use panel::{PanelId, PanelManager};
 use prefs::{EditorPrefs, PrefsStore};
+use projects::recent::RecentStore;
 use theme_loader::{list_available_themes, load_editor_theme_named, DEFAULT_THEME};
 pub use ui::HierarchySelection;
 use ui::{MenuKind, UiFrame};
@@ -126,6 +127,11 @@ pub struct EditorState {
     /// `with_prefs` runs), `PrefsStore::File` only after `with_prefs` is
     /// called with a real path (`bristlebit-app/src/app.rs`, the only caller).
     pub(super) prefs_store: PrefsStore,
+    /// The user's list of projects, to note which level is open (`remember_level`).
+    /// Nowhere until `with_recent`, as for `prefs_store`.
+    pub(super) recent: RecentStore,
+    /// The level noted last, by its file.
+    pub(super) level_noted: String,
     /// The points<->logical<->physical conversion (7D-3, master plan §5.4)
     /// as of the LAST real draw — captured once per frame at the top of
     /// `handle_render` (`UiSpace::from_surface`) and read back during the
@@ -342,6 +348,8 @@ impl EditorState {
             code_font: theme_code_font,
             prefs: EditorPrefs::default(),
             prefs_store: PrefsStore::InMemory(EditorPrefs::default()),
+            recent: RecentStore::default(),
+            level_noted: String::new(),
             ui_space: UiSpace::identity((0.0, 0.0)),
             font_raster_scale: 1.0,
             level,
@@ -570,6 +578,7 @@ impl GameState for EditorState {
         self.look_at_documents();
         self.trim_console();
         self.remember_layout();
+        self.remember_level();
     }
     fn render(&mut self, ctx: RenderContext) {
         self.handle_render(ctx);

@@ -122,18 +122,14 @@ try {
 
 # --- 4. No file of the editor uses CELL_W/CELL_H, the 8 by 16 pixels of a letter ---
 # Everything in the editor is made of the UI kit, or drawn in its units, so that it
-# has the size the user chose (R79, R80). The exceptions: the map is drawn in
-# cells of the game (ui/canvas.rs), and ui/types.rs and ui/widgets.rs have a few
-# helpers for the start screen, which is not checked and gets the kit in step 1-18.
+# has the size the user chose (R79, R80). The exception: the map is drawn in cells
+# of the game (ui/canvas.rs).
 # Lines that are only a comment do not count.
 $chromeCellAllowlist = @(
-    "ui\canvas.rs",
-    "ui\types.rs",
-    "ui\widgets.rs"
+    "ui\canvas.rs"
 )
 $editorRoot = Join-Path $root "bristlebit-editor\src\editor"
-$chromeFiles = Get-ChildItem -Path $editorRoot -Recurse -Filter "*.rs" |
-    Where-Object { $_.FullName -notmatch "\\start_screen\\" }
+$chromeFiles = Get-ChildItem -Path $editorRoot -Recurse -Filter "*.rs"
 foreach ($file in $chromeFiles) {
     $rel = $file.FullName.Substring($editorRoot.Length + 1)
     if ($chromeCellAllowlist -contains $rel) { continue }

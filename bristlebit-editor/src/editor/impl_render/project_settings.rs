@@ -15,7 +15,8 @@ use bristlebit_sim::math::Rect;
 
 use super::super::panel::PanelId;
 use super::super::project_settings::{
-    fits_every_screen, set_project_field, turn_model_name, ProjectField, SettingsBox, TURN_MODELS,
+    fits_every_screen, set_project_field, turn_model_name, view_fits, ProjectField, SettingsBox,
+    TIMES, TURN_MODELS,
 };
 use super::super::ui::{UiRect, WidgetId};
 use super::super::{EditorState, Typed};
@@ -214,10 +215,11 @@ impl Form<'_> {
             self.number(ui, part, ProjectField::ViewW);
             ui.label(" x ");
             self.number(ui, part, ProjectField::ViewH);
+            let said = format!("   {}", view_fits(self.data.view));
             if fits_every_screen(self.data.view) {
-                ui.label("   fits every screen");
+                ui.label(&said);
             } else {
-                ui.note("   black edges on some screens");
+                ui.note(&said);
             }
         });
         ui.space(GAP);
@@ -237,13 +239,8 @@ impl Form<'_> {
     fn turns(&mut self, ui: &mut Ui) {
         let part = SettingsBox::Turns;
         ui.line("time", |ui| {
-            for (n, (field, name, what)) in [
-                (ProjectField::RealTime, "Real time", GameplayLoop::RealTime),
-                (ProjectField::TurnBased, "Turn-based", GameplayLoop::TurnBased),
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            let fields = [ProjectField::RealTime, ProjectField::TurnBased];
+            for (n, (field, (what, name))) in fields.into_iter().zip(TIMES).enumerate() {
                 if n > 0 {
                     let letter = ui.letters(1);
                     ui.space(letter);

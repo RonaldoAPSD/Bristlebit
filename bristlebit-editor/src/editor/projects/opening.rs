@@ -15,11 +15,12 @@ pub fn is_project(folder: &str) -> bool {
     ProjectData::exists_in(folder) || !ProjectData::levels_in(folder).is_empty()
 }
 
-/// A level that was found, and what to tell the user about the ones before it.
+/// A level that was found.
 pub struct Found {
     /// As the project names it.
     pub name: String,
     pub data: LevelData,
+    /// Why the one that should have come first could not be read, in a sentence.
     pub passed_over: Option<String>,
 }
 
@@ -62,8 +63,7 @@ pub fn find_level(folder: &str, last: Option<&str>) -> Result<Option<Found>, Str
     for name in in_order(folder, last) {
         match LevelData::load(&format!("{folder}/{name}")) {
             Ok(data) => {
-                let passed_over = problem.map(|why| format!("{why} {name} was opened instead."));
-                return Ok(Some(Found { name, data, passed_over }));
+                return Ok(Some(Found { name, data, passed_over: problem }));
             }
             Err(e) => {
                 problem.get_or_insert_with(|| format!("{name} can't be read: {}.", first_line(&e)));
@@ -91,7 +91,8 @@ pub fn open(folder: &str, last: Option<&str>) -> Result<StartResult, String> {
         level_path: format!("{folder}/{name}"),
         project_folder: folder.to_string(),
         project_name: ProjectData::name_for(folder),
-        note: found.and_then(|f| f.passed_over),
+        note: found
+            .and_then(|f| f.passed_over.map(|why| format!("{why} {} was opened instead.", f.name))),
     })
 }
 

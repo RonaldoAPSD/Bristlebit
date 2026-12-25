@@ -255,8 +255,6 @@ pub(super) use map_drag::MapDrag;
 mod objects;
 pub(super) use actions::By;
 pub(super) use area::Clipboard;
-mod script_functions;
-pub(super) use script_functions::REFERENCE;
 
 // The canvas viewport seam (`mouse_to_grid`/`center_on`/`clamp_scroll`)
 // lives in its own file too (7D-3 checkpoint 7, master plan §5.4) — see

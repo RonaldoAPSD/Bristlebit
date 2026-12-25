@@ -429,3 +429,32 @@ fn typed_text_can_be_taken_before_its_field_goes() {
     assert_eq!(rig.frame(|ui| ui.named("two", |ui| ui.text_field("t", "", 6))), None);
     assert!(!rig.kit.takes_text());
 }
+
+/// Two areas that scroll, one below the other: the keyboard going to a part of the
+/// lower one must not scroll the upper one, and has to scroll its own.
+#[test]
+fn a_scrolled_area_only_follows_the_parts_that_are_in_it() {
+    let mut rig = Rig::new();
+    let page = |ui: &mut Ui| {
+        let mut last = None;
+        for (n, name) in ["upper", "lower"].into_iter().enumerate() {
+            ui.scrolled(name, Rect::new(0.0, 150.0 * n as f32, 200.0, 100.0), |ui| {
+                for part in 0..8 {
+                    ui.button(&format!("{name} {part}"));
+                }
+                if n == 1 {
+                    last = Some((ui.id("lower 7"), ui.last()));
+                }
+            });
+        }
+        last.unwrap()
+    };
+    let (id, before) = rig.frame(page);
+    assert!(before.y > 250.0, "out of view");
+    rig.frame(|ui| ui.give_keyboard(id));
+    for _ in 0..3 {
+        rig.frame(page);
+    }
+    let (_, after) = rig.frame(page);
+    assert!(after.y >= 150.0 && after.y + after.h <= 250.0, "{after:?}");
+}

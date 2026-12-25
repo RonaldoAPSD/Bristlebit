@@ -289,6 +289,21 @@ impl Ui<'_, '_> {
         })
     }
 
+    /// A list in `area` whose rows the host draws: `draw` gets the number of a row, its
+    /// place, whether it is marked and whether the mouse is on it. For rows with more
+    /// in them than a `Row` has. The rest is as in `list`.
+    pub fn list_of(
+        &mut self,
+        name: &str,
+        area: Rect,
+        row_h: f32,
+        count: usize,
+        at: &mut Option<usize>,
+        draw: impl FnMut(&mut Self, usize, Rect, bool, bool),
+    ) -> Option<usize> {
+        self.rows(name, area, count, row_h, at, draw)
+    }
+
     /// A table, `height` high with its heads.
     pub fn table(
         &mut self,

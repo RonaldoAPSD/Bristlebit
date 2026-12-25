@@ -31,19 +31,19 @@ fn project_as_edited(folder: &str, unsaved: &UnsavedFiles) -> (PlaySettings, Opt
     }
 }
 
-/// Ends an F5 preview: takes the game off the stack, leaving the editor, and
-/// gives the editor the scripts' log. 7C-7 (R18): that has to happen here. A
+/// Ends a game that was started from the editor or the start screen: takes it off the
+/// stack, leaving that, and hands over the scripts' log. 7C-7 (R18): that has to happen here. A
 /// popped state is gone for good, so an error the player ran into would
 /// otherwise vanish with it.
-fn leave_preview(engine: &mut Engine) {
+fn leave_game(engine: &mut Engine) {
     let mut script_log = Vec::new();
     while engine.state_stack_len() > 1 {
         if let Some(mut popped) = engine.pop_state() {
             script_log.extend(popped.take_script_log());
         }
     }
-    if let Some(editor) = engine.top_state_mut() {
-        editor.receive_script_log(script_log);
+    if let Some(below) = engine.top_state_mut() {
+        below.receive_script_log(script_log);
     }
 }
 
@@ -70,7 +70,7 @@ pub fn run_editor_app(
                 };
                 engine.push_state(Box::new(PlaySession::preview(level, settings, unsaved)));
                 let ended = engine.run()?;
-                leave_preview(engine);
+                leave_game(engine);
                 // R124: the window's close button. (`quit_game()` comes back as
                 // `ToEditor` in a preview.) The level being edited is still
                 // there, so the editor may ask about unsaved work first.
@@ -92,6 +92,19 @@ pub fn run_editor_app(
     }
 
     Ok(false)
+}
+
+/// Plays a saved project from the start screen, which is on the stack and gets what
+/// the scripts logged. The window keeps its size.
+pub fn run_play_from_start(engine: &mut Engine, level: LevelData) -> io::Result<crate::AfterGame> {
+    let (settings, _) = load_project(&ProjectData::folder_of(&level.path));
+    engine.push_state(Box::new(PlaySession::new(level, settings, Launch::StartScreen)));
+    let ended = engine.run()?;
+    leave_game(engine);
+    Ok(match ended {
+        Some(Transition::Quit) => crate::AfterGame::Exit,
+        _ => crate::AfterGame::StartScreen,
+    })
 }
 
 /// Plays the game that begins with `level`, until the player leaves it.

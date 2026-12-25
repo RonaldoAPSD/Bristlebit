@@ -39,6 +39,7 @@
 #![allow(dead_code)]
 
 pub mod clips;
+pub mod start;
 
 use bristlebit::audio::AudioEngine;
 use bristlebit::gamepad::GamepadState;

@@ -4,10 +4,10 @@
 // `PlayState` plays one level. A session owns the level being played, and
 // moves on to the next one or to a saved game when a script or an exit says so.
 //
-// The editor's preview (F5), a level started by itself and an exported game
-// are all this one object. There used to be two loops for it in
+// The editor's preview (F5), Play on the start screen, a level started by itself
+// and an exported game are all this one object. There used to be two loops for it in
 // `bristlebit-app`, and every fix was needed in both. What differs between the
-// three is listed in `Launch`'s methods, and nowhere else.
+// four is listed in `Launch`'s methods, and nowhere else.
 //
 // It needs no window, so `tests/play_session.rs` plays whole games through it.
 
@@ -27,6 +27,8 @@ use bristlebit_sim::scripting::LogEntry;
 pub enum Launch {
     /// F5 or File > Play, with the editor waiting underneath.
     Editor,
+    /// Play on the start screen, which waits underneath.
+    StartScreen,
     /// A level named on the command line: `bristlebit my.level`.
     LevelFile,
     /// A game that was exported, on a player's computer.
@@ -37,6 +39,21 @@ impl Launch {
     /// Whether the pause menu offers the way back to the editor.
     fn is_preview(self) -> bool {
         self == Launch::Editor
+    }
+
+    /// Whether somebody wants to know what scripts logged, after the game.
+    fn keeps_log(self) -> bool {
+        matches!(self, Launch::Editor | Launch::StartScreen)
+    }
+
+    /// What the end of the run means. A game that quits goes back to the start
+    /// screen it was started from. The window's own button does not come this way:
+    /// it closes the program.
+    fn ends_with(self, end: Transition) -> Transition {
+        match end {
+            Transition::Quit if self == Launch::StartScreen => Transition::ToStart,
+            end => end,
+        }
     }
 
     /// Whether script files that change are put into the running game. Nobody
@@ -54,7 +71,7 @@ pub struct PlaySession {
     files: ProjectFiles,
     watch: ScriptWatch,
     /// What scripts logged in the levels before this one, for the editor's
-    /// Console (R188). Kept only in a preview: nobody else asks for it.
+    /// Console (R188), or for the start screen. Nobody else asks for it.
     earlier_log: Vec<LogEntry>,
     /// Another level has begun and the engine has not been told yet.
     has_restarted: bool,
@@ -109,7 +126,7 @@ impl PlaySession {
         prepare(&mut next, &self.files, &self.settings, self.launch);
         next.on_start(&mut EventBus::new(), 0, 0);
         let mut old = std::mem::replace(&mut self.play, next);
-        if self.launch.is_preview() {
+        if self.launch.keeps_log() {
             self.earlier_log.extend(old.take_log());
         }
         // The new level has read its scripts just now.
@@ -179,7 +196,7 @@ impl GameState for PlaySession {
                 }
                 None
             }
-            end => Some(end),
+            end => Some(self.launch.ends_with(end)),
         }
     }
 

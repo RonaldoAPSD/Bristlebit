@@ -289,6 +289,11 @@ impl KitState {
         self.stops.iter().chain(&self.stops_before).find(|s| s.id == id).map(|s| s.rect)
     }
 
+    /// Where a part is in this frame, once it has been placed.
+    pub(super) fn placed(&self, id: Id) -> Option<Rect> {
+        self.stops.iter().find(|s| s.id == id).map(|s| s.rect)
+    }
+
     // ── For the parts ──────────────────────────────────────────────────────
 
     pub(super) fn set_focus(&mut self, id: Option<Id>) {

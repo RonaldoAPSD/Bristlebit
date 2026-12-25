@@ -22,7 +22,8 @@ const REACH: i32 = 64;
 
 pub enum Preview {
     Level(Box<LevelView>),
-    Shot(Texture),
+    /// A picture of the running game, and the pixel to look at when only a part fits.
+    Shot(Texture, (f32, f32)),
 }
 
 pub struct LevelView {
@@ -56,14 +57,15 @@ impl Preview {
     }
 
     /// The picture that comes with a demo, `preview.png`.
-    pub fn of_demo(folder: &Path) -> Option<Self> {
-        Texture::load(folder.join("preview.png")).ok().map(Preview::Shot)
+    pub fn of_demo(folder: &Path, look_at: (f32, f32)) -> Option<Self> {
+        let texture = Texture::load(folder.join("preview.png")).ok()?;
+        Some(Preview::Shot(texture, look_at))
     }
 
     /// Whether there is nothing to see in it.
     pub fn is_empty(&self) -> bool {
         match self {
-            Preview::Shot(_) => false,
+            Preview::Shot(..) => false,
             Preview::Level(view) => {
                 view.grid.tiles.is_empty() && !view.grid.objects.values().any(|o| o.can_be_seen())
             }
@@ -85,20 +87,37 @@ impl Preview {
         let sharp = space.raster_to_logical();
         let pixel = (ZOOM * space.pt_to_logical() / sharp).round().max(1.0) * sharp;
         match self {
-            Preview::Shot(texture) => shot(surface, texture, area, pixel),
+            Preview::Shot(texture, look_at) => shot(surface, texture, *look_at, area, sharp),
             Preview::Level(view) => view.draw(surface, area, pixel),
         }
         surface.set_scissor(None);
     }
 }
 
-/// The middle of a screenshot, or all of it at the smallest size that fills `area`.
-fn shot(surface: &mut dyn DrawSurface, texture: &Texture, area: Rect, pixel: f32) {
-    let (w, h) = (texture.width.max(1) as f32, texture.height.max(1) as f32);
-    let pixel = pixel.max(area.w / w).max(area.h / h);
-    let (sw, sh) = ((area.w / pixel).min(w), (area.h / pixel).min(h));
-    let src = Rect::new(((w - sw) / 2.0).floor(), ((h - sh) / 2.0).floor(), sw, sh);
-    surface.draw_texture_px(area, texture, Some(src), Color::White);
+/// All of a screenshot in the middle of `area`, as big as it can be, or the part
+/// around `look_at` if there is only room for that. `sharp` is a pixel of the screen.
+fn shot(
+    surface: &mut dyn DrawSurface,
+    texture: &Texture,
+    look_at: (f32, f32),
+    area: Rect,
+    sharp: f32,
+) {
+    let (w, h) = (texture.width as f32, texture.height as f32);
+    let fits = (area.w / (w * sharp)).min(area.h / (h * sharp)).floor();
+    let pixel = fits.max(1.0) * sharp;
+    let (sw, sh) = ((area.w / pixel).min(w).floor(), (area.h / pixel).min(h).floor());
+    let from = |at: f32, part: f32, all: f32| (at - part / 2.0).clamp(0.0, all - part).floor();
+    let src = Rect::new(from(look_at.0, sw, w), from(look_at.1, sh, h), sw, sh);
+    let in_middle =
+        |start: f32, room: f32, size: f32| start + ((room - size) / 2.0 / sharp).round() * sharp;
+    let to = Rect::new(
+        in_middle(area.x, area.w, sw * pixel),
+        in_middle(area.y, area.h, sh * pixel),
+        sw * pixel,
+        sh * pixel,
+    );
+    surface.draw_texture_px(to, texture, Some(src), Color::White);
 }
 
 /// Where the player stands, or else the middle of all there is.

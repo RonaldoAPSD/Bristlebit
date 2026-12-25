@@ -24,7 +24,7 @@ When this file passes 20 entries, move the oldest into
 
 ### 1-18 The start screen and New Project, 2026-12-24, in progress
 
-- **The parts,** one commit each: 1 the files behind the screens; 2 the start screen; 3 New Project; 4 the start of the program; 5 tutorials,
+- **The parts,** one commit each: 1 the files behind the screens; 2 the start screen and New Project; 3 the start of the program; 4 tutorials,
   pictures and documents.
 - **Part 1, done:** `bristlebit-editor/src/editor/projects/`: the list of recent projects, the Documents folder, folder names, making and copying
   a project, which level opens, dates, and the picture of a project. The old start screen uses making and opening already. Basic Room is gone,
@@ -34,6 +34,27 @@ When this file passes 20 entries, move the oldest into
   such as é. An empty folder counts as free.
 - **Fixed:** R230, found here: a save that is not in the project's folder is looked for where the program was started, so two copies of a demo would
   go on with the same old game. Now a save there only counts if its level is in this project, or if it is newer than the project.
+
+- **Part 2, done:** both pages (`bristlebit-editor/src/editor/start_screen/`), made of the kit. The old start screen, its drawing code, `helpers.rs` and `ui/widgets.rs`
+  are deleted, and `check.ps1` checks the start screen like the rest of the editor. Play runs the saved game and comes back (`Launch::StartScreen`); the window's own
+  button closes the program. The editor notes which level is open. Learn writes the tutorials as pages, as Script Functions does (`guides.rs`). Fixed: R80, R105, R154,
+  R155, R156. Tests: `editor_start.rs`, `editor_new_project.rs`, and `common/start.rs` with a Documents folder of its own.
+- **Part 2, in the kit:** `list_of`, a list whose rows the host draws. An area that scrolls followed a part of another area with the keyboard, or one that was
+  only there in the frame before. Both have a test or are covered by one.
+- **Part 2, decided without asking:**
+  - A click marks a project, and a double click, Enter or Open opens it. After typing in Find, Enter goes to the list, and once more opens.
+  - `Remove from list` is a button too, for people who only use the mouse. It is there for every project.
+  - The date in the list is when a project was opened last, because the list is in that order. `saved` at the right is when a file in it changed.
+  - The picture of a project shows where the player stands, or the middle of the level. If there is nothing to see on the start level, it is the first level with something.
+  - The demos have a `preview.png`, taken in the running game: the floors of Depths of Ember only exist while it runs. It is not copied into a project. If a demo
+    changes, take a new one: 640 by 360, without anything around it. In that of Ember Front the line of R184 is painted over.
+  - Picking a folder inside `demos` does not open it, and says to use a copy.
+  - Play never starts on another level than the one the game starts on. Opening does go on to the next level that can be read, and the editor says so.
+  - One Enter in the name goes to Create and the next one creates, so that nobody makes a project by accident. Ctrl+Enter creates at once.
+  - Between showing a folder and Create, another program may use it. Then Create shows the new name first and has to be pressed again.
+  - What is typed on New Project stays when the page is left with Escape.
+  - A tile of 16 x 16 also sets `one unit` to 16 pixels of art, so a picture as big as a tile covers one cell.
+  - `made with` in picture 05 waits for 5-9, because projects do not record their version yet.
 
 ### 1-19 Objects, and the player is one of them, 2026-12-24, done
 
