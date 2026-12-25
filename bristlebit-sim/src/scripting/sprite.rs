@@ -21,6 +21,7 @@ use crate::tileset::SpriteRef;
 use crate::world::{EntityId, World};
 
 use super::api::ScriptCtx;
+use super::numbers::Functions;
 use super::writes::Write;
 
 /// One sprite request from a script.
@@ -64,17 +65,6 @@ impl ScriptCtx {
         let size = ok.then(|| Vec2::new(w as f32, h as f32));
         self.write(Write::Sprite(SpriteOp::Size(id, size)));
     }
-    // Whole numbers and mixed ones too (`set_size(id, 2, 1.5)`) — Rhai
-    // matches an overload by exact argument types.
-    fn set_size_int(&mut self, id: i64, w: i64, h: i64) {
-        self.set_size(id, w as f64, h as f64);
-    }
-    fn set_size_int_float(&mut self, id: i64, w: i64, h: f64) {
-        self.set_size(id, w as f64, h);
-    }
-    fn set_size_float_int(&mut self, id: i64, w: f64, h: i64) {
-        self.set_size(id, w, h as f64);
-    }
 
     /// Mirror `id`'s image left-right (`fx`) and/or upside down (`fy`).
     /// Images and clip frames only — a glyph draws as it is.
@@ -112,14 +102,11 @@ impl ScriptCtx {
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("set_size", ScriptCtx::set_size);
-    engine.register_fn("set_size", ScriptCtx::set_size_int);
-    engine.register_fn("set_size", ScriptCtx::set_size_int_float);
-    engine.register_fn("set_size", ScriptCtx::set_size_float_int);
-    engine.register_fn("set_flip", ScriptCtx::set_flip);
-    engine.register_fn("set_sprite", ScriptCtx::set_sprite);
-    engine.register_fn("play_project_clip", ScriptCtx::play_project_clip);
-    engine.register_fn("play_project_clip_once", ScriptCtx::play_project_clip_once);
-    engine.register_fn("set_y_sort", ScriptCtx::set_y_sort);
+pub(super) fn register(to: &mut Functions) {
+    to.add("set_size", ScriptCtx::set_size);
+    to.add("set_flip", ScriptCtx::set_flip);
+    to.add("set_sprite", ScriptCtx::set_sprite);
+    to.add("play_project_clip", ScriptCtx::play_project_clip);
+    to.add("play_project_clip_once", ScriptCtx::play_project_clip_once);
+    to.add("set_y_sort", ScriptCtx::set_y_sort);
 }

@@ -26,6 +26,7 @@
 use rhai::{Array, Dynamic};
 
 use super::api::ScriptCtx;
+use super::numbers::Functions;
 use super::types::parse_color;
 use crate::color::Color;
 
@@ -114,10 +115,10 @@ impl ScriptCtx {
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("highlight_cell", ScriptCtx::highlight_cell);
-    engine.register_fn("highlight_cell", ScriptCtx::highlight_cell_alpha);
-    engine.register_fn("highlight_cells", ScriptCtx::highlight_cells);
-    engine.register_fn("highlight_cells", ScriptCtx::highlight_cells_alpha);
-    engine.register_fn("draw_world", ScriptCtx::draw_world);
+pub(super) fn register(to: &mut Functions) {
+    to.add("highlight_cell", ScriptCtx::highlight_cell);
+    to.add("highlight_cell", ScriptCtx::highlight_cell_alpha);
+    to.add("highlight_cells", ScriptCtx::highlight_cells);
+    to.add("highlight_cells", ScriptCtx::highlight_cells_alpha);
+    to.add("draw_world", ScriptCtx::draw_world);
 }

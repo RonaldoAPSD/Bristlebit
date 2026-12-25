@@ -5,6 +5,28 @@
 
 ---
 
+## What to know first
+
+- **Numbers.** `1` and `1.0` are the same to every function, also mixed in one call
+  (step 1-20). Where a whole number is needed, such as an id, a layer, a count or a
+  frame, `2.0` is taken and `2.5` stops the script with a message that names the value:
+  `set_frame: value 2 has to be a whole number, and it is 2.5`. Places are counted as you
+  write them, without `ctx`. Cells take decimals and mean the cell the place is in.
+- **When there is nothing to return,** a function returns something harmless and never
+  fails: `-1` for an entity, `0.0` or `0` for a number, `""` for a text, `[]` for a list,
+  `false`, and `()` for a stored value that was never set. Each line below says it only
+  where it is something else.
+- **What you change is changed after your function,** see "Deferred mutation". The one
+  answer that changes at once is `timer_done`.
+- **A function of your own with the name of a built-in one replaces it** in that script,
+  also after `ctx.`: with your own `fn log(x)`, `ctx.log("hi")` calls yours. If it
+  calls `ctx.log` itself, it calls itself, and the script stops with "Stack overflow".
+- **A tile with an animation clip is an object,** and so is one with a script, an exit or a
+  trigger. `raycast` and `get_entity_at` return its own id and not the tilemap's, and
+  `get_tile_tag` and `get_tile_sprite` do not see it: they return `""` there.
+
+---
+
 ## 1. Why this matters
 
 The scripting API is Bristlebit's real public contract. Games are written in Rhai, not Rust. Treat a breaking change here like a breaking change to the level format.
@@ -165,13 +187,15 @@ understood, and how they were found).
 Everything below is registered and callable today.
 
 ### Transform
-`get_x(id)` · `get_y(id)` · `get_position(id)` → `[x,y]` · `get_vel_x(id)` · `get_vel_y(id)` · `get_velocity(id)` → `[x,y]` · `set_position(id,x,y)` · `set_velocity(id,vx,vy)`
+`get_x(id)` → number · `get_y(id)` → number · `get_position(id)` → `[x,y]` · `get_vel_x(id)` → number · `get_vel_y(id)` → number · `get_velocity(id)` → `[x,y]` · `set_position(id,x,y)` · `set_velocity(id,vx,vy)`
+
+Places are in cells from the top left corner, and speeds in cells a second.
 
 ### Tags and lookup
-`get_tag(id)` · `set_tag(id,tag)` · `has_tag(id,name)` · `find_by_tag(name)` → id or -1 · `find_all_by_tag(name)` → array · `count_by_tag(name)` · `entity_exists(id)`
+`get_tag(id)` → text · `set_tag(id,tag)` · `has_tag(id,name)` → bool · `find_by_tag(name)` → the lowest id with that tag, or `-1` · `find_all_by_tag(name)` → list of ids, the lowest first · `count_by_tag(name)` → how many entities have it, as a whole number · `entity_exists(id)` → bool
 
 ### Appearance
-`get_glyph(id)` · `set_glyph(id,"X")` · `get_color(id)` → `[fg,bg]` · `set_tint(id,fg,bg)` · `get_texture(id)` · `set_texture(id,path)` · `is_visible(id)` · `set_visible(id,bool)` · `get_layer_order(id)` · `set_layer_order(id,z)`
+`get_glyph(id)` → text of one letter · `set_glyph(id,"X")` · `get_color(id)` → `[fg,bg]` · `set_tint(id,fg,bg)` · `get_texture(id)` → path · `set_texture(id,path)` · `is_visible(id)` → bool · `set_visible(id,bool)` · `get_layer_order(id)` → whole number · `set_layer_order(id,z)`
 
 > **Tileset sprite tiles (Step 8-2, level format v5).** A tile painted from
 > an imported tileset (`<project>/assets/tilesets/<name>.ron`) is drawn as
@@ -185,8 +209,7 @@ Everything below is registered and callable today.
 **Sprites** (Step 9-7): `set_size(id,w,h)` · `set_flip(id,fx,fy)` · `set_sprite(id,tileset,region)` · `play_project_clip(id,name)` · `play_project_clip_once(id,name)` · `set_y_sort(on)`
 
 - `set_size(id, w, h)` draws `id` at `w`×`h` world units (one unit is one
-  level cell); `0` or less goes back to natural size. Whole, decimal and
-  mixed numbers all work.
+  level cell); `0` or less goes back to natural size.
 - `set_flip(id, fx, fy)` mirrors the image left-right and/or upside down —
   a character facing the way it walks. Images and clip frames only; a
   glyph draws as it is.
@@ -253,7 +276,7 @@ path that fails to compile is never attached (logged the same way a bad
 > default from defect D4).
 
 ### Colliders
-`get_collider_w(id)` · `get_collider_h(id)` · `set_collider_size(id,w,h)` · `is_collider_solid(id)` · `set_collider_solid(id,bool)` · `get_collider_layer(id)` · `set_collider_layer(id,name)` · `get_collider_mask(id)` · `set_collider_mask(id,array)` · `set_collider_hits_nothing(id)` · `collider_hits_nothing(id)` → bool · `is_collider_locked(id)` · `set_collider_locked(id,bool)`
+`get_collider_w(id)` → number · `get_collider_h(id)` → number · `set_collider_size(id,w,h)` · `is_collider_solid(id)` → bool · `set_collider_solid(id,bool)` · `get_collider_layer(id)` → name · `set_collider_layer(id,name)` · `get_collider_mask(id)` → list of names · `set_collider_mask(id,array)` · `set_collider_hits_nothing(id)` · `collider_hits_nothing(id)` → bool · `is_collider_locked(id)` → bool · `set_collider_locked(id,bool)`
 
 A mask says what an object hits, and is one of three things (R210):
 
@@ -305,7 +328,11 @@ filtering entirely; `false` by default.
 >   everything: a mistyped layer must not turn into its exact opposite.
 
 ### Spatial queries
-`get_entity_at(x,y)` · `is_solid_at(x,y)` · `find_entities_in_rect(x,y,w,h)` · `get_distance(a,b)` · `get_angle_to(from,to)` (radians)
+- `get_entity_at(x,y)` → the id of what has a collider there, or `-1`. Of several it is the lowest id. A solid tile answers with the id of the tilemap (`is_tilemap`), and an object without a collider is not found.
+- `is_solid_at(x,y)` → bool: whether something solid is there, a tile or an object.
+- `find_entities_in_rect(x,y,w,h)` → list of ids, the lowest first, of everything with a collider that touches the rectangle.
+- `get_distance(a,b)` → number: cells between two entities, or `0.0` when one is gone.
+- `get_angle_to(from,to)` → number: radians, or `0.0` when one is gone.
 
 These, `raycast`, `get_path` and `reachable_within` all use positions on
 the map. An entity attached to another with `set_parent` is found where it
@@ -341,7 +368,7 @@ which is what `get_x`/`get_y` return for it (step 1-3, R129).
 
 `get_tile_tag(x,y)` → `String` (Step 8-1) — the tag of the static tile covering (x, y) — the topmost layer's that has one — or `""` if none. Unlike the queries above it answers for non-solid cells too (floors). Accepts int or float coordinates. Interactive tiles are still entities: use `get_entity_at`/`get_tag` for those.
 
-`get_tile_sprite(x,y,layer)` → `String` (Step 9.6-5) — the tileset region the static tile on `layer` (0 Background, 1 Main, 2 Foreground) at (x, y) shows, as `"tileset:region"` (the form `tile_def`'s `sprite` takes), or `""` for a glyph tile, an empty cell, a cell off the map or a layer that doesn't exist. Lets a script read a map painted with imported regions, which carry no tags: Ember Front finds its starting units and its buildings by the regions they're painted with (`demos/tactics/scripts/game.rhai`'s `painted`). Accepts int or float coordinates.
+`get_tile_sprite(x,y,layer)` → `String` (Step 9.6-5) — the tileset region the static tile on `layer` (0 Background, 1 Main, 2 Foreground) at (x, y) shows, as `"tileset:region"` (the form `tile_def`'s `sprite` takes), or `""` for a glyph tile, an empty cell, a cell off the map or a layer that doesn't exist. Lets a script read a map painted with imported regions, which carry no tags: Ember Front finds its starting units and its buildings by the regions they're painted with (`demos/tactics/scripts/game.rhai`'s `painted`). A tile that plays a clip is an object and also gives `""`: ask `get_entity_at` for it.
 
 > **`get_angle_to` is deterministic; a script's own `.cos()`/`.sin()` on its
 > result usually isn't.** As of Phase 6 Step 12 (docs/bristlebit-phase6-plan.md,
@@ -357,7 +384,7 @@ which is what `get_x`/`get_y` return for it (step 1-3, R129).
 > — both IEEE-754-exact operations, so the whole computation stays
 > deterministic end to end. See §4's chase example, rewritten this way.
 
-`raycast(x1,y1,x2,y2,mask)` → `[id, hit_x, hit_y]` or `[]`. Finite segment, solids only, skips self. A hit on a static wall reports the tilemap's id (see the Step 8-1 note above); `hit_x`/`hit_y` are the exact point it entered that cell, computed the same way as for a wall entity.
+`raycast(x1,y1,x2,y2,mask)` → `[id, hit_x, hit_y]` or `[]`. Finite segment, solids only, skips self. A hit on a static wall reports the tilemap's id (see the Step 8-1 note above), and one on a tile that plays a clip that tile's own id, because it is an object; `hit_x`/`hit_y` are the exact point it entered that cell, computed the same way as for a wall entity.
 
 `get_path(x1,y1,x2,y2,mask)` → `[[x,y],…]`. A\* on the integer grid, 4-directional, 2000-node cap. Empty array means no path, already there, or a start or end that is not a cell (infinite, or past what a cell number can hold).
 
@@ -424,7 +451,8 @@ a move range, an attack range, a route, a cursor.
   1, default 0.45). `highlight_cells(cells, colour)` tints a whole list of
   `[x, y, …]` — `move_range`'s result as it comes.
 - `draw_world(x, y, glyph, fg, bg)` puts a glyph in a cell. A `"Reset"` background is no
-  background at all, so the glyph sits on a highlight.
+  background at all, so the glyph sits on a highlight. In `draw_hud` and the other HUD
+  calls `"Reset"` is black.
 - **Order:** overlays draw at layer order 11 — over the Background and
   Main tile layers and anything at layer order 10 or below, under the
   Player (15), Foreground tiles (20) and any entity at 11 or more. Give
@@ -533,14 +561,14 @@ It turns fog on, and a save keeps it.
 `bristlebit/tests/fov_script.rs`.
 
 ### Hierarchy
-`get_parent(id)` · `set_parent(id,parent)` · `set_parent_keep_world(id,parent)` · `get_world_x(id)` · `get_world_y(id)`
+`get_parent(id)` → id · `set_parent(id,parent)` · `set_parent_keep_world(id,parent)` · `get_world_x(id)` → number · `get_world_y(id)` → number
 
 Pass `-1` as parent to detach. `set_parent` rejects a reparent that would create a cycle as a no-op (Step 7.5-9, docs/bristlebit-master-plan.md §5.6) — checked up front, not discovered later; `get_global_position`'s own depth-100 walk still exists underneath as a safety net for a cycle that bypasses `set_parent` entirely (hand-edited save/level data), which is now the only way one can still occur. `despawn(id)` also clears every child's own `parent` link (rather than leaving it pointing at a dead id), preserving each child's current world position so it doesn't visually jump.
 
 ### Input
 `is_held(key)` · `just_pressed(key)` — lowercase names: every letter `"a"`–`"z"` (R108: only twelve of them worked before Step 9-3), digits `"0"`–`"9"`, `"up"`/`"down"`/`"left"`/`"right"`, `"space"`, `"enter"`, `"escape"`, `"tab"`, `"backspace"`, `"shift"`, `"ctrl"`, `"f1"`–`"f12"`. While an engine menu or dialogue box is open, the keys it uses (arrows, W/S, Enter, Space, Escape) are taken out of what scripts see — see "Menus and dialogue".
 
-**Semantics (from Phase 1 onward): buffered until consumed.** `just_pressed` is true in exactly **one** simulation step per physical press — no matter how many steps run in a frame — and a press is never lost to a frame that ran zero steps. A press held for less than one frame still registers. `is_held` is continuous state and is unbuffered.
+**Semantics (from Phase 1 onward): buffered until consumed.** `just_pressed` is true in exactly **one** simulation step per physical press — no matter how many steps run in a frame — and a press is never lost to a frame that ran zero steps. A press held for less than one step still registers, and since step 1-20 `is_held` is true for one step then, so a tap always moves a character that looks only at `is_held`. Several presses of one key between two steps are told one after the other, and the mouse is where it was pressed in the step that sees a click.
 
 The buffer window is ~100–150ms, which also gives you input forgiveness for free: a jump pressed slightly before landing still fires. In a turn-based game, a key tapped while the next character's animation is still playing is kept for the `on_input` that follows it (see "Turn animation"). It is not kept while a player at another computer is playing.
 
@@ -891,7 +919,11 @@ file, for what has to outlive a run: a best score, an option.
 See `demos/shooter/scripts/player.rhai`.
 
 ### Timers
-`start_timer(name,seconds)` · `timer_done(name)` · `cancel_timer(name)`
+`start_timer(name,seconds)` · `timer_done(name)` → bool, true once · `cancel_timer(name)`
+
+`timer_done` is true for the first call after the time is up, and false for every one
+after that until the timer is started again. That holds within one function too: keep
+the answer in a `let` if you need it twice.
 
 Per-entity, so names never collide. A despawned entity's timers go with it.
 
@@ -916,12 +948,13 @@ has two seconds left after a load. They used to be lost.
 > event reported `true` again and kept doing so until enough real steps
 > decayed it out of range (roughly 8 minutes at 60 steps/second). Each state
 > now means exactly one thing: `timer_done` reads `true` only for `Fired`,
-> transitions it to `Consumed` in the same call, and `cancel_timer` moves a
+> transitions it to `Consumed` in the same call (R251: until step 1-20 only after the
+> pass, so a second call in one function was true as well), and `cancel_timer` moves a
 > timer straight to `Cancelled` — a stable dead end `timer_done` always
 > reads as `false`, distinct from `Consumed`.
 
 ### Randomness
-`random_int(min,max)` inclusive · `random_float()` · `random_bool(chance)` · `random_choice(array)`
+`random_int(min,max)` → whole number, both ends included · `random_float()` → from 0.0 up to, and never, 1.0 · `random_bool(chance)` → bool, `1` is always true · `random_choice(array)` → one of them, or `()` for an empty list
 
 > **Defect D3, fixed in Phase 1** (docs/bristlebit-refactor-plan.md §3): used to
 > seed from system entropy on every run, so nothing was reproducible. Now
@@ -957,7 +990,8 @@ boxes use their own (step 1-3, R130).
 
 Positions and sizes may be
 anything, below zero included: whatever falls off the screen is cut, and a
-box with no width or height draws nothing.
+box with no width or height draws nothing. A `"Reset"` background is black here, and not
+see-through as in `draw_world`.
 
 ### Menus and dialogue
 `menu_open(items)` → id · `menu_open(items, opts)` → id · `menu_selection(id)` → int · `menu_closed(id)` → bool · `menu_close(id)` · `draw_dialogue(text, speaker)` → id · `draw_dialogue(text, speaker, player)` → id · `dialogue_advance()` · `dialogue_open()` → bool · `dialogue_open(player)` → bool · `dialogue_done(id)` → bool · `close_dialogue()` · `wrap_text(text, width)` → array of lines
@@ -1192,10 +1226,8 @@ fn on_update(id, ctx) {
 
 **Sentinels.** `-1` means "no entity". Never `0` — that's the reserved null id.
 
-**Numeric parameters.** Every coordinate, size, or layer-order argument
-accepts either an int or a float literal (Phase 7.5, §6) — write a call's
-numeric literals in one consistent style, though; mixing (`draw_hud(1,
-2.0, ...)`) isn't guaranteed to resolve.
+**Numeric parameters.** Every number may be written `1` or `1.0`, also mixed in one
+call. See "What to know first" at the top.
 
 **Limits.** An expression may nest 64 deep (32 inside a function) and
 calls may go 64 levels deep, the same in debug and release builds (R116,
@@ -1261,6 +1293,7 @@ Rhai (`go` is one) and can't name a function.
 | 9.5 | Step 9.5-3: `make_actor`, `set_random_seed`; the project setting `ai_turns_per_step` | **No** — additive; a project without the setting resolves one actor per step, exactly as before. |
 | 9.5 | Step 9.5-2: `compute_fov`, `is_in_fov`, `is_explored`, `fov_reset`, `set_fov_visibility` | **No** — additive; a level that never calls `compute_fov` draws exactly as before. A save gains `World::fov`/`fov_visibility` (`serde(default)`). |
 | 9.5 | Step 9.5-1: `tile_def`, `tilemap_resize`, `tile_set`/`tile_set_layer`, `tile_fill`/`tile_fill_layer`, `tile_clear`/`tile_clear_layer`, `tile_clear_rect`/`tile_clear_rect_layer`, `get_tile` | **No** — additive. A save gains `World::tile_defs` (`serde(default)`; older saves load without it). |
+| 1-20 | Every function takes `1` and `1.0` alike, also mixed, and says which value is wrong where a whole number is needed (R239). `timer_done` uses itself up in the same call (R251). A tap shorter than a step is held for one step | **No bump** — every call that worked works as before, except that a layer with decimals, such as `1.5`, was cut to a whole one in the tile functions and is an error now. |
 
 **Phase 6 is a zero-API-break phase** — `API_VERSION` stayed `6` through
 Step 5f. Phase 7.5-1 is the next break after it; 7.5-2 and 7.5-3 (the two
@@ -1288,7 +1321,7 @@ covers R210's two calls for a collider that hits nothing. Bump it at every futur
 ## 7. Planned additions
 
 **Phase 3 — sprites and animation**
-The clip API (`register_clip`/`play_clip`/`play_clip_once`/`stop_clip`/`set_clip_speed`/`get_frame`/`set_frame`/`clip_finished`) shipped in Step 3c and is documented under §3 "Animation clips" — it's live, not planned. Still outstanding: `set_size(id,w,h)` · `set_rotation(id,rad)` · `set_src_rect(id,x,y,w,h)`.
+The clip API (`register_clip`/`play_clip`/`play_clip_once`/`stop_clip`/`set_clip_speed`/`get_frame`/`set_frame`/`clip_finished`) shipped in Step 3c and is documented under §3 "Animation clips" — it's live, not planned. `set_size(id,w,h)` is live as well since Step 9-7. Still outstanding: `set_rotation(id,rad)` · `set_src_rect(id,x,y,w,h)`.
 
 Clips referenced **by name**, never by atlas coordinates — that's what keeps levels intact when art changes.
 

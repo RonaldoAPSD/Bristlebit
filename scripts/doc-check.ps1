@@ -56,16 +56,13 @@ if (-not $apiMatch) {
 }
 
 # --- Registered script function count ---
-# 7A-10 (docs/bristlebit-master-plan.md par.5.1, R43): the register_fn calls
-# moved out of engine.rs into registry.rs (engine.rs was over CLAUDE.md's
-# 750-line hard limit after 7A-9's cargo fmt pass) - this path follows them.
-# Step 9-1 (docs/bristlebit-master-plan.md par.5.8): Phase 9's API groups
-# register their own functions beside their code (scripting/scene.rs, ...),
-# so every `engine.register_fn(` line in the scripting module counts.
+# Every function that scripts can call is registered with one line that begins
+# with `to.add(` (bristlebit-sim/src/scripting/numbers.rs), in registry.rs or
+# beside its code (scripting/scene.rs, ...).
 $scriptingDir = Join-Path $root "bristlebit-sim/src/scripting"
-$actualFnCount = (Get-ChildItem -Path $scriptingDir -Filter *.rs | Select-String -Pattern "^\s*engine\.register_fn\(").Count
+$actualFnCount = (Get-ChildItem -Path $scriptingDir -Filter *.rs | Select-String -Pattern "^\s*to\.add\(").Count
 if ($claudeMd -notmatch "$actualFnCount registered functions") {
-    $failures += "CLAUDE.md's quoted registered-function count doesn't match the scripting module's actual count (engine.register_fn lines = $actualFnCount)"
+    $failures += "CLAUDE.md's quoted registered-function count doesn't match the scripting module's actual count (to.add lines = $actualFnCount)"
 }
 
 if ($failures.Count -gt 0) {

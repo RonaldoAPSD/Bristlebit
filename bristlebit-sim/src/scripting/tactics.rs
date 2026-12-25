@@ -34,6 +34,7 @@ use std::collections::BTreeSet;
 use rhai::{Array, Dynamic, Map};
 
 use super::api::ScriptCtx;
+use super::numbers::Functions;
 
 /// A whole cell from an int, or the cell a float falls in.
 fn cell(d: &Dynamic) -> Option<i32> {
@@ -198,12 +199,12 @@ impl ScriptCtx {
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("get_tile_sprite", ScriptCtx::get_tile_sprite); // Step 9.6-5
-    engine.register_fn("get_level_width", ScriptCtx::get_level_width);
-    engine.register_fn("get_level_height", ScriptCtx::get_level_height);
-    engine.register_fn("move_range", ScriptCtx::move_range);
-    engine.register_fn("move_range", ScriptCtx::move_range_opts);
-    engine.register_fn("move_path", ScriptCtx::move_path);
-    engine.register_fn("move_path", ScriptCtx::move_path_opts);
+pub(super) fn register(to: &mut Functions) {
+    to.add("get_tile_sprite", ScriptCtx::get_tile_sprite); // Step 9.6-5
+    to.add("get_level_width", ScriptCtx::get_level_width);
+    to.add("get_level_height", ScriptCtx::get_level_height);
+    to.add("move_range", ScriptCtx::move_range);
+    to.add("move_range", ScriptCtx::move_range_opts);
+    to.add("move_path", ScriptCtx::move_path);
+    to.add("move_path", ScriptCtx::move_path_opts);
 }

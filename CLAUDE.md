@@ -68,7 +68,7 @@ bash scripts/build.sh                                              # the same on
 `scripts/doc-check.ps1` fails if these fall behind the code.
 
 - Level format: `LEVEL_FORMAT_VERSION` (currently 11), in `bristlebit-sim/src/level.rs`
-- Scripting: 272 registered functions, `API_VERSION` 11
+- Scripting: 222 registered functions, `API_VERSION` 11
 
 ## Key Source Locations
 
@@ -115,7 +115,7 @@ bash scripts/build.sh                                              # the same on
 | Components | bristlebit-sim/src/components/ |
 | Renderer | bristlebit/src/renderer/ |
 | GPU backend + shader | bristlebit/src/renderer/backend.rs, shader.wgsl |
-| Scripting API | bristlebit-sim/src/scripting/api.rs |
+| Scripting API | bristlebit-sim/src/scripting/api.rs; the only way to register a function, for `1` and `1.0` alike (`Functions::add`): scripting/numbers.rs, and its test of every function: numbers_tests.rs |
 | Scripting engine | bristlebit-sim/src/scripting/engine.rs |
 | Commands / input snapshots | bristlebit-sim/src/command.rs |
 | Play mode (presentation) | bristlebit/src/play.rs, bristlebit/src/play/{animation,render}.rs |

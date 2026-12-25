@@ -22,6 +22,7 @@ use crate::world::EntityId;
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
+use super::numbers::Functions;
 
 /// What the camera centres on.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -157,9 +158,6 @@ impl ScriptCtx {
                 Some(CameraTarget::Point(Vec2::new(x, y)));
         }
     }
-    pub fn set_camera_target_point_i(&mut self, x: i64, y: i64) {
-        self.set_camera_target_point(x as f64, y as f64)
-    }
     /// Back to following the level's camera-follow actor.
     pub fn clear_camera_target(&mut self) {
         self.inner.borrow_mut().pending_camera.target = Some(CameraTarget::Default);
@@ -169,9 +167,6 @@ impl ScriptCtx {
         if let Some(z) = finite(zoom) {
             self.inner.borrow_mut().pending_camera.zoom = Some(z.clamp(MIN_ZOOM, MAX_ZOOM));
         }
-    }
-    pub fn set_camera_zoom_i(&mut self, zoom: i64) {
-        self.set_camera_zoom(zoom as f64)
     }
     /// The zoom as of the start of this pass.
     pub fn get_camera_zoom(&mut self) -> f64 {
@@ -185,9 +180,6 @@ impl ScriptCtx {
             }
         }
     }
-    pub fn set_camera_bounds_i(&mut self, x: i64, y: i64, w: i64, h: i64) {
-        self.set_camera_bounds(x as f64, y as f64, w as f64, h as f64)
-    }
     /// Back to the level's own bounds.
     pub fn clear_camera_bounds(&mut self) {
         self.inner.borrow_mut().pending_camera.bounds = Some(None);
@@ -198,22 +190,15 @@ impl ScriptCtx {
             self.inner.borrow_mut().pending_camera.speed = Some(s.max(0.0));
         }
     }
-    pub fn set_camera_speed_i(&mut self, speed: i64) {
-        self.set_camera_speed(speed as f64)
-    }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("set_camera_target", ScriptCtx::set_camera_target_entity);
-    engine.register_fn("set_camera_target", ScriptCtx::set_camera_target_point);
-    engine.register_fn("set_camera_target", ScriptCtx::set_camera_target_point_i);
-    engine.register_fn("clear_camera_target", ScriptCtx::clear_camera_target);
-    engine.register_fn("set_camera_zoom", ScriptCtx::set_camera_zoom);
-    engine.register_fn("set_camera_zoom", ScriptCtx::set_camera_zoom_i);
-    engine.register_fn("get_camera_zoom", ScriptCtx::get_camera_zoom);
-    engine.register_fn("set_camera_bounds", ScriptCtx::set_camera_bounds);
-    engine.register_fn("set_camera_bounds", ScriptCtx::set_camera_bounds_i);
-    engine.register_fn("clear_camera_bounds", ScriptCtx::clear_camera_bounds);
-    engine.register_fn("set_camera_speed", ScriptCtx::set_camera_speed);
-    engine.register_fn("set_camera_speed", ScriptCtx::set_camera_speed_i);
+pub(super) fn register(to: &mut Functions) {
+    to.add("set_camera_target", ScriptCtx::set_camera_target_entity);
+    to.add("set_camera_target", ScriptCtx::set_camera_target_point);
+    to.add("clear_camera_target", ScriptCtx::clear_camera_target);
+    to.add("set_camera_zoom", ScriptCtx::set_camera_zoom);
+    to.add("get_camera_zoom", ScriptCtx::get_camera_zoom);
+    to.add("set_camera_bounds", ScriptCtx::set_camera_bounds);
+    to.add("clear_camera_bounds", ScriptCtx::clear_camera_bounds);
+    to.add("set_camera_speed", ScriptCtx::set_camera_speed);
 }

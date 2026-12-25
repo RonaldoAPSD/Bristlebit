@@ -372,7 +372,6 @@ impl ScriptEngine {
                 let state = match change {
                     TimerWrite::Start(seconds) => TimerState::Running(seconds),
                     TimerWrite::Cancel => TimerState::Cancelled,
-                    TimerWrite::Consume => TimerState::Consumed,
                 };
                 sim.timers.entry(id).or_default().insert(name, state);
             }

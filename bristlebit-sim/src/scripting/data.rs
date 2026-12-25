@@ -19,6 +19,7 @@
 use rhai::Dynamic;
 
 use super::api::ScriptCtx;
+use super::numbers::Functions;
 
 impl ScriptCtx {
     /// Store `value` in the file at `path` (written after this pass).
@@ -47,7 +48,7 @@ pub(crate) fn data_to_ron(value: &Dynamic) -> Result<String, String> {
     ron::ser::to_string_pretty(value, ron::ser::PrettyConfig::default()).map_err(|e| e.to_string())
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("save_data", ScriptCtx::save_data);
-    engine.register_fn("load_data", ScriptCtx::load_data);
+pub(super) fn register(to: &mut Functions) {
+    to.add("save_data", ScriptCtx::save_data);
+    to.add("load_data", ScriptCtx::load_data);
 }

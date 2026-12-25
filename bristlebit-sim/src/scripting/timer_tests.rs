@@ -269,3 +269,42 @@ fn cancel_timer_prevents_timer_done_from_ever_firing() {
         "D22: a cancelled timer must never report done"
     );
 }
+
+/// R251: asked twice in one function, it was true both times. What it uses up was
+/// only gone after the pass.
+#[test]
+fn r251_timer_done_twice_in_one_function_is_true_once() {
+    let path = "bristlebit_test_timer_twice.rhai".to_string();
+    let source = r#"fn on_update(id, ctx) {
+        ctx.set_global("done", "" + ctx.timer_done("t") + ctx.timer_done("t"));
+    }"#;
+    let mut engine = ScriptEngine::new(test_layers());
+    let mut log = Vec::new();
+    assert!(engine.compile_str(&path, source, &mut log));
+    let mut state = SimState::new(42);
+    // Two that run the same script: each has a timer of its own.
+    for _ in 0..2 {
+        let entity = state.world.spawn();
+        state.world.add_script(entity, Script::new(&path));
+        state.timers.entry(entity).or_default().insert("t".to_string(), TimerState::Fired);
+    }
+    for expected in ["truefalse", "falsefalse"] {
+        let snapshot =
+            Rc::new(WorldSnapshot::build(&state.world, &engine.layers, &Default::default()));
+        engine.run_scripts(
+            &mut state,
+            snapshot,
+            &mut log,
+            PassArgs {
+                delta_time: 1.0 / 60.0,
+                elapsed: 0.0,
+                devices: Default::default(),
+                spawns: &Default::default(),
+                camera_pos: crate::math::Vec2::ZERO,
+                commands: BTreeMap::new(),
+                viewport_size: (80, 24),
+            },
+        );
+        assert_eq!(state.globals["done"].to_string(), expected, "{log:?}");
+    }
+}

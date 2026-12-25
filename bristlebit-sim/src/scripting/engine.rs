@@ -9,6 +9,7 @@ use crate::world::EntityId;
 
 use super::api::ScriptCtx;
 use super::compile::Compiled;
+use super::numbers::Functions;
 use super::shared_files::{Resolver, SharedFiles};
 use super::types::*;
 
@@ -140,7 +141,7 @@ impl ScriptEngine {
         // pushed this file to 790/750 lines (CLAUDE.md's hard limit). Pulled
         // into its own file since it's pure mechanical wiring, same calls,
         // same order, same section comments, nothing renamed.
-        super::registry::register_all(&mut engine);
+        super::registry::register_all(&mut Functions::new(&mut engine));
         refuse_clocks(&mut engine);
         let shared = Rc::new(SharedFiles::default());
         engine.set_module_resolver(Resolver(Rc::clone(&shared)));
@@ -508,3 +509,8 @@ mod set_script_tests;
 #[cfg(test)]
 #[path = "path_tests.rs"]
 mod path_tests;
+
+/// Every script function with every kind of number (R239).
+#[cfg(test)]
+#[path = "numbers_tests.rs"]
+mod numbers_tests;

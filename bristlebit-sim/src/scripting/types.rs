@@ -170,9 +170,9 @@ pub enum TimerState {
     /// own duration argument is what seeds this.
     Running(f32),
     /// Crossed zero this or a previous step; `timer_done` hasn't been
-    /// called since. `timer_done` reads this, returns `true`, and queues a
-    /// transition to `Consumed` — the one and only way OUT of this state,
-    /// so `timer_done` can only ever see it and return `true` once.
+    /// called since. `timer_done` reads this, returns `true`, and makes it
+    /// `Consumed` — the one and only way OUT of this state, so `timer_done`
+    /// can only ever see it and return `true` once.
     Fired,
     /// `cancel_timer` was called — a stable dead end distinct from both
     /// `Fired` and `Consumed`. `timer_done` reads `false` here, same as
@@ -185,8 +185,8 @@ pub enum TimerState {
     Consumed,
 }
 
-/// `ctx.start_timer`/`cancel_timer`/`timer_done`'s own write queue — the
-/// three ways a script can move a timer forward. Kept separate from
+/// `ctx.start_timer`/`cancel_timer`'s own write queue — the two ways a
+/// script can set a timer (`timer_done` uses one up at once). Kept separate from
 /// `TimerState` itself (rather than pushing a raw `TimerState` onto the
 /// queue and having `apply_ctx` insert it verbatim) so `apply_ctx` has one
 /// obvious place per variant to decide what the transition actually means,
@@ -197,9 +197,6 @@ pub enum TimerWrite {
     /// (if any) `name` was already in, same as it always has.
     Start(f32),
     Cancel,
-    /// `timer_done`'s own transition once it reads `Fired` and reports
-    /// `true` — never written by anything a script calls directly.
-    Consume,
 }
 
 /// One visual event a resolved action emitted. The state it describes has

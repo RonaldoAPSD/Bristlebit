@@ -77,12 +77,6 @@ impl ScriptCtx {
         }
         hit
     }
-    /// `i64` overload (7.5-1, docs/bristlebit-master-plan.md §5.6, R31) — see
-    /// `api.rs`'s `draw_hud_f` for the full reasoning every coordinate/
-    /// size/layer-order function in this crate gets one of these.
-    pub fn get_entity_at_i(&mut self, x: i64, y: i64) -> i64 {
-        self.get_entity_at(x as f64, y as f64)
-    }
     pub fn is_solid_at(&mut self, x: f64, y: f64) -> bool {
         let s = self.inner.borrow_mut();
         // Step 8-1: one cell lookup per tilemap, before the collider scan.
@@ -102,10 +96,6 @@ impl ScriptCtx {
             }
         }
         false
-    }
-    /// `i64` overload — same reasoning as `get_entity_at_i` above.
-    pub fn is_solid_at_i(&mut self, x: i64, y: i64) -> bool {
-        self.is_solid_at(x as f64, y as f64)
     }
     pub fn find_entities_in_rect(&mut self, x: f64, y: f64, w: f64, h: f64) -> Array {
         let s = self.inner.borrow_mut();
@@ -129,10 +119,6 @@ impl ScriptCtx {
         }
         found.sort_unstable();
         found.into_iter().map(Dynamic::from).collect()
-    }
-    /// `i64` overload — same reasoning as `get_entity_at_i` above.
-    pub fn find_entities_in_rect_i(&mut self, x: i64, y: i64, w: i64, h: i64) -> Array {
-        self.find_entities_in_rect(x as f64, y as f64, w as f64, h as f64)
     }
     // Phase 6 Step 12 (docs/bristlebit-phase6-plan.md, §5.2 H2): `get_distance`
     // is rewritten from `.powi(2)` to explicit `dx*dx` — not because `powi`
@@ -234,10 +220,6 @@ impl ScriptCtx {
             Array::new()
         }
     }
-    /// `i64` overload — same reasoning as `get_entity_at_i` above.
-    pub fn raycast_i(&mut self, x1: i64, y1: i64, x2: i64, y2: i64, mask: Array) -> Array {
-        self.raycast(x1 as f64, y1 as f64, x2 as f64, y2 as f64, mask)
-    }
 
     /// A* pathfinding on the integer grid, 4-directional (`diagonal:
     /// false` — see `get_path_diag` below for the Step 7.5-6 addition).
@@ -245,10 +227,6 @@ impl ScriptCtx {
     /// mask: Optional array of layer names that act as obstacles. If empty, all solid entities block.
     pub fn get_path(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, mask: Array) -> Array {
         self.get_path_diag(x1, y1, x2, y2, mask, false)
-    }
-    /// `i64` overload — same reasoning as `get_entity_at_i` above.
-    pub fn get_path_i(&mut self, x1: i64, y1: i64, x2: i64, y2: i64, mask: Array) -> Array {
-        self.get_path(x1 as f64, y1 as f64, x2 as f64, y2 as f64, mask)
     }
 
     /// Step 7.5-6 (docs/bristlebit-master-plan.md §5.6, tactical-RPG need from
@@ -451,18 +429,6 @@ impl ScriptCtx {
             Array::new()
         }
     }
-    /// `i64` overload — same reasoning as `get_entity_at_i` above.
-    pub fn get_path_diag_i(
-        &mut self,
-        x1: i64,
-        y1: i64,
-        x2: i64,
-        y2: i64,
-        mask: Array,
-        diagonal: bool,
-    ) -> Array {
-        self.get_path_diag(x1 as f64, y1 as f64, x2 as f64, y2 as f64, mask, diagonal)
-    }
 
     /// Every cell reachable from `id`'s own current position within
     /// `budget` orthogonal steps (Step 7.5-6, docs/bristlebit-master-plan.md
@@ -569,9 +535,5 @@ impl ScriptCtx {
             }
         }
         String::new()
-    }
-    /// `i64` overload — same reasoning as `get_entity_at_i` above.
-    pub fn get_tile_tag_i(&mut self, x: i64, y: i64) -> String {
-        self.get_tile_tag(x as f64, y as f64)
     }
 }

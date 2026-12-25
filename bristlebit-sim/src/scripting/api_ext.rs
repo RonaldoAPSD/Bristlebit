@@ -76,13 +76,6 @@ impl ScriptCtx {
         s.pending_globals.insert(key, PendingWrite::Set(Dynamic::from(new_value)));
         new_value
     }
-    /// `i64` overload — see `registry.rs`'s own note on why every
-    /// coordinate/size/layer-order function gets one (7.5-1, R31); `delta`
-    /// is exactly that kind of argument, and `25 * cleared` (director.rhai)
-    /// is as common a call shape as an int coordinate literal was there.
-    pub fn add_global_i(&mut self, key: String, delta: i64) -> f64 {
-        self.add_global(key, delta as f64)
-    }
 
     // 2. Randomness
     /// R2 (7A-1): `gen_range` panics on an empty range (`max < min`) —
@@ -144,11 +137,6 @@ impl ScriptCtx {
     pub fn set_collider_size(&mut self, id: i64, w: f64, h: f64) {
         self.write(Write::ColliderSize(id, w as f32, h as f32));
     }
-    /// `i64` overload — see `registry.rs`'s own note on why every
-    /// coordinate/size/layer-order function gets one (7.5-1, R31).
-    pub fn set_collider_size_i(&mut self, id: i64, w: i64, h: i64) {
-        self.set_collider_size(id, w as f64, h as f64)
-    }
     pub fn is_collider_solid(&mut self, id: i64) -> bool {
         self.inner.borrow_mut().colliders.get(&id).map(|c| c.2).unwrap_or(false)
     }
@@ -169,7 +157,7 @@ impl ScriptCtx {
     pub fn set_layer_order(&mut self, id: i64, z: i64) {
         self.write(Write::LayerOrder(id, z as i32));
     }
-    /// `f64` overload — same reasoning as `set_collider_size_i` above.
+    /// See `ScriptCtx::draw_hud_f`.
     pub fn set_layer_order_f(&mut self, id: i64, z: f64) {
         self.set_layer_order(id, z as i64)
     }
@@ -187,10 +175,6 @@ impl ScriptCtx {
     /// camera through a one-off override nothing could clear.
     pub fn set_camera(&mut self, x: f64, y: f64) {
         self.set_camera_target_point(x, y);
-    }
-    /// `i64` overload — same reasoning as `set_collider_size_i` above.
-    pub fn set_camera_i(&mut self, x: i64, y: i64) {
-        self.set_camera(x as f64, y as f64)
     }
     pub fn shake_camera(&mut self, intensity: f64, duration: f64) {
         self.inner.borrow_mut().pending_shake =
@@ -242,13 +226,6 @@ impl ScriptCtx {
         s.pending_persistent.insert(key, PendingWrite::Set(Dynamic::from(new_value)));
         new_value
     }
-    /// `i64` overload — mirrors `add_global_i` above. Every roguelike call
-    /// site (`ctx.add_persistent("gold", 1)`, `"turns_taken", 1`,
-    /// `"hp", -2`) passes an int literal, which is exactly what this exists
-    /// for.
-    pub fn add_persistent_i(&mut self, key: String, delta: i64) -> f64 {
-        self.add_persistent(key, delta as f64)
-    }
 
     // 8. HUD / Draw Utilities
     pub fn draw_box(&mut self, x: i64, y: i64, w: i64, h: i64, fg: String, bg: String) {
@@ -261,7 +238,7 @@ impl ScriptCtx {
             bg: parse_color(&bg),
         });
     }
-    /// `f64` overload — same reasoning as `set_collider_size_i` above.
+    /// See `ScriptCtx::draw_hud_f`.
     pub fn draw_box_f(&mut self, x: f64, y: f64, w: f64, h: f64, fg: String, bg: String) {
         self.draw_box(x as i64, y as i64, w as i64, h as i64, fg, bg)
     }
@@ -286,7 +263,7 @@ impl ScriptCtx {
             bg: parse_color(&bg),
         });
     }
-    /// `f64` overload — same reasoning as `set_collider_size_i` above.
+    /// See `ScriptCtx::draw_hud_f`.
     #[allow(clippy::too_many_arguments)]
     pub fn fill_rect_f(
         &mut self,
@@ -335,19 +312,21 @@ impl ScriptCtx {
         }
     }
     /// Reads `true` exactly once per `start_timer` call — `Fired` is the
-    /// only state this ever reports `true` for, and reporting it queues an
-    /// immediate transition to `Consumed`, so no later call can read
-    /// `Fired` again until a fresh `start_timer` re-seeds it.
+    /// only state this ever reports `true` for, and reporting it makes it
+    /// `Consumed`, so no later call can read `Fired` again until a fresh
+    /// `start_timer` re-seeds it. At once, and not after the pass like what
+    /// other functions change: a second call right behind it was true as
+    /// well (R251).
     pub fn timer_done(&mut self, name: String) -> bool {
         let mut s = self.inner.borrow_mut();
-        if let Some(entity_timers) = s.timers.get(&(self.entity_id as crate::world::EntityId)) {
-            if entity_timers.get(&name) == Some(&TimerState::Fired) {
-                let id = self.entity_id as crate::world::EntityId;
-                s.writes.push_back(Write::Timer(id, name, TimerWrite::Consume));
-                return true;
+        let own = s.timers.get_mut(&(self.entity_id as crate::world::EntityId));
+        match own.and_then(|timers| timers.get_mut(&name)) {
+            Some(state @ TimerState::Fired) => {
+                *state = TimerState::Consumed;
+                true
             }
+            _ => false,
         }
-        false
     }
     pub fn cancel_timer(&mut self, name: String) {
         if self.entity_id != -1 {
@@ -446,10 +425,6 @@ impl ScriptCtx {
         let new_value = current + delta;
         s.writes.push_back(Write::Var(id, key, PendingWrite::Set(Dynamic::from(new_value))));
         new_value
-    }
-    /// `i64` overload — mirrors `add_global_i`.
-    pub fn add_var_i(&mut self, id: i64, key: String, delta: i64) -> f64 {
-        self.add_var(id, key, delta as f64)
     }
 
     // ── V0.5 Hierarchy ────────────────────────────────────────────────────────

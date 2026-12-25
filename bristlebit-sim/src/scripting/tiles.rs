@@ -28,6 +28,7 @@ use crate::components::{TileDef, TileStamp};
 use crate::tileset::SpriteRef;
 
 use super::api::ScriptCtx;
+use super::numbers::{whole, Functions};
 use super::types::try_parse_color;
 use super::writes::MapOp;
 
@@ -87,9 +88,8 @@ fn parse_def(name: &str, spec: &rhai::Map) -> Result<TileStamp, String> {
     let layer = match spec.get("layer") {
         None => 0,
         Some(v) => {
-            let n = v
-                .as_int()
-                .map_err(|_| format!("tile_def(\"{name}\"): layer must be a whole number"))?;
+            let n = whole(v)
+                .ok_or_else(|| format!("tile_def(\"{name}\"): layer must be a whole number"))?;
             u8::try_from(n)
                 .map_err(|_| format!("tile_def(\"{name}\"): layer {n} is outside 0..255"))?
         }
@@ -160,6 +160,8 @@ impl ScriptCtx {
     pub fn tilemap_resize(&mut self, w: i64, h: i64) {
         self.push_tile(TileOp::Resize(w, h));
     }
+    // What scripts call: a place with decimals, as from `get_x`, is the cell it falls
+    // in. A layer is a whole number.
     fn tilemap_resize_f(&mut self, w: f64, h: f64) {
         self.tilemap_resize(cell(w), cell(h));
     }
@@ -176,14 +178,6 @@ impl ScriptCtx {
     pub fn tile_set_layer(&mut self, x: i64, y: i64, layer: i64, name: String) {
         self.tile_fill_layer(x, y, 1, 1, layer, name);
     }
-    fn tile_set_layer_f(&mut self, x: f64, y: f64, layer: f64, name: String) {
-        self.tile_set_layer(cell(x), cell(y), cell(layer), name);
-    }
-    // Float coordinates with a whole-number layer — the natural call with a
-    // position from `get_x`/`get_y` (floats) and a layer literal (an int):
-    // Rhai matches overloads by exact types, so without this
-    // `tile_set_layer(ctx.get_x(id), ctx.get_y(id), 1, "x")` doesn't resolve.
-    // Same for `tile_clear_layer` and `get_tile` below.
     fn tile_set_layer_fi(&mut self, x: f64, y: f64, layer: i64, name: String) {
         self.tile_set_layer(cell(x), cell(y), layer, name);
     }
@@ -204,8 +198,8 @@ impl ScriptCtx {
         };
         self.push_tile(op);
     }
-    fn tile_fill_layer_f(&mut self, x: f64, y: f64, w: f64, h: f64, layer: f64, name: String) {
-        self.tile_fill_layer(cell(x), cell(y), cell(w), cell(h), cell(layer), name);
+    fn tile_fill_layer_f(&mut self, x: f64, y: f64, w: f64, h: f64, layer: i64, name: String) {
+        self.tile_fill_layer(cell(x), cell(y), cell(w), cell(h), layer, name);
     }
 
     /// Clear (x, y) on every layer.
@@ -219,9 +213,6 @@ impl ScriptCtx {
     /// Clear (x, y) on `layer` only.
     pub fn tile_clear_layer(&mut self, x: i64, y: i64, layer: i64) {
         self.tile_clear_rect_layer(x, y, 1, 1, layer);
-    }
-    fn tile_clear_layer_f(&mut self, x: f64, y: f64, layer: f64) {
-        self.tile_clear_layer(cell(x), cell(y), cell(layer));
     }
     fn tile_clear_layer_fi(&mut self, x: f64, y: f64, layer: i64) {
         self.tile_clear_layer(cell(x), cell(y), layer);
@@ -243,8 +234,8 @@ impl ScriptCtx {
         };
         self.push_tile(op);
     }
-    fn tile_clear_rect_layer_f(&mut self, x: f64, y: f64, w: f64, h: f64, layer: f64) {
-        self.tile_clear_rect_layer(cell(x), cell(y), cell(w), cell(h), cell(layer));
+    fn tile_clear_rect_layer_f(&mut self, x: f64, y: f64, w: f64, h: f64, layer: i64) {
+        self.tile_clear_rect_layer(cell(x), cell(y), cell(w), cell(h), layer);
     }
 
     /// The name of the tile on `layer` at (x, y), as `tile_def` gave it —
@@ -264,37 +255,21 @@ impl ScriptCtx {
             .unwrap_or("")
             .to_string()
     }
-    fn get_tile_f(&mut self, x: f64, y: f64, layer: f64) -> String {
-        self.get_tile(cell(x), cell(y), cell(layer))
-    }
     fn get_tile_fi(&mut self, x: f64, y: f64, layer: i64) -> String {
         self.get_tile(cell(x), cell(y), layer)
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("tile_def", ScriptCtx::tile_def);
-    engine.register_fn("tilemap_resize", ScriptCtx::tilemap_resize);
-    engine.register_fn("tilemap_resize", ScriptCtx::tilemap_resize_f);
-    engine.register_fn("tile_set", ScriptCtx::tile_set);
-    engine.register_fn("tile_set", ScriptCtx::tile_set_f);
-    engine.register_fn("tile_set_layer", ScriptCtx::tile_set_layer);
-    engine.register_fn("tile_set_layer", ScriptCtx::tile_set_layer_f);
-    engine.register_fn("tile_set_layer", ScriptCtx::tile_set_layer_fi);
-    engine.register_fn("tile_fill", ScriptCtx::tile_fill);
-    engine.register_fn("tile_fill", ScriptCtx::tile_fill_f);
-    engine.register_fn("tile_fill_layer", ScriptCtx::tile_fill_layer);
-    engine.register_fn("tile_fill_layer", ScriptCtx::tile_fill_layer_f);
-    engine.register_fn("tile_clear", ScriptCtx::tile_clear);
-    engine.register_fn("tile_clear", ScriptCtx::tile_clear_f);
-    engine.register_fn("tile_clear_layer", ScriptCtx::tile_clear_layer);
-    engine.register_fn("tile_clear_layer", ScriptCtx::tile_clear_layer_f);
-    engine.register_fn("tile_clear_layer", ScriptCtx::tile_clear_layer_fi);
-    engine.register_fn("tile_clear_rect", ScriptCtx::tile_clear_rect);
-    engine.register_fn("tile_clear_rect", ScriptCtx::tile_clear_rect_f);
-    engine.register_fn("tile_clear_rect_layer", ScriptCtx::tile_clear_rect_layer);
-    engine.register_fn("tile_clear_rect_layer", ScriptCtx::tile_clear_rect_layer_f);
-    engine.register_fn("get_tile", ScriptCtx::get_tile);
-    engine.register_fn("get_tile", ScriptCtx::get_tile_f);
-    engine.register_fn("get_tile", ScriptCtx::get_tile_fi);
+pub(super) fn register(to: &mut Functions) {
+    to.add("tile_def", ScriptCtx::tile_def);
+    to.add("tilemap_resize", ScriptCtx::tilemap_resize_f);
+    to.add("tile_set", ScriptCtx::tile_set_f);
+    to.add("tile_set_layer", ScriptCtx::tile_set_layer_fi);
+    to.add("tile_fill", ScriptCtx::tile_fill_f);
+    to.add("tile_fill_layer", ScriptCtx::tile_fill_layer_f);
+    to.add("tile_clear", ScriptCtx::tile_clear_f);
+    to.add("tile_clear_layer", ScriptCtx::tile_clear_layer_fi);
+    to.add("tile_clear_rect", ScriptCtx::tile_clear_rect_f);
+    to.add("tile_clear_rect_layer", ScriptCtx::tile_clear_rect_layer_f);
+    to.add("get_tile", ScriptCtx::get_tile_fi);
 }

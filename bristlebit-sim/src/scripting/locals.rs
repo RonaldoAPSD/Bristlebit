@@ -26,6 +26,7 @@ use std::rc::Rc;
 use rhai::Dynamic;
 
 use super::api::ScriptCtx;
+use super::numbers::Functions;
 
 /// One screen's locals, shared by every pass of one `ScriptEngine`.
 pub type LocalStore = Rc<RefCell<BTreeMap<String, Dynamic>>>;
@@ -62,9 +63,9 @@ impl ScriptCtx {
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("set_local", ScriptCtx::set_local);
-    engine.register_fn("get_local", ScriptCtx::get_local);
-    engine.register_fn("has_local", ScriptCtx::has_local);
-    engine.register_fn("clear_local", ScriptCtx::clear_local);
+pub(super) fn register(to: &mut Functions) {
+    to.add("set_local", ScriptCtx::set_local);
+    to.add("get_local", ScriptCtx::get_local);
+    to.add("has_local", ScriptCtx::has_local);
+    to.add("clear_local", ScriptCtx::clear_local);
 }

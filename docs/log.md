@@ -33,6 +33,9 @@ When this file passes 20 entries, move the oldest into
   The recorded games play exactly as before.
 - **Part 2, the keys:** Solid, Trigger, Tag, Script, Exit and Play From Here are about what is selected, and about what is under the mouse only without that. All other keys of the table were looked through: Delete and Duplicate did it already, and the rest are about no object.
 - **Part 2, R246 was small:** Windows sends such text as a press of no key at all with the letter beside it, and the engine only looked at the key.
+- **Part 3, done:** R239, R251. Every script function takes `1` and `1.0` alike, also mixed. There is one way to register one (`scripting/numbers.rs`), so the 50 doubled entries are gone: 222 instead of 272. The test takes its list from
+  there and calls each function with every kind of number (`numbers_tests.rs`). The reference begins with a short "What to know first" now, and says what the functions return.
+- **Part 3, decided:** `draw_hud` and the others about cells go on taking 2.5 and mean the cell it is in, because scripts halve widths. Only a layer with decimals, which was cut before, is an error now. `API_VERSION` stays 11.
 
 ### Playtest of Phase 1, 2026-12-25, done
 

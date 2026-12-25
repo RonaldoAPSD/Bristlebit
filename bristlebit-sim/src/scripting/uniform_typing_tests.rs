@@ -187,3 +187,51 @@ fn load_level_is_last_wins_not_first_wins() {
     );
     assert_eq!(result.pending_level.as_deref(), Some("second.level"));
 }
+
+/// R239: the calls from the playtest that stopped a script with "Function not found",
+/// although the number was right. `numbers_tests.rs` goes through every function.
+#[test]
+fn r239_the_calls_of_the_playtest_take_either_kind_of_number() {
+    for call in [
+        r#"ctx.start_timer("t", 1)"#,
+        "ctx.act(100)",
+        "ctx.set_speed(id, 100)",
+        r#"ctx.submit(id, "walk", [], 100)"#,
+        "ctx.random_bool(1)",
+        "ctx.shake_camera(1, 1)",
+        "ctx.set_clip_speed(id, 2)",
+        r#"ctx.register_clip("walk", "ab", 4, true)"#,
+        r#"ctx.animate_flash(id, "Red", 1)"#,
+        "ctx.animate_shake(id, 1)",
+        r#"ctx.highlight_cell(1, 1, "Red", 1)"#,
+        r#"ctx.highlight_cells([[1, 1]], "Red", 1)"#,
+        "ctx.animate_move(id, 3, 4, 0.5)",
+        "ctx.random_int(1.0, 6.0)",
+        "ctx.set_random_seed(7.0)",
+        "ctx.compute_fov(3, 3, 8.0)",
+        "ctx.move_range(1, 1, 5.0, #{})",
+        "ctx.reachable_within(id, 5.0)",
+        r#"ctx.wrap_text("some words", 20.0)"#,
+        "ctx.set_frame(id, 1.0)",
+        r#"ctx.set_controller(id, "player", 0.0)"#,
+        r#"ctx.draw_menu(1, 1, 10.0, ["a"], 0, "White", "Black", "Black", "White")"#,
+        "ctx.set_position(id, 5, 5.5)",
+    ] {
+        let (_, log) = run_source("r239", &format!("fn on_update(id, ctx) {{ {call}; }}"));
+        assert!(log.is_empty(), "{call}: {}", log[0].text);
+    }
+}
+
+/// Where a whole number is needed, one with decimals is no typing mistake of the
+/// kind, and the message says which value it is.
+#[test]
+fn r239_a_number_that_does_not_fit_is_named() {
+    for (call, says) in [
+        ("ctx.set_frame(id, 2.5)", "set_frame: value 2 has to be a whole number, and it is 2.5"),
+        ("ctx.act(\"a lot\")", "act: value 1 has to be a number, and it is the text \"a lot\""),
+        ("ctx.get_x(())", "get_x: value 1 has to be a whole number, and it is nothing, ()"),
+    ] {
+        let (_, log) = run_source("r239_wrong", &format!("fn on_update(id, ctx) {{ {call}; }}"));
+        assert!(log.iter().any(|l| l.text.contains(says)), "{call}: {log:?}");
+    }
+}

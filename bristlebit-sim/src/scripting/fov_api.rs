@@ -17,6 +17,7 @@
 use crate::fov::FovVisibility;
 
 use super::api::ScriptCtx;
+use super::numbers::Functions;
 
 /// One field-of-view request from a script.
 #[derive(Debug, Clone, PartialEq)]
@@ -50,12 +51,7 @@ impl ScriptCtx {
     pub fn compute_fov(&mut self, x: i64, y: i64, radius: i64) {
         self.inner.borrow_mut().push_fov(FovOp::Compute(x, y, radius));
     }
-    fn compute_fov_f(&mut self, x: f64, y: f64, radius: f64) {
-        self.compute_fov(cell(x), cell(y), cell(radius));
-    }
-    // `compute_fov(ctx.get_x(id), ctx.get_y(id), 8)`: a position from
-    // `get_x` (float) with a radius literal (int) — Rhai needs the exact
-    // overload (see `tile_set_layer_fi` in tiles.rs).
+    // What scripts call: `compute_fov(ctx.get_x(id), ctx.get_y(id), 8)`.
     fn compute_fov_fi(&mut self, x: f64, y: f64, radius: i64) {
         self.compute_fov(cell(x), cell(y), radius);
     }
@@ -143,16 +139,12 @@ impl ScriptCtx {
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("compute_fov", ScriptCtx::compute_fov);
-    engine.register_fn("compute_fov", ScriptCtx::compute_fov_f);
-    engine.register_fn("compute_fov", ScriptCtx::compute_fov_fi);
-    engine.register_fn("is_in_fov", ScriptCtx::is_in_fov);
-    engine.register_fn("is_in_fov", ScriptCtx::is_in_fov_f);
-    engine.register_fn("is_explored", ScriptCtx::is_explored);
-    engine.register_fn("is_explored", ScriptCtx::is_explored_f);
-    engine.register_fn("fov_reset", ScriptCtx::fov_reset);
-    engine.register_fn("set_fov_visibility", ScriptCtx::set_fov_visibility);
-    engine.register_fn("compute_fov_from", ScriptCtx::compute_fov_from); // Step 9.6-2
-    engine.register_fn("set_fov_terrain", ScriptCtx::set_fov_terrain);
+pub(super) fn register(to: &mut Functions) {
+    to.add("compute_fov", ScriptCtx::compute_fov_fi);
+    to.add("is_in_fov", ScriptCtx::is_in_fov_f);
+    to.add("is_explored", ScriptCtx::is_explored_f);
+    to.add("fov_reset", ScriptCtx::fov_reset);
+    to.add("set_fov_visibility", ScriptCtx::set_fov_visibility);
+    to.add("compute_fov_from", ScriptCtx::compute_fov_from); // Step 9.6-2
+    to.add("set_fov_terrain", ScriptCtx::set_fov_terrain);
 }

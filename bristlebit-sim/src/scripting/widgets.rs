@@ -22,6 +22,7 @@ use crate::ui::{paginate, wrap_text, Dialogue, Menu, MenuState, Players, UiModel
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
+use super::numbers::Functions;
 
 /// Columns a dialogue box gives up to its border and padding (two each
 /// side) — the rest of the viewport width is its line length.
@@ -206,18 +207,18 @@ impl ScriptCtx {
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("menu_open", ScriptCtx::menu_open);
-    engine.register_fn("menu_open", ScriptCtx::menu_open_with);
-    engine.register_fn("menu_selection", ScriptCtx::menu_selection);
-    engine.register_fn("menu_closed", ScriptCtx::menu_closed);
-    engine.register_fn("menu_close", ScriptCtx::menu_close);
-    engine.register_fn("draw_dialogue", ScriptCtx::draw_dialogue);
-    engine.register_fn("draw_dialogue", ScriptCtx::draw_dialogue_to);
-    engine.register_fn("dialogue_advance", ScriptCtx::dialogue_advance);
-    engine.register_fn("dialogue_open", ScriptCtx::dialogue_open);
-    engine.register_fn("dialogue_open", ScriptCtx::dialogue_open_for);
-    engine.register_fn("dialogue_done", ScriptCtx::dialogue_done);
-    engine.register_fn("close_dialogue", ScriptCtx::close_dialogue);
-    engine.register_fn("wrap_text", ScriptCtx::wrap_text);
+pub(super) fn register(to: &mut Functions) {
+    to.add("menu_open", ScriptCtx::menu_open);
+    to.add("menu_open", ScriptCtx::menu_open_with);
+    to.add("menu_selection", ScriptCtx::menu_selection);
+    to.add("menu_closed", ScriptCtx::menu_closed);
+    to.add("menu_close", ScriptCtx::menu_close);
+    to.add("draw_dialogue", ScriptCtx::draw_dialogue);
+    to.add("draw_dialogue", ScriptCtx::draw_dialogue_to);
+    to.add("dialogue_advance", ScriptCtx::dialogue_advance);
+    to.add("dialogue_open", ScriptCtx::dialogue_open);
+    to.add("dialogue_open", ScriptCtx::dialogue_open_for);
+    to.add("dialogue_done", ScriptCtx::dialogue_done);
+    to.add("close_dialogue", ScriptCtx::close_dialogue);
+    to.add("wrap_text", ScriptCtx::wrap_text);
 }

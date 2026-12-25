@@ -35,6 +35,7 @@ use crate::world::EntityId;
 
 use super::api::ScriptCtx;
 use super::engine::ScriptEngine;
+use super::numbers::Functions;
 use super::state::{PassArgs, ScriptState, WorldSnapshot};
 use super::types::*;
 use super::writes::StackOp;
@@ -211,14 +212,14 @@ impl ScriptCtx {
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("push_scene", ScriptCtx::push_scene);
-    engine.register_fn("push_scene", ScriptCtx::push_scene_with);
-    engine.register_fn("pop_scene", ScriptCtx::pop_scene);
-    engine.register_fn("current_scene", ScriptCtx::current_scene);
-    engine.register_fn("scene_count", ScriptCtx::scene_count);
-    engine.register_fn("scene_data", ScriptCtx::scene_data);
-    engine.register_fn("quit_game", ScriptCtx::quit_game);
-    engine.register_fn("return_to_editor", ScriptCtx::return_to_editor);
-    engine.register_fn("is_editor_preview", ScriptCtx::is_editor_preview);
+pub(super) fn register(to: &mut Functions) {
+    to.add("push_scene", ScriptCtx::push_scene);
+    to.add("push_scene", ScriptCtx::push_scene_with);
+    to.add("pop_scene", ScriptCtx::pop_scene);
+    to.add("current_scene", ScriptCtx::current_scene);
+    to.add("scene_count", ScriptCtx::scene_count);
+    to.add("scene_data", ScriptCtx::scene_data);
+    to.add("quit_game", ScriptCtx::quit_game);
+    to.add("return_to_editor", ScriptCtx::return_to_editor);
+    to.add("is_editor_preview", ScriptCtx::is_editor_preview);
 }

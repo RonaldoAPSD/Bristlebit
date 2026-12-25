@@ -12,6 +12,7 @@ mod engine;
 // Step 1-7: `on_input`, and what a script may do in it.
 mod input_pass;
 mod lifecycle;
+mod numbers;
 mod registry;
 mod shared_files;
 mod values;

@@ -30,6 +30,7 @@
 use crate::components::Controller;
 
 use super::api::ScriptCtx;
+use super::numbers::Functions;
 use super::writes::Write;
 
 /// Player numbers a script can name: 0 to `MAX_PLAYERS - 1`.
@@ -104,10 +105,10 @@ impl ScriptCtx {
     }
 }
 
-pub(super) fn register(engine: &mut rhai::Engine) {
-    engine.register_fn("set_controller", ScriptCtx::set_controller);
-    engine.register_fn("set_controller", ScriptCtx::set_controller_kind);
-    engine.register_fn("get_controller", ScriptCtx::get_controller);
-    engine.register_fn("get_player_slot", ScriptCtx::get_player_slot);
-    engine.register_fn("hold_turn", ScriptCtx::hold_turn);
+pub(super) fn register(to: &mut Functions) {
+    to.add("set_controller", ScriptCtx::set_controller);
+    to.add("set_controller", ScriptCtx::set_controller_kind);
+    to.add("get_controller", ScriptCtx::get_controller);
+    to.add("get_player_slot", ScriptCtx::get_player_slot);
+    to.add("hold_turn", ScriptCtx::hold_turn);
 }
