@@ -124,7 +124,9 @@ impl<'w> DrawList<'w> {
             .filter_map(|&id| {
                 let pos = world.get_global_position(id);
                 world.sprites.get(&id).and_then(|sp| {
-                    if !sp.visible {
+                    // R231: a character is drawn with the black of an empty
+                    // cell behind it, and a space would be only that.
+                    if !sp.visible || sp.is_blank() {
                         return None;
                     }
                     let mut dim = false;

@@ -576,3 +576,5 @@ impl GameState for PlayState {
 // this file approached the project's 600-line hard limit (CLAUDE.md).
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unseen_tests;

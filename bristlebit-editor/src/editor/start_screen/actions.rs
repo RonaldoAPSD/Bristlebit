@@ -8,13 +8,13 @@ use std::time::SystemTime;
 
 use bristlebit::engine::Transition;
 use bristlebit::input::{InputManager, Key};
-use bristlebit::project::StartResult;
+use bristlebit::project::{ProjectData, StartResult};
 
 use super::super::guides::{pages_folder, Guide};
 use super::super::projects::opening::{find_level, is_project};
 use super::super::projects::recent::{full, seconds};
-use super::super::projects::{making, opening, slashes};
-use super::{Ask, Page, StartScreen};
+use super::super::projects::{making, nesting, opening, slashes};
+use super::{Ask, Page, Question, StartScreen};
 
 impl StartScreen {
     /// The keys of the page with the projects. Letters are only for the search while
@@ -69,21 +69,24 @@ impl StartScreen {
                 self.go_to(Page::New);
             }
             Ask::Learn(guide) => self.learn(guide),
-            Ask::Answer(yes) => {
-                if let Some(folder) = self.question.take().filter(|_| yes) {
-                    match making::make_in(Path::new(&folder)) {
-                        Ok(project) => self.leave_with(project),
-                        Err(why) => self.say_bad(why),
-                    }
-                }
-            }
+            Ask::Answer(yes) => match self.question.take().filter(|_| yes) {
+                Some(Question::MakeHere(folder)) => match making::make_in(Path::new(&folder)) {
+                    Ok(project) => self.leave_with(project),
+                    Err(why) => self.say_bad(why),
+                },
+                Some(Question::OpenAround { project, .. }) => self.open(&project),
+                None => {}
+            },
             Ask::CloseMessage => {}
             Ask::PickPlace => {
                 let start = self.new.parent.clone().or_else(|| self.places.documents.clone());
                 let title = "Where to make the project";
                 if let Some(folder) = (self.system.pick_folder)(title, &start.unwrap_or_default()) {
-                    self.new.parent = Some(folder);
-                    self.new.no_place = None;
+                    // R232. The place that was there before stays, and what is typed.
+                    match nesting::why_not_in(&folder, self.places.demos.as_deref()) {
+                        Some(why) => self.say_bad(why),
+                        None => self.new.parent = Some(folder),
+                    }
                     self.new.look_again();
                 }
             }
@@ -108,10 +111,21 @@ impl StartScreen {
                  work on a copy.",
             );
         }
-        if !is_project(folder) {
-            self.kit.blur();
-            self.question = Some(folder.to_string());
-            return;
+        if !ProjectData::exists_in(folder) {
+            // R232: also a folder with levels, which would be a project if it stood
+            // by itself.
+            if let Some(project) = nesting::project_around(Path::new(folder)) {
+                self.ask(Question::OpenAround { folder: folder.to_string(), project });
+                return;
+            }
+            if !is_project(folder) {
+                let demos = self.places.demos.as_deref();
+                match nesting::why_not_here(Path::new(folder), demos) {
+                    Some(why) => self.say_bad(why),
+                    None => self.ask(Question::MakeHere(folder.to_string())),
+                }
+                return;
+            }
         }
         let last = self.list.find(folder).and_then(|p| p.level.clone());
         match opening::open(folder, last.as_deref()) {
@@ -120,15 +134,15 @@ impl StartScreen {
         }
     }
 
-    /// Whether a folder is in that of the samples. It is asked by their real paths.
+    fn ask(&mut self, question: Question) {
+        self.kit.blur();
+        self.question = Some(question);
+    }
+
+    /// Whether a folder is in that of the samples.
     fn is_a_sample(&self, folder: &str) -> bool {
-        let real = |path: &Path| std::fs::canonicalize(path).ok();
-        self.places
-            .demos
-            .as_deref()
-            .and_then(real)
-            .zip(real(Path::new(folder)))
-            .is_some_and(|(demos, folder)| folder.starts_with(demos))
+        let demos = self.places.demos.as_deref();
+        demos.is_some_and(|demos| nesting::is_in(demos, Path::new(folder)))
     }
 
     /// Goes to the editor, with the project at the top of the list next time.
@@ -189,6 +203,9 @@ impl StartScreen {
     fn create(&mut self) {
         let shown = self.new.folder();
         self.new.look_again();
+        if let Some(why) = self.new.no_place.clone() {
+            return self.say_bad(why);
+        }
         let Some(folder) = self.new.folder().filter(|_| self.new.is_ready()) else { return };
         if shown.as_ref() != Some(&folder) {
             // The user has to see where it goes before it goes there.

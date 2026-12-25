@@ -73,10 +73,23 @@ When this file passes 20 entries, move the oldest into
 - **Not done, on purpose:** most of the older tutorial pictures stay. In some the folder's name at the right of Files still has capitals, as in `CoinGrab`.
 - **Checked:** 1297 tests passed, 0 failed, 1 ignored, and `check.ps1`, on Windows, in a build without debug information; three replays the same. Both screens were used in the
   running program at 1440 by 900, at 1280 by 768, at 3x and in a window of 760 by 520. **Linux was not tested**; that waits for the end of Phase 1.
-- **Try by hand:** 29 to 35 of the list for Phase 1, under 1-17. The checklist has more, by "Step 1-18".
-- **Next chat should know:** 1-12 is next. The editor needs `demos` and `docs/tutorials/img` beside it, and a game must not get them. `BRISTLEBIT_DOCUMENTS` names another
+- **Try by hand:** 29 to 37 of the list for Phase 1, under 1-17. The checklist has more, by "Step 1-18".
+- **Next chat should know:** 1-12 is next, and its notes are under the table of Phase 1 in the roadmap. The editor needs `demos` and `docs/tutorials/img` beside it, and a game must not get them. `BRISTLEBIT_DOCUMENTS` names another
   Documents folder in a build for developers, to try New Project without filling your own. The two saves in the root of the repository name the folder
   as it was called before 1-0, so they cannot be continued any more (R185).
+
+- **Accepted by Pichu on 2026-12-24,** with everything decided without asking. Three bugs were fixed after that, each with a test that failed first:
+  - R231, from 1-19: an object without a picture was a black square in a running game, because a character is drawn with the black of an empty cell behind it and a space is
+    only that. It is left out of the drawing now (`Sprite::is_blank`), until a script gives it a character, a picture, a clip or a colour behind it. Seen in the running game:
+    beside the well on Emberfall's title, and in two corners of Twin Bridges, where the two commanders are; the director hides itself. With fog on, the fog hid them. On the Great War map
+    one was under the cursor at the lower left, and the panel always covers the upper right. The nine recordings are unchanged.
+  - R232: a folder inside a project leads to that project, and there is no "Make a project here" for it any more. New Project refuses a place in a project or in `demos`, when it is picked, when
+    the page opens and at Create, and everything typed stays. A folder with projects in it cannot become one either, because that would put all of them inside it. Projects that
+    are nested already still open (`projects/nesting.rs`).
+  - R233: Learn and Script Functions open their page without `cmd`, as Show folder does. That one stopped at a comma in the path, which is fixed with it.
+- **Decided without asking, in these fixes:** only a `project.ron` makes a folder count as a project here. One stray level in Documents must not block everything in it. A folder with levels in a
+  project, such as `levels`, belongs to that project too, although by itself it could be opened.
+- **Checked after the fixes:** 1306 tests passed, 0 failed, 1 ignored, and `check.ps1`, on Windows, in a build without debug information; three replays the same. **Linux was not tested**, as for all of 1-18.
 
 ### 1-19 Objects, and the player is one of them, 2026-12-24, done
 
@@ -331,6 +344,8 @@ When this file passes 20 entries, move the oldest into
   33. Rename a project's folder, then put it back. Break a level in Notepad and look at the start screen, Open and Play.
   34. Open a folder with photos in it: it asks, and Cancel changes nothing.
   35. Both screens at 1x and at 3x, and in a window as small as it gets.
+  36. No black squares (R231): Emberfall's title beside the well, and the corners of both Ember Front maps with Fog off, which is a choice on its title screen.
+  37. Open a folder on `scripts` of one of your projects: it offers that project. New Project with a place inside a project, and inside `demos`: it says why not (R232).
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the

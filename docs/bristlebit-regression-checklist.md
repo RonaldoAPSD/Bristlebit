@@ -93,8 +93,11 @@ Step 1-18, the start screen:
 - [ ] Del and Remove from list take a project off the list. Its folder is still there
 - [ ] A folder that was renamed says "folder not found". A level with a letter missing shows "?" and why
 - [ ] Open a folder on a folder with photos asks first. Cancel leaves it as it was
+- [ ] Open a folder on a folder inside a project says which project, and opens that one (R232). A folder that
+      holds projects says so and cannot become one. A project inside another one still opens
 - [ ] Projects from the old `Projects` folder are listed at the first start
 - [ ] In every UI scale from 1x to 3x, and in a small window, everything can be reached
+- [ ] Learn opens in the browser for a user whose name has a `&` in it (R233)
 
 Step 1-18, New Project:
 
@@ -102,6 +105,7 @@ Step 1-18, New Project:
 - [ ] Empty: an empty level, saved, and nothing else. F5 plays it
 - [ ] A copy of each demo plays, has the typed name, and Continue finds no game from another copy (R230)
 - [ ] Fast typing right after N keeps every letter and capital, and the N is not one of them (R156)
+- [ ] A place inside a project or inside `demos` is refused with the reason, and what is typed stays (R232)
 - [ ] Time, tile and view are in Project Settings afterwards. A tile of 16 x 16 has `one unit` 16
 - [ ] Opening a project whose levels are in subfolders opens one, and its
       `project.ron` is unchanged (R153)
@@ -341,6 +345,8 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 
 ## 11. Play mode
 
+- [ ] Step 1-18: an object without a picture draws nothing (R231): Emberfall's title beside the well, and the
+      corners of both Ember Front maps without fog. A script that gives it a character, a picture or a colour shows it
 - [✓] F5 enters play; Escape opens the pause menu (7B gate, 2026-09-07)
 - [✓] F5 from the editor shows ONLY the play screen — no editor panels,
       bars, dock tabs, or the editor's own viewport bleeding through where

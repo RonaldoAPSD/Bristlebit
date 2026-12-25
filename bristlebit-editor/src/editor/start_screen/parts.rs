@@ -10,7 +10,7 @@ use bristlebit::project::ProjectData;
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
-use super::{Ask, Page, Spot, StartScreen};
+use super::{Ask, Page, Question, Spot, StartScreen};
 
 /// How high the strip at the bottom is.
 const STATUS: f32 = 30.0;
@@ -91,34 +91,37 @@ impl StartScreen {
         area
     }
 
-    /// Before anything is written in a folder that is no project.
+    /// About a folder that was picked to open and is no project itself. Before
+    /// anything is written in it.
     pub(super) fn draw_question(&mut self, painter: &mut UiPainter) {
-        let Some(folder) = self.question.clone() else { return };
+        let Some(question) = self.question.clone() else { return };
         let style = Style::from_theme(&self.theme);
         let screen = painter.screen();
-        let short = self.places.short(Path::new(&folder));
-        let inside = ProjectData::find_projects(&folder).len();
-        // The folder itself has no settings, so what is found is further up.
-        let above = ProjectData::folder_of(&format!("{folder}/main.level"));
-        let mut lines = vec![
-            format!("{short} is not a Bristlebit project."),
-            "Make one of it? It gets a project.ron and an empty main.level. Nothing else in it \
-             is changed."
-                .to_string(),
-        ];
-        if inside > 0 {
-            let projects = if inside == 1 { "a project" } else { "projects" };
-            lines.push(format!("There is {projects} inside it. Did you mean to open that?"));
-            if inside > 1 {
-                lines.pop();
-                lines.push(format!(
-                    "There are {inside} projects inside it. Did you mean one of those?"
-                ));
-            }
-        }
-        if above != folder && ProjectData::exists_in(&above) {
-            lines.push(format!("It is a part of the project {}.", ProjectData::name_for(&above)));
-        }
+        let short = |folder: &str| self.places.short(Path::new(folder));
+        let (title, yes, lines) = match &question {
+            Question::MakeHere(folder) => (
+                "Not a project yet",
+                "Make a project here",
+                [
+                    format!("{} is not a Bristlebit project.", short(folder)),
+                    "Make one of it? It gets a project.ron and an empty main.level. Nothing \
+                     else in it is changed."
+                        .to_string(),
+                ],
+            ),
+            Question::OpenAround { folder, project } => (
+                "In a project",
+                "Open that project",
+                [
+                    format!(
+                        "{} is part of the project {}.",
+                        short(folder),
+                        ProjectData::name_for(project)
+                    ),
+                    format!("Open that one? It is in {}.", short(project)),
+                ],
+            ),
+        };
         let mut ui =
             Ui::new(painter, self.font.as_mut(), style, &mut self.kit, "start question", screen);
         let room = WINDOW - 2.0 * (PAD + 2.0);
@@ -127,7 +130,7 @@ impl StartScreen {
         let area = ui.middle(WINDOW, high);
         let mut answer = None;
         let mut spots = Vec::new();
-        let closed = ui.window("Not a project yet", area, |ui| {
+        let closed = ui.window(title, area, |ui| {
             for line in &lines {
                 ui.label(line);
             }
@@ -135,7 +138,7 @@ impl StartScreen {
             ui.row(BAR, |ui| {
                 ui.gap(GAP);
                 for (label, look, yes) in
-                    [("Make a project here", Look::Primary, true), ("Cancel", Look::Quiet, false)]
+                    [(yes, Look::Primary, true), ("Cancel", Look::Quiet, false)]
                 {
                     if ui.button_as(label, look).clicked {
                         answer = Some(yes);

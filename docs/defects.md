@@ -2,11 +2,11 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R232**. Rows R123 to R142 come from the December 2026 review
+number is **R234**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
 R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 to R182 were found in steps 1-5 to 1-7 and fixed in 1-10. R183 was found in step 1-7, and R184 in step 1-8.
 R185 was found in step 1-9, where R186 to R189 were found and fixed. Step 1-10 fixed
-the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there, and R193 and R194 in step 1-11. R195 was found in 1-13. R196 to R201, R204 and R205 were found and fixed in step 1-15, and R202 and R203 were found there. R206 to R212 come from a review of 1-15 on 2026-12-24. They were fixed the same day, with R195, and R213 to R217 were found there. R218 to R222 were found and fixed in step 1-16. R77, R79, R97, R177, R193, R203, R213, R216 and R223 were fixed in step 1-17. R107, small layout faults in the palette, title bar, Add Node menu and context menus, no longer applied there: all four were rebuilt. R224 and R225 were found there. R190 was fixed in 1-19, where R226 was found and fixed, and R227 to R229 in a review of it the same day. R80, R105, R154 to R156 and R168 were fixed in 1-18, where R230 was found and fixed, and R231 was found. R121 and
+the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there, and R193 and R194 in step 1-11. R195 was found in 1-13. R196 to R201, R204 and R205 were found and fixed in step 1-15, and R202 and R203 were found there. R206 to R212 come from a review of 1-15 on 2026-12-24. They were fixed the same day, with R195, and R213 to R217 were found there. R218 to R222 were found and fixed in step 1-16. R77, R79, R97, R177, R193, R203, R213, R216 and R223 were fixed in step 1-17. R107, small layout faults in the palette, title bar, Add Node menu and context menus, no longer applied there: all four were rebuilt. R224 and R225 were found there. R190 was fixed in 1-19, where R226 was found and fixed, and R227 to R229 in a review of it the same day. R80, R105, R154 to R156 and R168 were fixed in 1-18, where R230 was found and fixed. R231 came from 1-19 and was found there, R232 and R233 in its review, and all three were fixed before 1-18 was closed. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -42,7 +42,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R46 | S4 | Smooth scrolling assumes 8 by 16 cells | `engine/window.rs` | 2-2 |
 | R49 | S4 | Two parts of the renderer disagree on whether a glyph is 8×8 or 8×16 | `font/bitmap.rs`, `backend.rs` | 2-1 |
 | R184 | S4 | The engine's own last log lines, such as "3 script(s) compiled, 0 failed", are drawn over the bottom rows of every game and never go away, in exported games too | `play/render.rs`, `draw_recent_log` | 7-2 |
-| R231 | S3 | An object without a picture is a black square in a running game. Since 1-19 there is one beside the well on Emberfall's title screen: the object with its script | `play/render.rs`; `demos/rpg/title.level` | 1-12 |
 | R82 | S4 | No padding between glyphs in the font texture; matters once glyphs rotate | `font/atlas.rs` | 2-3 |
 
 ## Editor

@@ -104,6 +104,13 @@ impl Sprite {
         Self::glyph(glyph, fg, bg, z_order)
     }
 
+    /// Whether there is nothing to see in it: a space, and no colour behind it. An
+    /// object without a picture has this until a script gives it something (R231).
+    pub fn is_blank(&self) -> bool {
+        matches!(&self.source, SpriteSource::Glyph { ch, bg }
+            if ch.is_whitespace() && *bg == Color::Reset)
+    }
+
     /// Switch this sprite to a texture, builder-style.
     pub fn with_texture(mut self, path: impl Into<String>) -> Self {
         self.source = SpriteSource::Texture { path: path.into(), src: None };

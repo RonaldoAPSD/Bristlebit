@@ -17,6 +17,7 @@ use bristlebit_sim::math::Rect;
 use super::super::project_settings::{size_name, view_fits, TILES, TIMES, VIEWS};
 use super::super::projects::making::StartFrom;
 use super::super::projects::names::{free_name, FreeName};
+use super::super::projects::nesting::why_not_in;
 use super::super::projects::places::Places;
 use super::home::{Of, Shot};
 use super::parts::end_of;
@@ -48,6 +49,8 @@ pub(super) struct NewProject {
     /// The folder it goes in, and why there is none.
     pub parent: Option<PathBuf>,
     pub no_place: Option<String>,
+    /// The folder of the samples, where nothing is made.
+    demos: Option<PathBuf>,
     time: GameplayLoop,
     tile: usize,
     view: usize,
@@ -72,6 +75,7 @@ impl NewProject {
             is_typed: false,
             no_place: place.as_ref().err().cloned(),
             parent: place.ok(),
+            demos: places.demos.clone(),
             time: GameplayLoop::RealTime,
             tile: 0,
             view: VIEWS.iter().position(|v| *v == NEW_PROJECT_VIEW).unwrap_or(0),
@@ -107,11 +111,16 @@ impl NewProject {
         }
     }
 
-    /// Looks which folder is free for the name. Returns whether that changed.
+    /// Looks whether the place is still good (R232), and which folder is free for the
+    /// name. Returns whether that changed.
     pub fn look_again(&mut self) -> bool {
+        let place = self.no_place.clone();
+        if let Some(parent) = &self.parent {
+            self.no_place = why_not_in(parent, self.demos.as_deref());
+        }
         let free = self.parent.as_ref().filter(|_| !self.name.trim().is_empty());
         let free = free.map(|parent| (self.name.clone(), free_name(parent, &self.name)));
-        let changed = free != self.free;
+        let changed = free != self.free || place != self.no_place;
         self.free = free;
         changed
     }
@@ -123,7 +132,7 @@ impl NewProject {
     }
 
     pub fn is_ready(&self) -> bool {
-        self.free.as_ref().is_some_and(|(name, _)| *name == self.name)
+        self.no_place.is_none() && self.free.as_ref().is_some_and(|(name, _)| *name == self.name)
     }
 }
 
@@ -298,10 +307,12 @@ impl Form<'_> {
         let above = Rect::new(area.x, area.y, area.w, (area.h - BUTTONS - GAP).max(0.0));
         ui.scrolled("side", above, |ui| {
             let at = ui.rest();
-            self.name_and_place(ui, Rect::new(at.x, at.y, at.w, PLACE));
-            ui.space(PLACE + GAP);
-            let high = CHOICES.max(above.h - PLACE - GAP);
-            self.more_choices(ui, Rect::new(at.x, at.y + PLACE + GAP, at.w, high));
+            // Why a place is no good takes more lines than that it is.
+            let place = PLACE + if self.new.no_place.is_some() { 3.0 * ROW } else { 0.0 };
+            self.name_and_place(ui, Rect::new(at.x, at.y, at.w, place));
+            ui.space(place + GAP);
+            let high = CHOICES.max(above.h - place - GAP);
+            self.more_choices(ui, Rect::new(at.x, at.y + place + GAP, at.w, high));
             ui.space(high);
         });
         let buttons = Rect::new(area.x, area.y + area.h - BUTTONS, area.w, BUTTONS);

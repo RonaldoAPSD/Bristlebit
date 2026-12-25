@@ -19,6 +19,7 @@ use super::super::grid::LevelGrid;
 use super::super::impl_state::game_files;
 use super::super::{DEFAULT_LEVEL_H, DEFAULT_LEVEL_W};
 use super::names::is_free;
+use super::nesting::{why_not_here, why_not_in};
 use super::slashes;
 
 /// The first level of an empty project.
@@ -51,6 +52,9 @@ pub fn make(name: &str, from: &StartFrom, folder: &Path) -> Result<StartResult, 
     if !is_free(folder) {
         return Err(format!("{} has something in it by now.", slashes(folder)));
     }
+    if let Some(why) = why_not_in(folder, None) {
+        return Err(why);
+    }
     let mut making = Making::default();
     let made = match from {
         StartFrom::Empty { gameplay_loop, tile, view } => {
@@ -65,6 +69,9 @@ pub fn make(name: &str, from: &StartFrom, folder: &Path) -> Result<StartResult, 
 /// Makes a project of a folder that has something else in it. Only what is missing
 /// is written: `project.ron`, and a first level if there is none.
 pub fn make_in(folder: &Path) -> Result<StartResult, String> {
+    if let Some(why) = why_not_here(folder, None) {
+        return Err(why);
+    }
     let name = folder.file_name().map_or("Project".into(), |n| n.to_string_lossy().into_owned());
     let project =
         settings(&name, GameplayLoop::RealTime, bristlebit::project::default_world_cell());

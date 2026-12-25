@@ -238,6 +238,69 @@ fn without_documents_or_samples_the_page_says_so() {
     assert!(Path::new(&folder).starts_with(&elsewhere), "{folder}");
 }
 
+#[test]
+fn r232_no_project_is_made_in_another_one_or_in_the_demos() {
+    let mut h = page("r232_new");
+    let outer = h.base.join("Outer");
+    project(&outer, "Outer Game", &["main.level"]);
+    std::fs::create_dir_all(outer.join("a/b")).unwrap();
+    let demos = repo().join("demos");
+    let before = (files_in(&outer), files_in(&demos));
+    h.click(Spot::From(0));
+    h.click(Spot::Name);
+    h.type_text("Lantern Run");
+    for (place, reason) in [
+        (outer.clone(), "Outer Game"),
+        (outer.join("a/b"), "Outer Game"),
+        (demos.clone(), "samples"),
+        (demos.join("rpg/scripts"), "samples"),
+    ] {
+        h.screen.system().pick_folder = Box::new(move |_, _| Some(place.clone()));
+        h.click(Spot::PickPlace);
+        let said = h.screen.message().expect("it says why").to_string();
+        assert!(said.contains(reason), "{said}");
+        assert!(h.screen.is_making());
+        assert_eq!(h.screen.new_name(), "Lantern Run");
+        assert!(h.said().contains("Documents/Bristlebit"), "the place before it stays");
+    }
+    // The place becomes a project while the page is open.
+    std::fs::create_dir_all(h.base.join("Documents/Bristlebit")).unwrap();
+    let settings = h.base.join("Documents/Bristlebit/project.ron");
+    std::fs::copy(outer.join("project.ron"), &settings).unwrap();
+    h.click(Spot::Create);
+    assert!(h.opened().is_none());
+    let said = h.said().replace('\n', " ");
+    assert!(said.contains("Outer Game"), "{said}");
+    assert_eq!(h.screen.new_name(), "Lantern Run");
+    assert_eq!((files_in(&outer), files_in(&demos)), before);
+    std::fs::remove_file(settings).unwrap();
+    for _ in 0..70 {
+        h.frame(); // the page looks again after a second at the most
+    }
+    h.click(Spot::Create);
+    assert!(h.opened().is_some(), "and then it works");
+}
+
+/// The usual place can be bad from the start.
+#[test]
+fn r232_documents_in_a_project_is_said_at_once() {
+    let base = base("r232_documents");
+    project(&base.join("Documents"), "Everything", &["main.level"]);
+    let mut h = StartHarness::new(&base);
+    h.key(Key::N);
+    h.type_text("Game");
+    let said = h.said().replace('\n', " ");
+    assert!(said.contains("Everything"), "{said}");
+    h.click(Spot::Create);
+    assert!(h.opened().is_none());
+    let there = base.join("elsewhere");
+    std::fs::create_dir(&there).unwrap();
+    h.screen.system().pick_folder = Box::new(move |_, _| Some(there.clone()));
+    h.click(Spot::PickPlace);
+    h.click(Spot::Create);
+    assert!(h.opened().is_some());
+}
+
 /// The buttons are on the screen at every size.
 #[test]
 fn a_project_can_be_made_in_every_window() {

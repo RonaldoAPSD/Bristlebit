@@ -346,6 +346,7 @@ The start screen (`editor/start_screen/`) has two pages, the projects and New Pr
 
 - **It only reads, with two exceptions:** Create on New Project, and a yes to "make a project here?". Both go through `projects/making.rs`.
 - **Making a project works completely or leaves nothing.** Every file and folder it makes is noted, and exactly those go away again when something fails. It never writes over a file, and never removes a folder that has something in it. `project.ron` comes last, so half a project does not look like one.
+- **No project inside another one** (`projects/nesting.rs`, R232), because a level belongs to the nearest `project.ron` above it. A folder in a project leads to that project. A folder that holds projects cannot become one. Those that are nested already still open.
 - **The page shows the folder before it is made.** If that name gets used in between, Create shows the new one first.
 - **The list of recent projects is a file of its own** (`recent_projects.ron`, beside the editor's settings). Every change reads the file, changes it and writes it, so two open editors do not undo each other. The editor notes in it which level is open.
 - **A project opens on the level that was open last, else the one the game starts on, else the first.** One that cannot be read is passed over, and the editor says so. Play never does that: another level would not be the game.

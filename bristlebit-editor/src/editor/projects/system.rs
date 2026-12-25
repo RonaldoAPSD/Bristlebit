@@ -46,29 +46,53 @@ fn show_folder(folder: &Path) -> Result<(), String> {
     if !folder.is_dir() {
         return Err("the folder is not there".to_string());
     }
-    let mut command = if cfg!(target_os = "windows") {
-        // Not through `cmd`, which would take a `&` in a name for its own.
-        let mut c = Command::new("explorer");
-        c.arg(folder.to_string_lossy().replace('/', "\\"));
-        c
-    } else {
-        let mut c = Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" });
-        c.arg(folder);
-        c
-    };
-    command.spawn().map(|_| ()).map_err(|e| format!("no program opened it: {e}"))
+    start(folder)
 }
 
 pub fn open_page(page: &Path) -> Result<(), String> {
-    let mut command = if cfg!(target_os = "windows") {
-        // The first text after `start` in quotes is a window title.
-        let mut c = Command::new("cmd");
-        c.args(["/C", "start", ""]);
-        c
-    } else if cfg!(target_os = "macos") {
-        Command::new("open")
-    } else {
-        Command::new("xdg-open")
-    };
-    command.arg(page).spawn().map(|_| ()).map_err(|e| format!("no program opened it: {e}"))
+    start(page)
+}
+
+fn start(path: &Path) -> Result<(), String> {
+    command_for(path).spawn().map(|_| ()).map_err(|e| format!("no program opened it: {e}"))
+}
+
+/// What opens a folder in the file manager, and a file in the program it belongs to.
+/// Not through `cmd`, which would take a `&` in the path for its own (R233).
+fn command_for(path: &Path) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = Command::new("explorer");
+        // In quotes, or a path would end at its first comma. No path has a quote in it.
+        command.raw_arg(format!("\"{}\"", path.to_string_lossy().replace('/', "\\")));
+        command
+    }
+    #[cfg(not(windows))]
+    {
+        let mut command = Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" });
+        command.arg(path);
+        command
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `cmd` takes a `&` in a path for the end of a command, and a `^` or a `%` for
+    /// something of its own.
+    #[test]
+    fn r233_a_page_is_opened_without_cmd() {
+        let page = Path::new("C:/Users/Tom&Jerry/50% off, now/first-project.html");
+        let command = command_for(page);
+        let program = command.get_program().to_string_lossy().to_lowercase();
+        assert!(!program.contains("cmd"), "{program}");
+        let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert_eq!(args.len(), 1, "the page and nothing else: {args:?}");
+        let path = args[0].trim_matches('"').replace('\\', "/");
+        assert_eq!(path, "C:/Users/Tom&Jerry/50% off, now/first-project.html");
+        // `explorer` ends a path at a comma, unless it is in quotes.
+        assert!(!cfg!(windows) || args[0].starts_with('"'), "{args:?}");
+    }
 }

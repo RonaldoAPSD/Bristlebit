@@ -93,6 +93,34 @@ This phase adds almost nothing a player would notice. It makes everything after 
 
 Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. The rows from 1-11 on are in the order they are done, which is not the order of their numbers: the pictures come first, and 1-13 to 1-19 all need 1-11. Each step is its own commit, and the engine runs after every one.
 
+**Notes for 1-12,** checked against the code when 1-18 was closed:
+
+- **Today** Export (`export_to` in `bristlebit-editor/src/editor/impl_state/export.rs`) copies the program that is running, gives it the name of the project's folder,
+  copies the project beside it (`copy_project_files`) and writes the marker `.standalone`. With that marker beside it, `bristlebit-app/src/main.rs` plays the start level
+  (`standalone.rs`, R120) instead of opening the start screen.
+- **What the player program must have:** a program of its own that depends on `bristlebit` and `bristlebit-sim` and never on `bristlebit-editor`. It finds the start level as
+  `standalone_game` does, makes its own folder the working directory, reads `project.ron` for the settings, fits the window to `view`, and runs
+  `PlaySession` with `Launch::ExportedGame`. All of that exists: `play_level`, `run_play_app` and `load_project` in `bristlebit-app`. What both programs use belongs in
+  `bristlebit`. The font, the pause menu, sound, gamepads, F11 and saves are in those two crates already. A game needs no `themes` folder.
+- **What it must leave out:** the crate `bristlebit-editor` with all it brings (the start screen, the guides and tutorials in the program, the logo, `dirs`, `chrono`,
+  `arboard`), command lines such as `--editor`, and the hedgehog as window icon and as icon of the file (`WINDOW_ICONS`, `build.rs`). Beside it: no `demos`, no
+  `docs/tutorials/img`, no `themes`. Export copies only the project, so they do not get there today either. Make a test of that. `rfd` stays: it shows why the graphics could not start.
+- **What Export has to change:** copy the player program and not `current_exe()`. It is looked for beside the editor, and during development in the same `target` folder. When it is not
+  there, Export says so before it writes anything, and never falls back to copying the editor. The rest stays as it is and has tests (R113, R133): every folder of the project,
+  no `.sav`, nothing hidden, what was left out is named, and SUCCESS only if all of it worked. The warning about a debug build is then about the player program.
+- **The marker:** games that were exported before must go on working, and they hold their own old program, so nothing has to be done for them. The player program needs no
+  marker to know what it is. Export still has to write one, because `game_files` knows an exported game inside a project by it. The editor can then forget
+  `Asked::PlayExported`; `bristlebit path/to.level` stays.
+- **If the player cannot start** (no level, a damaged one), somebody who plays sees no text output. It needs a message in a window, as `rfd` already shows for the graphics.
+- **The size:** leaving the editor out alone saves about 11% (design.md, "Exported games"). The 30% needs a build that is optimised for size as well, and fewer picture formats.
+  Measure on Windows first. Debug information is not counted.
+- **Ask Pichu:** the size in design.md was measured with only PNG and JPEG, but the editor also takes BMP and GIF (`IMAGE_EXTENSIONS` in `assets.rs`). Either games read those too, or the
+  editor stops taking them, or turns them into PNG. Also ask what the program is called.
+- **Building:** `cargo build --workspace --bins` makes both. The tutorial, CLAUDE.md (workspace table, "Exported-game launch"), design.md, the checklist (sections 1, 3 and 11) and 7-5 have to
+  say that there are two programs, and that a download holds both.
+- **Not in this step:** the game's own name, icon and window title, no console window, saves in the player's own folder and R185 (7-2), and R184.
+- **Done when:** the roguelike is exported, played, saved, closed and continued, on a path that has no Bristlebit beside it.
+
 Tabs, menu items and fields for features that do not exist yet stay out until the step that adds the feature adds them too.
 
 Step 1-14 can be done at any time once billing is fixed. It does not block the end of Phase 1, but it must be done before the 1.0 release.

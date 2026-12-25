@@ -4,6 +4,7 @@
 //   recent.rs    the list of recent projects, kept with the user's settings
 //   places.rs    where projects go, and where the demos and guides are
 //   names.rs     the folder a project gets for its name
+//   nesting.rs   no project inside another one
 //   making.rs    making a project, or a copy of a demo, and undoing half of one
 //   about.rs     what the start screen says about a project
 //   picture.rs   a small picture of a level, or of a demo
@@ -18,6 +19,7 @@ pub mod about;
 pub mod dates;
 pub mod making;
 pub mod names;
+pub mod nesting;
 pub mod opening;
 pub mod picture;
 pub mod places;

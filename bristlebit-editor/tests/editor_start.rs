@@ -361,6 +361,65 @@ fn a_folder_that_is_no_project_is_only_written_in_after_a_yes() {
     assert_eq!(h.names()[0], "My Notes");
 }
 
+/// Every kind of folder in a project leads to that project, and never to a new one.
+#[test]
+fn r232_a_folder_in_a_project_offers_that_project() {
+    let (mut h, folders) = with_projects("r232_open");
+    let alpha = PathBuf::from(&folders[0]);
+    for inside in ["scripts", "assets/tiles", "levels"] {
+        std::fs::create_dir_all(alpha.join(inside)).unwrap();
+    }
+    // A folder with levels looks like a project of its own.
+    std::fs::copy(alpha.join("town.level"), alpha.join("levels/deep.level")).unwrap();
+    let before = files_in(&h.base.join("Documents"));
+    for inside in ["scripts", "assets/tiles", "levels"] {
+        picks(&mut h, alpha.join(inside));
+        h.key(Key::O);
+        let said = h.said().replace('\n', " ");
+        assert!(said.contains("part of the project Alpha"), "{inside}: {said}");
+        assert!(!said.contains("Make a project"), "{inside}: {said}");
+        h.click(Spot::Answer(false));
+        assert!(h.opened().is_none());
+        h.key(Key::O);
+        h.key(Key::Enter);
+        let project = h.opened().expect("Enter opens the project around it");
+        assert_eq!(project.project_folder, folders[0], "{inside}");
+        assert_eq!(files_in(&h.base.join("Documents")), before, "nothing is written");
+    }
+}
+
+/// The other way round it is the same: a folder with projects in it cannot become one.
+#[test]
+fn r232_a_folder_that_holds_projects_does_not_become_one() {
+    let (mut h, _) = with_projects("r232_around");
+    for folder in ["Documents/Bristlebit", "Documents"] {
+        let before = files_in(&h.base.join("Documents"));
+        let folder_there = h.base.join(folder);
+        picks(&mut h, folder_there);
+        h.key(Key::O);
+        assert!(!h.said().contains("Make a project"), "{folder}: {}", h.said());
+        let said = h.screen.message().expect("it says why").to_string();
+        assert!(said.contains("Alpha") && said.contains("Beta"), "{said}");
+        h.key(Key::Enter);
+        h.opened();
+        assert_eq!(files_in(&h.base.join("Documents")), before);
+    }
+}
+
+#[test]
+fn r232_a_project_that_is_in_another_one_still_opens() {
+    let (mut h, folders) = with_projects("r232_nested");
+    let nested = PathBuf::from(&folders[0]).join("old/nested");
+    let nested = project(&nested, "Nested", &["main.level"]);
+    picks(&mut h, PathBuf::from(&nested));
+    h.key(Key::O);
+    assert_eq!(h.opened().unwrap().project_folder, nested);
+    // And from the list, where it is on top now.
+    let mut h = StartHarness::new(&h.base);
+    h.key(Key::Enter);
+    assert_eq!(h.opened().unwrap().project_folder, nested);
+}
+
 #[test]
 fn a_folder_with_levels_opens_without_a_question_and_stays_as_it_is() {
     let (mut h, _) = with_projects("levels_only");

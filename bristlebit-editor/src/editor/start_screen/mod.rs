@@ -117,6 +117,15 @@ struct Message {
     is_bad: bool,
 }
 
+/// What is asked about a folder that was picked to open.
+#[derive(Debug, Clone, PartialEq)]
+enum Question {
+    /// Make a project of it?
+    MakeHere(String),
+    /// It is a part of a project. Open that one?
+    OpenAround { folder: String, project: String },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     Home,
@@ -147,8 +156,7 @@ pub struct StartScreen {
     new: NewProject,
 
     message: Option<Message>,
-    /// "Make a project of this folder?"
-    question: Option<String>,
+    question: Option<Question>,
     asked: Option<Ask>,
     /// The next frame gives the keyboard to the list: Enter was pressed in Find.
     to_list: bool,

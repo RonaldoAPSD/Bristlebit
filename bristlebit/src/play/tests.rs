@@ -159,7 +159,7 @@ fn level_with_exit(name: &str) -> (LevelData, std::path::PathBuf) {
 }
 
 /// One tick of `play`, with nothing pressed.
-fn tick(play: &mut PlayState, view: (usize, usize)) {
+pub(super) fn tick(play: &mut PlayState, view: (usize, usize)) {
     let mut devices = Devices {
         input: &mut InputManager::new(),
         mouse: &mut MouseState::new(),
