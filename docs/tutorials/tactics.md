@@ -55,19 +55,13 @@ Paths below are relative to your project folder.
 
 `cargo run`, then **New Project**:
 
-1. **Name:** `Front`, then Enter.
-2. **Gameplay loop:** press Right for **Turn-Based**, then Enter.
-3. **Location:** confirm.
-4. **Template:** **Empty Canvas**.
+1. **Start from** stays on **Empty**.
+2. **Name:** `Front`.
+3. Under **More choices**, pick **Turn-based** for **Time** and **16 x 16** for
+   **Tile**. The Kenney tiles are square.
+4. Click **Create and open**.
 
-Open **File > Project Settings...** and set, in the box **Screen**:
-
-- **tile:** `16` x `16` pixels. The Kenney tiles are square.
-- **one unit:** `16` pixels of art.
-
-Press **Ctrl+S** to save them.
-
-In the box **Turns**, leave **order** on **Equal: everybody goes once**: blue, then
+In **File > Project Settings...**, in the box **Turns**, leave **order** on **Equal: everybody goes once**: blue, then
 red, then blue. How many **enemies** can act after each move doesn't matter here
 (the demo uses 1; the new project's 256 works too), because the computer holds its
 turn until each of its orders has played out.

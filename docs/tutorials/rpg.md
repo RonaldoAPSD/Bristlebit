@@ -45,21 +45,15 @@ Paths below are relative to your project folder.
 
 Run `cargo run` to reach the start screen. Choose **New Project**, then:
 
-1. **Name:** type `Emberfall`, then Enter.
-2. **Gameplay loop:** **Real-Time**.
-3. **Location:** confirm the suggested folder.
-4. **Template:** **Empty Canvas**.
+1. **Start from** stays on **Empty**.
+2. **Name:** type `Emberfall`.
+3. **Tile**, under **More choices:** pick **16 x 16**. A new project has cells of
+   8 by 16 pixels, the shape of a letter, and the Kenney tiles are square.
+4. Click **Create and open**.
 
-The editor opens an empty `main.level`. Press **Ctrl+S** to save it.
-
-A new project uses tall 8x16-pixel world cells, the shape of a text glyph.
-The Kenney tiles are 16x16, so make the cells square. Open **File > Project
-Settings...** and set two rows in the box **Screen** (click a field, type, Enter):
-
-- **tile:** `16` x `16` pixels.
-- **one unit:** `16` pixels of art, so one 16-pixel tile fills one cell.
-
-Press **Ctrl+S** to save them, then Escape.
+The editor opens an empty level, `main.level`. **File > Project Settings...** shows
+what you chose, in the box **Screen**: **tile** is `16` x `16` pixels, and **one
+unit** is `16` pixels of art, so one 16-pixel tile fills one cell. Escape goes back.
 
 ![Square cells](img/rpg/01_project_settings.png)
 

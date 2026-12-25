@@ -39,10 +39,9 @@ scripts are commented throughout:
 
 `cargo run`, **New Project**:
 
-1. Name it.
-2. **Real-Time**.
-3. Confirm the location.
-4. **Empty Canvas**.
+1. **Start from** stays on **Empty**, and **Time** on **Real time**.
+2. Name it.
+3. Click **Create and open**.
 
 Then build the arena:
 

@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-18 The start screen and New Project, 2026-12-24, in progress
+### 1-18 The start screen and New Project, 2026-12-24, done
 
 - **The parts,** one commit each: 1 the files behind the screens; 2 the start screen and New Project; 3 the start of the program; 4 tutorials,
   pictures and documents.
@@ -60,6 +60,23 @@ When this file passes 20 entries, move the oldest into
   `--editor` with a path that cannot be opened shows it too, with the reason (R155). A project opened by a path is put in the list of recent projects.
 - **Part 3, decided without asking:** a demo that is opened by its path, as developers do, is not listed, because the start screen would refuse to open it.
   The first level of a project is called what the project is called, as before.
+
+- **Part 4, done:** the first tutorial starts from an empty level and paints its floor and walls with Fill and Rect before Add Player. Its steps were done in the
+  running editor. The other four, the checklist, design.md, docs/ui/README.md, CLAUDE.md and the roadmap say how it is now. The roadmap says under 1-12 and 7-5
+  that `demos` and `docs/tutorials/img` have to be shipped beside the editor.
+- **Different from the pictures in docs/ui:**
+  - 05: no look, unsaved work, `made with`, updates and "Events in 10 minutes" (2-1, 5-9, 7-6, 3-7). `Remove from list` is a button. Four samples, because there are
+    four demos. The hedgehog is a little bigger, so that each of its pixels is a whole number of the screen's.
+  - 06: no "How it looks" (2-1), so "Name and place" is 2 and the preview is as high as the page. Copies of the demos in place of the templates (5-3). The preview of a
+    demo is all of its game's screen. `View` in place of `Window`, as in Project Settings.
+  - Both: messages stand above the bottom line. In a narrow window there are fewer columns.
+- **Not done, on purpose:** most of the older tutorial pictures stay. In some the folder's name at the right of Files still has capitals, as in `CoinGrab`.
+- **Checked:** 1297 tests passed, 0 failed, 1 ignored, and `check.ps1`, on Windows, in a build without debug information; three replays the same. Both screens were used in the
+  running program at 1440 by 900, at 1280 by 768, at 3x and in a window of 760 by 520. **Linux was not tested**; that waits for the end of Phase 1.
+- **Try by hand:** 29 to 35 of the list for Phase 1, under 1-17. The checklist has more, by "Step 1-18".
+- **Next chat should know:** 1-12 is next. The editor needs `demos` and `docs/tutorials/img` beside it, and a game must not get them. `BRISTLEBIT_DOCUMENTS` names another
+  Documents folder in a build for developers, to try New Project without filling your own. The two saves in the root of the repository name the folder
+  as it was called before 1-0, so they cannot be continued any more (R185).
 
 ### 1-19 Objects, and the player is one of them, 2026-12-24, done
 
@@ -305,8 +322,15 @@ When this file passes 20 entries, move the oldest into
   24. Drag a picture, a clip and a script from Files, and a tile from the Palette: onto the ground, and onto an object. A second script asks first.
   25. Make Object on a painted wall and on a painted trigger, and Ctrl+Z.
   26. A level without a player: F5 with a script that reads keys in `on_update`, one that opens a menu, and one that moves the camera. The title screens of the demos.
-  27. An old level of yours (Projects/front): it looks and plays as before, and has names. Continue your old saves of Emberfall and Depths of Ember.
+  27. An old level of yours (Projects/front): it looks and plays as before, and has names. Your old saves of Emberfall and Depths of Ember name a folder that was renamed in 1-0, so Continue does not find them (R185).
   28. The first tutorial from start to end, as somebody who has never seen the editor.
+  29. Start screen (1-18): your old projects are in the list, and still in `Projects`. Open one with one click, change to another level, close the project: it opens there again.
+  30. Find, the arrows with the mouse resting on the list, Del, Play and Quit, Show folder, and the three lines under Learn.
+  31. New Project: an empty one, one with a name that is used, `CON`, `Café`, `!!!`, and one in another folder. It goes in your real Documents, also with OneDrive.
+  32. A copy of each demo: it has your name for it, plays, and Continue finds only its own saves.
+  33. Rename a project's folder, then put it back. Break a level in Notepad and look at the start screen, Open and Play.
+  34. Open a folder with photos in it: it asks, and Cancel changes nothing.
+  35. Both screens at 1x and at 3x, and in a window as small as it gets.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the

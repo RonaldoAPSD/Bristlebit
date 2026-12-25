@@ -44,12 +44,12 @@ code and point to the finished scripts, which are commented throughout:
 
 `cargo run`, then **New Project**:
 
-1. **Name:** type it, then Enter.
-2. **Gameplay loop:** press Right for **Turn-Based**, then Enter.
-3. **Location:** confirm.
-4. **Template:** **Empty Canvas**.
+1. **Start from** stays on **Empty**.
+2. **Name:** type it.
+3. **Time**, under **More choices:** pick **Turn-based**.
+4. Click **Create and open**.
 
-![Turn-based](img/roguelike/01_wizard_turn_based.png)
+![Turn-based](img/roguelike/01_new_project.png)
 
 In a turn-based project, the world only moves when the player acts. Each
 script can have an `on_turn` that runs when its turn comes round.

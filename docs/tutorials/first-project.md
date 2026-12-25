@@ -4,7 +4,7 @@ You'll make **Coin Grab**: a room with five coins, and a player who walks
 around and picks them up. It takes about fifteen minutes. It covers what
 every later tutorial assumes:
 
-- the New Project wizard;
+- the start screen and New Project;
 - the editor's panels;
 - the palette, painting and layers;
 - objects, such as the player;
@@ -17,22 +17,24 @@ You need Rust installed. Run everything from the repository root.
 
 ## 1. A new project
 
-Run `cargo run`. The start screen opens. Choose **New Project**, then:
+Run `cargo run`. The start screen opens. It lists your projects, and this one
+will be the first. Click **New project**, or press **N**.
 
-1. **Name:** type `CoinGrab`, then Enter.
-2. **Gameplay loop:** **Real-Time** (the world moves every frame), Enter.
-3. **Location:** Enter to accept the suggested folder,
-   `Projects/CoinGrab`.
-4. **Template:** press Right for **Basic Room**, then Enter.
+![New Project](img/first/01_new_project.png)
 
-![The template step](img/first/01_template.png)
+1. **Start from** stays on **Empty**. The others are copies of finished games.
+2. **Name:** type `CoinGrab`. Under it you see the folder it will make,
+   `coingrab` in `Bristlebit` in your Documents. **[..]** picks another place.
+3. **More choices** can stay as they are. **Real time** means that the world
+   moves all the time, and not only when you do something.
+4. Click **Create and open**, or press **Ctrl+Enter**.
 
-The editor opens with a walled room. Nobody is in it yet: you add the player
-in a moment. Press **Ctrl+S** to save. The level is `Projects/CoinGrab/main.level`.
+The project is saved at once, with one empty level, `main.level`. Next time the
+start screen has CoinGrab at the top, and Enter opens it.
 
 ## 2. Around the editor
 
-![The Basic Room](img/first/02_basic_room.png)
+![An empty level](img/first/02_empty_level.png)
 
 - **The canvas** (middle) is the level. Scroll the mouse wheel to zoom;
   drag with the middle button to pan.
@@ -41,12 +43,11 @@ in a moment. Press **Ctrl+S** to save. The level is `Projects/CoinGrab/main.leve
   you paint on.
 - **The menu bar** (top): File, Edit, Level, View, Tools, Help. The tabs at the
   right go to the map, an object's graph or a script, and **F5 Play** plays.
-- **Hierarchy** (left) lists every object of the level. There are none so far:
-  walls and floor are ground, and the ground is not listed.
+- **Hierarchy** (left) lists every object of the level, such as people and
+  chests. There are none so far.
 - **Palette** (under it) holds the tiles you paint the ground with.
 - **Inspector** (right) shows whatever is under the mouse, or what you
-  selected. Hover a wall to see its glyph, colours and the **Solid** box.
-  Click a part's name, such as **Look** or **Tag**, to fold or unfold it.
+  selected. There is nothing yet.
 - **Files** and **Console** (bottom): the project's files, and messages and
   errors. Click a tab to see the other one.
 - **The status bar** (bottom line): the cell under the mouse, the current
@@ -68,10 +69,30 @@ A few keys to know:
 | **1**, **2**, **3** | the Background, Main or Foreground layer |
 | **F5** | play the level |
 
-## 3. The player
+## 3. The room
 
-A level is made of two things. The **ground** is what you paint: floor, walls,
-water. **Objects** stand on it: a chest, a guard, a door to the next level. Each
+The level is empty, so paint a room first. Turn the mouse wheel until you see all
+of the level, up to the dashed line around it.
+
+1. Click **Wall** in the Palette and press **F** for the **Fill** tool. Click
+   anywhere in the level: all of it is wall now.
+2. Click **Floor** and press **R** for the **Rect** tool. Press the mouse one cell
+   inside the upper left corner, drag to one cell inside the lower right corner,
+   and let go.
+
+![The room](img/first/02_room.png)
+
+That leaves a wall of one cell all around. If a corner went wrong, **Ctrl+Z** takes
+the last step back. Point at a wall: the Inspector shows its glyph, its colours and
+the **Solid** box, which is what stops people. Click a part's name there, such as
+**Look** or **Tag**, to fold or unfold it.
+
+Press **Ctrl+S** to save.
+
+## 4. The player
+
+A level is made of two things. The **ground** is what you have just painted: floor,
+walls, water. **Objects** stand on it: a chest, a guard, a door to the next level. Each
 has a name, and can have a script. The player is an object too.
 
 1. Press **Q** for the **Select** tool.
@@ -87,7 +108,7 @@ With **Select** you can drag it to another cell. The floor under it stays as it 
 every step back. **Add Object** in the same menu makes an object that has no picture
 yet, for anything else.
 
-## 4. A coin in the palette
+## 5. A coin in the palette
 
 The **palette** holds the tiles you paint with. It already has Wall, Floor and a few others. Add a coin:
 
@@ -107,7 +128,7 @@ The **palette** holds the tiles you paint with. It already has Wall, Floor and a
 Press **Ctrl+S**, then **Escape** to go back to the map. The palette is saved in
 the project (`project.palette.ron`), so every level in it can use the entry.
 
-## 5. Paint
+## 6. Paint
 
 Press **B** for the Brush. With **Coin** selected in the palette, press **3** for the
 Foreground layer, then click five floor cells to put a coin on each.
@@ -130,7 +151,7 @@ script of their own, painting is quicker.
 
 Press **Ctrl+S**.
 
-## 6. The player script
+## 7. The player script
 
 **File > New Script** asks for a path. Type `scripts/player.rhai`, then
 Enter. The new file opens on the **Script** page. Type this:
@@ -176,7 +197,7 @@ read is marked in red as you type, with the reason under the line.
 
 Press **Ctrl+S** to save it, then **Escape** to go back to the level.
 
-## 7. Attach it and play
+## 8. Attach it and play
 
 In **Files**, click the folder `scripts`, and drag `player` from there onto the `@`
 on the map. Or click **Player** in the Hierarchy, open the **Script** part of the
@@ -202,7 +223,7 @@ If the script has a mistake, the error shows in red at the bottom of the
 screen and in the Console, and that script stops running. Fix it, save,
 and press F5 again.
 
-## 8. How the script works
+## 9. How the script works
 
 A script is a set of functions the engine calls at the right moments.
 Each gets `id` (the entity the script is attached to) and `ctx` (the
@@ -235,16 +256,17 @@ Two details:
 - **`to_int()`.** `add_global` keeps numbers with a decimal point.
   `to_int()` shows `3` rather than `3.0`.
 
-## 9. Playing outside the editor
+## 10. Playing outside the editor
 
 ```
-cargo run -- Projects/CoinGrab/main.level
+cargo run -- path/to/coingrab/main.level
 ```
 
-runs the level directly, without the editor. **File > Project
+runs the level directly, without the editor. **Play** on the start screen does the
+same from the level the project starts on, and comes back when you quit. **File > Project
 Settings...** sets which level the project starts on (`main.level` now).
 **File > Export Game...** asks for a folder and makes
-`CoinGrab_Export` in it: a copy of the engine named after the game, plus
+`coingrab_Export` in it: a copy of the engine named after the game, plus
 the project's levels, scripts and folders. The Console says SUCCESS when
 everything was copied, and names any file it left out. Run that program and the game
 starts, with no editor. Export from a release build
