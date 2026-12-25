@@ -105,6 +105,11 @@ impl EditorState {
 
         // ── The UI kit: the Inspector, and what it opens ──────────────────────
 
+        let cell = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
+        if self.save_what_is_typed(input, cell) {
+            self.move_view();
+            return;
+        }
         if self.kit_input(input, mouse, delta_time) {
             self.move_view();
             return;

@@ -1,8 +1,9 @@
 // mouse.rs — Mouse input tracking, backend-agnostic.
 
 use crate::input::INPUT_BUFFER_WINDOW;
-use crate::press_buffer::PressBuffer;
+use crate::press_buffer::{Kind, PressBuffer};
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 
 /// A backend-agnostic representation of a mouse button.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -28,6 +29,11 @@ impl MouseButton {
 use crate::renderer::{ScreenMapping, CELL_H, CELL_W};
 
 /// Tracks the mouse position and button state across frames.
+///
+/// Like the keys, what happens is handed over step by step (`press_buffer.rs`). The
+/// place goes along: in the step that sees a press, the mouse is where it was pressed,
+/// also if it has moved on since (R241). While no press waits, the place is always the
+/// newest, so that what is drawn follows the mouse closely.
 pub struct MouseState {
     /// Character cell column under the cursor.
     pub cell_x: usize,
@@ -47,15 +53,19 @@ pub struct MouseState {
     /// True if the cursor is inside the window.
     pub in_bounds: bool,
 
-    /// Horizontal scroll wheel delta this frame.
+    /// How far the wheel was turned for this step, in lines. Two turns are 2.0, so
+    /// whoever uses it has to look at how much it is, and not only at the sign (R242).
     pub wheel_x: f32,
-    /// Vertical scroll wheel delta this frame.
     pub wheel_y: f32,
+    /// The same for what no step has seen yet.
+    wheel_waiting: (f32, f32),
 
-    /// Held/pending/consumed/just-released bookkeeping — see
-    /// `crate::press_buffer::PressBuffer`'s module doc (7B-4) for why this
-    /// is shared machinery rather than fields of its own.
     buffer: PressBuffer<MouseButton>,
+    /// Where the mouse went after a press that still waits, with the number of button
+    /// events before it. `None`: out of the window.
+    moves: VecDeque<(u64, Option<(f32, f32)>)>,
+    /// From the window's pixels to the ones above.
+    mapping: ScreenMapping,
 }
 
 impl MouseState {
@@ -69,22 +79,26 @@ impl MouseState {
             in_bounds: false,
             wheel_x: 0.0,
             wheel_y: 0.0,
+            wheel_waiting: (0.0, 0.0),
             buffer: PressBuffer::new(),
+            moves: VecDeque::new(),
+            mapping: ScreenMapping {
+                origin_px: (0.0, 0.0),
+                cell_px: (CELL_W as f32, CELL_H as f32),
+            },
         }
     }
 
-    /// Clear transient per-frame state (just_released, scroll). Deliberately
-    /// does NOT touch the buffered-press map — see `InputManager::clear`.
-    pub fn clear(&mut self) {
-        self.buffer.clear();
-        self.wheel_x = 0.0;
-        self.wheel_y = 0.0;
-    }
-
-    /// Pull buffered presses into this simulation step's just-pressed set.
-    /// Call once per simulation step, before running game/script update code.
+    /// Goes on to the next step. Call once per simulation step, before running
+    /// game/script update code.
     pub fn consume_step(&mut self) {
-        self.buffer.consume_step();
+        (self.wheel_x, self.wheel_y) = std::mem::take(&mut self.wheel_waiting);
+        while self.moves.front().is_some_and(|(at, _)| *at <= self.buffer.taken()) {
+            if let Some((_, place)) = self.moves.pop_front() {
+                self.go_to(place);
+            }
+        }
+        self.buffer.consume_step(false, self.moves.front().map(|(at, _)| *at));
     }
 
     /// Age out buffered presses no simulation step claimed in time.
@@ -101,15 +115,37 @@ impl MouseState {
     /// old single-axis `scale_factor()` before this ever saw it, which is
     /// exactly what missed the letterbox origin and the vertical axis).
     pub fn handle_move(&mut self, physical_x: f32, physical_y: f32, mapping: ScreenMapping) {
-        self.physical = (physical_x, physical_y);
-        self.remap(mapping);
-        self.in_bounds = true;
+        self.mapping = mapping;
+        self.move_to(Some((physical_x, physical_y)));
+    }
+
+    /// The mouse left the window.
+    pub fn handle_out(&mut self) {
+        self.move_to(None);
+    }
+
+    fn move_to(&mut self, place: Option<(f32, f32)>) {
+        let at = self.buffer.arrived();
+        match self.moves.back_mut() {
+            Some(last) if last.0 == at => last.1 = place,
+            None if !self.buffer.is_waiting() => self.go_to(place),
+            _ => self.moves.push_back((at, place)),
+        }
+    }
+
+    fn go_to(&mut self, place: Option<(f32, f32)>) {
+        self.in_bounds = place.is_some();
+        if let Some(physical) = place {
+            self.physical = physical;
+            self.remap(self.mapping);
+        }
     }
 
     /// The picture in the window has moved or changed size under a cursor that
     /// has not: a game started, or the window was resized. Without this, a
     /// click before the next movement would land somewhere else.
     pub fn remap(&mut self, mapping: ScreenMapping) {
+        self.mapping = mapping;
         let (px, py) = mapping.physical_to_logical(self.physical);
         self.pixel_x = px;
         self.pixel_y = py;
@@ -118,7 +154,7 @@ impl MouseState {
     }
 
     pub fn handle_pressed(&mut self, button: MouseButton) {
-        self.buffer.handle_pressed(button, INPUT_BUFFER_WINDOW);
+        self.buffer.handle_pressed(button, Kind::Plain, INPUT_BUFFER_WINDOW);
     }
 
     pub fn handle_released(&mut self, button: MouseButton) {
@@ -126,14 +162,15 @@ impl MouseState {
     }
 
     pub fn handle_scroll(&mut self, dx: f32, dy: f32) {
-        self.wheel_x += dx;
-        self.wheel_y += dy;
+        self.wheel_waiting.0 += dx;
+        self.wheel_waiting.1 += dy;
     }
 
     // ── Button query methods ─────────────────────────────────────────────────
 
+    /// Whether a button is held, or anything waits for a step.
     pub fn any_held(&self) -> bool {
-        self.buffer.any_held()
+        self.buffer.any_held() || !self.moves.is_empty() || self.wheel_waiting != (0.0, 0.0)
     }
     pub fn is_held(&self, button: MouseButton) -> bool {
         self.buffer.is_held(button)
@@ -141,9 +178,9 @@ impl MouseState {
     pub fn just_pressed(&self, button: MouseButton) -> bool {
         self.buffer.just_pressed(button)
     }
-    /// True for one drawn frame, and a frame without a simulation step in it, as
-    /// on a screen faster than 60 Hz, loses it. To notice the end of a drag, ask
-    /// whether the button is still held (R195).
+    /// True in the one step after the button came up. The end of a drag is better
+    /// noticed by asking whether the button is still held: that is also right for
+    /// someone who did not look in this step (R195).
     pub fn just_released(&self, button: MouseButton) -> bool {
         self.buffer.just_released(button)
     }

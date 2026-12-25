@@ -152,26 +152,6 @@ impl EditorState {
         }
     }
 
-    // ── Clipboard (7C-8, master plan §5.3) ──────────────────────────────────
-    //
-    // `script_clipboard` (a plain `String`) is the real source of truth —
-    // see its own doc comment (editor/mod.rs) for why. These two helpers
-    // are the ONLY place `arboard` is touched, and both treat any failure
-    // (no display, no OS clipboard support, anything) as "silently skip
-    // the OS sync" — never a reason to fail the actual cut/copy/paste the
-    // user asked for.
-
-    /// What the system's clipboard holds, if it is text.
-    pub(in crate::editor) fn os_clipboard_text() -> Option<String> {
-        arboard::Clipboard::new().and_then(|mut cb| cb.get_text()).ok()
-    }
-
-    pub(in crate::editor) fn sync_os_clipboard_copy(text: &str) {
-        if let Ok(mut cb) = arboard::Clipboard::new() {
-            let _ = cb.set_text(text.to_string());
-        }
-    }
-
     /// Inserts `text` at the cursor, replacing any active selection first,
     /// splitting on `\n` for a multi-line paste. Does not checkpoint undo
     /// itself (the caller already did, same convention as `delete_selection`).
@@ -230,6 +210,38 @@ impl EditorState {
         }
     }
 
+    /// The mouse goes on after a press in the text: everything from there to where it
+    /// is now is selected (R78). `true` while it does. Above or below the text, that
+    /// moves a line at a time.
+    fn drag_in_script(&mut self, mouse: &bristlebit::mouse::MouseState) -> bool {
+        /// Steps between two lines.
+        const SLOWLY: u32 = 3;
+        let Some((from, steps)) = self.script_page.drag else { return false };
+        if !mouse.left_held() {
+            self.script_page.drag = None;
+            return false;
+        }
+        let (px, py) = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
+        let layout = self.script_layout();
+        let last = self.script.buffer.len() - 1;
+        self.script_page.drag = Some((from, steps + 1));
+        let at = match layout.beside(py) {
+            Some(_) if !steps.is_multiple_of(SLOWLY) => return true,
+            Some(down) => {
+                let line = self.script.cursor.1;
+                let line = if down { (line + 1).min(last) } else { line.saturating_sub(1) };
+                let col = layout.col_at(px).min(self.script.buffer[line].chars().count());
+                Some((col, line))
+            }
+            None => layout.nearest(px, py, &self.script.buffer),
+        };
+        if let Some(at) = at.filter(|at| *at != self.script.cursor) {
+            self.script.selection_anchor = Some(from);
+            self.script.cursor = at;
+        }
+        true
+    }
+
     fn edit_script(
         &mut self,
         input: &mut bristlebit::input::InputManager,
@@ -239,14 +251,20 @@ impl EditorState {
         let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
         let shift = input.is_held(Key::LeftShift) || input.is_held(Key::RightShift);
 
-        // ── Mouse Interaction (Click & Scroll) ────────────────────────────────
+        // ── Mouse Interaction (Click, Drag & Scroll) ──────────────────────────
+        if self.drag_in_script(mouse) {
+            return;
+        }
         if self.is_on_work(mouse) {
-            // 1. Mouse Wheel Scroll — a 2-row step.
+            // 1. Mouse Wheel Scroll — two rows for each turn. What is less than a
+            // row, as from a touchpad, is kept until it is one (R242).
             if mouse.wheel_y != 0.0 {
-                let delta = if mouse.wheel_y > 0.0 { -2i32 } else { 2i32 };
+                self.script_page.wheel += mouse.wheel_y * -2.0;
+                let rows = self.script_page.wheel.trunc();
+                self.script_page.wheel -= rows;
                 let max_scroll = layout.most_scroll(self.script.buffer.len());
                 self.script.scroll =
-                    (self.script.scroll as i32 + delta).clamp(0, max_scroll as i32) as usize;
+                    (self.script.scroll as i32 + rows as i32).clamp(0, max_scroll as i32) as usize;
                 return;
             }
 
@@ -259,6 +277,8 @@ impl EditorState {
                     // anchor mechanism as Shift+arrows.
                     self.update_selection_anchor(shift);
                     self.script.cursor = (col, row);
+                    let from = self.script.selection_anchor.unwrap_or((col, row));
+                    self.script_page.drag = Some((from, 0));
                     return;
                 }
             }
@@ -279,15 +299,13 @@ impl EditorState {
         }
         if ctrl && input.just_pressed(Key::C) {
             if let Some(text) = self.selected_text() {
-                Self::sync_os_clipboard_copy(&text);
-                self.script_clipboard = text;
+                self.system_clipboard.copy(&text);
             }
             return;
         }
         if ctrl && input.just_pressed(Key::X) {
             if let Some(text) = self.selected_text() {
-                Self::sync_os_clipboard_copy(&text);
-                self.script_clipboard = text;
+                self.system_clipboard.copy(&text);
                 self.script.checkpoint();
                 self.delete_selection();
                 self.note_script_edit();
@@ -296,8 +314,10 @@ impl EditorState {
             return;
         }
         if ctrl && input.just_pressed(Key::V) {
-            if !self.script_clipboard.is_empty() {
-                let text = self.script_clipboard.clone();
+            // What was copied last, here or in another program (R238).
+            let text = self.system_clipboard.text().filter(|text| !text.is_empty());
+            if let Some(text) = text {
+                let text = text.replace("\r\n", "\n").replace('\r', "\n");
                 self.script.checkpoint();
                 self.insert_text_at_cursor(&text);
                 self.check_script_syntax();
@@ -347,13 +367,30 @@ impl EditorState {
                 self.script.cursor.0 = 0;
             }
         }
+        // With Ctrl to the ends of the script, and not of the line (R257).
+        let last = self.script.buffer.len() - 1;
         if input.just_pressed(Key::Home) {
             self.update_selection_anchor(shift);
-            self.script.cursor.0 = 0;
+            self.script.cursor = (0, if ctrl { 0 } else { self.script.cursor.1 });
         }
         if input.just_pressed(Key::End) {
             self.update_selection_anchor(shift);
-            self.script.cursor.0 = self.script.buffer[self.script.cursor.1].chars().count();
+            let line = if ctrl { last } else { self.script.cursor.1 };
+            self.script.cursor = (self.script.buffer[line].chars().count(), line);
+        }
+        // By as many lines as are shown, less one, so that there is something to go
+        // on reading from. The text moves along (R78).
+        let page = layout.rows.saturating_sub(1).max(1);
+        for (key, down) in [(Key::PageUp, false), (Key::PageDown, true)] {
+            if input.just_pressed(key) || input.is_repeating(key) {
+                self.update_selection_anchor(shift);
+                let (col, line) = self.script.cursor;
+                let moved = |n: usize| if down { n + page } else { n.saturating_sub(page) };
+                let line = moved(line).min(last);
+                self.script.cursor = (col.min(self.script.buffer[line].chars().count()), line);
+                let most = layout.most_scroll(self.script.buffer.len());
+                self.script.scroll = moved(self.script.scroll).min(most);
+            }
         }
 
         // ── Typing ────────────────────────────────────────────────────────────

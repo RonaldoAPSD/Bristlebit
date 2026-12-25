@@ -153,8 +153,6 @@ impl Game {
             audio: &mut self.audio,
         };
         step(&mut self.session, &mut devices, VIEW);
-        self.input.clear();
-        self.mouse.clear();
         if self.session.take_transition().is_some() {
             self.ended = true;
         }

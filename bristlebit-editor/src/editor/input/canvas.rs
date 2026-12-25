@@ -25,9 +25,8 @@ impl EditorState {
         let alt = input.is_held(Key::LeftAlt) || input.is_held(Key::RightAlt);
 
         // Everything that ends when a button comes up asks whether it is still
-        // down, and never `left_just_released` and the like: those are true for
-        // one drawn frame, and a frame without a step in it, as on a 74 Hz
-        // screen, loses them (R195, R206).
+        // down, and never `left_just_released` and the like: those are true in
+        // one step only, and another page may have had that step (R195, R206).
 
         // ── The end of a stroke ───────────────────────────────────────────────
         // Before anything below can return, so that it does not matter which
@@ -184,12 +183,10 @@ impl EditorState {
             let gy_before = my / self.level.zoom + self.level.target_scroll.1;
 
             // 2. Apply multiplicative zoom
+            // By how far it was turned: two turns in one step are two, and a
+            // touchpad sends many small ones (R242).
             let factor = if ctrl { 1.5f32 } else { 1.1f32 };
-            if mouse.wheel_y > 0.0 {
-                self.level.zoom *= factor;
-            } else {
-                self.level.zoom /= factor;
-            }
+            self.level.zoom *= factor.powf(mouse.wheel_y.clamp(-10.0, 10.0));
             self.level.zoom = self.level.zoom.clamp(0.25, 4.0);
 
             // 3. Adjust scroll to keep the same grid point under the mouse
@@ -199,8 +196,7 @@ impl EditorState {
             self.clamp_scroll();
         }
         if mouse.wheel_x != 0.0 {
-            let dx = if mouse.wheel_x > 0.0 { 3.0f32 } else { -3.0f32 };
-            self.level.target_scroll.0 += dx;
+            self.level.target_scroll.0 += 3.0 * mouse.wheel_x;
             self.clamp_scroll();
         }
 

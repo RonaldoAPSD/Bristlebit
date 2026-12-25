@@ -114,8 +114,30 @@ impl ScriptLayout {
             }
         }
         let long = buffer.get(line)?.chars().count();
-        let col = ((x - self.line_x) / self.char_w + self.hscroll as f32).max(0.0).round();
-        Some(((col as usize).min(long), line))
+        Some((self.col_at(x).min(long), line))
+    }
+
+    /// Between which letters of a line `x` is, however long the line is.
+    pub fn col_at(&self, x: f32) -> usize {
+        ((x - self.line_x) / self.char_w + self.hscroll as f32).max(0.0).round() as usize
+    }
+
+    /// Whether a point is above the text (`false`) or below it (`true`).
+    pub fn beside(&self, y: f32) -> Option<bool> {
+        let bottom = self.text.y + self.rows as f32 * ROW;
+        (y < self.text.y || y >= bottom).then_some(y >= bottom)
+    }
+
+    /// Like `hit`, for a mouse that is held: beside the text it is the nearest letter
+    /// of the line, and under the last line its end.
+    pub fn nearest(&self, x: f32, y: f32, buffer: &[String]) -> Option<(usize, usize)> {
+        let right = self.text.x + self.text.w - 1.0;
+        let last = buffer.len().checked_sub(1)?;
+        let end = self.place_of(last).filter(|r| y >= r.y + r.h);
+        match end {
+            Some(_) => Some((buffer[last].chars().count(), last)),
+            None => self.hit(x.clamp(self.text.x, right), y, buffer),
+        }
     }
 
     /// How far down it can be scrolled: so far that the last line is at the bottom.

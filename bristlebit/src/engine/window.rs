@@ -131,7 +131,9 @@ impl<'a> ApplicationHandler for EventPump<'a> {
                 *self.modifiers = mods.state();
             }
             WindowEvent::KeyboardInput { event: key_event, .. } => {
-                // 1. Physical key for state tracking (held/pressed/repeat).
+                // Two things arrive with a key press: the physical key, for what is
+                // held and pressed, and the text it types. They are handed on
+                // together, because their order matters (press_buffer.rs).
                 //
                 // R24 (7B-4, docs/bristlebit-master-plan.md §5.2/§3): winit's
                 // `KeyEvent::repeat` (true for the OS-generated repeats a
@@ -148,29 +150,11 @@ impl<'a> ApplicationHandler for EventPump<'a> {
                 // press. `handle_repeat` records that signal without
                 // touching `pending`, so it can never look like a second
                 // `just_pressed` for the same physical press.
-                if let Some(key) = Key::from_winit(key_event.physical_key) {
-                    if key_event.state.is_pressed() {
-                        if key_event.repeat {
-                            self.input.handle_repeat(key);
-                        } else {
-                            self.input.handle_pressed(key);
-                            self.toggle_fullscreen |= key == Key::F11;
-                        }
-                    } else {
-                        self.input.handle_released(key);
-                    }
-                }
-
-                // 2. Logical key for text entry (characters, symbols, etc.)
-                // R44 (7A-11, docs/bristlebit-master-plan.md §5.1): was
-                // `if let Key::Character(text) = ...` only — see
-                // `logical_key_text`'s own doc comment for why that
-                // silently dropped every Space press. A repeat still feeds
-                // text (holding a letter key must still retype it, same as
-                // any text editor), so this stays gated on `is_pressed()`
-                // alone, not on `!key_event.repeat`.
+                // The text is that of the logical key (characters, symbols, etc.),
+                // see `typed_text`. A repeat types as well: holding a letter
+                // must retype it, same as in any text editor.
                 //
-                // R24: also gated on Ctrl/Super NOT being held — without
+                // R24: gated on Ctrl/Super NOT being held — without
                 // this, a shortcut like Ctrl+S typed while a text widget
                 // (script editor, palette search, …) had focus leaked an
                 // "s" into the text buffer on top of whatever the shortcut
@@ -178,11 +162,22 @@ impl<'a> ApplicationHandler for EventPump<'a> {
                 // AltGr-based layouts synthesize printable characters (e.g.
                 // "@") as a Ctrl+Alt chord, so gating on Alt too would
                 // break typing those.
-                if key_event.state.is_pressed()
+                let types = key_event.state.is_pressed()
                     && !self.modifiers.control_key()
-                    && !self.modifiers.super_key()
-                {
-                    self.input.text_buffer.push_str(&Key::logical_key_text(&key_event.logical_key));
+                    && !self.modifiers.super_key();
+                let text = match types {
+                    true => Key::typed_text(&key_event.logical_key, key_event.text.as_deref()),
+                    false => String::new(),
+                };
+                let key = Key::from_winit(key_event.physical_key);
+                match (key, key_event.state.is_pressed()) {
+                    (Some(key), true) if key_event.repeat => self.input.handle_repeat(key, &text),
+                    (Some(key), true) => {
+                        self.input.handle_typed(key, &text);
+                        self.toggle_fullscreen |= key == Key::F11;
+                    }
+                    (Some(key), false) => self.input.handle_released(key),
+                    (None, _) => self.input.handle_text(&text),
                 }
             }
             // R24 (7B-4, docs/bristlebit-master-plan.md §5.2/§3): committed
@@ -195,7 +190,7 @@ impl<'a> ApplicationHandler for EventPump<'a> {
             // (an in-progress composition string, not yet committed text)
             // and out of this step's scope — falls through to `_ => {}`.
             WindowEvent::Ime(winit::event::Ime::Commit(text)) => {
-                self.input.text_buffer.push_str(&text);
+                self.input.handle_text(&text);
             }
             // R24: the cursor leaving the window used to leave `in_bounds`
             // stuck `true` forever (nothing ever set it back to `false` —
@@ -203,11 +198,9 @@ impl<'a> ApplicationHandler for EventPump<'a> {
             // fire again until the cursor re-enters). A script or editor
             // surface gating on `mouse.in_bounds` would misread "cursor
             // left the window" as "cursor still over the last position it
-            // was at" until some future re-entry. `in_bounds` is already
-            // `pub` (mouse.rs) with no dedicated setter — nothing else
-            // needs one either.
+            // was at" until some future re-entry.
             WindowEvent::CursorLeft { .. } => {
-                self.mouse.in_bounds = false;
+                self.mouse.handle_out();
             }
             WindowEvent::CursorMoved { position, .. } => {
                 // 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): was a

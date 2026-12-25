@@ -93,9 +93,8 @@ impl EditorState {
             self.panels.cancel_drag();
             return true;
         }
-        // Asked by "is it still down", and not by `left_just_released`: that one
-        // is only true for one drawn frame, and a frame without a step in it,
-        // as on a 74 Hz screen, would lose it (R195).
+        // Asked by "is it still down", and not by `left_just_released`, which is
+        // only true in one step (R195).
         self.panels.move_to(self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y));
         if !mouse.left_held() {
             self.panels.let_go();

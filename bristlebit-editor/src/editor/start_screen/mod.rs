@@ -38,6 +38,7 @@ use super::projects::picture::Preview;
 use super::projects::places::{Demo, Places};
 use super::projects::recent::{RecentList, RecentStore};
 use super::projects::system::System;
+use super::system_clipboard::SystemClipboard;
 use super::theme_loader::{list_available_themes, load_editor_theme_named, load_theme_fonts};
 use new_project::NewProject;
 
@@ -145,6 +146,7 @@ pub struct StartScreen {
     system: System,
     recent: RecentStore,
     list: RecentList,
+    clipboard: SystemClipboard,
     page: Page,
 
     /// What is looked for in the list, and the folder of the project that is marked.
@@ -207,6 +209,7 @@ impl StartScreen {
             samples: samples.collect(),
             new: NewProject::new(&places),
             marked: list.projects.first().map(|p| p.folder.clone()),
+            clipboard: SystemClipboard::default(),
             page: Page::Home,
             find: String::new(),
             about: BTreeMap::new(),
@@ -291,7 +294,7 @@ impl StartScreen {
         let ctrl = held(Key::LeftCtrl, Key::RightCtrl);
         let alt = held(Key::LeftAlt, Key::RightAlt);
         if typing && ctrl && input.just_pressed(Key::V) {
-            self.kit.waiting.clipboard = super::EditorState::os_clipboard_text();
+            self.kit.waiting.clipboard = self.clipboard.text();
         }
         if self.question.is_some() {
             return; // the keys are the question's
@@ -336,7 +339,7 @@ impl StartScreen {
         self.draw_question(&mut painter);
         self.kit.finish(&mut painter, self.font.as_mut());
         if let Some(text) = self.kit.copied.take() {
-            super::EditorState::sync_os_clipboard_copy(&text);
+            self.clipboard.copy(&text);
         }
         self.fresh = self.fresh.saturating_sub(1);
     }

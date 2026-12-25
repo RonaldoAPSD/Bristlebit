@@ -192,6 +192,9 @@ impl EditorState {
             PageId::Graph => self.leave_graph(),
             _ => {}
         }
+        if (self.page == PageId::Tiles) != (page == PageId::Tiles) {
+            self.palette.turn_search();
+        }
         self.panels.cancel_drag();
         self.remember_layout();
 

@@ -172,9 +172,12 @@ pub struct TilePalette {
     #[serde(default)]
     pub collapsed: HashSet<String>,
 
-    /// Current filter string for the palette.
+    /// What is looked for in the list on the page that is shown, and on the other
+    /// one: the map and the tile page do not share it (`turn_search`, R256).
     #[serde(skip)]
     pub search: String,
+    #[serde(skip)]
+    other_search: String,
 }
 
 #[derive(Debug, Clone)]
@@ -185,6 +188,11 @@ pub enum PaletteRow {
 }
 
 impl TilePalette {
+    /// Another page shows the list, with a search of its own.
+    pub fn turn_search(&mut self) {
+        std::mem::swap(&mut self.search, &mut self.other_search);
+    }
+
     /// The rows of the Palette: the groups in the order they first come up, each
     /// with its tiles, and what has no group last. A palette without any groups
     /// is one plain list. A search opens every group it finds something in.
@@ -335,6 +343,7 @@ impl TilePalette {
             selected: 0,
             collapsed: HashSet::new(),
             search: String::new(),
+            other_search: String::new(),
         }
     }
 

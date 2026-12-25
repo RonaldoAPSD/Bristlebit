@@ -113,7 +113,8 @@ fn open_folder(h: &mut EditorHarness, path: &[&str]) {
         let i = row_index(h, &format!("/ {dir} "));
         let (x, y) = row_center(h, i);
         h.click(x, y);
-        h.frame();
+        // Clicked at once on the same spot, the next one would be a double click.
+        (0..30).for_each(|_| h.frame());
     }
 }
 

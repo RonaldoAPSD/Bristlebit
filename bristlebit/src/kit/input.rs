@@ -4,6 +4,13 @@
 // parts are placed while drawing. So presses are collected here by `gather` and
 // handed over with the next frame (`KitState::begin`). Nothing is lost, and
 // nothing counts twice.
+//
+// One frame can only tell so much apart. When the mouse goes down and up again, or a
+// letter comes after Tab, what came second is kept for the frame after (`earlier`
+// holds the full ones). So a list opens however short the click was (R241), and no
+// part has to think about it. The host goes on drawing while `is_behind`.
+
+use std::collections::VecDeque;
 
 use crate::gamepad::{GamepadButton, GamepadState};
 use crate::input::{InputManager, Key};
@@ -70,6 +77,8 @@ pub struct KitInput {
     /// Seconds since the program started.
     pub time: f32,
     last_press: Option<(f32, (f32, f32))>,
+    /// What belongs to the frames before this one and has not been drawn yet.
+    earlier: VecDeque<KitInput>,
 }
 
 /// Two clicks this close together are a double click.
@@ -119,30 +128,68 @@ impl KitInput {
         takes_text: bool,
         step: f32,
     ) {
+        let (press, right) = (mouse.left_just_pressed(), mouse.right_just_pressed());
+        let release = self.down && !mouse.left_held();
+        if release && self.pressed || (press || right) && self.has_presses() {
+            self.keep_for_its_own_frame();
+        }
         self.time += step;
         self.ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
         self.shift = input.is_held(Key::LeftShift) || input.is_held(Key::RightShift);
         self.point(mouse, space);
         let (ctrl, shift) = (self.ctrl, self.shift);
+        if takes_text {
+            input.begin_text_capture();
+            let text: String = input.take_text().chars().filter(|c| !c.is_control()).collect();
+            if !text.is_empty() {
+                // A field takes its letters before its keys.
+                if self.pressed || !self.keys.is_empty() {
+                    self.keep_for_its_own_frame();
+                }
+                self.text.push_str(&text);
+            }
+        }
         let hit = |k: Key| input.just_pressed(k) || input.is_repeating(k);
         for (key, means) in KEYS {
             if hit(key) {
                 let back = means == KitKey::Next && shift;
                 let key = if back { KitKey::Previous } else { means };
-                self.keys.push(KeyPress { key, shift, ctrl });
+                self.add_key(KeyPress { key, shift, ctrl });
             }
         }
         if ctrl {
             for (key, means) in WITH_CTRL {
                 if hit(key) {
-                    self.keys.push(KeyPress { key: means, shift, ctrl });
+                    self.add_key(KeyPress { key: means, shift, ctrl });
                 }
             }
         }
-        if takes_text {
-            input.begin_text_capture();
-            self.text.extend(input.take_text().chars().filter(|c| !c.is_control()));
+    }
+
+    fn add_key(&mut self, press: KeyPress) {
+        // Tab goes to another part, before that part or this one does anything else.
+        let moves = |k: KitKey| matches!(k, KitKey::Next | KitKey::Previous);
+        let moved = self.keys.iter().any(|k| moves(k.key));
+        if self.pressed || moved || moves(press.key) && self.has_presses() {
+            self.keep_for_its_own_frame();
         }
+        self.keys.push(press);
+    }
+
+    fn has_presses(&self) -> bool {
+        let mouse = self.pressed || self.released || self.right_pressed;
+        mouse || !self.keys.is_empty() || !self.text.is_empty()
+    }
+
+    /// What was collected so far is a frame, and something new begins.
+    fn keep_for_its_own_frame(&mut self) {
+        let full = self.rest();
+        self.earlier.push_back(full);
+    }
+
+    /// Whether there is more than the next frame can take.
+    pub fn is_behind(&self) -> bool {
+        !self.earlier.is_empty()
     }
 
     /// Adds the buttons of every gamepad, which move the focus and press.
@@ -152,7 +199,7 @@ impl KitInput {
     pub(super) fn gather_buttons(&mut self, pressed: impl Fn(GamepadButton) -> bool) {
         for (button, key) in BUTTONS {
             if pressed(button) {
-                self.keys.push(KeyPress { key, shift: false, ctrl: false });
+                self.add_key(KeyPress { key, shift: false, ctrl: false });
             }
         }
     }
@@ -169,16 +216,23 @@ impl KitInput {
             self.last_press = (!self.double).then_some((self.time, at));
             self.pressed = true;
         }
-        // Not `left_just_released`: that is gone after one frame, and a frame
-        // may have no step in it to see it.
-        self.released |= !self.down && (was_down || mouse.left_just_pressed());
+        // Not `left_just_released`: the kit may not have been asked in that step.
+        self.released |= was_down && !self.down;
         self.right_pressed |= mouse.right_just_pressed();
         self.wheel += mouse.wheel_y;
     }
 
+    /// What the next frame gets.
+    pub(super) fn take(&mut self) -> KitInput {
+        match self.earlier.pop_front() {
+            Some(first) => first,
+            None => self.rest(),
+        }
+    }
+
     /// The presses so far, leaving only what lasts: where the mouse is, what
     /// is held down, and the time.
-    pub(super) fn take(&mut self) -> KitInput {
+    fn rest(&mut self) -> KitInput {
         let rest = KitInput {
             mouse: self.mouse,
             down: self.down,
@@ -186,6 +240,7 @@ impl KitInput {
             ctrl: self.ctrl,
             shift: self.shift,
             last_press: self.last_press,
+            earlier: std::mem::take(&mut self.earlier),
             ..KitInput::default()
         };
         std::mem::replace(self, rest)

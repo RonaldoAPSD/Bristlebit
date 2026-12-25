@@ -1,25 +1,15 @@
 // input.rs — Keyboard input system, backend-agnostic.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
-use crate::press_buffer::PressBuffer;
+use crate::press_buffer::{Kind, PressBuffer};
 use bristlebit_sim::command::InputSnapshot;
 
-/// How long a press waits in the buffer for a simulation step to consume it.
-///
-/// This exists because `just_pressed` is produced once per *frame* (in
-/// `poll_events`) but consumed once per *simulation step*, and those two
-/// cadences don't match under a fixed-timestep accumulator: a heavy frame
-/// runs several steps, a light frame can run zero. Without buffering, a
-/// press either fires on every step in a heavy frame (duplicates) or gets
-/// silently cleared before any step observes it (drops) — defect D1 in
-/// docs/bristlebit-refactor-plan.md §3/§4.1.
-///
-/// The chosen fix: a press enters this buffer and lives here until the
-/// first simulation step consumes it, surviving frames that run zero steps.
-/// 100–150ms also happens to double as jump-buffering/coyote-time forgiveness.
+/// How long a press waits for a step, when none comes: while a level is loaded, say.
+/// After that it is too old to be acted on. While steps go on nothing gets old,
+/// see `press_buffer.rs`.
 pub const INPUT_BUFFER_WINDOW: f32 = 0.12;
 
 /// A backend-agnostic representation of a keyboard key.
@@ -223,14 +213,31 @@ impl Key {
     /// since neither exercised Space specifically). Unit-testable by
     /// constructing a `winit::keyboard::Key` directly, no live event loop
     /// needed — same reasoning as `from_winit` above.
-    pub fn logical_key_text(key: &winit::keyboard::Key) -> String {
+    ///
+    /// R246: text that Windows sends as characters and not as keys, as dictation, the
+    /// touch keyboard and text expanders do, has no logical key at all. `text` is
+    /// what winit says the press types, and only counts then.
+    pub fn typed_text(key: &winit::keyboard::Key, text: Option<&str>) -> String {
         match key {
+            winit::keyboard::Key::Unidentified(_) => {
+                text.unwrap_or_default().chars().filter(|ch| !ch.is_control()).collect()
+            }
             winit::keyboard::Key::Character(text) => {
                 text.chars().filter(|ch| !ch.is_control()).collect()
             }
             winit::keyboard::Key::Named(winit::keyboard::NamedKey::Space) => " ".to_string(),
             _ => String::new(),
         }
+    }
+}
+
+/// What `key` is to someone who types, when it types `text`.
+fn kind_of(key: Key, text: &str) -> Kind {
+    use Key::*;
+    match key {
+        LeftShift | RightShift | LeftCtrl | RightCtrl | LeftAlt | RightAlt => Kind::Modifier,
+        _ if text.chars().any(|c| !c.is_control()) => Kind::Letter,
+        _ => Kind::Plain,
     }
 }
 
@@ -242,8 +249,15 @@ pub struct InputManager {
     /// same five fields and methods; see that type's module doc for why.
     buffer: PressBuffer<Key>,
 
-    /// Captured text characters from this frame.
+    /// The letters of this step. Those that arrive wait in `texts`, so that they
+    /// stay in order with the keys.
     pub text_buffer: String,
+    /// What was typed and no step has seen, with how many key events came before it
+    /// (`PressBuffer::arrived`), and the same for what this step has.
+    texts: VecDeque<(u64, String)>,
+    texts_now: Vec<(u64, String)>,
+    /// Whether the last step wanted the letters.
+    is_typing: bool,
 
     /// R12 (7A-2, docs/bristlebit-master-plan.md): set by `begin_text_capture`
     /// when some focused widget wants this step's `text_buffer` — checked
@@ -281,6 +295,9 @@ impl InputManager {
         InputManager {
             buffer: PressBuffer::new(),
             text_buffer: String::new(),
+            texts: VecDeque::new(),
+            texts_now: Vec::new(),
+            is_typing: false,
             text_capture_requested: false,
             leaving: false,
             left: false,
@@ -288,24 +305,35 @@ impl InputManager {
         }
     }
 
-    /// Clear the just_released/repeating sets. Should be called at the start
-    /// of every frame before processing new events.
-    ///
-    /// Deliberately does NOT touch the buffered-press map — a buffered
-    /// press must survive across frames until a simulation step consumes it
-    /// or it decays away.
-    pub fn clear(&mut self) {
-        self.buffer.clear();
-    }
-
-    /// Pull the current buffered presses into this simulation step's
-    /// just-pressed set and remove them from the buffer, so no later step
-    /// (this frame or a future one) observes the same press again.
+    /// Goes on to the next step: what it sees is what has happened since the last
+    /// one, as far as it can be told apart (`press_buffer.rs`).
     ///
     /// Call once per simulation step, before running game/script update code.
     pub fn consume_step(&mut self) {
         self.left = std::mem::take(&mut self.leaving);
-        self.buffer.consume_step();
+        self.buffer.consume_step(self.is_typing, None);
+        self.texts_now.clear();
+        while self.texts.front().is_some_and(|(at, _)| *at <= self.buffer.taken()) {
+            let Some(text) = self.texts.pop_front() else { break };
+            self.text_buffer.push_str(&text.1);
+            self.texts_now.push(text);
+        }
+    }
+
+    /// `key` opened something. The keys and letters behind it in this step are for
+    /// that, and come in the next one (R240).
+    pub fn give_back_after(&mut self, key: Key) {
+        self.buffer.give_back_after(key);
+        while self.texts_now.last().is_some_and(|(at, _)| *at > self.buffer.taken()) {
+            let Some(text) = self.texts_now.pop() else { break };
+            let left = self.text_buffer.strip_suffix(text.1.as_str()).map(str::len);
+            self.text_buffer.truncate(left.unwrap_or(self.text_buffer.len()));
+            self.texts.push_front(text);
+        }
+    }
+    /// Which of the presses of this step it was, from 0.
+    pub fn place_of(&self, key: Key) -> Option<usize> {
+        self.buffer.place_of(key)
     }
 
     /// The window lost the keyboard. The system lets go of every key then, so
@@ -353,12 +381,26 @@ impl InputManager {
         if !self.text_capture_requested {
             self.text_buffer.clear();
         }
-        self.text_capture_requested = false;
+        self.is_typing = std::mem::take(&mut self.text_capture_requested);
     }
 
     /// Process a key press event.
     pub fn handle_pressed(&mut self, key: Key) {
-        self.buffer.handle_pressed(key, INPUT_BUFFER_WINDOW);
+        self.handle_typed(key, "");
+    }
+
+    /// A key press that also types `text`.
+    pub fn handle_typed(&mut self, key: Key, text: &str) {
+        self.buffer.handle_pressed(key, kind_of(key, text), INPUT_BUFFER_WINDOW);
+        self.handle_text(text);
+    }
+    /// Text that comes without a key: from an input method, dictation, or a program
+    /// that types for the user (R246).
+    pub fn handle_text(&mut self, text: &str) {
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        if !text.is_empty() {
+            self.texts.push_back((self.buffer.arrived(), text));
+        }
     }
 
     /// Process a key release event.
@@ -370,30 +412,31 @@ impl InputManager {
     /// an already-held key — 7B-4, R24 (docs/bristlebit-master-plan.md §5.2).
     /// See `PressBuffer::repeating`'s own doc comment for why this is a
     /// separate signal from `handle_pressed`.
-    pub fn handle_repeat(&mut self, key: Key) {
-        self.buffer.handle_repeat(key);
+    pub fn handle_repeat(&mut self, key: Key, text: &str) {
+        self.buffer.handle_repeat(key, kind_of(key, text));
+        self.handle_text(text);
     }
 
-    /// True if `key` is currently held down.
+    /// True if `key` is held down in this step.
     pub fn is_held(&self, key: Key) -> bool {
         self.buffer.is_held(key)
     }
 
-    /// True in exactly one simulation step per physical press — see
-    /// `INPUT_BUFFER_WINDOW` for why this is buffered rather than frame-scoped.
+    /// Whether anything is held, or waits for a step.
     pub fn any_held(&self) -> bool {
-        self.buffer.any_held()
+        self.buffer.any_held() || !self.texts.is_empty()
     }
+    /// True in exactly one simulation step per physical press.
     pub fn just_pressed(&self, key: Key) -> bool {
         self.buffer.just_pressed(key)
     }
 
-    /// True ONLY on the single frame this key was released.
+    /// True in exactly one step after the key came up.
     pub fn just_released(&self, key: Key) -> bool {
         self.buffer.just_released(key)
     }
 
-    /// True on a frame winit reported an OS-level repeat for `key` — see
+    /// True in a step for which winit reported an OS-level repeat for `key` — see
     /// `handle_repeat`. Held-key text widgets (the script editor's
     /// Backspace-to-delete, arrow navigation, Tab/Enter) check this
     /// alongside `just_pressed` so holding the key repeats at the OS's own
@@ -502,213 +545,4 @@ impl InputManager {
 // ── Tests: D1 input buffering (docs/bristlebit-refactor-plan.md §3/§4.1) ──────────
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn consumed_once_even_across_multiple_steps_in_one_frame() {
-        let mut input = InputManager::new();
-        input.handle_pressed(Key::Space);
-
-        input.consume_step(); // first sim step this (heavy) frame
-        assert!(input.just_pressed(Key::Space));
-
-        input.consume_step(); // second sim step, same frame
-        assert!(!input.just_pressed(Key::Space), "a second step must not see the same press again");
-    }
-
-    #[test]
-    fn survives_a_frame_that_runs_zero_steps() {
-        let mut input = InputManager::new();
-        input.handle_pressed(Key::Space);
-
-        // Light frame: no simulation step runs, so nothing consumes it —
-        // only the per-frame decay ticks the buffer down.
-        input.decay(1.0 / 240.0);
-        assert!(
-            !input.just_pressed(Key::Space),
-            "no step ran yet, so nothing should be marked just-pressed"
-        );
-
-        // Next frame, a step finally runs and should still see the press.
-        input.consume_step();
-        assert!(input.just_pressed(Key::Space), "a press must survive a frame that ran zero steps");
-    }
-
-    #[test]
-    fn expires_if_unclaimed_past_the_buffer_window() {
-        let mut input = InputManager::new();
-        input.handle_pressed(Key::Space);
-
-        // Starve it past INPUT_BUFFER_WINDOW without any step consuming it.
-        input.decay(INPUT_BUFFER_WINDOW + 0.01);
-
-        input.consume_step();
-        assert!(
-            !input.just_pressed(Key::Space),
-            "an unclaimed press should eventually expire, not buffer forever"
-        );
-    }
-
-    #[test]
-    fn press_and_release_within_one_frame_still_registers() {
-        let mut input = InputManager::new();
-        input.handle_pressed(Key::Space);
-        input.handle_released(Key::Space);
-
-        assert!(!input.is_held(Key::Space));
-        assert!(input.just_released(Key::Space));
-
-        input.consume_step();
-        assert!(
-            input.just_pressed(Key::Space),
-            "a tap shorter than one frame must still register as a press"
-        );
-    }
-
-    #[test]
-    fn is_held_is_unbuffered_continuous_state() {
-        let mut input = InputManager::new();
-        assert!(!input.is_held(Key::W));
-        input.handle_pressed(Key::W);
-        assert!(input.is_held(Key::W));
-        input.consume_step();
-        assert!(input.is_held(Key::W), "is_held must stay true regardless of buffer consumption");
-        input.handle_released(Key::W);
-        assert!(!input.is_held(Key::W));
-    }
-
-    // ── Test: Step 5e snapshot() (docs/bristlebit-phase5-plan.md) — moved from
-    // scripting/types.rs's snapshot_keys, which this replaces. ────────────
-
-    #[test]
-    fn snapshot_uses_lowercase_names() {
-        // Regression test: the old KEY_MAP this moved from previously
-        // emitted "W"/"Up"/"Enter" while both the documented API
-        // (bristlebit-scripting-api.md §3) and every demo script call
-        // ctx.is_held("w") / ctx.just_pressed("enter") in lowercase. The
-        // mismatch meant scripts gating on movement/menu keys silently
-        // never matched — e.g. the original demo's player script
-        // (docs/archive/demo/scripts/player.rhai) had a tutorial gate that
-        // never dismissed, which zeroed player velocity every frame.
-        let mut input = InputManager::new();
-        input.handle_pressed(Key::W);
-        input.handle_pressed(Key::Enter);
-        input.consume_step();
-
-        let snap = input.snapshot();
-        assert!(snap.is_held("w"), "held set should use lowercase key names");
-        assert!(snap.just_pressed("enter"), "just_pressed set should use lowercase key names");
-        assert!(
-            !snap.is_held("W") && !snap.just_pressed("Enter"),
-            "no capitalized names should leak through"
-        );
-    }
-
-    #[test]
-    fn r108_every_letter_key_reaches_scripts() {
-        let letters = [
-            Key::A,
-            Key::B,
-            Key::C,
-            Key::D,
-            Key::E,
-            Key::F,
-            Key::G,
-            Key::H,
-            Key::I,
-            Key::J,
-            Key::K,
-            Key::L,
-            Key::M,
-            Key::N,
-            Key::O,
-            Key::P,
-            Key::Q,
-            Key::R,
-            Key::S,
-            Key::T,
-            Key::U,
-            Key::V,
-            Key::W,
-            Key::X,
-            Key::Y,
-            Key::Z,
-        ];
-        for (key, name) in letters.into_iter().zip('a'..='z') {
-            let mut input = InputManager::new();
-            input.handle_pressed(key);
-            input.consume_step();
-            let snap = input.snapshot();
-            assert!(snap.just_pressed(&name.to_string()), "{name} never reached scripts");
-            assert!(snap.is_held(&name.to_string()));
-        }
-    }
-
-    // ── Tests: R12 (7A-2, docs/bristlebit-master-plan.md) — text_buffer must
-    // not survive a frame nothing asked to capture it ──────────────────────
-
-    #[test]
-    fn text_buffer_is_cleared_after_a_frame_with_no_capture_request() {
-        let mut input = InputManager::new();
-        input.text_buffer.push_str("stray keystrokes");
-        input.finish_text_capture();
-        assert!(input.text_buffer.is_empty(), "with no begin_text_capture call this frame, leftover text must not survive into a later, unrelated consumer");
-    }
-
-    #[test]
-    fn text_buffer_survives_a_frame_that_requested_capture() {
-        let mut input = InputManager::new();
-        input.text_buffer.push_str("hello");
-        input.begin_text_capture();
-        input.finish_text_capture();
-        assert_eq!(
-            input.text_buffer, "hello",
-            "a widget that called begin_text_capture this frame must still see its text"
-        );
-    }
-
-    #[test]
-    fn a_capture_request_does_not_carry_over_to_the_next_frame() {
-        let mut input = InputManager::new();
-        input.begin_text_capture();
-        input.finish_text_capture(); // consumes this frame's request
-        input.text_buffer.push_str("typed after focus moved away");
-        input.finish_text_capture(); // no request renewed this frame
-        assert!(input.text_buffer.is_empty(), "begin_text_capture must be renewed every frame — a stale request from an earlier frame must not protect a later one");
-    }
-
-    // ── Tests: R44 (7A-11, docs/bristlebit-master-plan.md) — Space must reach
-    // text_buffer even though winit reports it as a Named key, not a
-    // Character ──────────────────────────────────────────────────────────
-
-    #[test]
-    fn logical_key_text_produces_a_space_for_the_named_space_key() {
-        let key = winit::keyboard::Key::Named(winit::keyboard::NamedKey::Space);
-        assert_eq!(Key::logical_key_text(&key), " ");
-    }
-
-    #[test]
-    fn logical_key_text_passes_through_an_ordinary_character_key() {
-        let key = winit::keyboard::Key::Character("a".into());
-        assert_eq!(Key::logical_key_text(&key), "a");
-    }
-
-    #[test]
-    fn logical_key_text_strips_control_characters_from_a_character_key() {
-        // Some IME/compose sequences can hand back a control character
-        // inside `Key::Character` — filtered here the same way the
-        // original inline match in `Engine::poll_events` always did.
-        let key = winit::keyboard::Key::Character("\u{7}".into());
-        assert_eq!(Key::logical_key_text(&key), "");
-    }
-
-    #[test]
-    fn logical_key_text_is_empty_for_other_named_keys() {
-        // Enter/Backspace/Tab/arrows etc. are handled through their own
-        // physical-key `just_pressed` paths elsewhere (script_editor.rs) —
-        // this function must not also inject them as text.
-        let key = winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter);
-        assert_eq!(Key::logical_key_text(&key), "");
-    }
-}
+mod tests;

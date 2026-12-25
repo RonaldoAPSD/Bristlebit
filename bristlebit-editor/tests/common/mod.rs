@@ -12,11 +12,8 @@
 //
 // HOW A FRAME WORKS HERE: mirrors `Engine::run()`'s real per-frame shape
 // (`engine.rs`) exactly, reusing the same `bristlebit::sim::step` the
-// real engine calls for every tick. The one piece `sim::step` doesn't cover is the
-// clear-before/decay-after pair `Engine::poll_events`/`run` wrap around
-// it (`input.clear()` at the top of a frame, `input.decay()` after
-// `sim::step` returns) — `begin_frame`/`end_frame` below reproduce that
-// same wrapping by hand.
+// real engine calls for every tick: one step for each drawn frame (`end_frame`).
+// `at_hz` goes through `run_frame`, as the engine does, for other frame rates.
 //
 // RENDERING: `EditorState::draw` (7C-5 split `handle_render`'s old body
 // out of the full `RenderContext`-based `GameState::render` specifically
@@ -125,6 +122,8 @@ pub struct EditorHarness {
     /// or perf change for any pre-7D-3 test); `start_recording` turns it on.
     recording: bool,
     last_ops: Vec<DrawOp>,
+    /// For `at_hz`.
+    clock: bristlebit::sim::StepClock,
 }
 
 impl EditorHarness {
@@ -171,6 +170,7 @@ impl EditorHarness {
             pixel_h: PIXEL_H,
             recording: false,
             last_ops: Vec::new(),
+            clock: bristlebit::sim::StepClock::new(),
         };
         h.render();
         h
@@ -213,16 +213,8 @@ impl EditorHarness {
         }
     }
 
-    /// `Engine::poll_events`'s clear-before-new-input half — see this
-    /// module's header comment.
-    fn begin_frame(&mut self) {
-        self.input.clear();
-        self.mouse.clear();
-        self.gamepad.clear();
-    }
-
-    /// `sim::step`, then the real loop's post-step `decay`, then a render
-    /// pass to refresh `UiFrame` for the frame after this one.
+    /// `sim::step`, then a render pass to refresh `UiFrame` for the frame after
+    /// this one.
     fn end_frame(&mut self) {
         let viewport_width = self.pixel_w / CELL_W;
         let viewport_height = self.pixel_h / CELL_H;
@@ -234,9 +226,6 @@ impl EditorHarness {
         };
         let viewport = (viewport_width, viewport_height);
         let _ = bristlebit::sim::step(&mut self.state, &mut devices, viewport);
-        self.input.decay(FRAME_DT);
-        self.mouse.decay(FRAME_DT);
-        self.gamepad.decay(FRAME_DT);
         self.render();
     }
 
@@ -244,7 +233,6 @@ impl EditorHarness {
     /// transition settle (see `type_text`'s own doc comment) or to check
     /// something decays/times out.
     pub fn frame(&mut self) {
-        self.begin_frame();
         self.end_frame();
     }
 
@@ -258,11 +246,12 @@ impl EditorHarness {
     /// themselves, at any render scale the harness is constructed with.
     pub fn move_mouse(&mut self, px: f32, py: f32) {
         let r = self.display.render_scale as f32;
-        let mapping = ScreenMapping {
-            origin_px: (0.0, 0.0),
-            cell_px: (CELL_W as f32 * r, CELL_H as f32 * r),
-        };
+        let mapping = self.mapping();
         self.mouse.handle_move(px * r, py * r, mapping);
+    }
+    pub fn mapping(&self) -> ScreenMapping {
+        let r = self.display.render_scale as f32;
+        ScreenMapping { origin_px: (0.0, 0.0), cell_px: (CELL_W as f32 * r, CELL_H as f32 * r) }
     }
 
     /// A left-click at logical pixel `(px, py)`: move, press (one frame),
@@ -271,11 +260,9 @@ impl EditorHarness {
     /// (e.g. paint-on-press, stamp-on-release) exactly the way a real
     /// press-then-release across two frames does.
     pub fn click(&mut self, px: f32, py: f32) {
-        self.begin_frame();
         self.move_mouse(px, py);
         self.mouse.handle_pressed(MouseButton::Left);
         self.end_frame();
-        self.begin_frame();
         self.mouse.handle_released(MouseButton::Left);
         self.end_frame();
     }
@@ -283,11 +270,9 @@ impl EditorHarness {
     /// A right-click at logical pixel `(px, py)` — see `click`'s own doc
     /// comment for the two-frame press/release shape.
     pub fn right_click(&mut self, px: f32, py: f32) {
-        self.begin_frame();
         self.move_mouse(px, py);
         self.mouse.handle_pressed(MouseButton::Right);
         self.end_frame();
-        self.begin_frame();
         self.mouse.handle_released(MouseButton::Right);
         self.end_frame();
     }
@@ -295,7 +280,6 @@ impl EditorHarness {
     /// The button goes down and up again before the next step, as a tap on a
     /// touchpad can.
     pub fn tap(&mut self, button: MouseButton, px: f32, py: f32) {
-        self.begin_frame();
         self.move_mouse(px, py);
         self.mouse.handle_pressed(button);
         self.mouse.handle_released(button);
@@ -310,7 +294,6 @@ impl EditorHarness {
     /// a wheel delta left over from a previous frame, so this sets it
     /// AFTER that, matching `click`'s own press-after-clear ordering).
     pub fn wheel(&mut self, px: f32, py: f32, dy: f32) {
-        self.begin_frame();
         self.move_mouse(px, py);
         self.mouse.handle_scroll(0.0, dy);
         self.end_frame();
@@ -320,14 +303,11 @@ impl EditorHarness {
     /// frame), move to `to` while still held (one frame), release (one
     /// frame).
     pub fn drag(&mut self, from: (f32, f32), to: (f32, f32)) {
-        self.begin_frame();
         self.move_mouse(from.0, from.1);
         self.mouse.handle_pressed(MouseButton::Left);
         self.end_frame();
-        self.begin_frame();
         self.move_mouse(to.0, to.1);
         self.end_frame();
-        self.begin_frame();
         self.mouse.handle_released(MouseButton::Left);
         self.end_frame();
     }
@@ -346,16 +326,13 @@ impl EditorHarness {
     pub fn drag_button_through(&mut self, button: MouseButton, path: &[(f32, f32)]) {
         let (first, rest) =
             path.split_first().expect("drag_button_through needs at least one point");
-        self.begin_frame();
         self.move_mouse(first.0, first.1);
         self.mouse.handle_pressed(button);
         self.end_frame();
         for &(x, y) in rest {
-            self.begin_frame();
             self.move_mouse(x, y);
             self.end_frame();
         }
-        self.begin_frame();
         self.mouse.handle_released(button);
         self.end_frame();
     }
@@ -364,7 +341,6 @@ impl EditorHarness {
     /// (one frame) — with `move_held` and `release_left`, a drag whose
     /// middle a test can inspect (or interrupt with a key) before release.
     pub fn press_left_at(&mut self, px: f32, py: f32) {
-        self.begin_frame();
         self.move_mouse(px, py);
         self.mouse.handle_pressed(MouseButton::Left);
         self.end_frame();
@@ -373,14 +349,12 @@ impl EditorHarness {
     /// Step 8-4: move to `(px, py)` with whatever buttons are held still
     /// held (one frame).
     pub fn move_held(&mut self, px: f32, py: f32) {
-        self.begin_frame();
         self.move_mouse(px, py);
         self.end_frame();
     }
 
     /// Step 8-4: release the left button where the mouse is (one frame).
     pub fn release_left(&mut self) {
-        self.begin_frame();
         self.mouse.handle_released(MouseButton::Left);
         self.end_frame();
     }
@@ -388,7 +362,6 @@ impl EditorHarness {
     /// Lets the left button go in a drawn frame that has no step in it, as
     /// happens on a screen faster than 60 Hz, and then runs a normal frame.
     pub fn release_left_between_steps(&mut self) {
-        self.begin_frame();
         self.mouse.handle_released(MouseButton::Left);
         self.render();
         self.frame();
@@ -398,14 +371,12 @@ impl EditorHarness {
     /// must stay held across a following `press_key`/`key` call, e.g.
     /// `press_key(LeftShift); press_key(S);` for Shift+S.
     pub fn press_key(&mut self, key: Key) {
-        self.begin_frame();
         self.input.handle_pressed(key);
         self.end_frame();
     }
 
     /// Release a key `press_key` (or `key`) left held.
     pub fn release_key(&mut self, key: Key) {
-        self.begin_frame();
         self.input.handle_released(key);
         self.end_frame();
     }
@@ -413,7 +384,6 @@ impl EditorHarness {
     /// The user goes to another window while `press_key` holds a key: the
     /// system lets go of it.
     pub fn leave_window(&mut self, held: Key) {
-        self.begin_frame();
         self.input.handle_leaving();
         self.input.handle_released(held);
         self.end_frame();
@@ -431,11 +401,32 @@ impl EditorHarness {
     /// steps in it, by the engine's own rules (`sim::run_frame`). An editor that
     /// rests draws so rarely that there are three. Then the key comes up.
     pub fn key_in_one_frame(&mut self, key: Key, text: &str, steps: u32) {
-        self.begin_frame();
-        self.input.handle_pressed(key);
-        self.input.text_buffer.push_str(text);
+        self.input.handle_typed(key, text);
         self.run_steps(steps);
         self.release_key(key);
+    }
+
+    /// What the user does in `script` arrives in one go, and then the real loop
+    /// (`sim::run_frame`) goes on for a while on a screen of `hz`. For everything
+    /// that is quicker than a step, or falls into a frame without one.
+    pub fn at_hz(&mut self, hz: f32, script: impl FnOnce(&mut InputManager, &mut MouseState)) {
+        script(&mut self.input, &mut self.mouse);
+        self.real_frame(1.0 / hz);
+        for _ in 0..(hz * 0.15) as usize {
+            self.real_frame(1.0 / hz);
+        }
+    }
+    fn real_frame(&mut self, time: f32) {
+        let mut devices = Devices {
+            input: &mut self.input,
+            mouse: &mut self.mouse,
+            gamepad: &mut self.gamepad,
+            audio: &mut self.audio,
+        };
+        let viewport = (self.pixel_w / CELL_W, self.pixel_h / CELL_H);
+        let state = &mut self.state;
+        bristlebit::sim::run_frame(state, &mut devices, &mut self.clock, time, viewport);
+        self.render();
     }
 
     /// One drawn frame of the real loop that is worth `steps` steps.
@@ -465,8 +456,7 @@ impl EditorHarness {
     /// types fast does.
     pub fn type_fast(&mut self, text: &str, key: Key) {
         self.frame();
-        self.begin_frame();
-        self.input.text_buffer.push_str(text);
+        self.input.handle_text(text);
         self.input.handle_pressed(key);
         self.end_frame();
         self.release_key(key);
@@ -479,8 +469,7 @@ impl EditorHarness {
     /// meant for a specific focused field. See `type_text`'s own doc
     /// comment for the normal, settled path.
     pub fn inject_raw_text(&mut self, text: &str) {
-        self.begin_frame();
-        self.input.text_buffer.push_str(text);
+        self.input.handle_text(text);
         self.end_frame();
     }
 
@@ -497,8 +486,7 @@ impl EditorHarness {
     /// widget stays focused.
     pub fn type_text(&mut self, text: &str) {
         self.frame();
-        self.begin_frame();
-        self.input.text_buffer.push_str(text);
+        self.input.handle_text(text);
         self.end_frame();
     }
 }

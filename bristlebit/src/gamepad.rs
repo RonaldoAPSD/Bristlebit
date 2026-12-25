@@ -1,7 +1,7 @@
 // gamepad.rs — Gamepad input support via gilrs.
 
 use crate::input::INPUT_BUFFER_WINDOW;
-use crate::press_buffer::PressBuffer;
+use crate::press_buffer::{Kind, PressBuffer};
 use gilrs::{Axis, Button, Event, EventType, Gilrs};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -112,16 +112,10 @@ impl GamepadState {
         GamepadState { buffer: PressBuffer::new(), axes: HashMap::new(), gilrs }
     }
 
-    /// Clear transient per-frame state (just_released). Deliberately does
-    /// NOT touch the buffered-press map — see `InputManager::clear`.
-    pub fn clear(&mut self) {
-        self.buffer.clear();
-    }
-
     /// Pull buffered presses into this simulation step's just-pressed set.
     /// Call once per simulation step, before running game/script update code.
     pub fn consume_step(&mut self) {
-        self.buffer.consume_step();
+        self.buffer.consume_step(false, None);
     }
 
     /// Age out buffered presses no simulation step claimed in time.
@@ -140,7 +134,8 @@ impl GamepadState {
                 EventType::ButtonPressed(button, ..) => {
                     let btn = GamepadButton::from_gilrs(button);
                     if btn != GamepadButton::Unknown {
-                        self.buffer.handle_pressed((gamepad_id, btn), INPUT_BUFFER_WINDOW);
+                        let button = (gamepad_id, btn);
+                        self.buffer.handle_pressed(button, Kind::Plain, INPUT_BUFFER_WINDOW);
                     }
                 }
                 EventType::ButtonReleased(button, ..) => {

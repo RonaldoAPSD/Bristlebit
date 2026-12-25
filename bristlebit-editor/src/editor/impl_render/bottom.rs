@@ -105,6 +105,7 @@ impl EditorState {
         let (sprites, thumbs, time) = (&self.sprites, &self.file_thumbs, self.anim_time);
         let files = &self.file_browser_files;
         let folder = &self.current_folder;
+        let went_up = self.went_up;
 
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         let mut ui = Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "files", area);
@@ -155,7 +156,11 @@ impl EditorState {
                         // folder has other cards in the same places by then.
                         // One that can be dragged opens with a double click, once it is
                         // clear that it is no drag (`update_asset_drag`).
-                        if r.by_key || r.pressed && asset.is_none() {
+                        // The second press of a double click is not one on what stands
+                        // there now, such as the way back up (R255). Only going up
+                        // twice is really that.
+                        let again = !r.double || went_up && raw.contains("[UP]");
+                        if r.by_key || r.pressed && again && asset.is_none() {
                             opened = Some(n);
                         }
                         let about = match &asset {

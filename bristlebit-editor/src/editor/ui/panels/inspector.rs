@@ -474,6 +474,18 @@ impl Form<'_> {
                 self.memory.adding = ui.is_open_for(id);
                 on_object(t, |s, _| self.text(ui, Field::ActorStatAdd, "", 15, s));
             });
+            // Only a name was typed: its value comes next, in the row it has got now
+            // (R254).
+            let now = t.actor.iter().flat_map(|a| &a.stats);
+            let is_new = |(name, value): &(&String, &f64)| {
+                **value == 0.0 && !stats.iter().any(|(old, _)| old == *name)
+            };
+            if let Some((name, _)) = now.into_iter().find(is_new) {
+                ui.named(name, |ui| {
+                    let id = ui.id("text");
+                    ui.give_keyboard(id);
+                });
+            }
         } else {
             let pressed = ui.link("+ Add stat");
             self.here(ui, Field::ActorStatAdd);

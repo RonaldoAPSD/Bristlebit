@@ -258,7 +258,6 @@ fn on_update(id, ctx) {
     assert_eq!((read(&play, "x"), read(&play, "z")), (0.0, 1.0));
     input.handle_released(Key::Tab);
     for _ in 0..2 {
-        input.clear();
         common::play_tick(&mut play, &mut input, VIEW);
     }
     assert_eq!((play.camera.position, play.camera.zoom), (home, 1.0), "and back");

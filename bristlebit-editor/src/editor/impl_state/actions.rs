@@ -15,8 +15,9 @@ use super::super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
 use bristlebit_sim::level::TileRecord;
 
-/// How an action was asked for. Some keys are about the cell the mouse is on,
-/// which means nothing when a menu was clicked.
+/// How an action was asked for. A key can be about the cell the mouse is on, which
+/// means nothing when a menu was clicked. But what is selected always comes first,
+/// because that is what the Inspector shows (R237): see `EditorState::meant`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::editor) enum By {
     Click,
@@ -99,17 +100,17 @@ impl EditorState {
                 (None, None) if matches!(self.mode, EditorMode::Paint(_)) => {}
                 (None, _) => self.say_why_not("deleted"),
             },
-            ToggleSolid => match cell.and_then(|at| self.thing_under(at)) {
+            ToggleSolid => match self.meant(cell) {
                 Some(HierarchySelection::Object(id)) => {
                     self.edit_object(id, |o| o.solid = !o.solid);
                 }
-                _ => self.edit_ground_at(cell, |t| t.solid = !t.solid),
+                what => self.edit_ground_of(what, |t| t.solid = !t.solid),
             },
-            ToggleTrigger => match cell.and_then(|at| self.thing_under(at)) {
+            ToggleTrigger => match self.meant(cell) {
                 Some(HierarchySelection::Object(id)) => {
                     self.edit_object(id, |o| o.trigger = !o.trigger);
                 }
-                _ => self.edit_ground_at(cell, |t| t.trigger = !t.trigger),
+                what => self.edit_ground_of(what, |t| t.trigger = !t.trigger),
             },
             EditTag => self.edit_in_inspector(cell, InspectorField::Tag),
             AttachScript => self.edit_in_inspector(cell, InspectorField::Script),
@@ -273,10 +274,14 @@ impl EditorState {
                 }
             }
             Play => self.play(None),
-            // From a menu, "here" is the tile that is selected, or else the
-            // middle of what the map shows.
+            // "Here" is what is selected. Without that it is the cell under the
+            // mouse for a key, and the middle of what the map shows for the menu.
             PlayFromHere => {
-                let here = if by_key { cell } else { self.selected_pos.or(self.middle_of_view()) };
+                let selected = self.selected_thing().and_then(|what| self.place_of(what));
+                let cell_picked =
+                    self.selected_pos.filter(|_| matches!(self.mode, EditorMode::Inspect));
+                let selected = selected.or(cell_picked);
+                let here = selected.or(if by_key { cell } else { self.middle_of_view() });
                 self.play(here.map(|(x, y)| (x as f32, y as f32)));
             }
             CloseProject => {
@@ -344,22 +349,42 @@ impl EditorState {
             .filter(|(x, y)| self.level.grid.in_bounds(*x, *y))
     }
 
-    fn edit_ground_at(&mut self, cell: Option<(i32, i32)>, change: impl FnOnce(&mut TileRecord)) {
-        let Some((x, y)) = cell else { return };
-        self.edit_ground((x, y, self.active_layer), |tile| {
+    /// What a key is about: what is selected, or else what the mouse is on. Never
+    /// the second while there is a first, because only that one is shown (R237).
+    fn meant(&self, cell: Option<(i32, i32)>) -> Option<HierarchySelection> {
+        self.selected_thing().or_else(|| self.thing_under(cell?))
+    }
+
+    fn edit_ground_of(
+        &mut self,
+        what: Option<HierarchySelection>,
+        change: impl FnOnce(&mut TileRecord),
+    ) {
+        let Some(HierarchySelection::Ground { x, y, layer }) = what else {
+            if what.is_some() {
+                self.say("A spawn is only a place. It is neither solid nor a trigger.");
+            }
+            return;
+        };
+        self.edit_ground((x, y, layer), |tile| {
             let mut tile = tile.clone();
             change(&mut tile);
             Some(tile)
         });
     }
 
-    /// Goes to a field of the Inspector, about what the mouse is on.
+    /// Goes to a field of the Inspector, about what is selected or under the mouse.
     fn edit_in_inspector(&mut self, cell: Option<(i32, i32)>, field: InspectorField) {
-        let Some((at, what)) = cell.and_then(|at| Some((at, self.thing_under(at)?))) else {
+        let is_selected = self.selected_thing().is_some();
+        let what = self.meant(cell);
+        let Some((at, what)) = what.and_then(|what| Some((self.place_of(what)?, what))) else {
             return;
         };
         let layer = match what {
             HierarchySelection::Object(id) => self.level.grid.objects[&id].layer,
+            HierarchySelection::Spawn(_) => {
+                return self.say("A spawn is only a place. It has a name, and nothing else.");
+            }
             _ if field != InspectorField::Tag => {
                 return self.say(
                     "The ground only stands there. Right-click it with Select and choose Make \
@@ -371,11 +396,11 @@ impl EditorState {
         if !self.may_change(layer) {
             return;
         }
-        self.inspected_pos = Some(at);
-        if matches!(self.mode, EditorMode::Inspect) {
-            self.select(what);
-        } else {
-            self.hierarchy_sel = None;
+        if !is_selected {
+            self.inspected_pos = Some(at);
+            if matches!(self.mode, EditorMode::Inspect) {
+                self.select(what);
+            }
         }
         self.panels.show(PanelId::Inspector);
         self.inspector_memory.wanted = Some(field);

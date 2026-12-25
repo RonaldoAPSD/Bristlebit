@@ -28,6 +28,11 @@ When this file passes 20 entries, move the oldest into
 - **Part 1, done:** R235, R236, R240, R245, R253. Renaming a level that something leads to asks first and names every place: exits, graphs, scripts and the start level, in open files as they are on the screen. Deleting a level, script, clip,
   tileset or picture names them too (`uses.rs`). Save As, New Level and Rename take a name such as `town`, or `caves/town` with a folder of the project in front, and refuse everything that leads outside. The Inspector says `gone` behind a level or script that is not there.
 - **Part 1, the causes:** R240 was not in the windows. An editor that rests looks at the keys every 50 ms, which is three steps in one frame, and typed text was cleared once a frame. It is cleared after each step now (`sim::step`).
+- **Part 2, done:** R78, R237, R238, R241 to R243, R246, R254 to R257. What the user does waits in one line for each device now, and each step takes from it what it can tell apart (`press_buffer.rs`, `mouse.rs`, `input.rs`; for the parts of
+  the UI kit `kit/input.rs`). A click is down for at least one step and one drawn frame, a turn of the wheel counts once and by how far it was turned, and letters stay in order with Tab and Enter. Tested at 20, 30, 60, 74 and 144 Hz through the engine's own loop (`editor_quick_input.rs`).
+  The recorded games play exactly as before.
+- **Part 2, the keys:** Solid, Trigger, Tag, Script, Exit and Play From Here are about what is selected, and about what is under the mouse only without that. All other keys of the table were looked through: Delete and Duplicate did it already, and the rest are about no object.
+- **Part 2, R246 was small:** Windows sends such text as a press of no key at all with the letter beside it, and the engine only looked at the key.
 
 ### Playtest of Phase 1, 2026-12-25, done
 

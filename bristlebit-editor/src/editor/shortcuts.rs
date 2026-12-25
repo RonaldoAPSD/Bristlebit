@@ -201,9 +201,9 @@ impl Shortcut {
     }
 }
 
-/// What was pressed in this step. While something is being pasted, the keys that
-/// turn it come before those of the map.
-pub fn pressed(input: &InputManager, pasting: bool) -> Vec<&'static Shortcut> {
+/// What was pressed in this step, with its key, in the order of the presses. While
+/// something is being pasted, the keys that turn it come before those of the map.
+pub fn pressed(input: &InputManager, pasting: bool) -> Vec<(Key, &'static Shortcut)> {
     if input.is_held(Key::LeftAlt) || input.is_held(Key::RightAlt) {
         return Vec::new();
     }
@@ -221,7 +221,8 @@ pub fn pressed(input: &InputManager, pasting: bool) -> Vec<&'static Shortcut> {
             }
         }
     }
-    found.into_iter().map(|(_, s)| s).collect()
+    found.sort_by_key(|(chord, _)| input.place_of(chord.key));
+    found.into_iter().map(|(chord, s)| (chord.key, s)).collect()
 }
 
 #[cfg(test)]
@@ -301,7 +302,7 @@ mod tests {
                     input.handle_pressed(held);
                     input.handle_pressed(letter);
                     input.consume_step();
-                    for s in pressed(&input, pasting) {
+                    for (_, s) in pressed(&input, pasting) {
                         assert!(held != Key::LeftAlt, "Alt+{letter:?} ran {}", s.name);
                         assert!(s.keys.contains(&ctrl(letter)), "Ctrl+{letter:?} ran {}", s.name);
                     }

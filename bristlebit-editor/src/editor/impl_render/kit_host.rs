@@ -111,7 +111,7 @@ impl EditorState {
         let mut painter = UiPainter::new(painter.surface(), self.kit_space);
         self.kit.finish(&mut painter, self.font.as_mut());
         if let Some(text) = self.kit.copied.take() {
-            Self::sync_os_clipboard_copy(&text);
+            self.system_clipboard.copy(&text);
         }
     }
 }

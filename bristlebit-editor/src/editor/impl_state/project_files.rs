@@ -26,6 +26,7 @@ impl EditorState {
             (false, Some(name)) => Some(self.in_folder(name.trim())),
             _ => None,
         };
+        self.went_up = raw.contains("[UP]");
         if let Some(folder) = folder {
             self.current_folder = if folder.is_empty() { ".".to_string() } else { folder };
             self.file_browser_cursor = 0;

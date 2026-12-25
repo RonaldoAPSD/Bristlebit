@@ -351,9 +351,6 @@ impl Engine {
     }
 
     fn poll_events(&mut self) {
-        self.input.clear();
-        self.mouse.clear();
-        self.gamepad.clear();
         self.gamepad.poll();
 
         // 7B-1 (docs/bristlebit-master-plan.md §5.2): pump_events deprecated

@@ -144,10 +144,6 @@ impl StartHarness {
         self.settle();
     }
 
-    fn begin(&mut self) {
-        self.input.clear();
-        self.mouse.clear();
-    }
     fn end(&mut self, seconds: f32) {
         let mut devices = Devices {
             input: &mut self.input,
@@ -163,7 +159,6 @@ impl StartHarness {
         self.ops = surface.ops().to_vec();
     }
     pub fn frame(&mut self) {
-        self.begin();
         self.end(FRAME);
     }
     pub fn move_mouse(&mut self, x: f32, y: f32) {
@@ -172,11 +167,9 @@ impl StartHarness {
         self.mouse.handle_move(x, y, mapping);
     }
     fn press(&mut self, x: f32, y: f32) {
-        self.begin();
         self.move_mouse(x, y);
         self.mouse.handle_pressed(MouseButton::Left);
         self.end(FRAME);
-        self.begin();
         self.mouse.handle_released(MouseButton::Left);
         self.end(FRAME);
     }
@@ -204,17 +197,13 @@ impl StartHarness {
     /// A key as the window sends it: with its letter, and in a frame that is as long
     /// as `seconds`.
     pub fn key_with(&mut self, key: Key, letter: &str, seconds: f32) {
-        self.begin();
-        self.input.handle_pressed(key);
-        self.input.text_buffer.push_str(letter);
+        self.input.handle_typed(key, letter);
         self.end(seconds);
-        self.begin();
         self.input.handle_released(key);
         self.end(FRAME);
         self.frame();
     }
     pub fn ctrl(&mut self, key: Key) {
-        self.begin();
         self.input.handle_pressed(Key::LeftCtrl);
         self.end(FRAME);
         self.key(key);
@@ -223,8 +212,7 @@ impl StartHarness {
     }
     /// All of it before the next step, as someone who types fast does.
     pub fn type_text(&mut self, text: &str) {
-        self.begin();
-        self.input.text_buffer.push_str(text);
+        self.input.handle_text(text);
         self.end(FRAME);
         self.frame();
     }

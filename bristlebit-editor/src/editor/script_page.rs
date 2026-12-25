@@ -35,6 +35,11 @@ pub struct ScriptPage {
     /// `file_key` of each of `EditorState::project_scripts`, to know which are
     /// open. Made with that list: it asks the disk.
     pub keys: Vec<String>,
+    /// Where the mouse was pressed in the text, while it is held, and for how many
+    /// steps it has been.
+    pub drag: Option<((usize, usize), u32)>,
+    /// Less than a row of the text, from a wheel that turns in small steps.
+    pub wheel: f32,
 }
 
 /// A script in the list of files.

@@ -8,15 +8,20 @@ use bristlebit::input::{InputManager, Key};
 use bristlebit::mouse::MouseState;
 
 impl EditorState {
-    pub(super) fn handle_shortcuts(&mut self, input: &InputManager, mouse: &MouseState) {
+    pub(super) fn handle_shortcuts(&mut self, input: &mut InputManager, mouse: &MouseState) {
         // R14: only when nothing else owns the keyboard.
         if self.focus() != EditorFocus::Canvas {
             return;
         }
         let pasting = matches!(self.mode, EditorMode::Paste);
         let cell = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
-        for shortcut in shortcuts::pressed(input, pasting) {
+        for (key, shortcut) in shortcuts::pressed(input, pasting) {
             self.run_action(shortcut.action.clone(), By::Key { cell });
+            if PageId::of(&self.mode) != Some(PageId::Map) || self.kit.takes_text() {
+                // It opened something, and what was pressed behind it is for that.
+                input.give_back_after(key);
+                break;
+            }
         }
     }
 

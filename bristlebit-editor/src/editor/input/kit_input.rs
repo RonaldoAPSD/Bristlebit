@@ -50,7 +50,7 @@ impl EditorState {
         self.kit.waiting.gather(input, mouse, self.kit_space, typing, step);
         let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
         if typing && ctrl && input.just_pressed(Key::V) {
-            self.kit.waiting.clipboard = Self::os_clipboard_text();
+            self.kit.waiting.clipboard = self.system_clipboard.text();
         }
 
         let at = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);

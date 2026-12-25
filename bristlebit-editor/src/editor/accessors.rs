@@ -56,6 +56,11 @@ impl EditorState {
     /// master plan §5.4) as of the last real draw — see
     /// `EditorState::ui_space`'s own doc comment (field, `mod.rs`) for why
     /// it's captured at draw time and read here, not recomputed on demand.
+    /// How large the map is shown.
+    pub fn zoom(&self) -> f32 {
+        self.level.zoom
+    }
+
     pub fn ui_space(&self) -> UiSpace {
         self.ui_space
     }
@@ -202,8 +207,26 @@ impl EditorState {
         }
     }
 
-    pub fn script_clipboard(&self) -> &str {
-        &self.script_clipboard
+    /// For a test: a clipboard that is not the user's.
+    pub fn use_own_clipboard(&mut self) {
+        self.system_clipboard = super::system_clipboard::SystemClipboard::own();
+    }
+    pub fn clipboard_text(&self) -> Option<String> {
+        self.system_clipboard.text()
+    }
+    /// As another program does.
+    pub fn put_on_clipboard(&mut self, text: &str) {
+        self.system_clipboard.copy(text);
+    }
+    /// What is selected on the map.
+    pub fn selected(&self) -> Option<super::ui::HierarchySelection> {
+        self.selected_thing()
+    }
+    /// The middle of a letter of the script on the page, in logical pixels.
+    pub fn script_letter(&mut self, col: usize, line: usize) -> Option<(f32, f32)> {
+        let (layout, k) = (self.script_layout(), self.kit_pixels());
+        let row = layout.place_of(line)?;
+        Some((layout.x_of(col) * k + 1.0, (row.y + row.h / 2.0) * k))
     }
 
     pub fn script_hscroll(&self) -> usize {
@@ -253,6 +276,7 @@ impl EditorState {
             || self.asset_drag.is_some()
             || self.map_drag.is_some()
             || self.kit.wakes_in().is_some()
+            || self.kit.waiting.is_behind()
             || script_check_due
             || self.sprites.has_moved(self.anim_time)
     }

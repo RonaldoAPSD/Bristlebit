@@ -34,11 +34,13 @@ mod script_help;
 mod script_page;
 pub mod shortcuts;
 pub mod sprites;
+mod system_clipboard;
 mod theme_loader;
 pub mod tileset_doc;
 mod uses;
 pub mod windows;
 
+use self::system_clipboard::SystemClipboard;
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
 use bristlebit::renderer::{Font, UiSpace};
 use bristlebit::theme::Theme;
@@ -214,20 +216,15 @@ pub struct EditorState {
     /// `file_key` of each of those, to find out which are open and unsaved.
     pub(super) file_browser_keys: Vec<String>,
     pub(super) file_browser_cursor: usize,
+    /// The last thing opened there was the way up.
+    pub(super) went_up: bool,
     pub(super) current_folder: String,
     /// The open scripts. `self.script` is the one in front; its blank stands in
     /// when none is open.
     pub(super) script: Open<ScriptDoc>,
-    /// The script editor's OWN clipboard (7C-8, master plan §5.3) —
-    /// deliberately separate from `self.clipboard` (the level grid's tile
-    /// clipboard, a completely different shape) and deliberately the real
-    /// source of truth for paste, not `arboard`'s live OS clipboard: a
-    /// paste always reads this field, so a cut/copy → paste round trip
-    /// inside the editor never depends on a display/clipboard server
-    /// existing (headless CI, most notably) even though cut/copy also
-    /// best-effort mirrors this text out to the OS clipboard via
-    /// `arboard` for pasting into (not from) another application.
-    pub(super) script_clipboard: String,
+    /// The clipboard of all programs, for text: in scripts and in fields.
+    /// `self.clipboard` is another one, for pieces of the map.
+    pub(super) system_clipboard: SystemClipboard,
     /// The search and the list of files on the page of the scripts.
     pub(super) script_page: script_page::ScriptPage,
     pub project_folder: Option<String>,
@@ -387,9 +384,10 @@ impl EditorState {
             file_browser_files: Vec::new(),
             file_browser_keys: Vec::new(),
             file_browser_cursor: 0,
+            went_up: false,
             current_folder: ".".to_string(),
             script: Open::new(ScriptDoc::blank()),
-            script_clipboard: String::new(),
+            system_clipboard: SystemClipboard::default(),
             script_page: Default::default(),
             project_folder: None,
             program: std::env::current_exe().unwrap_or_default(),

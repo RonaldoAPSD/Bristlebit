@@ -105,11 +105,13 @@ pub fn run_frame(
     if steps == MAX_STEPS_PER_FRAME {
         clock.waiting = 0.0;
     }
-    // A press that no tick claimed waits for a later frame, for as long as
-    // `INPUT_BUFFER_WINDOW` in real time.
-    devices.input.decay(frame_dt);
-    devices.mouse.decay(frame_dt);
-    devices.gamepad.decay(frame_dt);
+    // While ticks go on, what they have not told apart yet only waits its turn. A
+    // press gets too old when none comes, after `INPUT_BUFFER_WINDOW`.
+    if steps == 0 {
+        devices.input.decay(frame_dt);
+        devices.mouse.decay(frame_dt);
+        devices.gamepad.decay(frame_dt);
+    }
     false
 }
 

@@ -11,6 +11,12 @@ use bristlebit::input::{InputManager, Key};
 use bristlebit::kit::KitKey;
 use bristlebit::mouse::MouseState;
 
+/// Whether the keys that save or play were pressed.
+fn saves(input: &InputManager) -> bool {
+    let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
+    ctrl && input.just_pressed(Key::S) || input.just_pressed(Key::F5)
+}
+
 impl EditorState {
     pub(super) fn update_page(&mut self, input: &mut InputManager, mouse: &MouseState, step: f32) {
         let escape = input.just_pressed(Key::Escape);
@@ -20,12 +26,8 @@ impl EditorState {
         if self.update_moving_panel(input, mouse) {
             return;
         }
-        let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
-        let saves = ctrl && input.just_pressed(Key::S) || input.just_pressed(Key::F5);
-        if saves && self.typing.is_some() && self.kit.takes_text() {
-            // What is being typed belongs to it, also without Enter.
-            self.enter_typed_text();
-            self.page_keys(input);
+        let saves = saves(input);
+        if saves && self.save_what_is_typed(input, None) {
             return;
         }
         if self.page == PageId::Tiles && !self.kit.takes_text() {
@@ -35,7 +37,7 @@ impl EditorState {
         if self.page == PageId::Script {
             self.check_script_when_idle();
             if saves && is_searching {
-                self.page_keys(input);
+                self.page_keys(input, None);
                 return;
             }
         }
@@ -65,7 +67,7 @@ impl EditorState {
             return;
         }
         self.handle_panel_input(input, mouse);
-        if self.asset_drag.is_some() || self.panels.is_moving() || self.page_keys(input) {
+        if self.asset_drag.is_some() || self.panels.is_moving() || self.page_keys(input, None) {
             return;
         }
         match self.mode {
@@ -83,6 +85,22 @@ impl EditorState {
         }
     }
 
+    /// Ctrl+S and F5 while a field is typed in: what is in it belongs to what is saved
+    /// or played, also without Enter. `true` when that was it. On every page, the map
+    /// too, where only the field had the keys once and nothing said so (R243).
+    pub(super) fn save_what_is_typed(
+        &mut self,
+        input: &InputManager,
+        cell: Option<(i32, i32)>,
+    ) -> bool {
+        if !saves(input) || self.typing.is_none() || !self.kit.takes_text() {
+            return false;
+        }
+        self.enter_typed_text();
+        self.page_keys(input, cell);
+        true
+    }
+
     /// Back to the map. What was changed here stays as it is, saved or not.
     pub(in crate::editor) fn leave_page(&mut self) {
         self.mode = EditorMode::Paint(ToolKind::Paint);
@@ -92,16 +110,16 @@ impl EditorState {
     /// The keys of the menus that work on every page: those with Ctrl, and F1 to
     /// F12. The others are letters, which a page may want for itself. `true` when
     /// one was pressed.
-    fn page_keys(&mut self, input: &InputManager) -> bool {
+    fn page_keys(&mut self, input: &InputManager, cell: Option<(i32, i32)>) -> bool {
         let is_function = |key: Key| {
             use Key::*;
             matches!(key, F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12)
         };
         let mut any = false;
-        for shortcut in shortcuts::pressed(input, false) {
+        for (_, shortcut) in shortcuts::pressed(input, false) {
             let everywhere = shortcut.keys.iter().any(|c| c.ctrl || is_function(c.key));
             if everywhere && self.can_do(&shortcut.action) {
-                self.run_action(shortcut.action.clone(), By::Key { cell: None });
+                self.run_action(shortcut.action.clone(), By::Key { cell });
                 any = true;
             }
         }
