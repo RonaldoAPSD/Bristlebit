@@ -53,7 +53,7 @@ fn words(p: &Prompt, folder: &str) -> Words {
             "Apply",
             "layers",
             32,
-            "Names with commas between them, 32 at most.",
+            "Names with commas between them, 31 at most.",
         ),
         TextInputPurpose::NewScriptName => {
             w("New script", "Create", "name", 24, "With a folder if you like: scripts/ai")

@@ -7,6 +7,7 @@ every later tutorial assumes:
 - the New Project wizard;
 - the editor's panels;
 - the palette, painting and layers;
+- objects, such as the player;
 - a script, typed in the built-in script editor;
 - playing, and getting back to the editor.
 
@@ -26,8 +27,8 @@ Run `cargo run`. The start screen opens. Choose **New Project**, then:
 
 ![The template step](img/first/01_template.png)
 
-The editor opens with a walled room and the player, `@`, in the middle.
-Press **Ctrl+S** to save. The level is `Projects/CoinGrab/main.level`.
+The editor opens with a walled room. Nobody is in it yet: you add the player
+in a moment. Press **Ctrl+S** to save. The level is `Projects/CoinGrab/main.level`.
 
 ## 2. Around the editor
 
@@ -39,13 +40,13 @@ Press **Ctrl+S** to save. The level is `Projects/CoinGrab/main.level`.
   tools: Select, Brush, Rect, Line, Fill and Erase. At the right is the layer
   you paint on.
 - **The menu bar** (top): File, Edit, Level, View, Tools, Help. The tabs at the
-  right go to the map, a tile's graph or a script, and **F5 Play** plays.
-- **Hierarchy** (left) lists the player and every object of the level. There's
-  only the Player so far.
-- **Palette** (under it) holds the tiles you paint with.
+  right go to the map, an object's graph or a script, and **F5 Play** plays.
+- **Hierarchy** (left) lists every object of the level. There are none so far:
+  walls and floor are ground, and the ground is not listed.
+- **Palette** (under it) holds the tiles you paint the ground with.
 - **Inspector** (right) shows whatever is under the mouse, or what you
   selected. Hover a wall to see its glyph, colours and the **Solid** box.
-  Click a part's name, such as **Look** or **Script**, to fold or unfold it.
+  Click a part's name, such as **Look** or **Tag**, to fold or unfold it.
 - **Files** and **Console** (bottom): the project's files, and messages and
   errors. Click a tab to see the other one.
 - **The status bar** (bottom line): the cell under the mouse, the current
@@ -67,7 +68,26 @@ A few keys to know:
 | **1**, **2**, **3** | the Background, Main or Foreground layer |
 | **F5** | play the level |
 
-## 3. A coin in the palette
+## 3. The player
+
+A level is made of two things. The **ground** is what you paint: floor, walls,
+water. **Objects** stand on it: a chest, a guard, a door to the next level. Each
+has a name, and can have a script. The player is an object too.
+
+1. Press **Q** for the **Select** tool.
+2. Right-click a floor cell near the middle, and choose **Add Player**.
+
+A green `@` appears, and it is in the Hierarchy. Its name is open for typing in the
+Inspector: press Enter to keep `Player`, or type another one.
+
+![Add Player](img/first/02_player.png)
+
+With **Select** you can drag it to another cell. The floor under it stays as it is.
+**Ctrl+D** makes a copy of what is selected, **Del** deletes it, and **Ctrl+Z** takes
+every step back. **Add Object** in the same menu makes an object that has no picture
+yet, for anything else.
+
+## 4. A coin in the palette
 
 The **palette** holds the tiles you paint with. It already has Wall, Floor and a few others. Add a coin:
 
@@ -77,8 +97,8 @@ The **palette** holds the tiles you paint with. It already has Wall, Floor and a
 3. Click the field beside **name** and type `Coin`. A field starts with all of
    it selected, so what you type takes its place.
 4. Click `o` among the characters, or simply type it while no field is in use.
-5. Tick **Trigger**. A trigger tile doesn't block movement; it reports
-   when something touches it.
+5. Tick **Trigger**. A trigger doesn't block movement; it reports when something
+   touches it.
 6. Click the field beside **tag** and type `coin`. Scripts find things by tag.
 7. Pick yellow in the row **In front**.
 
@@ -87,10 +107,10 @@ The **palette** holds the tiles you paint with. It already has Wall, Floor and a
 Press **Ctrl+S**, then **Escape** to go back to the map. The palette is saved in
 the project (`project.palette.ron`), so every level in it can use the entry.
 
-## 4. Paint
+## 5. Paint
 
-With **Coin** selected in the palette, press **3** for the Foreground layer, then click five floor cells to put a
-coin on each.
+Press **B** for the Brush. With **Coin** selected in the palette, press **3** for the
+Foreground layer, then click five floor cells to put a coin on each.
 
 Layers stack: **Background** at the bottom, then **Main**, then
 **Foreground** on top. The room's floor and walls are on Main. A coin on
@@ -99,13 +119,18 @@ again.
 
 Now a wall: press **2** for Main, **4** for Wall (the keys 4 to 0 pick the
 first seven tiles of the palette), and drag across a few cells. Walls are
-**Solid**: the player can't walk through them. The right button erases.
+**Solid**: the player can't walk through them. The right button erases ground, and
+leaves objects alone.
 
 ![Coins and a wall](img/first/04_painted.png)
 
+Coins could be objects as well: drag **Coin** from the palette onto the map, and it
+is one, with a name in the Hierarchy. For things there are many of, and that need no
+script of their own, painting is quicker.
+
 Press **Ctrl+S**.
 
-## 5. The player script
+## 6. The player script
 
 **File > New Script** asks for a path. Type `scripts/player.rhai`, then
 Enter. The new file opens on the **Script** page. Type this:
@@ -151,12 +176,13 @@ read is marked in red as you type, with the reason under the line.
 
 Press **Ctrl+S** to save it, then **Escape** to go back to the level.
 
-## 6. Attach it and play
+## 7. Attach it and play
 
-Click **Player** in the Hierarchy. In the Inspector, open the **Script**
-part, click the box beside **file**, and choose `scripts/player.rhai` in
-the list. **Camera follow** is already ticked, so the view stays on the player in a level bigger than the
-window.
+In **Files**, click the folder `scripts`, and drag `player` from there onto the `@`
+on the map. Or click **Player** in the Hierarchy, open the **Script** part of the
+Inspector, click the box beside **file**, and choose `scripts/player.rhai`.
+**Camera follow** is ticked for a player, so the view stays on it in a level bigger
+than the window.
 
 ![The script attached](img/first/06_inspector.png)
 
@@ -176,7 +202,7 @@ If the script has a mistake, the error shows in red at the bottom of the
 screen and in the Console, and that script stops running. Fix it, save,
 and press F5 again.
 
-## 7. How the script works
+## 8. How the script works
 
 A script is a set of functions the engine calls at the right moments.
 Each gets `id` (the entity the script is attached to) and `ctx` (the
@@ -193,9 +219,10 @@ whole scripting API). A script only needs the functions it uses.
   - **The HUD.** `draw_hud(x, y, text, fg, bg)` writes on the screen, not
     in the world: column 1, row 0 stays put when the camera moves. It has
     to be drawn again every frame.
-- **`on_collide`** runs when the player touches something. A trigger
-  tile like the coin is its own entity, so it can be despawned. (Plain
-  tiles, like the floor, are packed together into one map and can't.)
+- **`on_collide`** runs when the player touches something. An object is
+  its own entity, and so is painted ground that is a trigger, like the coin,
+  so both can be despawned. (Plain ground, like the floor, is packed
+  together into one map and can't.)
 
 Two details:
 
@@ -208,7 +235,7 @@ Two details:
 - **`to_int()`.** `add_global` keeps numbers with a decimal point.
   `to_int()` shows `3` rather than `3.0`.
 
-## 8. Playing outside the editor
+## 9. Playing outside the editor
 
 ```
 cargo run -- Projects/CoinGrab/main.level

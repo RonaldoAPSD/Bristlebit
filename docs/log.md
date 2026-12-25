@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-19 Objects, and the player is one of them, 2026-12-24, in progress
+### 1-19 Objects, and the player is one of them, 2026-12-24, done
 
 - **The plan** was agreed with Pichu, in 8 parts with one commit each: 1 recordings; 2 level format 11, old levels, the game; 3 levels
   without a player; 4 objects in the editor; 5 Add Object and Add Player; 6 dragging; 7 the demos; 8 tutorials and documents.
@@ -82,6 +82,18 @@ When this file passes 20 entries, move the oldest into
   - Ember Assault only has the new format.
 - **Part 7, found on the way:** the game tints a picture with the object's colour, and the map in the editor did not show it. It does now, and
   the first picture an object gets makes its colour white, so a green @ does not become a green hero.
+- **Part 8, done:** the tutorials add the player and their other objects by hand, with 11 new pictures from the running editor. The checklist,
+  design.md, docs/ui/README.md and CLAUDE.md say how it is now. The shortcut list in the editor lost P in part 4, and no document has one. Found while taking the pictures and fixed: the
+  name in the Inspector stood further left than the rows below it, and the window for collision layers still said "32 at most".
+- **Different from the pictures in docs/ui** (its README has the same): the `name` row and `draw order` in the Inspector, the short Inspector of the
+  ground, `Add Object` and `Add Player` in the Level menu, and the right-click menus.
+- **Not done, on purpose:** the Inspector cannot move an object to another map layer; cutting and pasting it does. Scripts cannot ask for an
+  object's name (Pichu's decision). The Hierarchy sorts by place, so an object can change its line when it is dragged.
+- **Checked:** 1237 tests passed, 0 failed, 1 ignored, and `check.ps1`, on Windows, in a build without debug information; three replays the same. The levels
+  of four tutorials, with their own scripts, were played in the program. Linux waits for the end of Phase 1.
+- **Try by hand:** 23 to 28 of the list for Phase 1, under 1-17. The checklist has more, by "Step 1-19".
+- **Next chat should know:** 1-18 is next. `LevelData::empty` really is empty; a test that needs a player uses `with_player`. A recording that fails means the
+  engine changed: find out why before touching anything in `tests/fixtures/level_format_10`.
 
 ### 1-17 Every other screen, 2026-12-24, done
 
@@ -211,7 +223,7 @@ When this file passes 20 entries, move the oldest into
   7. Script: three scripts open, each with its own cursor, place and undo. Close one with changes. Type a mistake: the functions at the left stay. The help on `get_path`, on a function
      of your own and on a word in a comment. Find something far down. Scripts of a folder that is folded.
   8. Graph: make a counter (On Update, Get Variable + 1, Set Variable, Draw HUD) and play it. Drag a node and press Ctrl+S, F5 or Escape with the button down. Type a value and press Escape: the old one stays. Paint a tile, come back and
-     press Ctrl+Z: it says why nothing happens. Take the tile out of the file with another program and press Ctrl+S. An older graph of yours, if there is one.
+     press Ctrl+Z: it says why nothing happens. Take the object out of the file with another program and press Ctrl+S. An older graph of yours, if there is one.
   9. All of it once at 3x in Editor Settings, and once in a small window.
   10. Drag a clip and a picture from Files to the map and to the palette: what follows the mouse is readable and never over the place to drop it.
   11. Main screen (1-16): the menus by mouse and by Alt, arrows and Enter. Tabs of several levels. Hide a layer and lock another. Every tool; ten rectangles quickly on a screen faster than
@@ -231,6 +243,13 @@ When this file passes 20 entries, move the oldest into
   21. Export (1-3, 1-9): a demo, and a project with levels in a subfolder. Play it, save, close it, Continue. The game has the plain icon; the editor has the hedgehog on the taskbar, the title
       bar and the file (1-1).
   22. Shrink a level past its spawn points, then Ctrl+Z (1-3).
+  23. Objects (1-19): a new level is empty. Add Player with the Level menu and with a right click, Add Object, type names. Drag them, copy, cut, paste and delete them on painted
+      ground, with Ctrl+Z each time: the ground stays as it is. Escape during a drag. Drag one onto another object, and out of the level.
+  24. Drag a picture, a clip and a script from Files, and a tile from the Palette: onto the ground, and onto an object. A second script asks first.
+  25. Make Object on a painted wall and on a painted trigger, and Ctrl+Z.
+  26. A level without a player: F5 with a script that reads keys in `on_update`, one that opens a menu, and one that moves the camera. The title screens of the demos.
+  27. An old level of yours (Projects/front): it looks and plays as before, and has names. Continue your old saves of Emberfall and Depths of Ember.
+  28. The first tutorial from start to end, as somebody who has never seen the editor.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the

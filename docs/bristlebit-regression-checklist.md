@@ -82,7 +82,7 @@ place to notice if it doesn't.
 - [✓] `project.ron` written with all four fields (8 gate, 2026-10-01)
 - [ ] `bristlebit main.level`, typed inside a project's folder, plays with
       that project's settings: a turn-based game stays turn-based (R138)
-- [ ] `BasicRoom` template generates walls, floor, centred spawn
+- [ ] `BasicRoom` template generates walls and floor, and nobody in it (since 1-19)
 - [✓] Empty template gives a blank grid (8 gate, 2026-10-01)
 - [✓] Open project lists folders with `project.ron` or any `.level` (8 gate, 2026-10-01)
 - [ ] Project name falls back to folder name when `project.ron` is missing
@@ -131,19 +131,19 @@ editor's is checked in §8.)*
 
 ## 6. Editor — properties and inspector
 
-- [✓] Rename level; resize level (tiles outside new bounds dropped, spawns clamped) (8 gate, 2026-10-01)
-- [ ] Attach script path to a tile; set tag; set glyph; set next-level exit
+- [✓] Rename level; resize level (what is outside the new bounds is removed; since 1-19 it says how many objects and spawns that were) (8 gate, 2026-10-01)
+- [ ] Give an object a script, a tag, a character and an exit
 - [✓] Toggle solid / trigger (8 gate, 2026-10-01)
-- [ ] Set collider layer and collider mask on a tile and on the player
+- [ ] Set "layer" and "hits" on an object and on the player; "layer" on the ground
 - [ ] R210: open "hits" on the player and untick every layer: it says "nothing", with a
       note below it. F5: the player walks through walls. Tick "Everything" again
-- [ ] Save, close, and reopen a level whose tiles use non-default collider
+- [ ] Save, close, and reopen a level whose objects use non-default collider
       layers/masks — layer/mask filtering behavior survives the round trip
       unchanged (Phase 6 Step 7's bitmask is `#[serde(skip)]` and only
       recomputed from the saved layer/mask strings on load —
       `bristlebit/tests/collision_layers.rs`'s save→load test is the automated
       form of this check; this is the manual editor-side cross-check)
-- [ ] Player properties: glyph, tag, script, camera follow, texture
+- [ ] The player has the fields every other object has, and nothing of its own
 - [✓] Step 9-6: a tile's fg/bg, sprite and clip; the Actor section (on/off,
       speed, physics, tints, stats add/edit/remove); the player's fg/bg
       and collider size — all from the Inspector, scrolled with the wheel
@@ -167,7 +167,23 @@ editor's is checked in §8.)*
       New Script `scripts/x` creates the folder (9-6, 2026-10-01)
 - [✓] Step 9-6: a copy of a demo, run from another working directory,
       plays (project-relative paths) (9-6, 2026-10-01)
-- [ ] Move player spawn; add named spawn
+- [ ] Add a named spawn, and drag it to another cell
+- [ ] Step 1-19: File > New Level: the map and the Hierarchy are empty. F5 plays it without a warning
+- [ ] Step 1-19: right-click the ground: Add Object, type a name, Enter. Add Player: a green @ that walks at F5 once it has
+      a script. The Level menu does the same. A second Add Player is player 2, without the camera
+- [ ] Step 1-19: put an object on painted ground. Drag it away, copy it, cut and paste it, delete it, and Ctrl+Z each time.
+      The ground under it never changes, and each is one step of undo
+- [ ] Step 1-19: while dragging, the object shows where it would land. Escape puts it back. It never lands on
+      another object of its layer, outside the level or on a locked layer: the frame is red there
+- [ ] Step 1-19: drag onto the map: a picture, a clip and a script from Files, and a tile from the Palette. On the ground
+      each makes an object; on an object the first three change it. A script for an object that has one asks first
+- [ ] Step 1-19: right-click a painted wall, Make Object: it looks the same and has a name. Ctrl+Z makes it ground again
+- [ ] Step 1-19: two objects on two layers in one cell: a second click selects the one behind. The eraser takes neither
+- [ ] Step 1-19: open a level from before 1-19 (the Projects folder has one). It looks and plays as it did, its objects have
+      names, and it keeps its old file until it is saved
+- [ ] Step 1-19: continue a saved game of Emberfall and one of Depths of Ember that was made before 1-19
+- [ ] Step 1-19: the title screens of the demos have no player: their menus work with keys and mouse. "Play From Here" is
+      grey there, and Home goes to the middle of the map
 - [ ] Text input: typing, backspace, Enter, Escape — for every `TextInputPurpose`
 - [ ] Switching level with a click in Files paints nothing on the new level (R104)
 
@@ -227,12 +243,12 @@ editor's is checked in §8.)*
       and Alt+drag do not open them. Nothing under an open menu reacts
 - [ ] Step 1-16: a tab for each open level. The right or middle button closes one, and it asks about that
       level only. The last one stays
-- [ ] Step 1-16: the Hierarchy lists the player, every object, exit and spawn. A click selects it and shows
+- [ ] Step 1-16: the Hierarchy lists every object, exit and spawn. A click selects it and shows
       it on the map. Find, fold, and the arrow keys
 - [ ] Step 1-16: right-click a panel's title, a level's tab, a file, a line of the Hierarchy, and with
       Select an object, a spawn and the ground. Try each line, also close to the edge of the window
 - [ ] Step 1-16: Edit > Duplicate and Ctrl+D copy what is selected, an object or a spawn, and select the copy.
-      Twice in a row makes two. With the player, the ground or nothing selected the line is grey
+      Twice in a row makes two. Since 1-19 the player is copied like any object. With nothing selected the line is grey
 - [ ] Step 1-16: with Select, Del deletes only what is selected, and says why when it does nothing. With a
       drawing tool and nothing selected it erases under the mouse
 - [ ] Step 1-16: on the Script page and in Editor Settings, the lines of Edit and Level that are about the map
@@ -279,7 +295,7 @@ editor's is checked in §8.)*
 
 Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 
-- [ ] Step 1-17: open the graph of a tile with the Graph tab. Add a node from the list, with a right click and with
+- [ ] Step 1-17: open the graph of an object with the Graph tab. Add a node from the list, with a right click and with
       Space. Drag it, connect by dragging and by two clicks, delete with Del
 - [ ] Step 1-17: a click only selects. Type its value in the Inspector; it starts with what the node has. Copy
       and paste a node with Ctrl+C and Ctrl+V. T and [ Tidy ] put everything in columns
@@ -289,7 +305,7 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
       says why (R177)
 - [ ] Step 1-17: drag a node, and with the button still down press Ctrl+S, F5 or Escape: it stays where it
       is. While typing a value, Ctrl+S and F5 enter it, and Escape gives it up: the node keeps the old one
-- [ ] Step 1-17: with a graph open, take its tile out of the level in another program and press Ctrl+S here: the map,
+- [ ] Step 1-17: with a graph open, take its object out of the level in another program and press Ctrl+S here: the map,
       and the reason
 - [ ] Step 1-17: the graph at 1x, 2x and 3x in Edit > Editor Settings (R79)
 - [ ] Graph saves into the `.level`; close the level, open it, and the graph is
@@ -328,7 +344,7 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
       via `roguelike_level_integrity.rs`/`trigger_collider_layer.rs`
       (automated) plus visual confirmation walls block movement and floor
       doesn't (7B gate, 2026-09-07)
-- [✓] Player spawns at spawn point with configured glyph, tag, texture
+- [✓] The player stands where its object is on the map, with its glyph, tag, texture
       (7B gate, 2026-09-07 — green `@` at the level's authored spawn)
 - [ ] **Corrected in Step 4k**: movement is entirely script-driven as of
       Phase 4 — `PlayState` itself contains no movement code, no
@@ -480,8 +496,8 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
       Console says SUCCESS and names `notes.txt`; the game plays (R133)
 - [ ] In Emberfall's shop or inn, Escape closes the menu and nothing else;
       a second Escape opens the pause menu (R131)
-- [ ] Resize a level smaller than its spawn points, then Ctrl+Z: the player
-      and every named spawn are back (R132)
+- [ ] Resize a level smaller than its objects and spawns: it says how many are
+      removed. Ctrl+Z: all are back (R132)
 - [ ] `draw_hud` with "é ñ ─ █" shows those characters, in ASCII games and
       on tiles; an emoji shows a hollow box (R130)
 

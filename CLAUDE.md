@@ -80,6 +80,8 @@ cargo test --workspace
 | World overlays (Step 9.6-3) | bristlebit-sim/src/scripting/overlay.rs, bristlebit/src/play/overlay_draw.rs, bristlebit/src/renderer/overlay.rs |
 | Weighted movement + army fog (Step 9.6-2) | bristlebit-sim/src/movement.rs, bristlebit-sim/src/scripting/tactics.rs, bristlebit-sim/src/scripting/fov_api.rs (`compute_fov_from`, `set_fov_terrain`) |
 | Two players at one screen, `set_controller`/`hold_turn` (Step 9.6-1) | bristlebit-sim/src/scripting/players.rs, bristlebit-sim/src/scheduler.rs (`controller_rank`) |
+| What a level holds (step 1-19): the ground (`TileRecord`, `level/ground.rs`), objects (`ObjectRecord`, `level/object.rs`; a player is one whose actor a player drives), and formats 0 to 10 (`level/old.rs`, the only place that knows them) | bristlebit-sim/src/level.rs, level/; how it becomes entities: simulation/spawn.rs; tests: level/old_tests.rs, bristlebit/tests/no_player.rs |
+| Whole games played back and compared tick by tick with the engine of level format 10 | bristlebit/tests/recordings.rs, tests/recorded/, tests/fixtures/level_format_10/ (never change these; its README says what to do when one fails) |
 | Spawn points + transitions | bristlebit-sim/src/level/spawns.rs, bristlebit-sim/src/simulation.rs (`load_transition`) |
 | World cell size | bristlebit/src/project.rs (`world_cell`, `PlaySettings`), bristlebit/src/camera.rs (`cell_scale`), bristlebit-editor/src/editor/ui/canvas.rs (`CanvasView`) |
 | UI kit: every part, its sizes and colours (`style.rs`), focus and popups (`state.rs`) | bristlebit/src/kit/; the page that shows them all: `cargo run --example ui_kit`, bristlebit/examples/ui_kit/page.rs; tests: bristlebit/src/kit/tests.rs, bristlebit/tests/ui_kit.rs |
@@ -95,7 +97,7 @@ cargo test --workspace
 | Tilemap (static tiles, Step 8-1) | bristlebit-sim/src/components/tilemap.rs, bristlebit-sim/src/level/bake.rs |
 | The page of the scripts: tabs and search (`script_page.rs`), what a word is (`script_code.rs`), the help beside it (`script_help.rs`, until 3-1) | bristlebit-editor/src/editor/, drawn by impl_render/script_page.rs and script_lists.rs, where each letter is: ui/script_layout.rs; keys: input/script_editor.rs; tests: bristlebit-editor/tests/editor_script_page.rs, editor_script.rs |
 | Animation clips | bristlebit-sim/src/clip_asset.rs, bristlebit-sim/src/simulation/tilesets.rs; the editor's: bristlebit-editor/src/editor/clip_editor.rs, impl_state/clip_edit.rs, impl_render/clip_page.rs, clip_inspector.rs; tests: bristlebit-editor/tests/editor_clips.rs, editor_clip_names.rs |
-| Asset browser + drag-and-drop | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs; the list: impl_render/bottom.rs; what follows the mouse: impl_render/overlays.rs |
+| Asset browser + drag-and-drop, also from the Palette (`plan_drop` says what a drop would do) | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs; the list: impl_render/bottom.rs; what follows the mouse: impl_render/overlays.rs |
 | Tile and colour editor | bristlebit-editor/src/editor/impl_render/tile_page.rs, tile_inspector.rs; tests: bristlebit-editor/tests/editor_tiles.rs |
 | Tilesets | bristlebit-sim/src/tileset.rs, bristlebit-sim/src/simulation/tilesets.rs (load-time resolution); the editor's: bristlebit-editor/src/editor/{sprites,tileset_doc}.rs, impl_state/tileset_edit.rs, impl_render/tileset_page.rs, tileset_inspector.rs; tests: bristlebit-editor/tests/editor_tilesets.rs |
 | Where a picture is used (`uses_of_picture`), for the question before it is renamed or deleted | bristlebit-editor/src/editor/uses.rs |
@@ -112,11 +114,13 @@ cargo test --workspace
 | Font system | bristlebit/src/renderer/font/ |
 | Editor core | bristlebit-editor/src/editor/mod.rs, impl_state/mod.rs |
 | Every key of the map, in one table (menus, status bar and "?" page read it) | bristlebit-editor/src/editor/shortcuts.rs |
-| What a menu, tab or key does (`run_action`) | bristlebit-editor/src/editor/impl_state/actions.rs; Delete and Duplicate: impl_state/objects.rs; tests: bristlebit-editor/tests/editor_selection.rs |
+| What a menu, tab or key does (`run_action`) | bristlebit-editor/src/editor/impl_state/actions.rs; Delete, Duplicate and Make Object: impl_state/objects.rs; tests: bristlebit-editor/tests/editor_selection.rs |
+| The level in the editor (`LevelGrid`: ground and objects apart, `ObjectId`), and its steps of undo | bristlebit-editor/src/editor/grid.rs, commands.rs; copying and pasting an area: impl_state/area.rs |
+| Add Object and Add Player; dragging objects and spawns on the map | bristlebit-editor/src/editor/impl_state/create.rs, map_drag.rs; tests: bristlebit-editor/tests/editor_create.rs, editor_dragging.rs |
 | The pages of the editor (`PageId`), their panels, and what works on each (`can_do`) | bristlebit-editor/src/editor/pages.rs; input for all but the map: input/pages.rs; drawing: impl_render/pages.rs; tests: bristlebit-editor/tests/editor_pages.rs |
 | Title bar, menus, page tabs, status bar | bristlebit-editor/src/editor/impl_render/bars.rs, ui/menu.rs; tests: bristlebit-editor/tests/editor_bars.rs |
 | Level tabs, tool strip, layer list; grid, frames and names over the tiles | bristlebit-editor/src/editor/impl_render/map_strips.rs, map_marks.rs; tests: bristlebit-editor/tests/editor_map.rs |
-| Hidden and locked layers (`may_change_layer`); what a tile is called (`tile_name`) | bristlebit-editor/src/editor/layers.rs, names.rs |
+| Hidden and locked layers (`may_change_layer`); what a tile or an object is called | bristlebit-editor/src/editor/layers.rs, names.rs |
 | Hierarchy (what is listed: `hierarchy.rs`) and Palette panels | bristlebit-editor/src/editor/impl_render/lists.rs, hierarchy.rs, palette.rs (`build_layout`); the kit's tree: bristlebit/src/kit/tree.rs; tests: bristlebit-editor/tests/editor_lists.rs |
 | Files panel and Console | bristlebit-editor/src/editor/impl_render/bottom.rs, impl_state/project_files.rs (`open_file`); the kit's messages: bristlebit/src/kit/log.rs; tests: bristlebit-editor/tests/editor_bottom.rs |
 | Right-click menus; Edit > Editor Settings | bristlebit-editor/src/editor/context.rs, impl_state/objects.rs; impl_render/settings_page.rs; tests: bristlebit-editor/tests/editor_context.rs |

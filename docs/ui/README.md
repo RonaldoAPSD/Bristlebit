@@ -56,4 +56,7 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 - **The main screen (01, 09, 10, 18, 30)** still differs in the ways the log lists under 1-16. Pichu accepted them on 2026-12-24.
 - **The menus (09):** `Tilesets...`, which is not in the picture, and `Animation Clips...` are in the Edit menu, settled by Pichu on 2026-12-24.
 - **The pages of 1-17 (03, 07, 11, 12, 13, 14, 19)** differ from their pictures in the ways the log lists under 1-17, each with its reason.
+- **Objects (01, 09, 10)**, since 1-19: the Inspector of an object starts with its `name`, and Look has `draw order`. The ground has only
+  Look, Body and Tag, and a line that says how it becomes an object. The Level menu starts with `Add Object` and `Add Player` in place of
+  `Set Player Start`, and right-click menus have both, and `Make Object`. Pichu asked for these in 1-19; the pictures are older.
 - **Shortcuts (18)** are in the editor since 1-16, chosen by Pichu. Changing them comes in 5-11.

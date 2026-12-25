@@ -53,7 +53,8 @@ Then build the arena:
   - **Line** (**L**; click the start, click the end) for long runs.
 
   Put a ring around the edge, and some cover inside.
-- **Level > Set Player Start** (**P**), and click where the player starts.
+- Press **Q** for Select, right-click where the player starts, and choose
+  **Add Player**.
 
 ## 2. Collision layers
 
@@ -76,16 +77,21 @@ isn't in this list doesn't filter anything.
 
 ![Collision layers](img/shooter/01_collision_layers.png)
 
-Select the Player (Hierarchy) and choose `player` beside **layer** in the
-Inspector.
+(`player` was there already: Add Player put it in the list, and the player on
+it. The layer means nothing to the engine. It only lets the mask of something
+else say "players".)
 
-## 3. The director tile
+## 3. The director
 
-Paint any non-solid tile in a corner. Choose **Tools > Select** (**Q**),
-click it, and set its **script** to `scripts/director.rhai`. This tile's
-script will run the whole game around the player.
+One object without a picture will run the whole game around the player.
+Right-click a cell in a corner with **Select** (**Q**), choose **Add Object** and type
+`Director`. You write its script in step 6, and choose it here then, under
+**Script**.
 
-![The director tile](img/shooter/02_director_tile.png)
+![The director](img/shooter/02_director.png)
+
+The game draws nothing for it. The editor marks its cell with the first letter of
+its name.
 
 ## 4. Moving and shooting
 
@@ -153,7 +159,8 @@ How the bullet is built:
 - Physics moves it (`set_velocity`).
 - Its script, `bullet.rhai`, is attached with `set_script`.
 
-Set the Player's **script** to `scripts/player.rhai`.
+Drag `player` from **Files** onto the player on the map, or choose
+`scripts/player.rhai` under **Script** in its Inspector.
 
 ## 5. Bullets that only wake up on impact
 
@@ -204,7 +211,8 @@ fn on_update(id, ctx) {
 }
 ```
 
-Save, **F5**, and shoot the grunts down.
+Choose it under **Script** in the Inspector of the object `Director`. Save, **F5**, and
+shoot the grunts down.
 
 ![A first fight](img/shooter/04_first_fight.png)
 
@@ -317,7 +325,7 @@ Paths work as `save_game`'s do: the file goes in your project's folder.
 
 ## 13. The stress test
 
-`stress.level` is the same arena with the director tile's **tag** set to
+`stress.level` is the same arena with the director's **tag** set to
 `stress`. The director checks its own tag (`get_tag(id)`) and, instead of
 waves:
 

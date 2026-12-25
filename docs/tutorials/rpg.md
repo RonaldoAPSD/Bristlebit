@@ -189,13 +189,14 @@ Press **Ctrl+S** to save it, then Escape to return to the level.
 waits 0.14 seconds between steps, and won't step onto a solid tile.
 `set_var`/`get_var` keep values between frames, one set per entity.
 
-Now attach the script to the hero. Click **Player** in the Hierarchy
-panel, open the **Script** part of the Inspector, and choose
-`scripts/player.rhai` beside **file**. While you're there:
+Now the hero. Press **Q** for Select, right-click a cell in front of the inn, choose
+**Add Player**, and press Enter to keep the name. In the Inspector:
 
-- tick **Camera follow**, so the view scrolls with the hero;
-- set both numbers beside **size** to `0.8`;
-- move the start point with **Level > Set Player Start** (then click a tile).
+- open the **Script** part and choose `scripts/player.rhai` beside **file**;
+- set both numbers beside **size** to `0.8`.
+
+**Camera follow** is ticked already, so the view scrolls with the hero. With Select
+you can drag the hero to another place whenever you like.
 
 ![The script in the Inspector](img/rpg/05_inspector_script.png)
 
@@ -209,12 +210,12 @@ frames. Set **speed** to 8 and leave **Loop** ticked. Make `mage_idle` too (`mag
 **Loop** off) for the battles. **Ctrl+S** saves the clip you see, under
 `assets/clips/`.
 
-Then add to `on_start`:
+Back on the map, select the hero, and in the **Look** part of the Inspector choose
+`hero_walk` beside **clip**. The map shows it at once. Set **draw order** to 10, which
+is that of everything on Main, such as trees and people. Then add to `on_start`:
 
 ```rust
-    ctx.play_project_clip(id, "hero_walk");
-    ctx.set_layer_order(id, 10);   // the same draw layer as trees and people...
-    ctx.set_y_sort(true);          // ...so whoever is lower on screen is in front
+    ctx.set_y_sort(true);          // whoever is lower on screen is in front
 ```
 
 To face the way the hero walks, add this after the line with `dx == 0`.
@@ -230,16 +231,16 @@ so you can face someone across a counter.
 
 ## 5. People who talk
 
-Paint the townsfolk from the `dungeon` palette entries on the **Main**
-layer: an `elder` by the well, a `shopkeeper` between two barrels, and a
-`sign` by the crossroads (from `town`). For each one, choose **Tools >
-Select** (or press **Q**), click the tile, and in the Inspector:
+People are objects. With the **Main** layer in use, drag them from the palette onto
+the map: an `elder` by the well, a `shopkeeper` between two barrels, and a
+`sign` by the crossroads (from `town`). Each stands on the ground that is there.
+For each one, in the Inspector:
 
 - tick **Solid**;
 - set **Tag** to who it is: `elder`, `shop` or `sign`;
 - under **Script**, choose `scripts/npc.rhai`.
 
-One script serves everyone: it reads the tile's tag to know who it is.
+One script serves everyone: it reads the object's tag to know who it is.
 (Two different scripts can share code too. `player.rhai` and `title.rhai`
 both start a new game, so the finished demo keeps that in
 `scripts/party.rhai`, and each of them begins with
@@ -410,24 +411,25 @@ the 40 by 22 and a half cells in view, and paints the room in the middle. Paint:
 - a `floor_stone` floor;
 - `brick` walls with a gap at the bottom;
 - tables, shelves and torches;
-- the `innkeeper` (tag `inn`, script `scripts/npc.rhai`).
+- and drag the `innkeeper` onto the map (tag `inn`, script `scripts/npc.rhai`).
 
 Doors work in both directions with **exits** and **named spawn points**:
 
-- On the town map, select the inn's `door` tile and tick **Trigger** in
-  the Inspector. Open the **Exit** part, choose `inn.level` beside
+- An exit is an object. On the town map, right-click the inn's `door` with
+  **Select** and choose **Make Object**: the painted tile becomes an object that
+  looks the same. Tick **Trigger** in the Inspector. Open the **Exit** part, choose `inn.level` beside
   **level**, and type `door` beside **arrive at**: "go to `inn.level`,
   arriving at the spawn named `door`".
 - In the inn, choose **Level > Add Spawn...**, name it `door`, and click
   the tile just inside the doorway.
-- In the inn's doorway, paint a `door` tile and tick Trigger. Set its exit
+- Drag a `door` from the palette into the inn's doorway and tick Trigger. Set its exit
   to `town.level`, arriving at `inn_door`.
 - Back on the town map, **Add Spawn** `inn_door` on the tile just below
   the inn's door.
 
 Exits on the map's edge work the same way. The demo's town has a column
-of trigger tiles on its east edge, each with the exit
-`field.level#west`.
+of them on its east edge, each a trigger with the exit
+`field.level#west`. Make one, and **Ctrl+D** makes the others.
 
 Paths in exits and scripts are relative to the project folder, so a
 project still works when you move it.
@@ -542,9 +544,9 @@ Title screen and Close. Save is two lines:
 
 ## 11. The title screen
 
-Make `title.level`: a bit of scenery, with `scripts/title.rhai` on the
-player. Its `on_start` hides the player (`set_visible(id, false)`) and
-opens a menu: New Game, Continue, Quit.
+Make `title.level`: a bit of scenery, and an object called `Title` (**Add Object**)
+with `scripts/title.rhai`. Nobody plays there, so it needs no player: menus work
+without one. The script's `on_start` opens a menu: New Game, Continue, Quit.
 
 - **New Game** sets up the persistent party (the same code as the player
   script) and calls `ctx.load_level("town.level")`.

@@ -14,6 +14,7 @@
 // (3-2). What the pictures leave out but exists today has a place where it fits:
 // a node graph where Events will be, and who controls an actor.
 
+use bristlebit::kit::style::{INDENT, PAD};
 use bristlebit::kit::{Hsv, Icon, Id, Item, Picture, Ui};
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::level::{layer_order, ActorRecord, ObjectRecord, TileRecord};
@@ -229,7 +230,10 @@ impl Form<'_> {
 
     fn object(&mut self, ui: &mut Ui, o: &mut Box<ObjectRecord>) {
         ui.space(4.0);
-        ui.line("name", |ui| on_object(o, |s, o| self.text(ui, Field::Name, &o.name, 17, s)));
+        // As far in as the rows of the parts below it.
+        ui.indent(PAD + INDENT, |ui| {
+            ui.line("name", |ui| on_object(o, |s, o| self.text(ui, Field::Name, &o.name, 17, s)));
+        });
         ui.space(4.0);
         self.section(ui, "Look", "", true, |f, ui| {
             let ObjectRecord { glyph, fg, bg, sprite, clip, .. } = &mut **o;

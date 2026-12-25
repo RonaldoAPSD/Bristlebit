@@ -165,6 +165,14 @@ fn an_object_keeps_its_name_when_nothing_is_typed() {
     assert!(h.state.console_log().iter().any(|l| l.text.contains("an object needs a name")));
 }
 
+/// The name stands above the parts, and its box is exactly above theirs.
+#[test]
+fn the_name_lines_up_with_the_rows_below_it() {
+    let h = selected_object();
+    let left = |field| h.state.inspector_place(field).unwrap().x;
+    assert_eq!(left(InspectorField::Name), left(InspectorField::Glyph));
+}
+
 /// The ground has no script, exit or turns, and says how to get them.
 #[test]
 fn the_ground_has_only_a_look_a_body_and_a_tag() {

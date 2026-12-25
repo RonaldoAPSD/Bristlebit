@@ -76,14 +76,13 @@ Press **Ctrl+S** to save `main.level`. In the finished game it's called
 
 1. **Level > Resize...**, type `80x43`. That's the size of a floor:
    80 columns by 43 rows.
-2. Put **one tile** in the top-left corner with the Brush (**B**). Any
-   palette entry will do; it'll be under a wall anyway.
-3. Choose **Tools > Select** (**Q**) and click that tile. In the
-   Inspector, open **Script** and choose `scripts/dungeon.rhai`.
+2. Press **Q** for Select, right-click the top-left cell, choose **Add
+   Object**, and type `Dungeon`. It has no picture, and needs none.
+3. Right-click a cell near the middle and choose **Add Player**.
 
-This one tile carries the script that builds the whole floor.
+The object `Dungeon` will carry the script that builds the whole floor.
 
-![The dungeon tile](img/roguelike/02_dungeon_tile.png)
+![The dungeon object](img/roguelike/02_dungeon.png)
 
 ## 3. Carving a floor
 
@@ -136,6 +135,9 @@ fn tunnel(ctx, a, b) {
 ```
 
 ![The generator in the script editor](img/roguelike/03_generator.png)
+
+Press **Escape** for the map, and give the script to the object: select `Dungeon`, and
+choose `scripts/dungeon.rhai` under **Script** in the Inspector.
 
 This is the algorithm from part 3 of the libtcod tutorial:
 

@@ -153,20 +153,21 @@ Units can stand on buildings: the director reads both layers.
 Copy `game.rhai` and `commander.rhai` from `demos/tactics/scripts/` into
 your project's `scripts/` folder (or **File > New Script** and paste).
 
-The game needs three scripted things:
+The game needs three objects with a script. None of them has a picture, and the
+game draws nothing for them:
 
-1. **The director.** On the Foreground layer, paint any palette entry in
-   a corner. Choose **Tools > Select** (**Q**) and click it. In the
-   Inspector, set its **Tag** to `director` and its **script** to
-   `scripts/game.rhai`. It hides itself.
-2. **Red's commander.** The same in the other corner: **Tag** `red_cmd`
-   (the director looks for exactly that), **script**
+1. **The director.** Press **Q** for Select, right-click a corner of the map, choose
+   **Add Object**, and type `Director`. In the Inspector, set its **Tag** to
+   `director` and its **script** to `scripts/game.rhai`.
+2. **Red's commander.** The same in the other corner, called `Red commander`:
+   **Tag** `red_cmd` (the director looks for exactly that), **script**
    `scripts/commander.rhai`. Under **Turns**, tick **Takes turns** and
    untick **Stopped by walls**. Beside **played by**, choose `player 2`. (Scripts
    count from 0, so there it is player 1.)
-3. **Blue's commander** is the Player. Click **@ Player** in the
-   Hierarchy, untick **Camera follow**, and set its **script** to
-   `scripts/commander.rhai`. The Player is the first one: player 0 in scripts.
+3. **Blue's commander.** Once more, called `Blue commander`: **Tag** `player`, the
+   same **script**, **Takes turns** ticked and **Stopped by walls** not, and `player 1`
+   beside **played by** (player 0 in scripts). (**Add Player** would do it too. But it
+   makes an `@` that can be seen, and that the camera follows.)
 
 ![Red's commander](img/tactics/04_red_commander.png)
 
@@ -358,9 +359,9 @@ Then make the title level:
 
 1. **File > New Level**, name it `title`. **Level > Resize...**,
    `16x10`. Fill it with Plains.
-2. On the Foreground layer, paint any entry in the corner. Select it and
-   set its **script** to `scripts/title.rhai`. The script hides itself and
-   the Player.
+2. With **Select**, right-click a cell, choose **Add Object**, and type `Title`. Set its
+   **script** to `scripts/title.rhai`. A title needs no player: its menu works
+   without one.
 3. **File > Project Settings...**: choose `title` beside **starts on**, then
    **Ctrl+S**.
 
