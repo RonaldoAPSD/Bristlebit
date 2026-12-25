@@ -83,6 +83,10 @@ impl Renderer {
         fg: Color,
     ) {
         self.draw_char_world(camera, world_pos, ch, fg, Color::Reset);
+        self.clear_last_bg();
+    }
+
+    pub(super) fn clear_last_bg(&mut self) {
         self.backend.clear_last_bg();
     }
 }

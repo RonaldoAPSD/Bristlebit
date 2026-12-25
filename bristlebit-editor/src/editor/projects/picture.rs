@@ -158,6 +158,7 @@ impl LevelView {
             viewport: UiRect::new(area.x, area.y, area.w, area.h),
             cell: self.cell,
         };
-        draw_grid(surface, &self.grid, &self.sprites, 0.0, [false; 3], &view);
+        let back = bristlebit::renderer::background();
+        draw_grid(surface, &self.grid, &self.sprites, 0.0, [false; 3], &view, back);
     }
 }

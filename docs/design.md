@@ -92,6 +92,9 @@ flowchart TD
   gets the average of what it covers (`renderer/backend/shrink.rs`). So every pixel of the art is as big as every
   other, and nothing shimmers when the camera moves. HUD, menus and dialogue come after `Renderer::begin_text`:
   they are drawn on the window itself, at its own pixels. What is left over has the background colour.
+- **A character without a background stands on its ground** (step 1-21). Whoever draws a map tells `renderer/behind.rs` what
+  is in each cell, from the back to the front. A character then gets the colour there as its own background, and one between
+  two cells gets each part from the cell under it. The editor's map uses the same code. Nothing of it is in the simulation.
 - **The game has its own camera,** moved once a tick (`simulation/camera.rs`). Scripts read that one. What
   `on_input` asks of the camera is kept beside it, and moves only that player's screen while it is asked.
 

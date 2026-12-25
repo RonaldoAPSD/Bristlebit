@@ -36,7 +36,10 @@ impl EditorState {
         // above, and the raw `renderer` escape hatch, not
         // `painter`.
         let hidden = self.level.layers.hidden;
-        ui::draw_grid(renderer, &self.level.grid, &self.sprites, self.anim_time, hidden, &view);
+        let (grid, sprites) = (&self.level.grid, &self.sprites);
+        let mut behind =
+            ui::draw_grid(renderer, grid, sprites, self.anim_time, hidden, &view, MAP_BACK);
+        let behind = &mut behind;
 
         // What is dragged is shown where it would land.
         if let (Some(HierarchySelection::Object(id)), Some(cell)) =
@@ -44,7 +47,7 @@ impl EditorState {
         {
             if let Some(object) = self.level.grid.objects.get(&id) {
                 let assets = (&self.sprites, self.anim_time);
-                ui::draw_looks(renderer, cell, object.into(), assets, &view);
+                ui::draw_looks(renderer, cell, object.into(), assets, &view, behind);
             }
         }
 
@@ -57,7 +60,15 @@ impl EditorState {
                 let (far_x, far_y) = self.clipboard.reach();
                 let (x, y, turn) = (self.paste_flip_x, self.paste_flip_y, self.paste_rotate);
                 let turned = |dx, dy| ui::transform_offset(dx, dy, far_x, far_y, x, y, turn);
-                ui::draw_paste_preview(renderer, &self.clipboard, cursor, turned, assets, &view);
+                ui::draw_paste_preview(
+                    renderer,
+                    &self.clipboard,
+                    cursor,
+                    turned,
+                    assets,
+                    &view,
+                    behind,
+                );
             }
         } else if matches!(self.mode, EditorMode::Select { .. }) {
             if let (Some(anchor), Some(current)) = (sel_anchor, grid_cursor) {
@@ -66,11 +77,11 @@ impl EditorState {
         } else if let Some(anchor) = self.rect_anchor {
             let current = grid_cursor.unwrap_or(anchor);
             let (cells, tile) = (ui::cells_between(anchor, current), self.palette.current());
-            ui::draw_not_yet(renderer, cells, tile.into(), assets, &view);
+            ui::draw_not_yet(renderer, cells, tile.into(), assets, &view, behind);
         } else if let Some(anchor) = self.line_anchor {
             let current = grid_cursor.unwrap_or(anchor);
             let (cells, tile) = (ui::bresenham(anchor, current), self.palette.current());
-            ui::draw_not_yet(renderer, cells, tile.into(), assets, &view);
+            ui::draw_not_yet(renderer, cells, tile.into(), assets, &view, behind);
         }
 
         // Physics overlay — tints solid/trigger tiles.

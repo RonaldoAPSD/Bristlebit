@@ -16,12 +16,14 @@ use bristlebit_sim::scripting::WorldOverlay;
 pub(super) fn draw_world_overlays(
     renderer: &mut crate::renderer::Renderer,
     camera: &Camera,
+    behind: &mut Behind,
     overlays: &[WorldOverlay],
 ) {
     for o in overlays {
         match *o {
             WorldOverlay::Tint { x, y, color, alpha } => {
                 renderer.fill_world_cell(camera, Vec2::new(x as f32, y as f32), color, alpha);
+                behind.tint(x as i32, y as i32, color, alpha);
             }
             // A `Reset` background is none at all here, so a mark sits on
             // a highlight without blotting it out.
@@ -29,7 +31,8 @@ pub(super) fn draw_world_overlays(
                 renderer.draw_char_world_clear(camera, Vec2::new(x as f32, y as f32), ch, fg);
             }
             WorldOverlay::Mark { x, y, ch, fg, bg } => {
-                renderer.draw_char_world(camera, Vec2::new(x as f32, y as f32), ch, fg, bg);
+                let at = Vec2::new(x as f32, y as f32);
+                renderer.draw_char_over(camera, behind, at, ch, (fg, bg));
             }
         }
     }

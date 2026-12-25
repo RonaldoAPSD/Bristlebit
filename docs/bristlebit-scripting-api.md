@@ -228,7 +228,7 @@ Places are in cells from the top left corner, and speeds in cells a second.
   and in front of / behind furniture. Saved with the game. Give the
   sprites that should interleave the same `set_layer_order`.
 
-Colours are **name strings** (`"Red"`, `"Reset"`) or an explicit `"#RRGGBB"` hex value (Step 3e). Unknown names silently become `Reset`.
+Colours are **name strings** (`"Red"`, `"Reset"`) or an explicit `"#RRGGBB"` hex value (Step 3e). Unknown names silently become `Reset`. As the background of an object, a tile or a particle, `Reset` is the colour of the ground under it (step 1-21): the character hides the sign that is there, and keeps its colour, also on its way from one cell to the next. On a picture it stands right on the picture.
 
 ### Animation clips
 `register_clip(name,"abc",fps,looping)` defines (or redefines) a named clip from a string of glyphs. `play_clip(id,name)` plays a clip respecting the clip's own `looping` flag; `play_clip_once(id,name)` plays one but always stops on the last frame. `stop_clip(id)` · `set_clip_speed(id,x)` · `get_frame(id)` → int · `set_frame(id,n)` · `clip_finished(id)` → bool, true for exactly the tick a non-looping run reaches its last frame.
@@ -452,7 +452,7 @@ a move range, an attack range, a route, a cursor.
   `[x, y, …]` — `move_range`'s result as it comes.
 - `draw_world(x, y, glyph, fg, bg)` puts a glyph in a cell. A `"Reset"` background is no
   background at all, so the glyph sits on a highlight. In `draw_hud` and the other HUD
-  calls `"Reset"` is black.
+  calls `"Reset"` is the dark grey of the empty screen.
 - **Order:** overlays draw at layer order 11 — over the Background and
   Main tile layers and anything at layer order 10 or below, under the
   Player (15), Foreground tiles (20) and any entity at 11 or more. Give

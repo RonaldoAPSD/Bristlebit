@@ -2,6 +2,7 @@
 
 pub mod assets;
 pub mod backend;
+mod behind;
 pub mod color;
 mod draw_surface;
 pub mod font;
@@ -48,6 +49,7 @@ use winit::window::Window;
 
 pub use assets::AssetManager;
 pub use backend::WgpuBackend;
+pub use behind::{background, Behind, Under};
 pub use color::{Color, DEFAULT_BG, DEFAULT_FG};
 pub use draw_surface::{DisplayScale, DrawSurface, NullRenderer, TextRun};
 pub use font::{

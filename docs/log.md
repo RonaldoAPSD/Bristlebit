@@ -36,6 +36,9 @@ When this file passes 20 entries, move the oldest into
   What a player can still reach is a table in design.md, "Exported games": F11, the built-in PAUSED menu of a game without a pause scene, the look of menus and dialogue, a magenta square for a missing picture, a box for a missing letter, and a window when the game can't run.
 - **Part 3, done:** a release of the editor and of a game opens no console window. What was printed goes in `editor.log` beside the editor's settings, and for a game in `problems.log` beside it, only when something goes wrong (`bristlebit/src/report.rs`). Started from a terminal, the editor still
   writes there as well. A crash says so in a window. The standard theme is in the program, a theme that can't be read is said once in the Console, and nothing looks for `__no_theme_chrome__.png` any more.
+- **Part 4, done:** a character without a background has the colour of the ground under it and hides the sign there, in games and on the editor's map (`renderer/behind.rs`). Between two cells each part has the colour of its own cell. On a picture it stands right on the picture, over a highlight it is
+  highlighted, and a background that was chosen stays. The same goes for tiles over other tiles, glyph clips and particles. What lies outside a level has the colour of the bars. A game's window opens as big as fits when twice its size does not (1229x691 on a 1366x768 screen, where it was 640x360).
+- **Part 4, for later:** a better game font is in 2-1, and joined lines and one font for menus and HUD in 2-6.
 
 ### 1-20 accepted, and step 1-21 planned, 2026-12-25, done
 

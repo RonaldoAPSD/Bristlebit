@@ -53,7 +53,8 @@ Run `cargo run` to reach the start screen. Choose **New Project**, then:
 
 The editor opens an empty level, `main.level`. **File > Project Settings...** shows
 what you chose, in the box **Screen**: **tile** is `16` x `16` pixels, and **one
-unit** is `16` pixels of art, so one 16-pixel tile fills one cell. Escape goes back.
+unit** is `16` pixels of art, so one 16-pixel tile fills one cell. **scaling** says how
+the game fills a screen, and can stay as it is. Escape goes back.
 
 ![Square cells](img/rpg/01_project_settings.png)
 

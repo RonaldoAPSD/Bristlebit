@@ -24,7 +24,7 @@ use crate::camera::Camera;
 use crate::engine::{GameState, RenderContext, Transition, UpdateContext};
 use crate::input::Key;
 use crate::renderer::color::Color;
-use crate::renderer::{Scaling, View};
+use crate::renderer::{background, Behind, Scaling, Under, View};
 use animation::{PlayingAnimation, RenderOverrides};
 use bristlebit_sim::command::MouseSnapshot;
 use bristlebit_sim::components::{AnimationClip, SpriteSource};
@@ -443,12 +443,14 @@ impl GameState for PlayState {
         let view =
             Rect::new(view_min.x, view_min.y, view_max.x - view_min.x, view_max.y - view_min.y);
         let draw_list = DrawList::from_world_in(world, Some(view));
+        // Step 1-21: what a character without a background has behind it.
+        let mut behind = Behind::new(view, background());
         // Step 9.6-3: script overlays go in where OVERLAY_Z falls.
         let overlays = self.sim.pending_overlays();
         let mut overlays_drawn = overlays.is_empty();
         for cmd in draw_list.commands {
             if !overlays_drawn && cmd.z >= bristlebit_sim::scripting::OVERLAY_Z {
-                overlay_draw::draw_world_overlays(renderer, &render_camera, overlays);
+                overlay_draw::draw_world_overlays(renderer, &render_camera, &mut behind, overlays);
                 overlays_drawn = true;
             }
             let mut world_pos = overrides.position(cmd.id).unwrap_or(cmd.world_pos);
@@ -471,7 +473,8 @@ impl GameState for PlayState {
                         continue;
                     }
                     let bg = if cmd.dim { render::dimmed(*bg) } else { *bg };
-                    renderer.draw_char_world(&render_camera, world_pos, *ch, tint, bg);
+                    let colors = (tint, bg);
+                    renderer.draw_char_over(&render_camera, &mut behind, world_pos, *ch, colors);
                 }
                 SpriteSource::Texture { path, src } => {
                     let id = assets.load(path);
@@ -481,6 +484,7 @@ impl GameState for PlayState {
                         if !render_camera.sees(world_pos, size) {
                             continue;
                         }
+                        behind.put(world_pos, size, Under::Picture);
                         let src = flipped_src(*src, t.width, t.height, cmd.flip); // Step 9-7
                         renderer.draw_texture_world(
                             &render_camera,
@@ -500,12 +504,12 @@ impl GameState for PlayState {
                     match self.sim.clips().get(name).and_then(|c| clip_frame(c, frame)) {
                         Some(ClipFrame::Glyph(ch)) => {
                             if render_camera.sees(world_pos, ONE_CELL) {
-                                renderer.draw_char_world(
+                                renderer.draw_char_over(
                                     &render_camera,
+                                    &mut behind,
                                     world_pos,
                                     ch,
-                                    tint,
-                                    Color::Reset,
+                                    (tint, Color::Reset),
                                 );
                             }
                         }
@@ -522,6 +526,7 @@ impl GameState for PlayState {
                                 if !render_camera.sees(world_pos, size) {
                                     continue;
                                 }
+                                behind.put(world_pos, size, Under::Picture);
                                 let r = flipped_src(Some(rect), t.width, t.height, cmd.flip);
                                 renderer.draw_texture_world(
                                     &render_camera,
@@ -541,12 +546,13 @@ impl GameState for PlayState {
         }
 
         if !overlays_drawn {
-            overlay_draw::draw_world_overlays(renderer, &render_camera, overlays);
+            overlay_draw::draw_world_overlays(renderer, &render_camera, &mut behind, overlays);
         }
         for p in &self.particles {
             let world_pos = Vec2::new(p.x, p.y);
             if render_camera.sees(world_pos, ONE_CELL) {
-                renderer.draw_char_world(&render_camera, world_pos, p.glyph, p.fg, Color::Reset);
+                let colors = (p.fg, Color::Reset);
+                renderer.draw_char_over(&render_camera, &mut behind, world_pos, p.glyph, colors);
             }
         }
 

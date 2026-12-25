@@ -179,7 +179,7 @@ pub fn run_game(engine: &mut Engine, level: LevelData, launch: Launch) -> io::Re
     if let Some(project) = &project {
         engine.set_title(&project.name);
     }
-    engine.fit_window_to(settings.view_size());
+    engine.fit_window_to(View { size: settings.view_size(), scaling: settings.scaling });
     engine.push_state(Box::new(PlaySession::new(level, settings, launch)));
     engine.run()?;
     engine.pop_state();

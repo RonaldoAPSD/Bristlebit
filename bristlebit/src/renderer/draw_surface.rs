@@ -135,6 +135,10 @@ pub trait DrawSurface {
         bg: Color,
         size: [f32; 2],
     );
+    /// The same with nothing behind the character, so that what is there stays.
+    fn draw_char_clear_pixels(&mut self, px: i32, py: i32, ch: char, fg: Color, size: [f32; 2]) {
+        self.draw_char_sized_pixels(px, py, ch, fg, Color::Reset, size);
+    }
     fn draw_str(&mut self, x: usize, y: usize, s: &str, fg: Color, bg: Color);
     fn draw_rect_outline(&mut self, x: usize, y: usize, w: usize, h: usize, fg: Color, bg: Color);
     /// Same argument count as `Renderer::draw_rect_filled` (mirrored here)
@@ -215,6 +219,10 @@ impl DrawSurface for Renderer {
         size: [f32; 2],
     ) {
         Renderer::draw_char_sized_pixels(self, px, py, ch, fg, bg, size);
+    }
+    fn draw_char_clear_pixels(&mut self, px: i32, py: i32, ch: char, fg: Color, size: [f32; 2]) {
+        Renderer::draw_char_sized_pixels(self, px, py, ch, fg, Color::Reset, size);
+        self.clear_last_bg();
     }
     fn draw_str(&mut self, x: usize, y: usize, s: &str, fg: Color, bg: Color) {
         Renderer::draw_str(self, x, y, s, fg, bg);

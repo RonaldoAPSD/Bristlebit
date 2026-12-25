@@ -5,8 +5,9 @@ use crate::editor::grid::LevelGrid;
 use crate::editor::impl_state::Clipboard;
 use crate::editor::palette::TileDefinition;
 use crate::editor::sprites::SpriteAssets;
-use bristlebit::renderer::{color::Color, DrawSurface};
+use bristlebit::renderer::{color::Color, Behind, DrawSurface, Under};
 use bristlebit_sim::level::{layer_order, ObjectRecord, TileRecord};
+use bristlebit_sim::math::{Rect, Vec2};
 use bristlebit_sim::tileset::SpriteRef;
 
 /// Width/height of one character cell in pixels, re-exported from
@@ -97,6 +98,17 @@ pub fn draw_scaled_tile(
     bg: Color,
     view: &CanvasView,
 ) {
+    draw_glyph(renderer, (gx, gy), glyph, (fg, Some(bg)), view);
+}
+
+/// A glyph that fills a cell. Without a `bg` what is there already stays behind it.
+fn draw_glyph(
+    renderer: &mut dyn DrawSurface,
+    (gx, gy): (i32, i32),
+    glyph: char,
+    (fg, bg): (Color, Option<Color>),
+    view: &CanvasView,
+) {
     let (px, py) = view.grid_to_pixel(gx, gy);
 
     // ── Performance Skip (Entirely off-screen check) ──────────────────────
@@ -116,7 +128,10 @@ pub fn draw_scaled_tile(
 
     let cell = view.cell_rect(gx, gy);
     let size = [cell.w / CELL_W, cell.h / CELL_H];
-    renderer.draw_char_sized_pixels(px, py, glyph, fg, bg, size);
+    match bg {
+        Some(bg) => renderer.draw_char_sized_pixels(px, py, glyph, fg, bg, size),
+        None => renderer.draw_char_clear_pixels(px, py, glyph, fg, size),
+    }
 }
 
 /// What a tile or an object looks like, wherever it is.
@@ -152,18 +167,33 @@ impl<'a> From<&'a ObjectRecord> for Looks<'a> {
 /// or else its picture, filling the cell, or else its glyph. A picture is tinted
 /// with its colour, as in the game. One whose picture is missing shows its glyph, so
 /// that a broken name is seen and not blank.
+///
+/// A glyph without a background has the colour of what is drawn there already, as in
+/// the game (step 1-21).
 pub fn draw_looks(
     renderer: &mut dyn DrawSurface,
     (gx, gy): (i32, i32),
     looks: Looks,
     (sprites, anim_time): (&SpriteAssets, f32),
     view: &CanvasView,
+    behind: &mut Behind,
 ) {
+    let at = Vec2::new(gx as f32, gy as f32);
+    let one_cell = Vec2::new(1.0, 1.0);
     let clip = looks.clip.and_then(|c| sprites.clip_frame(c, anim_time));
     let image = clip.or_else(|| looks.sprite.and_then(|s| sprites.resolve(s)));
     let Some((tex, src)) = image else {
-        return draw_scaled_tile(renderer, gx, gy, looks.glyph, looks.fg, looks.bg, view);
+        let bg = match (looks.bg, behind.at(gx, gy)) {
+            (Color::Reset, Under::Color(ground)) => Some(ground),
+            (Color::Reset, Under::Picture) => None,
+            (bg, _) => {
+                behind.put(at, one_cell, Under::Color(bg));
+                Some(bg)
+            }
+        };
+        return draw_glyph(renderer, (gx, gy), looks.glyph, (looks.fg, bg), view);
     };
+    behind.put(at, one_cell, Under::Picture);
     let dest = view.cell_rect(gx, gy);
     // Off-screen skip, same rule `draw_scaled_tile` applies.
     let vp = view.viewport;
@@ -177,7 +207,8 @@ pub fn draw_looks(
 }
 
 /// The ground and the objects of every layer that is shown, in the order in which
-/// the game draws them.
+/// the game draws them, on the colour `back`. Returns what a character that is drawn next
+/// would have behind it.
 pub fn draw_grid(
     renderer: &mut dyn DrawSurface,
     grid: &LevelGrid,
@@ -185,7 +216,8 @@ pub fn draw_grid(
     anim_time: f32,
     hidden: [bool; 3],
     view: &CanvasView,
-) {
+    back: Color,
+) -> Behind {
     // Only what may be on the screen.
     let (cw_grid, ch_grid) = view.visible_cells();
     let x0 = view.scroll.0.floor() as i32 - 1;
@@ -194,6 +226,9 @@ pub fn draw_grid(
         |(x, y): (i32, i32)| x >= x0 && x <= x0 + cw_grid + 2 && y >= y0 && y <= y0 + ch_grid + 2;
     let is_shown = |layer: u8| !hidden.get(usize::from(layer)).copied().unwrap_or(false);
     let assets = (sprites, anim_time);
+    let seen = Rect::new(view.scroll.0, view.scroll.1, cw_grid as f32, ch_grid as f32);
+    let mut behind = Behind::new(seen, back);
+    let behind_it = &mut behind;
 
     let mut objects: Vec<_> = grid
         .objects
@@ -206,17 +241,18 @@ pub fn draw_grid(
 
     for layer in (0..3).filter(|l| is_shown(*l)) {
         while let Some((_, _, o)) = objects.next_if(|(order, ..)| *order < layer_order(layer)) {
-            draw_looks(renderer, o.cell(), o.into(), assets, view);
+            draw_looks(renderer, o.cell(), o.into(), assets, view, behind_it);
         }
         for (&(x, y, _), tile) in grid.tiles.iter().filter(|((.., l), _)| *l == layer) {
             if is_near((x, y)) {
-                draw_looks(renderer, (x, y), tile.into(), assets, view);
+                draw_looks(renderer, (x, y), tile.into(), assets, view, behind_it);
             }
         }
     }
     for (_, _, o) in objects {
-        draw_looks(renderer, o.cell(), o.into(), assets, view);
+        draw_looks(renderer, o.cell(), o.into(), assets, view, behind_it);
     }
+    behind
 }
 
 fn dim_color(c: Color) -> Color {
@@ -241,9 +277,10 @@ pub fn draw_not_yet(
     looks: Looks,
     assets: (&SpriteAssets, f32),
     view: &CanvasView,
+    behind: &mut Behind,
 ) {
     for cell in cells {
-        draw_looks(renderer, cell, looks, assets, view);
+        draw_looks(renderer, cell, looks, assets, view, behind);
         renderer.fill_rect_faint_px(view.cell_rect(cell.0, cell.1), Color::Yellow, TINT);
     }
 }
@@ -303,12 +340,13 @@ pub fn draw_paste_preview(
     turned: impl Fn(i32, i32) -> (i32, i32),
     assets: (&SpriteAssets, f32),
     view: &CanvasView,
+    behind: &mut Behind,
 ) {
     let tiles = clipboard.tiles.iter().map(|(x, y, t)| (*x, *y, Looks::from(t)));
     let objects = clipboard.objects.iter().map(|(x, y, o)| (*x, *y, Looks::from(o)));
     for (dx, dy, looks) in tiles.chain(objects) {
         let (x, y) = turned(dx, dy);
-        draw_not_yet(renderer, [(cursor.0 + x, cursor.1 + y)], looks, assets, view);
+        draw_not_yet(renderer, [(cursor.0 + x, cursor.1 + y)], looks, assets, view, behind);
     }
 }
 
@@ -489,5 +527,58 @@ mod tests {
             let (px, py) = view.grid_to_pixel(gx, gy);
             assert_eq!(pixel_to_grid(px, py, &view), (gx, gy));
         }
+    }
+
+    /// Step 1-21: on the map as in the game, an object without a background has the
+    /// colour of the ground under it, and what is about to be placed there too.
+    #[test]
+    fn an_object_on_the_map_stands_on_the_colour_of_its_ground() {
+        use bristlebit::renderer::{Renderer, Texture};
+        let Ok(mut renderer) = Renderer::for_picture(320, 160) else {
+            return eprintln!("not tested, there is nothing to draw with");
+        };
+        const GROUND: Color = Color::Rgb(40, 120, 40);
+        const BACK: Color = Color::Rgb(11, 13, 16);
+        let sign = Color::Rgb(250, 250, 250);
+        let yellow = Color::Rgb(240, 220, 60);
+        let mut level = bristlebit_sim::level::LevelData::empty(10, 5);
+        for x in 0..5 {
+            level.tiles.push(TileRecord::new(x, 1, 0, '.', sign, GROUND, false, false, ""));
+        }
+        for x in [2.0, 7.0] {
+            let mut object = ObjectRecord::new(x, 1.0, 1);
+            (object.glyph, object.fg, object.bg) = ('@', yellow, Color::Reset);
+            level.objects.push(object);
+        }
+        // One pixel of ours is two of the picture.
+        let view = CanvasView::new((0.0, 0.0), 1.0, UiRect::new(0.0, 0.0, 160.0, 80.0));
+        let grid = LevelGrid::from_level_data(&level);
+        let assets = SpriteAssets::default();
+        renderer.clear();
+        renderer.fill_rect_px(Rect::new(0.0, 0.0, 160.0, 80.0), BACK);
+        let to: &mut dyn DrawSurface = &mut renderer;
+        let mut behind = draw_grid(to, &grid, &assets, 0.0, [false; 3], &view, BACK);
+        draw_looks(to, (4, 1), (&level.objects[0]).into(), (&assets, 0.0), &view, &mut behind);
+        renderer.present().unwrap();
+        let picture = renderer.take_picture().unwrap();
+        let in_cell = |picture: &Texture, cell: u32| {
+            let pixels = (32..64).flat_map(|y| (cell * 16..cell * 16 + 16).map(move |x| (x, y)));
+            let color = |(x, y): (u32, u32)| {
+                let [r, g, b, _] = picture.pixels[(y * 320 + x) as usize].to_le_bytes();
+                Color::Rgb(r, g, b)
+            };
+            let mut found: Vec<Color> = Vec::new();
+            for c in pixels.map(color) {
+                if !found.contains(&c) {
+                    found.push(c);
+                }
+            }
+            found.sort_by_key(|c| c.to_rgb(0));
+            found
+        };
+        assert_eq!(in_cell(&picture, 2), [GROUND, yellow]);
+        assert_eq!(in_cell(&picture, 4), [GROUND, yellow], "where it would be put");
+        assert_eq!(in_cell(&picture, 7), [BACK, yellow], "without any ground");
+        assert_eq!(in_cell(&picture, 1), [GROUND, sign], "the ground beside it");
     }
 }
