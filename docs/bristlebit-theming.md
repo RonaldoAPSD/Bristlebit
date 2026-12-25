@@ -32,9 +32,11 @@ A theme lives at `themes/<name>/`, beside the program or in the repository, with
   }
   ```
   `ui_scale` (a `u8`) used to live here — removed at 7D-3 (docs/bristlebit-master-plan.md §5.4): it's a user/display preference, not a property of a theme, and now lives in `EditorPrefs` (`bristlebit-editor/src/editor/prefs.rs`) instead. `#[serde(default)]` on `code_font` and serde's own default "ignore unknown fields" behavior mean a `theme.ron` written before this step — no `code_font` key, a stray `ui_scale: N,` line — still loads unchanged.
-- The chrome atlas PNG named by `chrome_path` (by convention, `chrome.png`, sitting next to `theme.ron`).
+- Optional: the chrome atlas PNG named by `chrome_path` (by convention, `chrome.png`, sitting next to `theme.ron`).
 
-`Theme::load(&mut AssetManager, dir)` reads `<dir>/theme.ron`, resolves `chrome_path` through the given `AssetManager`, and never fails outward — a missing or unparsable `theme.ron`, or a chrome image the `AssetManager` itself can't find, both degrade to `Theme::fallback()` (loud magenta chrome, an empty palette, the built-in bitmap font) rather than stopping the editor from opening. A role missing from an otherwise-valid theme's palette is a separate, per-lookup fallback: `Theme::role_color` returns loud magenta for that one role; `Theme::slice` returns `None` (the caller draws a flat fallback fill, never fabricated 9-slice geometry).
+`Theme::load(dir)` reads `<dir>/theme.ron`, or says why it can't. The picture is not loaded, because nothing draws with it since step 1-17.
+
+**The standard theme is in the program** (step 1-21): `Theme::standard()` is `themes/bristle-clean/theme.ron` as it was when the program was built, and the editor's font is built in as well. So the editor needs no file beside it to look right. A theme that can't be read is replaced by the standard one, and the Console says so once. A colour that a theme leaves out is the standard theme's (`Theme::role_color`, and `Style::from_theme` for the UI kit). Magenta never stands for a missing colour any more.
 
 ## 3. Palette roles
 
@@ -48,7 +50,7 @@ A theme lives at `themes/<name>/`, beside the program or in the repository, with
 | `TextPrimary` | Ordinary body text |
 | `TextDim` | Secondary/hint text, separators, disabled items |
 | `Accent` | Highlighted/active state — the active dock tab, a hovered menu item, a focused field, the mode indicator |
-| `Good` | Good news: a message that something worked, a full bar (step 1-11). A theme without it shows magenta there |
+| `Good` | Good news: a message that something worked, a full bar (step 1-11). A theme without it has the green of the pictures |
 | `Danger` | Destructive actions and error states (a Delete button, the script editor's error line) |
 | `InputBg` / `InputText` | Editable-field surfaces — text-input modals, the inspector's value rows, the script editor's buffer |
 | `Selection` | Selected text/row highlight |
@@ -94,7 +96,7 @@ The map and play mode stay on the engine's own cells of 8 by 16 pixels, or the p
 
 Edit > Editor Settings, beside **theme**, lists every subdirectory of `themes/` with a real `theme.ron` in it, scanned once at editor startup (`theme_loader::list_available_themes`) — a theme dropped into `themes/` while the editor is already running needs a restart to appear. Picking an entry calls `EditorState::switch_theme`, which loads the theme's colours and fonts again in place, no restart needed.
 
-A missing/unreadable `themes/` directory (or one with no valid theme subdirectory) still leaves one selectable entry — `bristle-clean` — rather than leaving the list empty, the same "always something to fall back to" contract `Theme::load` itself keeps at the single-theme level.
+`bristle-clean` is always in the list, also without a `themes/` folder, because it is in the program.
 
 ## 9. Shipped themes
 

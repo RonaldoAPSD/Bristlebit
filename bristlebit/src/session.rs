@@ -213,10 +213,11 @@ impl GameState for PlaySession {
     fn advance_frame(&mut self, frame_dt: f32, window_w: usize, window_h: usize) {
         self.play.advance_frame(frame_dt, window_w, window_h);
         if !self.launch.keeps_log() {
-            // Whoever starts it from a terminal sees there what went wrong, in full.
+            // Whoever starts it from a terminal sees there what went wrong, in full, and
+            // an exported game keeps it in a file (report.rs).
             for entry in self.play.log_so_far().iter().skip(self.told) {
                 if entry.level != LogLevel::Info {
-                    eprintln!("{}", entry.text);
+                    crate::report::note(&entry.text);
                 }
             }
             self.told = self.play.log_so_far().len();

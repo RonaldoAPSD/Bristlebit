@@ -54,6 +54,11 @@ CLAUDE.md's "Workspace"). Since step 1-12 there is a second program,
 
 ## 2. Window and surface
 
+- [ ] Step 1-21: start a release of the editor and an exported game with a double click: one window, no console.
+      Start the editor in a terminal with `--help`: the lines come there
+- [ ] Step 1-21: put a script with a mistake in an exported game: `problems.log` appears beside it. Without a mistake there is none
+- [ ] Step 1-21: rename the folder `themes` and start the editor: it looks as before. Put a letter too much in
+      `themes/bristle-clean/theme.ron`: it looks as before, and the Console says why
 - [ ] Step 1-20: start the editor and an exported game: the whole window is on the screen, in its middle. Move the
       editor's window, or maximise it, close the program and start it: it is where it was (R252)
 - [ ] Step 1-20: the window has the game's name during F5, in Play on the start screen and in an exported game

@@ -72,7 +72,7 @@ impl AudioEngine {
         let manager = match AudioManager::<DefaultBackend>::new(AudioManagerSettings::default()) {
             Ok(m) => Some(m),
             Err(e) => {
-                eprintln!("[audio] init failed: {}", e);
+                crate::report::note(&format!("[audio] init failed: {}", e));
                 None
             }
         };
@@ -100,7 +100,7 @@ impl AudioEngine {
                 Some(data)
             }
             Err(e) => {
-                eprintln!("[audio] load '{}': {}", path, e);
+                crate::report::note(&format!("[audio] load '{}': {}", path, e));
                 None
             }
         }
@@ -144,7 +144,7 @@ impl AudioEngine {
         if let Some(ref mut mgr) = self.manager {
             match mgr.play(looping) {
                 Ok(handle) => self.music_handle = Some(handle),
-                Err(e) => eprintln!("[audio] play_music '{}': {}", path, e),
+                Err(e) => crate::report::note(&format!("[audio] play_music '{}': {}", path, e)),
             }
         }
     }

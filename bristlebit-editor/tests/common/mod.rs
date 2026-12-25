@@ -60,15 +60,9 @@ pub const PIXEL_W: usize = 1280;
 pub const PIXEL_H: usize = 720;
 
 /// `cargo test` runs this binary with CWD set to `bristlebit-editor/` (this
-/// crate's own manifest dir), not the repo root — but `EditorState::new`/
-/// `::load` load the chrome theme from a `themes/<name>/` path relative to
-/// CWD (`theme_loader.rs`), which only exists at the repo root. Without
-/// this, every test-constructed `EditorState` silently got
-/// `Theme::fallback()` (magenta chrome, no slices, the built-in bitmap
-/// font) instead of the real shipped theme — found investigating 7D-4
-/// (master plan §5.4), a pre-existing gap since 7D-2's very first slice
-/// that no earlier test happened to assert on real theme content closely
-/// enough to catch. Same idiom as `bristlebit/tests/common/mod.rs`'s own
+/// crate's own manifest dir), not the repo root, where `themes/` and `demos/` are. The
+/// standard theme is built into the program since step 1-21, but a test that looks for
+/// others, or for a demo, needs this. Same idiom as `bristlebit/tests/common/mod.rs`'s own
 /// `ensure_workspace_root_cwd` for level-loading tests. Must run BEFORE
 /// `EditorState::new`/`::load` is called — calling it only inside
 /// `EditorHarness::with_state` is too late for a caller that builds the

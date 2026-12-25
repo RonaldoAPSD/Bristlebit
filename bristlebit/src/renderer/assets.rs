@@ -43,7 +43,7 @@ impl AssetManager {
         let texture = match Texture::load(path) {
             Ok(tex) => tex,
             Err(e) => {
-                eprintln!("Failed to load texture '{}': {}", path, e);
+                crate::report::note(&format!("Failed to load texture '{}': {}", path, e));
                 Texture::solid(0xFFFF00FF)
             }
         };

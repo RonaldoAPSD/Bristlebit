@@ -427,7 +427,9 @@ The last line says "the same": single runs were between 953 and 1,170.
 - **The same pictures everywhere.** `IMAGE_EXTENSIONS` lists the four kinds, for the editor, F5 and exported games. A test fails when the decoders that are built in are not those.
 - **It never starts another level than the right one.** The start level is found as Play on the start screen finds it (`start_level.rs`). If that one or `project.ron` is damaged, or there is no game beside the program, a window says what the player can do.
 - **Export looks at the whole game** (step 1-20, `simulation/check.rs`). It compiles every script and every graph and looks for every exit, spawn and script an object names, without playing anything. It says SUCCESS only when nothing is wrong. What a script loads by a name it puts together cannot be checked.
-- **The engine says nothing on the screen of an exported game.** Errors and warnings go to the program's output, where whoever starts it from a terminal sees them.
+- **The engine says nothing on the screen of an exported game.** Errors and warnings go in a file, `problems.log`, which is made beside the game only when something goes wrong (step 1-21). Where a game may not write there, it is `<game> problems.log` in the system's folder for temporary files.
+- **A released program opens one window** (step 1-21): no console beside the editor or a game. A development build has one. `bristlebit/src/report.rs` is the one place where the engine says something to whoever looks for it: in the file, and in the terminal the program was started from. The editor's file is `editor.log` beside its settings (`%APPDATA%\Bristlebit`, or `~/.config/bristlebit`). It begins anew in each run that has something to say, and ends at 200 KB. The program joins that terminal only while it writes a line, because Ctrl+C or closing the terminal would end the editor with it, unsaved work and all.
+- **A crash says so in a window,** in the editor and in games, and is in the file. Before, the console closed with it.
 - **What a player can still reach of the engine** in an exported game (step 1-21, looked through one by one):
 
 | What | When | Why it stays |

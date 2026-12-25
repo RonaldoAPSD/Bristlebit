@@ -19,16 +19,12 @@ use super::projects::places::with_the_program;
 use super::projects::recent::{full, RecentStore};
 use super::EditorState;
 use bristlebit::renderer::font::BUNDLED_FONT;
-use bristlebit::renderer::{
-    glyph_atlas_side_for, AssetManager, BitmapFont, DrawSurface, Font, TtfFont,
-};
+use bristlebit::renderer::{glyph_atlas_side_for, BitmapFont, DrawSurface, Font, TtfFont};
 use bristlebit::theme::{FontChoice, FontSizes, Theme};
+use bristlebit_sim::scripting::LogEntry;
 
-/// The theme every fresh `EditorState` starts on — `themes/bristle-clean`,
-/// the one real theme shipped so far (7D-1's own "Landed as" note:
-/// `themes/bristle-pixel` is deferred, not built). Named here, not just
-/// inlined at the one call site, so `list_available_themes`'s "nothing on
-/// disk" fallback below names the exact same theme.
+/// The theme every fresh `EditorState` starts on. It is built into the program, so it is
+/// there without a single file (step 1-21).
 pub(super) const DEFAULT_THEME: &str = "bristle-clean";
 
 /// The printable ASCII range (space through `~`) pre-warmed into a TTF
@@ -84,10 +80,17 @@ pub(super) fn load_theme_fonts(theme: &Theme, ui_scale: f32) -> (Box<dyn Font>, 
     (font, code_font)
 }
 
-/// The editor's theme, loaded once per switch: its colours and its fonts. The
-/// pictures a theme can have for the edges of boxes are not used here since step
-/// 1-17, when the last dialog that was drawn with them went: the UI kit draws with
-/// colours alone. So the `AssetManager` that loads them is dropped at once.
+/// A theme with its fonts.
+pub(super) struct Loaded {
+    pub theme: Theme,
+    pub font: Box<dyn Font>,
+    pub code_font: Box<dyn Font>,
+    /// Why it is the standard theme and not the one that was asked for.
+    pub problem: Option<String>,
+}
+
+/// The editor's theme, loaded once per switch: its colours and its fonts. One that
+/// can't be read is replaced by the standard one, and `problem` says so.
 ///
 /// `ui_scale` (7D-3, master plan §5.4; `f32` since the 7D-4 follow-up added
 /// a `1.5x` menu entry) — the physical raster scale to build `font`/
@@ -96,25 +99,30 @@ pub(super) fn load_theme_fonts(theme: &Theme, ui_scale: f32) -> (Box<dyn Font>, 
 /// pass `1.0`; `EditorState::rebuild_fonts_if_scale_changed` re-derives fonts
 /// ALONE (via `load_theme_fonts`, not this whole function) once the real
 /// scale is known, without re-reading the theme file.
-pub(super) fn load_editor_theme_named(
-    name: &str,
-    ui_scale: f32,
-) -> (Theme, Box<dyn Font>, Box<dyn Font>) {
-    let folder = format!("themes/{name}");
-    let folder = with_the_program(&folder).unwrap_or(folder.into());
-    let theme = Theme::load(&mut AssetManager::new(), &folder.to_string_lossy());
+pub(super) fn load_editor_theme_named(name: &str, ui_scale: f32) -> Loaded {
+    let (theme, problem) = match with_the_program(&format!("themes/{name}")) {
+        // Its file is only needed to change it.
+        None if name == DEFAULT_THEME => (Theme::standard(), None),
+        folder => {
+            let folder = folder.unwrap_or_else(|| format!("themes/{name}").into());
+            match Theme::load(&folder.to_string_lossy()) {
+                Ok(theme) => (theme, None),
+                Err(why) => (Theme::standard(), Some(cannot_read(name, &why))),
+            }
+        }
+    };
     let (font, code_font) = load_theme_fonts(&theme, ui_scale);
-    (theme, font, code_font)
+    Loaded { theme, font, code_font, problem }
+}
+
+fn cannot_read(name: &str, why: &str) -> String {
+    format!("The theme '{name}' can't be read, so the standard one is used: {why}")
 }
 
 /// Every subdirectory of `themes/` that actually has a `theme.ron` in it —
 /// what the Theme menu lists (`ui::menu_entries`). Sorted for
 /// a stable menu order across runs (directory read order isn't guaranteed).
-/// Never empty: a missing/unreadable `themes/` directory, or one with no
-/// valid theme subdirectory, still returns `[DEFAULT_THEME]` — the editor
-/// already tolerates `DEFAULT_THEME` itself resolving to `Theme::fallback`
-/// (`Theme::load`'s own contract), so the menu always has at least one
-/// selectable entry rather than silently disappearing.
+/// `DEFAULT_THEME` is always one of them, because it is in the program.
 pub(super) fn list_available_themes() -> Vec<String> {
     let mut names = Vec::new();
     let folder = with_the_program("themes").unwrap_or("themes".into());
@@ -127,10 +135,10 @@ pub(super) fn list_available_themes() -> Vec<String> {
             }
         }
     }
-    names.sort();
-    if names.is_empty() {
+    if !names.iter().any(|name| name == DEFAULT_THEME) {
         names.push(DEFAULT_THEME.to_string());
     }
+    names.sort();
     names
 }
 
@@ -141,10 +149,19 @@ impl EditorState {
     /// built at. Does NOT persist the choice — see `switch_theme` below,
     /// the real entry point for a user-initiated switch.
     fn apply_theme(&mut self, name: &str) {
-        let (theme, font, code_font) = load_editor_theme_named(name, self.font_raster_scale);
-        self.theme = theme;
-        self.font = font;
-        self.code_font = code_font;
+        let loaded = load_editor_theme_named(name, self.font_raster_scale);
+        self.theme = loaded.theme;
+        self.font = loaded.font;
+        self.code_font = loaded.code_font;
+        self.say_theme_problem(loaded.problem);
+    }
+
+    /// In the Console, where it stays, and in the file for such things.
+    pub(super) fn say_theme_problem(&mut self, problem: Option<String>) {
+        if let Some(problem) = problem {
+            bristlebit::report::note(&problem);
+            self.console_log.push(LogEntry::warn(problem));
+        }
     }
 
     /// `apply_theme` plus persisting the choice to `self.prefs`/
@@ -169,8 +186,8 @@ impl EditorState {
     /// here — which is what keeps tests off the real prefs file.
     pub fn with_prefs(mut self, store: PrefsStore) -> Self {
         let prefs = store.load();
-        if prefs.theme != self.theme.name && self.available_themes.iter().any(|n| n == &prefs.theme)
-        {
+        if prefs.theme != DEFAULT_THEME {
+            // One whose folder is gone too: the user chose it, and sees another.
             self.apply_theme(&prefs.theme);
         }
         if let Some(layout) = prefs.layouts.get(self.page.word()) {
@@ -206,7 +223,7 @@ impl EditorState {
         let inside = path.strip_prefix(&folder).and_then(|rest| rest.strip_prefix('/'));
         let Some(level) = inside else { return };
         if let Err(why) = self.recent.change(|list| list.is_on_level(&folder, level)) {
-            eprintln!("[projects] couldn't note the open level ({why})");
+            bristlebit::report::note(&format!("[projects] couldn't note the open level ({why})"));
         }
     }
 
@@ -311,7 +328,7 @@ mod tests {
     /// those, so it gets its own isolated temp dir instead of touching the
     /// real `themes/` at all).
     #[test]
-    fn list_available_themes_falls_back_to_the_default_name_when_the_directory_is_missing() {
+    fn without_themes_the_editor_has_the_standard_one_and_says_nothing() {
         let dir =
             std::env::temp_dir().join(format!("bristlebit-{}-no-themes-dir", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -320,6 +337,9 @@ mod tests {
         std::env::set_current_dir(&dir).expect("must be able to cd into the empty temp dir");
 
         let names = list_available_themes();
+        // The program of a test lies in the repository's `target`, so its themes would be
+        // found. One that is nowhere stands for a download without the folder.
+        let other = load_editor_theme_named("no such theme", 1.0);
 
         std::env::set_current_dir(&original).expect("must restore CWD before this test returns");
         assert_eq!(
@@ -327,5 +347,9 @@ mod tests {
             vec![DEFAULT_THEME.to_string()],
             "a directory with no themes/ subdirectory at all must still return one selectable name"
         );
+        let standard = Theme::standard();
+        assert_eq!(other.theme.palette, standard.palette);
+        let said = other.problem.expect("it says that another one was asked for");
+        assert!(said.starts_with("The theme 'no such theme' can't be read"), "{said}");
     }
 }

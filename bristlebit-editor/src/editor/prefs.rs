@@ -184,10 +184,10 @@ impl PrefsStore {
             PrefsStore::InMemory(prefs) => prefs.clone(),
             PrefsStore::File(path) => match std::fs::read_to_string(path) {
                 Ok(text) => ron::from_str::<EditorPrefs>(&text).unwrap_or_else(|e| {
-                    eprintln!(
+                    bristlebit::report::note(&format!(
                         "[prefs] '{}' failed to parse ({e}) — using defaults",
                         path.display()
-                    );
+                    ));
                     EditorPrefs::default()
                 }),
                 Err(_) => EditorPrefs::default(),
@@ -219,23 +219,25 @@ impl PrefsStore {
             PrefsStore::File(path) => {
                 if let Some(parent) = path.parent() {
                     if let Err(e) = std::fs::create_dir_all(parent) {
-                        eprintln!(
+                        bristlebit::report::note(&format!(
                             "[prefs] couldn't create '{}' ({e}) — not saved",
                             parent.display()
-                        );
+                        ));
                         return;
                     }
                 }
                 match ron::ser::to_string_pretty(prefs, ron::ser::PrettyConfig::default()) {
                     Ok(text) => {
                         if let Err(e) = bristlebit::files::write_file(path.as_path(), text) {
-                            eprintln!(
+                            bristlebit::report::note(&format!(
                                 "[prefs] couldn't write '{}' ({e}) — not saved",
                                 path.display()
-                            );
+                            ));
                         }
                     }
-                    Err(e) => eprintln!("[prefs] couldn't serialize preferences ({e}) — not saved"),
+                    Err(e) => bristlebit::report::note(&format!(
+                        "[prefs] couldn't serialize preferences ({e}) — not saved"
+                    )),
                 }
             }
         }

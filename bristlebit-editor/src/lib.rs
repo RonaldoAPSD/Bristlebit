@@ -14,7 +14,7 @@ pub mod editor;
 /// `bristlebit`'s own `lib.rs` for why that orchestration couldn't stay in
 /// `bristlebit` itself without a dependency cycle).
 pub mod prelude {
-    pub use crate::editor::prefs::PrefsStore;
+    pub use crate::editor::prefs::{user_prefs_path, PrefsStore};
     pub use crate::editor::projects::places::Places;
     pub use crate::editor::projects::recent::RecentStore;
     pub use crate::editor::start_screen::{Setup, StartScreen};

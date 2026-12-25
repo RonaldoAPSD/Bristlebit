@@ -3,7 +3,7 @@
 // Whoever sees these messages plays a game and has never heard of Bristlebit. So each
 // one says what to do, and only then, for the people who made the game, what is wrong.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bristlebit::project::ProjectData;
 use bristlebit::start_level::{level_to_play, CannotPlay};
@@ -68,6 +68,14 @@ pub fn game_name(exe: &Path) -> String {
     })
 }
 
+/// Where the game writes what went wrong, and only then: beside the program, or where
+/// that is not allowed, in the system's folder for files that nobody keeps.
+pub fn problem_files(exe: &Path, temp: &Path) -> Vec<PathBuf> {
+    let name = exe.file_stem().map_or("game".into(), |name| name.to_string_lossy());
+    let beside = exe.parent().map(|folder| folder.join("problems.log"));
+    beside.into_iter().chain([temp.join(format!("{name} problems.log"))]).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,6 +134,13 @@ mod tests {
         settings(&dir, "main.level");
         assert!(matches!(find_game(&exe), Err(Trouble::NoGame(_))));
         assert!(matches!(find_game(Path::new("")), Err(Trouble::NoGame(_))));
+    }
+
+    #[test]
+    fn what_went_wrong_is_written_beside_the_game_or_in_the_folder_for_such_files() {
+        let files = problem_files(Path::new("/games/My Game.exe"), Path::new("/tmp"));
+        let wanted = ["/games/problems.log", "/tmp/My Game problems.log"];
+        assert_eq!(files, wanted.map(PathBuf::from));
     }
 
     #[test]

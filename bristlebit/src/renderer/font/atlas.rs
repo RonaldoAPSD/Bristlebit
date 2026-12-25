@@ -170,10 +170,9 @@ impl GlyphAtlas {
 
         let Some((x, y)) = self.pack(metrics.width as u32, metrics.height as u32) else {
             if !self.full {
-                eprintln!(
+                crate::report::note(&format!(
                     "GlyphAtlas: full at {}x{} packing '{}' @ {}px for font {} — further misses at this size will silently return None (docs/bristlebit-phase7-plan.md §2b: no eviction yet)",
-                    self.texture.width, self.texture.height, ch, px, font_id
-                );
+                    self.texture.width, self.texture.height, ch, px, font_id));
                 self.full = true;
             }
             return None;

@@ -9,7 +9,7 @@ mod common;
 use bristlebit::files::OnDisk;
 use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit::renderer::DisplayScale;
-use bristlebit::theme::SliceRole;
+use bristlebit::theme::{SliceRole, Theme};
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use bristlebit_editor::editor::ui::{MenuKind, ToolbarAction, WidgetId};
@@ -19,28 +19,35 @@ use common::{
     EditorHarness,
 };
 
-// ── Regression: a test-constructed EditorState silently got Theme::fallback ─
+// ── The theme that is built in (step 1-21) ──────────────────────────────────
 
+/// Every colour of `themes/bristle-clean/theme.ron` is in the program too, so the
+/// editor looks the same without the folder. Before, it came up in magenta.
 #[test]
-fn a_fresh_editor_loads_the_real_shipped_theme_not_the_fallback() {
-    // `cargo test` runs this binary with CWD set to `bristlebit-editor/`, not
-    // the repo root where `themes/bristle-clean/` actually lives — before
-    // `EditorHarness::new`'s own `ensure_workspace_root_cwd` call was
-    // added (7D-4), every test-built `EditorState` silently loaded
-    // `Theme::fallback()` (magenta chrome, no slices, the built-in bitmap
-    // font) instead, since `Theme::load` never fails outward. This test
-    // pins the fix by checking real theme content — the fallback would
-    // fail every one of these.
+fn a_fresh_editor_has_the_standard_theme_and_nothing_to_say_about_it() {
     let h = EditorHarness::new();
-    assert_eq!(
-        h.state.theme().name,
-        "bristle-clean",
-        "the real shipped theme must load, not the fallback"
-    );
-    assert!(
-        h.state.theme().slice(SliceRole::Panel).is_some(),
-        "bristle-clean must resolve real 9-slice geometry, not an empty fallback theme"
-    );
+    assert_eq!(h.state.theme().name, "bristle-clean");
+    assert_eq!(h.state.theme().palette, Theme::standard().palette);
+    assert!(h.state.console_log().iter().all(|line| !line.text.contains("theme")));
+}
+
+/// A theme the user chose, whose folder is gone or whose file is damaged: the standard
+/// one, one line in the Console, and the choice is kept for when it is back.
+#[test]
+fn a_theme_that_cannot_be_read_is_said_once_and_replaced() {
+    ensure_workspace_root_cwd();
+    let prefs = EditorPrefs { theme: "no such theme".into(), ..EditorPrefs::default() };
+    let state = EditorState::new("harness.level").with_prefs(PrefsStore::InMemory(prefs));
+    let mut h = EditorHarness::with_state(state);
+    for _ in 0..5 {
+        h.frame();
+    }
+    let said = |h: &EditorHarness| {
+        h.state.console_log().iter().filter(|l| l.text.contains("no such theme")).count()
+    };
+    assert_eq!(said(&h), 1);
+    assert_eq!(h.state.theme().palette, Theme::standard().palette);
+    assert_eq!(h.state.prefs().theme, "no such theme");
 }
 
 #[test]

@@ -7,11 +7,11 @@
 // is 7D-2's job (`draw_panel_chrome`) — this step doesn't touch any existing
 // render call site.
 
-use crate::renderer::{AssetManager, TextureId};
 use bristlebit_sim::color::Color;
 use bristlebit_sim::math::Rect;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 /// A themeable UI role — what a color is FOR, not a specific value, so a
 /// theme file can restyle the whole editor by remapping roles instead of
@@ -98,18 +98,16 @@ pub struct Metrics {
     pub min_target: f32,
 }
 
-/// The RON-shaped, on-disk form of a theme — `chrome_path` here becomes
-/// `Theme::chrome`'s resolved `TextureId` once `Theme::load` hands it to an
-/// `AssetManager`. Kept as a separate type from `Theme` itself rather than
-/// `#[serde(skip)]`-ing a `TextureId` field directly: `TextureId` has no
-/// meaningful default to skip TO (a stray `0` would alias a real texture),
-/// so round-tripping through a path string and resolving it explicitly is
-/// the honest shape of what a `.ron` file actually contains.
+/// The RON-shaped, on-disk form of a theme.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ThemeData {
     pub name: String,
     pub palette: BTreeMap<PaletteRole, Color>,
+    /// The picture with the edges of boxes. Nothing draws with it since step 1-17, when
+    /// the UI kit took over, so it is not loaded. Theme files may still name one.
+    #[serde(default)]
     pub chrome_path: String,
+    #[serde(default)]
     pub slices: BTreeMap<SliceRole, NineSlice>,
     pub font: FontChoice,
     /// The script editor's own monospace font (7D-3, docs/bristlebit-master-plan.md
@@ -126,98 +124,72 @@ pub struct ThemeData {
     pub metrics: Metrics,
 }
 
-/// A fully-resolved, ready-to-draw theme (7D-1, master plan §5.4). Built
-/// only by `Theme::load` (from a real `themes/<name>/theme.ron`) or
-/// `Theme::fallback` (when that load fails) — never constructed directly
-/// with a hand-built `TextureId`, since a live one only exists once an
-/// `AssetManager` has actually resolved a path.
+/// A ready-to-draw theme (7D-1, master plan §5.4): one from a `theme.ron`
+/// (`Theme::load`), or the one that is built into the program (`Theme::standard`).
 #[derive(Debug, Clone)]
 pub struct Theme {
     pub name: String,
     pub palette: BTreeMap<PaletteRole, Color>,
-    pub chrome: TextureId,
     pub slices: BTreeMap<SliceRole, NineSlice>,
     pub font: FontChoice,
     /// See `ThemeData::code_font`'s own doc comment. Carried through
     /// unresolved (still a `FontChoice`, like `font`) — resolving either
     /// into a real `Box<dyn Font>` is `theme_loader::load_theme_fonts`'s
-    /// job, same as `chrome_path` -> `chrome: TextureId` is `Theme::load`'s.
+    /// job.
     pub code_font: Option<FontChoice>,
     pub font_sizes: FontSizes,
     pub metrics: Metrics,
 }
 
-/// Loud, unmistakable magenta — the fallback for anything a theme doesn't
-/// define, at the value level (`Theme::role_color`) and at the whole-theme
-/// level (`Theme::fallback`). Never subtle: a missing role/theme should be
-/// obvious at a glance, not a slightly-off shade someone ships by accident.
-const FALLBACK_MAGENTA: Color = Color::Rgb(255, 0, 255);
+/// `themes/bristle-clean`, as it was when the program was built. So the editor looks the
+/// same without a single file beside it (step 1-21). Before, a theme that was missing
+/// made everything magenta.
+const STANDARD: &str = include_str!("../../themes/bristle-clean/theme.ron");
+
+impl From<ThemeData> for Theme {
+    fn from(data: ThemeData) -> Self {
+        Theme {
+            name: data.name,
+            palette: data.palette,
+            slices: data.slices,
+            font: data.font,
+            code_font: data.code_font,
+            font_sizes: data.font_sizes,
+            metrics: data.metrics,
+        }
+    }
+}
 
 impl Theme {
-    /// Loads `<dir>/theme.ron`, resolving `chrome_path` (relative to `dir`)
-    /// through `assets`. Never fails outward — a missing/unparsable file,
-    /// or a chrome image `AssetManager::load` itself can't find, both
-    /// already degrade to a loud placeholder one layer down (`ron`
-    /// parse error here; `AssetManager::load`'s own 1×1 magenta texture
-    /// there) rather than stopping the editor from opening at all.
-    pub fn load(assets: &mut AssetManager, dir: &str) -> Theme {
-        let ron_path = format!("{dir}/theme.ron");
-        let data = std::fs::read_to_string(&ron_path)
-            .ok()
-            .and_then(|s| ron::from_str::<ThemeData>(&s).ok());
-
-        match data {
-            Some(data) => {
-                let chrome_path = format!("{dir}/{}", data.chrome_path);
-                Theme {
-                    name: data.name,
-                    palette: data.palette,
-                    chrome: assets.load(&chrome_path),
-                    slices: data.slices,
-                    font: data.font,
-                    code_font: data.code_font,
-                    font_sizes: data.font_sizes,
-                    metrics: data.metrics,
-                }
-            }
-            None => {
-                eprintln!("[theme] failed to load '{}', falling back to a placeholder", ron_path);
-                Theme::fallback(assets)
-            }
-        }
+    /// The theme in the folder `dir`. `Err` says why it can't be read.
+    pub fn load(dir: &str) -> Result<Theme, String> {
+        let text = crate::files::read_text(format!("{dir}/theme.ron"))?;
+        let text = bristlebit_sim::level_source::strip_bom(&text);
+        ron::from_str::<ThemeData>(text).map(Theme::from).map_err(|e| e.to_string())
     }
 
-    /// A complete, always-available theme with no file dependency —
-    /// magenta chrome, magenta-ish palette, the built-in bitmap font — used
-    /// when `load` can't read a real one. Distinct from a per-ROLE lookup
-    /// miss (`role_color`/`slice` below): this is "the whole theme is
-    /// missing," not "one role in an otherwise-fine theme is."
-    pub fn fallback(assets: &mut AssetManager) -> Theme {
-        Theme {
-            name: "fallback".to_string(),
-            palette: BTreeMap::new(),
-            chrome: assets.load("__no_theme_chrome__.png"),
-            slices: BTreeMap::new(),
-            font: FontChoice::Bitmap,
-            code_font: None,
-            font_sizes: FontSizes { small: 8.0, body: 8.0, heading: 16.0 },
-            metrics: Metrics { padding: 4.0, border: 1.0, row_h: 16.0, min_target: 16.0 },
-        }
+    /// The theme that is built into the program.
+    pub fn standard() -> Theme {
+        Self::built_in().clone()
     }
 
-    /// `role`'s color, or loud magenta if this theme doesn't define it —
-    /// never a panic, never a silently-wrong default that looks like a
-    /// real design choice.
+    fn built_in() -> &'static Theme {
+        static THEME: OnceLock<Theme> = OnceLock::new();
+        THEME.get_or_init(|| {
+            let data: ThemeData = ron::from_str(STANDARD).expect("a test reads the same text");
+            data.into()
+        })
+    }
+
+    /// `role`'s color. A theme that leaves one out has that of the standard theme.
     pub fn role_color(&self, role: PaletteRole) -> Color {
-        self.palette.get(&role).copied().unwrap_or(FALLBACK_MAGENTA)
+        let standard = &Self::built_in().palette;
+        let found = self.palette.get(&role).or_else(|| standard.get(&role));
+        found.copied().unwrap_or(Color::Rgb(217, 218, 224))
     }
 
     /// `role`'s 9-slice region, or `None` if this theme doesn't define it —
-    /// `None`, not a fallback `NineSlice`, because there's no geometry that
-    /// would make sense to stretch across an arbitrary chrome atlas; the
-    /// caller (7D-2's `draw_panel_chrome`) is what actually knows how to
-    /// draw a loud placeholder in its place (e.g. a flat `role_color`-tinted
-    /// rect instead of attempting a 9-slice draw with fabricated coordinates).
+    /// since nothing would make sense in its place.
     pub fn slice(&self, role: SliceRole) -> Option<&NineSlice> {
         self.slices.get(&role)
     }
@@ -308,113 +280,49 @@ mod tests {
         assert_eq!(data.name, "sample");
     }
 
-    #[test]
-    fn loading_a_real_theme_file_resolves_its_chrome_texture() {
-        let dir =
-            std::env::temp_dir().join(format!("bristlebit-theme-test-{}", std::process::id()));
+    fn folder(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir()
+            .join(format!("bristlebit-theme-test-{}", std::process::id()))
+            .join(name);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("test temp dir must be creatable");
-        std::fs::write(dir.join("theme.ron"), ron::to_string(&sample_data()).unwrap())
-            .expect("write theme.ron");
-        // The chrome file itself doesn't need to be a real PNG for this
-        // test — `AssetManager::load` already falls back to a placeholder
-        // for an unreadable path, which is exactly what a bare touch here
-        // produces; this test is only about theme.ron's own path handling.
-        std::fs::write(dir.join("chrome.png"), []).expect("write placeholder chrome");
+        dir
+    }
 
-        let mut assets = AssetManager::new();
-        let theme = Theme::load(&mut assets, &dir.to_string_lossy());
-
-        assert_eq!(theme.name, "sample");
-        assert!(
-            assets.get(theme.chrome).is_some(),
-            "chrome_path must resolve to a real texture handle"
-        );
-
+    #[test]
+    fn a_theme_file_is_read_and_one_that_cannot_be_says_why() {
+        let dir = folder("read");
+        let at = dir.to_string_lossy().into_owned();
+        assert!(Theme::load(&at).is_err(), "there is no file");
+        let text = ron::to_string(&sample_data()).unwrap();
+        std::fs::write(dir.join("theme.ron"), &text).unwrap();
+        assert_eq!(Theme::load(&at).unwrap().name, "sample");
+        std::fs::write(dir.join("theme.ron"), &text[..text.len() / 2]).unwrap();
+        assert!(Theme::load(&at).is_err(), "half a file");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// `themes/bristle-clean/` is made by `examples/gen_bristle_clean_theme.rs`. What is
+    /// in the program is the same file.
     #[test]
-    fn the_shipped_bristle_clean_theme_loads_with_every_slice_and_a_real_chrome_texture() {
-        // `themes/bristle-clean/` is checked-in, generated content
-        // (`bristlebit/examples/gen_bristle_clean_theme.rs`) — this is the one
-        // test that actually loads it, catching a generator/theme.ron
-        // mismatch or a corrupt PNG that every other test here (which all
-        // use synthetic fixtures) structurally can't.
-        let _ = std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/.."));
-        let mut assets = AssetManager::new();
-        let theme = Theme::load(&mut assets, "themes/bristle-clean");
-
-        assert_eq!(theme.name, "bristle-clean");
-        assert_ne!(theme.name, "fallback", "the real theme file must have been found and parsed");
-        let tex = assets.get(theme.chrome).expect("chrome texture must resolve");
-        assert_ne!(
-            (tex.width, tex.height),
-            (1, 1),
-            "the real chrome.png must decode, not fall back to AssetManager's 1x1 placeholder"
-        );
-
-        for role in [
-            SliceRole::Panel,
-            SliceRole::TitleBar,
-            SliceRole::Button,
-            SliceRole::ButtonHover,
-            SliceRole::ButtonPressed,
-            SliceRole::ButtonDisabled,
-            SliceRole::Input,
-            SliceRole::TabActive,
-            SliceRole::TabInactive,
-            SliceRole::Scrollbar,
-            SliceRole::Checkbox,
-            SliceRole::ResizeGrip,
-        ] {
-            assert!(
-                theme.slice(role).is_some(),
-                "bristle-clean must define every SliceRole, missing {role:?}"
-            );
-        }
-        assert!(matches!(theme.font, FontChoice::Ttf { .. }));
+    fn the_standard_theme_is_built_in_and_is_the_one_in_the_repository() {
+        let standard = Theme::standard();
+        assert_eq!(standard.name, "bristle-clean");
+        assert!(matches!(standard.font, FontChoice::Ttf { .. }));
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../themes/bristle-clean");
+        let shipped = Theme::load(dir).unwrap();
+        assert_eq!(standard.palette, shipped.palette);
+        assert_eq!(standard.font_sizes, shipped.font_sizes);
+        assert!(standard.slice(SliceRole::Panel).is_some());
     }
 
     #[test]
-    fn loading_a_missing_theme_directory_falls_back_without_panicking() {
-        let mut assets = AssetManager::new();
-        let theme = Theme::load(&mut assets, "__no_such_theme_dir__");
-        assert_eq!(theme.name, "fallback");
-    }
-
-    #[test]
-    fn a_role_missing_from_the_palette_falls_back_to_magenta() {
-        let data = sample_data();
-        let theme = Theme {
-            name: data.name,
-            palette: data.palette,
-            chrome: TextureId(0),
-            slices: data.slices,
-            font: data.font,
-            code_font: data.code_font,
-            font_sizes: data.font_sizes,
-            metrics: data.metrics,
-        };
-        // PanelBg and Accent were defined; TitleBg was not.
+    fn a_colour_that_a_theme_leaves_out_is_the_standard_one_and_never_magenta() {
+        let theme = Theme::from(sample_data());
+        // PanelBg was defined; TitleBg was not, and the standard theme has no Good.
         assert_eq!(theme.role_color(PaletteRole::PanelBg), Color::Rgb(20, 20, 24));
-        assert_eq!(theme.role_color(PaletteRole::TitleBg), FALLBACK_MAGENTA);
-    }
-
-    #[test]
-    fn a_slice_missing_from_the_theme_returns_none_not_a_guess() {
-        let data = sample_data();
-        let theme = Theme {
-            name: data.name,
-            palette: data.palette,
-            chrome: TextureId(0),
-            slices: data.slices,
-            font: data.font,
-            code_font: data.code_font,
-            font_sizes: data.font_sizes,
-            metrics: data.metrics,
-        };
-        assert!(theme.slice(SliceRole::Panel).is_some());
+        assert_eq!(theme.role_color(PaletteRole::TitleBg), Color::Rgb(38, 43, 51));
+        assert_ne!(theme.role_color(PaletteRole::Good), Color::Rgb(255, 0, 255));
         assert!(theme.slice(SliceRole::Scrollbar).is_none());
     }
 }

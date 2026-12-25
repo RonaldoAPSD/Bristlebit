@@ -505,10 +505,9 @@ impl WgpuBackend {
         let size_bytes = texture.width as usize * texture.height as usize * 4;
         for evicted_id in self.texture_budget.insert(texture.id, size_bytes) {
             self.texture_cache.remove(&evicted_id);
-            eprintln!(
+            crate::report::note(&format!(
                 "[renderer] texture cache exceeded its {} MB budget — evicted texture id {evicted_id}",
-                DEFAULT_TEXTURE_BUDGET_BYTES / (1024 * 1024)
-            );
+                DEFAULT_TEXTURE_BUDGET_BYTES / (1024 * 1024)));
         }
     }
 }

@@ -98,9 +98,8 @@ pub(crate) enum EditorFocus {
 pub struct EditorState {
     /// The editor's own chrome — panels, menus, modals, text fields; never
     /// the tile grid/viewport (7C-9 decision gate, §7.1).
-    /// Loaded by `load_editor_theme_named`; a missing/broken theme
-    /// directory falls back to `Theme::fallback` internally rather than
-    /// leaving this field unusable (7D-1, §5.4). Reloaded in place by
+    /// Loaded by `load_editor_theme_named`; in place of one that can't be
+    /// read it is the standard one, which is built in (7D-1, §5.4; step 1-21). Reloaded in place by
     /// `switch_theme` (7D-4) when the user picks a `View > Theme` entry.
     pub(super) theme: Theme,
     /// Every `themes/*` subdirectory with a real `theme.ron` in it, scanned
@@ -340,14 +339,14 @@ impl EditorState {
         // at construction (same reasoning as `PLACEHOLDER_SCREEN_W/H`
         // below) — `rebuild_fonts_if_scale_changed` (`theme_loader.rs`)
         // re-derives these at the real scale on the first actual draw.
-        let (theme, theme_font, theme_code_font) = load_editor_theme_named(DEFAULT_THEME, 1.0);
+        let loaded = load_editor_theme_named(DEFAULT_THEME, 1.0);
         let palette = TilePalette::default_palette();
         let mut level = Open::new(LevelDoc::new("", LevelGrid::new(0, 0)));
         level.open(doc);
-        EditorState {
-            theme,
+        let mut editor = EditorState {
+            theme: loaded.theme,
             available_themes: list_available_themes(),
-            code_font: theme_code_font,
+            code_font: loaded.code_font,
             prefs: EditorPrefs::default(),
             prefs_store: PrefsStore::InMemory(EditorPrefs::default()),
             sizes_need: Default::default(),
@@ -410,7 +409,7 @@ impl EditorState {
             hot: None,
             title_pressed: None,
             ui_frame: UiFrame::new(),
-            font: theme_font,
+            font: loaded.font,
             show_physics: false,
             show_help: false,
             active_menu: None,
@@ -436,7 +435,9 @@ impl EditorState {
             project_levels: Vec::new(),
             project_scripts: Vec::new(),
             settings: None,
-        }
+        };
+        editor.say_theme_problem(loaded.problem);
+        editor
     }
 
     pub fn load(path: &str) -> Result<Self, String> {

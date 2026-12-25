@@ -1,16 +1,24 @@
 // main.rs — Entry point for the bristlebit demo game and level editor.
 
+// The editor opens one window and no console beside it. While developing there is one
+// (step 1-21). What is said there goes to a file as well: `log_file`.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::env;
 use std::io;
+use std::path::PathBuf;
+use std::process::ExitCode;
 
 mod app;
 use app::{load_project, run_editor_app, run_play_from_start};
 
 use bristlebit::engine::WindowPlace;
+use bristlebit::message::show_error;
 use bristlebit::prelude::*;
+use bristlebit::report;
 use bristlebit::session::run_game;
 use bristlebit_editor::prelude::{
-    EditorState, Places, PrefsStore, RecentStore, Setup, StartScreen,
+    user_prefs_path, EditorState, Places, PrefsStore, RecentStore, Setup, StartScreen,
 };
 
 /// The hedgehog at each size a title bar or taskbar asks for, built into the
@@ -27,12 +35,31 @@ const WINDOW_ICONS: [&[u8]; 5] = [
 /// What stands on the window. While a game is played it has the game's name.
 pub(crate) const TITLE: &str = "Bristlebit";
 
-fn main() -> io::Result<()> {
+/// The file for whatever nobody sees otherwise. It is beside the editor's settings and
+/// begins anew in each run that has something to say:
+/// `%APPDATA%\Bristlebit\editor.log`, or `~/.config/bristlebit/editor.log`.
+fn log_file() -> Option<PathBuf> {
+    user_prefs_path().map(|settings| settings.with_file_name("editor.log"))
+}
+
+fn main() -> ExitCode {
+    report::keep_in(log_file().into_iter().collect());
+    report::note_crashes();
+    let ended = report::or_crash(run).unwrap_or_else(|why| Err(io::Error::other(why)));
+    let Err(why) = ended else { return ExitCode::SUCCESS };
+    let written = report::file();
+    let written = written.map(|path| format!("\n\nIt is also written in {}", path.display()));
+    let text = format!("Bristlebit had to stop.\n\n{why}{}", written.unwrap_or_default());
+    show_error(TITLE, &text);
+    ExitCode::FAILURE
+}
+
+fn run() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
     let mut engine = Engine::new(80, 24, TITLE)?;
 
     if let Err(e) = engine.set_window_icon(&WINDOW_ICONS) {
-        eprintln!("Couldn't set the window icon: {e}");
+        bristlebit::report::note(&format!("Couldn't set the window icon: {e}"));
     }
 
     match asked_for(&args[1..]) {
@@ -130,7 +157,7 @@ fn edit_level(engine: &mut Engine, path: &str) -> io::Result<()> {
     editor.open_project_folder(folder.clone());
     let places = Places::of_this_computer();
     if let Err(why) = RecentStore::user().note_project(&folder, places.demos.as_deref()) {
-        eprintln!("The list of recent projects could not be saved: {why}");
+        bristlebit::report::note(&format!("The list of recent projects could not be saved: {why}"));
     }
     let back_to_start = run_editor_app(engine, for_the_user(editor), settings)?;
     if after_editor(back_to_start) == AfterEditor::StartScreen {
@@ -143,13 +170,7 @@ fn edit_level(engine: &mut Engine, path: &str) -> io::Result<()> {
 /// (`ProjectData::folder_of`). An exported game has a program of its own
 /// (`bristlebit-player`).
 fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
-    let data = match LevelData::load(path) {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("Error: {}", e);
-            std::process::exit(1);
-        }
-    };
+    let data = LevelData::load(path).map_err(|why| io::Error::other(format!("{path}: {why}")))?;
     run_game(engine, data, Launch::LevelFile)
 }
 
@@ -231,12 +252,15 @@ fn after_editor(back_to_start: bool) -> AfterEditor {
 }
 
 fn print_usage() {
-    println!("Bristlebit Engine v0.5");
-    println!("Usage:");
-    println!("  bristlebit                      (Open the start screen)");
-    println!("  bristlebit --editor             (The same)");
-    println!("  bristlebit --editor file.level  (Open a specific level in the editor)");
-    println!("  bristlebit file.level           (Play a level directly)");
+    let version = env!("CARGO_PKG_VERSION");
+    report::note(&format!(
+        "Bristlebit {version}\n\
+         Usage:\n  \
+         bristlebit                      (Open the start screen)\n  \
+         bristlebit --editor             (The same)\n  \
+         bristlebit --editor file.level  (Open a specific level in the editor)\n  \
+         bristlebit file.level           (Play a level directly)"
+    ));
 }
 
 #[cfg(test)]

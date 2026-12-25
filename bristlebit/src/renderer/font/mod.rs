@@ -66,9 +66,8 @@ fn ui_font_for(value: Option<&str>) -> (Box<dyn Font>, f32, UiFontKind) {
     if value == Some("ttf") {
         match TtfFont::from_bytes(BUNDLED_FONT, 0) {
             Ok(font) => return (Box::new(font), TTF_PX, UiFontKind::Ttf),
-            Err(e) => eprintln!(
-                "EMBER_UI_FONT=ttf requested but the bundled font failed to parse ({e}) — falling back to BitmapFont"
-            ),
+            Err(e) => crate::report::note(&format!(
+                "EMBER_UI_FONT=ttf requested but the bundled font failed to parse ({e}) — falling back to BitmapFont")),
         }
     }
     (Box::new(BitmapFont::new()), super::CELL_W as f32, UiFontKind::Bitmap)

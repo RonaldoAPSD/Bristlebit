@@ -39,7 +39,9 @@ use super::projects::places::{Demo, Places};
 use super::projects::recent::{RecentList, RecentStore};
 use super::projects::system::System;
 use super::system_clipboard::SystemClipboard;
-use super::theme_loader::{list_available_themes, load_editor_theme_named, load_theme_fonts};
+use super::theme_loader::{
+    list_available_themes, load_editor_theme_named, load_theme_fonts, Loaded,
+};
 use new_project::NewProject;
 
 /// Everything the start screen needs from outside. Tests make their own, so that
@@ -187,7 +189,8 @@ impl StartScreen {
         } else {
             super::theme_loader::DEFAULT_THEME
         };
-        let (theme, font, _) = load_editor_theme_named(theme, 1.0);
+        // If it can't be read, the editor says so in its Console.
+        let Loaded { theme, font, .. } = load_editor_theme_named(theme, 1.0);
         let mut message = None;
         let old = places.old_projects.clone();
         if let Err(why) = recent.change(|list| old.iter().for_each(|dir| list.look_in_old(dir))) {

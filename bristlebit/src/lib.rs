@@ -30,6 +30,7 @@ pub mod player_program;
 pub mod press_buffer;
 pub mod project;
 pub mod renderer;
+pub mod report;
 pub mod session;
 pub mod sim;
 pub mod start_level;

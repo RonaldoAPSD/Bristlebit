@@ -34,6 +34,8 @@ When this file passes 20 entries, move the oldest into
 - **Part 1, speed** (drawing Emberfall's town, the card included, a debug build, median of 300 frames, three rounds with a game running beside it): the same where a whole number fits. About 0.2 ms more at 1366x768, 1440x900 and 1920x1009, and 1 ms more at 3840x2050 (0.9 to 1.9 ms).
 - **Part 2, done:** in an exported game F3 does nothing for the engine, and its scripts hear of it as of any key (`Launch::is_testing`). `EMBER_UI_FONT`, a switch for developers that changed the letters of a game, works in development builds only.
   What a player can still reach is a table in design.md, "Exported games": F11, the built-in PAUSED menu of a game without a pause scene, the look of menus and dialogue, a magenta square for a missing picture, a box for a missing letter, and a window when the game can't run.
+- **Part 3, done:** a release of the editor and of a game opens no console window. What was printed goes in `editor.log` beside the editor's settings, and for a game in `problems.log` beside it, only when something goes wrong (`bristlebit/src/report.rs`). Started from a terminal, the editor still
+  writes there as well. A crash says so in a window. The standard theme is in the program, a theme that can't be read is said once in the Console, and nothing looks for `__no_theme_chrome__.png` any more.
 
 ### 1-20 accepted, and step 1-21 planned, 2026-12-25, done
 
