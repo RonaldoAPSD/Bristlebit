@@ -133,7 +133,7 @@ impl Simulation {
     }
 
     /// The full path of a file the level names.
-    fn in_level(&self, path: &str) -> String {
+    pub(super) fn in_level(&self, path: &str) -> String {
         resolve_exit_path(path, &self.level.path, &|p| self.level_source_exists(p))
     }
 
@@ -275,7 +275,7 @@ struct Making<'a> {
 }
 
 /// An object in a message: its name, if it has one, and where it is.
-fn called(o: &ObjectRecord) -> String {
+pub(super) fn called(o: &ObjectRecord) -> String {
     let (x, y) = o.cell();
     match o.name.as_str() {
         "" => format!("Object ({x}, {y}) layer {}", o.layer),

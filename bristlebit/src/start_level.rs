@@ -88,26 +88,22 @@ pub enum CannotPlay {
     Damaged(String),
 }
 
-/// The level that the game in `folder` starts on. If that one is damaged it is not
-/// replaced by another, because that would not be the game.
+/// The level that the game in `folder` starts on, for Play on the start screen, for
+/// Export and for an exported game. If that one is damaged it is not replaced by
+/// another, because that would not be the game. The same goes for its settings: without
+/// them it would start on some other level, and with the wrong rules (R234).
 pub fn level_to_play(folder: &str) -> Result<LevelData, CannotPlay> {
-    match find_level(folder, None) {
-        Ok(Some(Found { data, passed_over: None, .. })) => Ok(data),
-        Ok(Some(Found { passed_over: Some(why), .. })) | Err(why) => Err(CannotPlay::Damaged(why)),
-        Ok(None) => Err(CannotPlay::NoLevel),
-    }
-}
-
-/// The same for a game that is exported: also `Damaged` when its settings cannot be read.
-/// Without them it would start on some other level, and with the wrong rules.
-pub fn exported_level(folder: &str) -> Result<LevelData, CannotPlay> {
     if ProjectData::exists_in(folder) {
         ProjectData::load(folder).map_err(|e| {
             let why = e.to_string();
             CannotPlay::Damaged(format!("project.ron can't be read: {}.", first_line(&why)))
         })?;
     }
-    level_to_play(folder)
+    match find_level(folder, None) {
+        Ok(Some(Found { data, passed_over: None, .. })) => Ok(data),
+        Ok(Some(Found { passed_over: Some(why), .. })) | Err(why) => Err(CannotPlay::Damaged(why)),
+        Ok(None) => Err(CannotPlay::NoLevel),
+    }
 }
 
 #[cfg(test)]

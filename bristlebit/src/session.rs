@@ -15,13 +15,14 @@ use std::collections::BTreeMap;
 use std::io;
 
 use crate::engine::{Engine, GameState, RenderContext, Transition, UpdateContext};
+use crate::input::Key;
 use crate::level_source::{ProjectFiles, UnsavedFiles};
 use crate::play::{PlayState, ScriptWatch};
 use crate::project::{PlaySettings, ProjectData};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::level_source::LevelSource;
-use bristlebit_sim::scripting::LogEntry;
+use bristlebit_sim::scripting::{LogEntry, LogLevel};
 
 /// What a game was started from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +41,26 @@ impl Launch {
     /// Whether the pause menu offers the way back to the editor.
     fn is_preview(self) -> bool {
         self == Launch::Editor
+    }
+
+    /// Whether the engine's own lines show on the screen for a moment. Never for the
+    /// people who play a finished game (R184).
+    fn shows_notices(self) -> bool {
+        self != Launch::ExportedGame
+    }
+
+    /// Where Shift+F5 leads, whatever the game does, and what the screen says about it
+    /// at the start (R249). Without it a project whose own pause menu is broken, or has
+    /// no way back, could only be left by the X of the window. A game that was started
+    /// by itself has nothing to go back to.
+    fn way_back(self) -> Option<(Transition, &'static str)> {
+        match self {
+            Launch::Editor => Some((Transition::ToEditor, "Shift+F5: back to the editor")),
+            Launch::StartScreen => {
+                Some((Transition::ToStart, "Shift+F5: back to the start screen"))
+            }
+            Launch::LevelFile | Launch::ExportedGame => None,
+        }
     }
 
     /// Whether somebody wants to know what scripts logged, after the game.
@@ -76,6 +97,11 @@ pub struct PlaySession {
     earlier_log: Vec<LogEntry>,
     /// Another level has begun and the engine has not been told yet.
     has_restarted: bool,
+    /// How much of the log of this level was written to the program's output, for a game
+    /// whose log nobody keeps.
+    told: usize,
+    /// Shift+F5 was pressed.
+    leaves: Option<Transition>,
 }
 
 impl PlaySession {
@@ -105,6 +131,9 @@ impl PlaySession {
         // Persistent values last for one run, so a new one has none (R96).
         let mut play = PlayState::from_level(level, BTreeMap::new());
         prepare(&mut play, &files, &settings, launch);
+        if let Some((_, words)) = launch.way_back() {
+            play.say(words);
+        }
         PlaySession {
             play,
             launch,
@@ -113,6 +142,8 @@ impl PlaySession {
             watch: ScriptWatch::default(),
             earlier_log: Vec::new(),
             has_restarted: false,
+            told: 0,
+            leaves: None,
         }
     }
 
@@ -132,6 +163,7 @@ impl PlaySession {
         }
         // The new level has read its scripts just now.
         self.watch = ScriptWatch::default();
+        self.told = 0;
         self.has_restarted = true;
     }
 }
@@ -141,7 +173,10 @@ impl PlaySession {
 /// line, and for an exported game.
 pub fn run_game(engine: &mut Engine, level: LevelData, launch: Launch) -> io::Result<()> {
     let project = ProjectData::load(&ProjectData::folder_of(&level.path)).ok();
-    let settings = project.map(|p| p.play_settings()).unwrap_or_default();
+    let settings = project.as_ref().map(|p| p.play_settings()).unwrap_or_default();
+    if let Some(project) = &project {
+        engine.set_title(&project.name);
+    }
     engine.fit_window_to(settings.view_size());
     engine.push_state(Box::new(PlaySession::new(level, settings, launch)));
     engine.run()?;
@@ -154,6 +189,7 @@ fn prepare(play: &mut PlayState, files: &ProjectFiles, settings: &PlaySettings, 
     play.set_files(files.clone());
     play.apply_play_settings(settings);
     play.set_editor_preview(launch.is_preview());
+    play.show_notices(launch.shows_notices());
 }
 
 impl GameState for PlaySession {
@@ -162,6 +198,10 @@ impl GameState for PlaySession {
     }
 
     fn update(&mut self, ctx: UpdateContext) {
+        let shift = ctx.input.is_held(Key::LeftShift) || ctx.input.is_held(Key::RightShift);
+        if shift && ctx.input.just_pressed(Key::F5) {
+            self.leaves = self.launch.way_back().map(|(back, _)| back);
+        }
         if self.launch.watches_scripts() {
             self.watch.look(&mut self.play, &self.files);
         }
@@ -170,6 +210,15 @@ impl GameState for PlaySession {
 
     fn advance_frame(&mut self, frame_dt: f32, window_w: usize, window_h: usize) {
         self.play.advance_frame(frame_dt, window_w, window_h);
+        if !self.launch.keeps_log() {
+            // Whoever starts it from a terminal sees there what went wrong, in full.
+            for entry in self.play.log_so_far().iter().skip(self.told) {
+                if entry.level != LogLevel::Info {
+                    eprintln!("{}", entry.text);
+                }
+            }
+            self.told = self.play.log_so_far().len();
+        }
     }
 
     fn render(&mut self, ctx: RenderContext) {
@@ -181,7 +230,7 @@ impl GameState for PlaySession {
     }
 
     fn is_leaving(&self) -> bool {
-        self.play.is_leaving()
+        self.leaves.is_some() || self.play.is_leaving()
     }
 
     fn take_restart(&mut self) -> bool {
@@ -191,6 +240,9 @@ impl GameState for PlaySession {
     /// Another level or a saved game is dealt with here. Only the end of the
     /// run goes on to whoever started it.
     fn take_transition(&mut self) -> Option<Transition> {
+        if self.leaves.is_some() {
+            return self.leaves.take();
+        }
         match self.play.take_transition()? {
             Transition::ToPlay(level) => {
                 let persistent = self.play.take_persistent();

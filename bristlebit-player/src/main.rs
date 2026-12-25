@@ -37,6 +37,6 @@ fn play(exe: &std::path::Path) -> Result<(), Trouble> {
         let _ = std::env::set_current_dir(folder);
     }
     let stopped = |e: std::io::Error| Trouble::Stopped(e.to_string());
-    let mut engine = Engine::new(80, 24, "Bristlebit").map_err(stopped)?;
+    let mut engine = Engine::new(80, 24, &game_name(exe)).map_err(stopped)?;
     run_game(&mut engine, level, Launch::ExportedGame).map_err(stopped)
 }

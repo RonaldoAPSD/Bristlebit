@@ -36,6 +36,11 @@ When this file passes 20 entries, move the oldest into
 - **Part 3, done:** R239, R251. Every script function takes `1` and `1.0` alike, also mixed. There is one way to register one (`scripting/numbers.rs`), so the 50 doubled entries are gone: 222 instead of 272. The test takes its list from
   there and calls each function with every kind of number (`numbers_tests.rs`). The reference begins with a short "What to know first" now, and says what the functions return.
 - **Part 3, decided:** `draw_hud` and the others about cells go on taking 2.5 and mean the cell it is in, because scripts halve widths. Only a layer with decimals, which was cut before, is an error now. `API_VERSION` stays 11.
+- **Part 4, done:** R184, R234, R244, R247, R249, R250, R252, R262. The engine's own lines (`play/notices.rs`) are short, begin with what went wrong, lie over the game's HUD, and go away after 5 seconds, errors after 12. An exported game has none.
+  Shift+F5 leads back to the editor, or to the start screen, whatever the game does, and the first line on the screen says so. Export compiles every script and looks for every exit, spawn and script (`simulation/check.rs`); the four demos have no problem.
+  The game's font has the seven signs of the tile page now, and dashes, an ellipsis and quotes. A window is never larger than the screen and in its middle, has the game's name, also in F5, and the editor's comes back where it was, maximised too.
+- **Part 4, decided:** `ctx.log` counts as a line for whoever makes the game, so an exported game does not show it either; no demo used it for players. A game started from a terminal, exported or not, writes errors and warnings there in full. F3 still shows its panel in an exported game, because it only comes when somebody presses it.
+  Export says `Exported, but the game has 2 problem(s)` when all files are there and something in them is wrong. A graph or an object with an exit counts; what a script loads by a name it puts together cannot be found.
 
 ### Playtest of Phase 1, 2026-12-25, done
 

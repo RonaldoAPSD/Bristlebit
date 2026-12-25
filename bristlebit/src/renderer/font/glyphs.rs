@@ -40,6 +40,26 @@ const BLOCKS: [(char, &[[u8; 8]]); 6] = [
     ('\u{3040}', &HIRAGANA_LEGACY), // Hiragana
 ];
 
+/// Signs that no block has, drawn here: shapes that maps are made of (R247), and the
+/// dashes and quotes that people and the engine's own messages write (R262). The lowest
+/// bit is the pixel at the left, as in the library's.
+const SIGNS: [(char, [u8; 8]); 14] = [
+    ('■', [0x00, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x7E, 0x00]),
+    ('▲', [0x00, 0x18, 0x18, 0x3C, 0x3C, 0x7E, 0x7E, 0x00]),
+    ('►', [0x00, 0x06, 0x1E, 0x7E, 0x7E, 0x1E, 0x06, 0x00]),
+    ('▼', [0x00, 0x7E, 0x7E, 0x3C, 0x3C, 0x18, 0x18, 0x00]),
+    ('◄', [0x00, 0x60, 0x78, 0x7E, 0x7E, 0x78, 0x60, 0x00]),
+    ('○', [0x00, 0x3C, 0x66, 0x42, 0x42, 0x66, 0x3C, 0x00]),
+    ('●', [0x00, 0x3C, 0x7E, 0x7E, 0x7E, 0x7E, 0x3C, 0x00]),
+    ('–', [0x00, 0x00, 0x00, 0x7E, 0x00, 0x00, 0x00, 0x00]),
+    ('—', [0x00, 0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00]),
+    ('…', [0x00, 0x00, 0x00, 0x00, 0x00, 0xDB, 0xDB, 0x00]),
+    ('‘', [0x18, 0x0C, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00]),
+    ('’', [0x18, 0x18, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00]),
+    ('“', [0x66, 0x33, 0x33, 0x00, 0x00, 0x00, 0x00, 0x00]),
+    ('”', [0x66, 0x66, 0x33, 0x00, 0x00, 0x00, 0x00, 0x00]),
+];
+
 /// What a character the font does not have looks like: a hollow box.
 const MISSING: [u8; 8] = [0x7E, 0x42, 0x42, 0x42, 0x42, 0x42, 0x7E, 0x00];
 
@@ -54,12 +74,17 @@ fn slot(ch: char) -> Option<usize> {
         }
         before += pictures.len();
     }
-    None
+    SIGNS.iter().position(|(sign, _)| *sign == ch).map(|i| before + i)
 }
 
-/// The hollow box's slot: the one after every block.
+/// Whether the game's font can draw `ch`. Anything else is a hollow box.
+pub fn has(ch: char) -> bool {
+    slot(ch).is_some()
+}
+
+/// The hollow box's slot: the one after every block and the signs.
 fn missing_slot() -> usize {
-    BLOCKS.iter().map(|(_, pictures)| pictures.len()).sum()
+    BLOCKS.iter().map(|(_, pictures)| pictures.len()).sum::<usize>() + SIGNS.len()
 }
 
 /// The top-left pixel of `ch`'s cell in the texture; the hollow box's cell
@@ -80,7 +105,8 @@ pub fn cell_uv(ch: char) -> ([f32; 2], [f32; 2]) {
 /// The whole texture as RGBA: white where a glyph has ink, else clear.
 pub fn atlas_pixels() -> Vec<u8> {
     let mut pixels = vec![0u8; ATLAS_PX * ATLAS_PX * 4];
-    let pictures = BLOCKS.iter().flat_map(|(_, p)| p.iter()).chain([&MISSING]);
+    let blocks = BLOCKS.iter().flat_map(|(_, p)| p.iter());
+    let pictures = blocks.chain(SIGNS.iter().map(|(_, picture)| picture)).chain([&MISSING]);
     for (slot, picture) in pictures.enumerate() {
         let (left, top) = (slot % COLUMNS * GLYPH_PX, slot / COLUMNS * GLYPH_PX);
         for (y, row) in picture.iter().enumerate() {
@@ -125,9 +151,22 @@ mod tests {
         let hollow = drawn('日');
         assert_eq!(hollow[0], ".######.");
         assert_eq!(hollow[1], ".#....#.");
-        for ch in ['—', '😀', '\u{80}', '\u{10FFFF}'] {
+        for ch in ['☃', '😀', '\u{80}', '\u{10FFFF}'] {
             assert_eq!(drawn(ch), hollow, "{ch:?}");
         }
+    }
+
+    /// R262: the engine's own warnings have a long dash in them.
+    #[test]
+    fn r262_every_sign_has_a_picture_of_its_own() {
+        for (n, (sign, _)) in SIGNS.iter().enumerate() {
+            assert!(has(*sign));
+            assert_ne!(drawn(*sign), drawn('☃'), "{sign}");
+            assert!(SIGNS[..n].iter().all(|(other, _)| drawn(*other) != drawn(*sign)), "{sign}");
+        }
+        assert_eq!(drawn('—')[3], "########");
+        assert_eq!(drawn('►')[1], ".##.....");
+        assert!(!has('☃'));
     }
 
     #[test]

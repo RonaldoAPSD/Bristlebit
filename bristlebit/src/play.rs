@@ -12,6 +12,8 @@ mod camera_ctl;
 mod ui_draw;
 // Step 9-1: apply_output/flush_audio — see that file's header.
 mod outcome;
+// Step 1-20: the engine's own lines over a game that is being made.
+mod notices;
 mod overlay_draw;
 mod render; // Step 9.6-3
 mod script_watch;
@@ -33,11 +35,13 @@ use bristlebit_sim::scheduler::GameplayLoop;
 use bristlebit_sim::scripting::LogEntry;
 use bristlebit_sim::simulation::{Simulation, TickInput};
 use bristlebit_sim::state::SimState;
+pub use notices::short as short_message;
+use notices::Notices;
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 use render::{
-    camera_shake_jitter, clip_frame, draw_debug_overlay, draw_hud_queue, draw_recent_log,
-    flipped_src, sprite_size, ClipFrame,
+    camera_shake_jitter, clip_frame, draw_debug_overlay, draw_hud_queue, flipped_src, sprite_size,
+    ClipFrame,
 };
 pub use render::{DrawCommand, DrawList, Space};
 pub(crate) use script_watch::ScriptWatch;
@@ -99,6 +103,8 @@ pub struct PlayState {
     // parameter, sourced from `UpdateContext::audio` — see that field's own
     // doc comment (engine.rs) and `audio.rs`'s header comment for why.
     script_log: Vec<LogEntry>,
+    /// The newest of them on the screen, for a moment.
+    notices: Notices,
     pub shake_state: Option<ShakeState>,
     pub shake_timer: f32,
     /// Owns world<->screen conversion for this level (Step 2e). This is the
@@ -153,6 +159,7 @@ impl PlayState {
         // The disk, with paths as they are, so that a test can play a level
         // without a project. A session gives its project's files (`set_files`).
         sim.set_level_source(Box::new(crate::level_source::FsLevelSource));
+        let folder = crate::project::ProjectData::folder_of(&sim.level().path);
         let view = crate::project::default_view();
         let (view_w, view_h) = crate::project::view_in_cells(view);
         PlayState {
@@ -161,6 +168,7 @@ impl PlayState {
             sim,
             pending_transition: None,
             script_log: Vec::new(),
+            notices: Notices::new(folder),
             shake_state: None,
             shake_timer: 0.0,
             camera: Camera::new(view_w, view_h),
@@ -209,6 +217,19 @@ impl PlayState {
     /// Adds a line to the script log, for what goes wrong around the game.
     pub(crate) fn log(&mut self, entry: LogEntry) {
         self.script_log.push(entry);
+    }
+
+    /// Whether the engine's own lines show on the screen (`notices.rs`).
+    pub(crate) fn show_notices(&mut self, on: bool) {
+        self.notices.on = on;
+    }
+    /// Shows a line for a moment, without logging it.
+    pub(crate) fn say(&mut self, text: &str) {
+        self.notices.say(text);
+    }
+    /// The engine's own lines on the screen now.
+    pub fn notices(&self) -> Vec<String> {
+        self.notices.texts()
     }
 
     /// Step 9-1: this run is an editor preview (F5), so the pause menu's
@@ -268,6 +289,10 @@ impl PlayState {
         self.sim.clips()
     }
 
+    pub(crate) fn log_so_far(&self) -> &[LogEntry] {
+        &self.script_log
+    }
+
     pub fn take_log(&mut self) -> Vec<LogEntry> {
         std::mem::take(&mut self.script_log)
     }
@@ -315,6 +340,7 @@ impl GameState for PlayState {
         if frame_dt > 0.0 {
             self.fps = self.fps * 0.9 + (1.0 / frame_dt) * 0.1;
         }
+        self.notices.advance(&self.script_log, frame_dt);
         if self.sim.gameplay_loop() == GameplayLoop::TurnBased {
             self.advance_looks(frame_dt);
             if self.camera_placed {
@@ -526,11 +552,6 @@ impl GameState for PlayState {
             draw_debug_overlay(renderer, &self.sim.level().name, pos, self.fps);
         }
 
-        // Render last 3 log messages at the bottom of the (now full-height)
-        // viewport — used to sit just above the bottom bar; there's no bar
-        // to sit above anymore.
-        draw_recent_log(renderer, &self.script_log, 3);
-
         draw_hud_queue(renderer, self.sim.pending_hud_draws().iter());
         // Step 9-1: scene scripts' HUD, above the level's.
         draw_hud_queue(renderer, self.sim.scene_hud_draws().iter());
@@ -550,6 +571,7 @@ impl GameState for PlayState {
                 ui_draw::draw_ui(renderer, font, ui, here, vw, vh);
             }
         }
+        self.notices.draw(renderer);
         // Not cleared here anymore (Step 4g) — see
         // ScriptEngine::run_scripts's own clear for why: clearing on every
         // render, regardless of whether a script actually ran that frame,

@@ -4,6 +4,9 @@
 use super::*;
 use bristlebit::player_program::{player_file_name, STAMP};
 use bristlebit::project::{GameplayLoop, ProjectData};
+use bristlebit_sim::level::ObjectRecord;
+
+use super::super::super::grid::LevelGrid;
 
 /// A fresh folder per test, with an empty `proj` and `out` in it.
 fn folders(name: &str) -> (PathBuf, PathBuf, PathBuf) {
@@ -137,7 +140,9 @@ fn r133_an_export_inside_the_project_does_not_copy_itself() {
 #[test]
 fn r133_export_says_success_only_when_everything_was_copied() {
     let (base, proj, out) = folders("r133_success");
-    write(&proj, &["levels/one.level", "notes.txt"]);
+    write(&proj, &["notes.txt"]);
+    std::fs::create_dir_all(proj.join("levels")).unwrap();
+    level_with(&proj, "levels/one.level", |_| {});
     let mut editor = editor_in(&proj);
 
     export(&mut editor, &proj, &out);
@@ -314,5 +319,90 @@ fn a_dot_in_the_name_of_a_project_stays_in_the_name_of_the_game() {
     export(&mut editor, &proj, &out);
     let program = format!("game 1.5 & café{}", std::env::consts::EXE_SUFFIX);
     assert!(out.join("game 1.5 & café_Export").join(program).is_file(), "{}", console(&editor));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+// ── R244: what is in the game has to work together ───────────────────────────
+
+/// A level in `proj` with these objects, each made by its closure.
+fn level_with(proj: &Path, name: &str, make: impl FnOnce(&mut ObjectRecord)) {
+    let mut grid = LevelGrid::new(10, 8);
+    let mut object = ObjectRecord::new(2.0, 3.0, 1);
+    object.name = "Door".into();
+    make(&mut object);
+    grid.add_object(object);
+    let path = proj.join(name).to_string_lossy().into_owned();
+    bristlebit::files::OnDisk::save(&grid.to_level_data(), &path).unwrap();
+}
+
+#[test]
+fn r244_export_names_every_broken_script_and_every_way_to_nowhere() {
+    let (base, proj, out) = folders("r244");
+    let mut editor = editor_in(&proj);
+    std::fs::create_dir_all(proj.join("scripts")).unwrap();
+    std::fs::create_dir_all(proj.join("caves")).unwrap();
+    std::fs::write(proj.join("scripts/fine.rhai"), "fn on_start(id, ctx) { }").unwrap();
+    std::fs::write(proj.join("scripts/broken.rhai"), "\nfn x(").unwrap();
+    std::fs::write(proj.join("scripts/uses.rhai"), "import \"scripts/gone.rhai\" as g;").unwrap();
+    // Two objects run the broken one, and it is one problem.
+    for name in ["a.level", "b.level"] {
+        level_with(&proj, name, |o| o.script = Some("scripts/broken.rhai".into()));
+    }
+    level_with(&proj, "c.level", |o| o.next_level = Some("nowhere.level".into()));
+    level_with(&proj, "caves/d.level", |o| o.next_level = Some("main.level#cellar".into()));
+    level_with(&proj, "e.level", |o| o.script = Some("scripts/lost.rhai".into()));
+    level_with(&proj, "f.level", |o| {
+        o.next_level = Some("caves/d.level".into());
+        o.script = Some("scripts/fine.rhai".into());
+        let mut graph = bristlebit_sim::graph::NodeGraph::default();
+        let path = "away.level".to_string();
+        graph.add_node(bristlebit_sim::graph::NodeKind::LoadLevel { path }, 0, 0);
+        o.graph = Some(graph);
+    });
+    export(&mut editor, &proj, &out);
+    let said = console(&editor);
+    for problem in [
+        "(broken.rhai, line 2)",
+        "gone.rhai",
+        "c.level: The exit of Door (2, 3) leads to nowhere.level, which is not there",
+        "caves/d.level: The exit of Door (2, 3) leads to the spawn cellar in main.level",
+        "e.level: Door (2, 3) runs the script scripts/lost.rhai, which is not there",
+        "f.level: The graph of Door (2, 3) leads to away.level, which is not there",
+        "Exported, but the game has 6 problem(s)",
+    ] {
+        assert_eq!(said.matches(problem).count(), 1, "{problem}:\n{said}");
+    }
+    assert!(!said.contains("SUCCESS"), "{said}");
+
+    // Put right, one after the other, and it is a success.
+    let (base, proj, out) = (base.join("2"), base.join("2/proj"), base.join("2/out"));
+    std::fs::create_dir_all(&proj).unwrap();
+    std::fs::create_dir_all(&out).unwrap();
+    let mut editor = editor_in(&proj);
+    level_with(&proj, "g.level", |o| o.next_level = Some("main.level#player".into()));
+    export(&mut editor, &proj, &out);
+    assert!(console(&editor).contains("SUCCESS"), "{}", console(&editor));
+    let _ = std::fs::remove_dir_all(base.parent().unwrap());
+}
+
+/// The demos are whole, so nothing may be said about them.
+#[test]
+fn r244_nothing_is_wrong_with_the_demos() {
+    for demo in ["rpg", "roguelike", "shooter", "tactics"] {
+        let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../demos")).join(demo);
+        let files = game_files(&root, None).files;
+        assert!(files.len() > 3, "{demo}");
+        assert_eq!(wrong_in_game(&root, &files), [""; 0], "{demo}");
+    }
+}
+
+/// R262: `"C:\\games\\my game"`, as only a programmer reads it.
+#[test]
+fn r262_export_writes_paths_as_people_do() {
+    let (base, proj, out) = folders("r262");
+    let mut editor = editor_in(&proj);
+    export(&mut editor, &proj, &out);
+    let place = out.join("proj_Export").display().to_string();
+    assert!(console(&editor).contains(&format!("exported to {place}\n")), "{}", console(&editor));
     let _ = std::fs::remove_dir_all(&base);
 }

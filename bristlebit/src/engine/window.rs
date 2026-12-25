@@ -29,6 +29,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowId};
 
+use super::place::{area_of, size_for};
 use crate::input::{InputManager, Key};
 use crate::mouse::{MouseButton, MouseState};
 use crate::renderer::Renderer;
@@ -67,12 +68,18 @@ impl ApplicationHandler for WindowInit {
             .unwrap_or(crate::renderer::INITIAL_SCALE_GUESS)
             .round()
             .max(crate::renderer::MIN_UI_SCALE);
-        let attrs = Window::default_attributes().with_title(&self.title).with_inner_size(
-            winit::dpi::PhysicalSize::new(
-                pixel_width as f32 * guessed_scale,
-                pixel_height as f32 * guessed_scale,
-            ),
+        let wanted = (
+            (pixel_width as f32 * guessed_scale) as u32,
+            (pixel_height as f32 * guessed_scale) as u32,
         );
+        // Never larger than the screen (R252).
+        let (w, h) = match area_of(event_loop.primary_monitor()) {
+            Some((screen, scale)) => size_for(wanted, screen, scale),
+            None => wanted,
+        };
+        let attrs = Window::default_attributes()
+            .with_title(&self.title)
+            .with_inner_size(winit::dpi::PhysicalSize::new(w, h));
         if let Ok(window) = event_loop.create_window(attrs) {
             self.window = Some(Arc::new(window));
         }

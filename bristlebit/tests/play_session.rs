@@ -536,3 +536,65 @@ fn a_preview_plays_every_unsaved_file() {
     player.frames(45);
     assert_eq!(player.global("v"), "saved");
 }
+
+// ── The engine's own lines, and the way back (step 1-20) ─────────────────────
+
+const BROKEN: &str = "fn on_update(id, ctx) { ctx.log(\"hello\"); ctx.draw_hudd(1); }";
+
+#[test]
+fn r184_an_exported_game_never_shows_the_engines_own_lines() {
+    let dir = project("r184");
+    for launch in LAUNCHES {
+        let mut player = Player::start(on_disk(level(&dir, "a", BROKEN)), launch);
+        (0..10).for_each(|_| assert!(player.frame(1.0 / 60.0).is_none()));
+        let lines = player.session.play().notices();
+        if launch == Launch::ExportedGame {
+            assert!(lines.is_empty(), "{lines:?}");
+            continue;
+        }
+        let wrong = lines.iter().find(|l| l.contains("draw_hudd")).expect("it is shown");
+        assert!(wrong.starts_with("Function not found: draw_hudd"), "{wrong}");
+        assert!(wrong.ends_with("(a.rhai, line 1)"), "{wrong}");
+        assert!(lines.contains(&"hello".to_string()), "{lines:?}");
+        assert!(!lines.iter().any(|l| l.contains("compiled")), "that is no news: {lines:?}");
+        // They go away, and the log has them in full.
+        (0..27).for_each(|_| assert!(player.frame(0.5).is_none()));
+        let left = player.session.play().notices();
+        assert!(!left.iter().any(|l| l.contains("draw_hudd")), "{left:?}");
+        let log = player.session.take_script_log();
+        assert!(log.iter().any(|l| l.text.contains("draw_hudd") && l.text.contains(".rhai'")));
+    }
+}
+
+/// Also with a pause scene that is broken, which was the way back until then.
+#[test]
+fn r249_shift_f5_always_leads_back_and_does_nothing_in_an_exported_game() {
+    let dir = project("r249");
+    std::fs::create_dir_all(dir.join("scenes")).unwrap();
+    std::fs::write(dir.join("scenes/pause.rhai"), "fn on_input(id, ctx) { }").unwrap();
+    for launch in LAUNCHES {
+        let mut player = Player::start(on_disk(level(&dir, "a", "")), launch);
+        assert!(player.frame(1.0 / 60.0).is_none());
+        let words = player.session.play().notices().join(" ");
+        assert_eq!(
+            words.contains("Shift+F5"),
+            matches!(launch, Launch::Editor | Launch::StartScreen),
+            "{launch:?}: {words}"
+        );
+        player.input.handle_pressed(Key::Escape);
+        assert!(player.frame(1.0 / 60.0).is_none());
+        player.input.handle_released(Key::Escape);
+        player.input.handle_pressed(Key::F5);
+        assert!(player.frame(1.0 / 60.0).is_none(), "F5 alone is the game's");
+        player.input.handle_released(Key::F5);
+        player.frame(1.0 / 60.0);
+        player.input.handle_pressed(Key::LeftShift);
+        player.input.handle_pressed(Key::F5);
+        let end = player.frame(1.0 / 60.0);
+        match launch {
+            Launch::Editor => assert!(matches!(end, Some(Transition::ToEditor))),
+            Launch::StartScreen => assert!(matches!(end, Some(Transition::ToStart))),
+            _ => assert!(end.is_none(), "{launch:?}"),
+        }
+    }
+}

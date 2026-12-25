@@ -103,6 +103,22 @@ fn play_plays_the_saved_project_from_its_start() {
     assert!(h.screen.message().unwrap().contains("title.level can't be read"));
 }
 
+/// R234: with settings that could not be read it played another game: from the first
+/// level by name, and with the default rules.
+#[test]
+fn r234_play_refuses_a_project_whose_settings_cannot_be_read() {
+    let (mut h, folders) = with_projects("r234");
+    let file = format!("{}/project.ron", folders[0]);
+    let good = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, "(name: \"cut o").unwrap();
+    h.click(Spot::Play);
+    assert!(h.played().is_none());
+    assert!(h.screen.message().unwrap().contains("project.ron can't be read"));
+    std::fs::write(&file, good).unwrap();
+    h.click(Spot::Play);
+    assert!(h.played().is_some());
+}
+
 // ── Projects that are damaged or gone ────────────────────────────────────────
 
 #[test]

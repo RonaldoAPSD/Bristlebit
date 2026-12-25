@@ -29,8 +29,10 @@ use rest::Rest;
 // one, and why this is a pure file split with no behavior change.
 mod fullscreen;
 mod icon;
+mod place;
 mod rest;
 mod window;
+pub use place::WindowPlace;
 use window::{EventPump, WindowInit};
 
 // ── Mode transition ───────────────────────────────────────────────────────────
@@ -266,7 +268,7 @@ impl Engine {
         let width = renderer.width;
         let height = renderer.height;
 
-        Ok(Engine {
+        let engine = Engine {
             renderer,
             window,
             event_loop,
@@ -283,7 +285,14 @@ impl Engine {
             clock: StepClock::new(),
             rest: Rest::new(),
             stirred: true,
-        })
+        };
+        engine.center_window();
+        Ok(engine)
+    }
+
+    /// The name on the title bar and the taskbar.
+    pub fn set_title(&self, title: &str) {
+        self.window.set_title(title);
     }
 
     /// Puts a picture on the title bar and taskbar. `pngs` is one square icon

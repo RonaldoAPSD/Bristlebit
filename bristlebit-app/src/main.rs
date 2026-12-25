@@ -6,6 +6,7 @@ use std::io;
 mod app;
 use app::{load_project, run_editor_app, run_play_from_start};
 
+use bristlebit::engine::WindowPlace;
 use bristlebit::prelude::*;
 use bristlebit::session::run_game;
 use bristlebit_editor::prelude::{
@@ -23,21 +24,60 @@ const WINDOW_ICONS: [&[u8]; 5] = [
     include_bytes!("../../branding/icon/bristlebit-64.png"),
 ];
 
+/// What stands on the window. While a game is played it has the game's name.
+pub(crate) const TITLE: &str = "Bristlebit";
+
 fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
-    let mut engine = Engine::new(80, 24, "Bristlebit")?;
+    let mut engine = Engine::new(80, 24, TITLE)?;
 
     if let Err(e) = engine.set_window_icon(&WINDOW_ICONS) {
         eprintln!("Couldn't set the window icon: {e}");
     }
 
     match asked_for(&args[1..]) {
-        Asked::StartScreen => run_start_screen(&mut engine, None)?,
-        Asked::Edit(path) => edit_level(&mut engine, &path)?,
+        Asked::StartScreen => {
+            let ended = at_its_place(&mut engine, |engine| run_start_screen(engine, None));
+            ended?
+        }
+        Asked::Edit(path) => at_its_place(&mut engine, |engine| edit_level(engine, &path))?,
         Asked::Play(path) => play_level(&mut engine, &path)?,
         Asked::Usage => print_usage(),
     }
     Ok(())
+}
+
+/// Runs the editor's window where it was left last time, and remembers where it is
+/// in the end (R252).
+fn at_its_place(
+    engine: &mut Engine,
+    run: impl FnOnce(&mut Engine) -> io::Result<()>,
+) -> io::Result<()> {
+    // As it is by itself, for a window that is maximized the first time.
+    let by_itself = engine.window_place(None);
+    let store = PrefsStore::user();
+    if let Some(place) = store.load().window {
+        engine.put_window(place);
+    }
+    let ended = run(engine);
+    // Read again: the editor has written its settings meanwhile, and maybe a second
+    // one has.
+    remember_place(store, |before| engine.window_place(before.or(by_itself)));
+    ended
+}
+
+/// Notes where the window is, in settings that can be read. Those that cannot are left
+/// alone: somebody may want to put them right.
+fn remember_place(
+    mut store: PrefsStore,
+    now: impl FnOnce(Option<WindowPlace>) -> Option<WindowPlace>,
+) {
+    let Some(mut prefs) = store.load_if_readable() else { return };
+    let place = now(prefs.window);
+    if place.is_some() && place != prefs.window {
+        prefs.window = place;
+        store.save(&prefs);
+    }
 }
 
 /// What the program was started for.
@@ -216,6 +256,31 @@ mod tests {
         assert_eq!(ask(&["a.level", "--editor"]), Asked::Edit(level.clone()));
         assert_eq!(ask(&["a.level"]), Asked::Play(level));
         assert_eq!(ask(&["--help"]), Asked::Usage);
+    }
+
+    /// R252: remembered beside the other settings, and never over a file that somebody
+    /// has yet to put right.
+    #[test]
+    fn r252_the_place_of_the_window_is_remembered() {
+        let name = format!("bristlebit-place-{}.ron", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let store = || PrefsStore::File(path.clone());
+        let place = WindowPlace { maximized: true, x: 5, y: 6, w: 700, h: 500 };
+        std::fs::write(&path, "(ui_scale: Fixed(3))").unwrap();
+        assert_eq!(store().load().window, None, "settings from before");
+        remember_place(store(), |before| {
+            assert_eq!(before, None);
+            Some(place)
+        });
+        let prefs = store().load();
+        assert_eq!(prefs.window, Some(place));
+        assert_eq!(prefs.ui_scale.label(), "3x", "and the rest stays");
+        remember_place(store(), |_| None);
+        assert_eq!(store().load().window, Some(place), "minimized: as it was");
+        std::fs::write(&path, "(ui_scale: Fixed(3), oops").unwrap();
+        remember_place(store(), |_| Some(place));
+        assert!(std::fs::read_to_string(&path).unwrap().contains("oops"));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

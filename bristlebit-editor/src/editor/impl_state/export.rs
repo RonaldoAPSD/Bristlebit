@@ -8,8 +8,13 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use bristlebit::start_level::{exported_level, CannotPlay};
+use bristlebit::files::OnDisk;
+use bristlebit::level_source::FsLevelSource;
+use bristlebit::play::short_message;
+use bristlebit::start_level::{first_line, level_to_play, CannotPlay};
+use bristlebit_sim::level::LevelData;
 use bristlebit_sim::scripting::LogEntry;
+use bristlebit_sim::simulation::check::{check_level, check_scripts};
 
 use super::find_player::{find_player, PlayerProgram};
 use super::EditorState;
@@ -81,13 +86,17 @@ impl EditorState {
         }
 
         // 4. Whether it has a level to start on, asked as the player asks it.
-        match exported_level(&export_root.to_string_lossy()) {
+        match level_to_play(&export_root.to_string_lossy()) {
             Ok(_) => {}
             Err(CannotPlay::NoLevel) => {
                 problems.push("The game can't start: there is no level in it.".to_string());
             }
             Err(CannotPlay::Damaged(why)) => problems.push(format!("The game can't start: {why}")),
         }
+        let is_whole = problems.is_empty();
+
+        // 5. Whether what is in it works together (R244).
+        problems.extend(wrong_in_game(&export_root, &copied.files));
 
         if !copied.left_out.is_empty() {
             self.console_log.push(LogEntry::info(format!(
@@ -105,17 +114,54 @@ impl EditorState {
                 some_of(&others)
             )));
         }
+        let place = export_root.display();
         if problems.is_empty() {
-            self.console_log
-                .push(LogEntry::info(format!("SUCCESS: Game exported to {export_root:?}")));
+            self.console_log.push(LogEntry::info(format!("SUCCESS: Game exported to {place}")));
         } else {
             let n = problems.len();
             self.console_log.extend(problems.into_iter().map(LogEntry::error));
-            self.console_log.push(LogEntry::error(format!(
-                "Export NOT complete, {n} problem(s) above: {export_root:?}"
-            )));
+            self.console_log.push(LogEntry::error(match is_whole {
+                true => format!("Exported, but the game has {n} problem(s), above: {place}"),
+                false => format!("Export NOT complete, {n} problem(s) above: {place}"),
+            }));
         }
     }
+}
+
+/// Every script that does not compile, every script that is not there and every way to
+/// a level that is not there, in the exported game at `root`. Each only once, however
+/// many objects have it.
+fn wrong_in_game(root: &Path, files: &[PathBuf]) -> Vec<String> {
+    let folder = root.to_string_lossy().replace('\\', "/");
+    let ending = |end: &str| -> Vec<String> {
+        let names = files.iter().map(|f| f.to_string_lossy().replace('\\', "/"));
+        names.filter(|name| name.ends_with(end)).collect()
+    };
+    let full = |name: &String| format!("{folder}/{name}");
+    let mut found = Vec::new();
+    let mut note = |text: &str| {
+        let text = short_message(text, &folder).unwrap_or_default();
+        if !text.is_empty() && !found.contains(&text) {
+            found.push(text);
+        }
+    };
+    let scripts: Vec<String> = ending(".rhai").iter().map(full).collect();
+    for text in check_scripts(&scripts, &full(&"any.level".into()), Box::new(FsLevelSource)) {
+        note(&text);
+    }
+    for name in ending(".level") {
+        match LevelData::load(&full(&name)) {
+            Ok(level) => {
+                for text in check_level(level, Box::new(FsLevelSource)) {
+                    // Those about a script say which one, and are the same everywhere.
+                    let is_script = text.starts_with("Compile");
+                    note(&if is_script { text } else { format!("{name}: {text}") });
+                }
+            }
+            Err(why) => note(&format!("{name} can't be read: {}", first_line(&why))),
+        }
+    }
+    found
 }
 
 /// The empty file that says a folder holds an exported game.
@@ -192,7 +238,7 @@ pub(crate) fn copy_project_files(project: &Path, out: &Path) -> Copied {
     let problems = &mut copied.problems;
     let mut note = |what: &Path, done: std::io::Result<()>| {
         if let Err(e) = done {
-            problems.push(format!("Failed to copy {:?}: {e}", project.join(what)));
+            problems.push(format!("Failed to copy {}: {e}", project.join(what).display()));
         }
     };
     for folder in &found.folders {
@@ -264,7 +310,7 @@ fn entries(folder: &Path, problems: &mut Vec<String>) -> Vec<PathBuf> {
     let listed: std::io::Result<Vec<PathBuf>> =
         std::fs::read_dir(folder).and_then(|dir| dir.map(|e| Ok(e?.path())).collect());
     let mut paths = listed.unwrap_or_else(|e| {
-        problems.push(format!("Failed to read {folder:?}: {e}"));
+        problems.push(format!("Failed to read {}: {e}", folder.display()));
         Vec::new()
     });
     paths.sort();

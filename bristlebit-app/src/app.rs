@@ -65,12 +65,16 @@ pub fn run_editor_app(
                 // A level with no `project.ron` keeps what launched it.
                 let folder = ProjectData::folder_of(&level.path);
                 let settings = match project_as_edited(&folder, &unsaved) {
-                    (s, Some(_)) => s,
+                    (s, Some(name)) => {
+                        engine.set_title(&name);
+                        s
+                    }
                     (_, None) => settings,
                 };
                 engine.push_state(Box::new(PlaySession::preview(level, settings, unsaved)));
                 let ended = engine.run()?;
                 leave_game(engine);
+                engine.set_title(crate::TITLE);
                 // R124: the window's close button. (`quit_game()` comes back as
                 // `ToEditor` in a preview.) The level being edited is still
                 // there, so the editor may ask about unsaved work first.
@@ -97,10 +101,14 @@ pub fn run_editor_app(
 /// Plays a saved project from the start screen, which is on the stack and gets what
 /// the scripts logged. The window keeps its size.
 pub fn run_play_from_start(engine: &mut Engine, level: LevelData) -> io::Result<crate::AfterGame> {
-    let (settings, _) = load_project(&ProjectData::folder_of(&level.path));
+    let (settings, name) = load_project(&ProjectData::folder_of(&level.path));
+    if let Some(name) = name {
+        engine.set_title(&name);
+    }
     engine.push_state(Box::new(PlaySession::new(level, settings, Launch::StartScreen)));
     let ended = engine.run()?;
     leave_game(engine);
+    engine.set_title(crate::TITLE);
     Ok(match ended {
         Some(Transition::Quit) => crate::AfterGame::Exit,
         _ => crate::AfterGame::StartScreen,

@@ -42,7 +42,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | --- | --- | --- | --- | --- |
 | R46 | S4 | Smooth scrolling assumes 8 by 16 cells | `engine/window.rs` | 2-2 |
 | R49 | S4 | Two parts of the renderer disagree on whether a glyph is 8×8 or 8×16 | `font/bitmap.rs`, `backend.rs` | 2-1 |
-| R184 | S4 | The engine's own last log lines, such as "3 script(s) compiled, 0 failed", are drawn over the bottom rows of every game and never go away, in exported games too | `play/render.rs`, `draw_recent_log` | 7-2 |
 | R82 | S4 | No padding between glyphs in the font texture; matters once glyphs rotate | `font/atlas.rs` | 2-3 |
 
 ## Editor
@@ -53,7 +52,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R224 | S4 | While a window or a question is open, no tool is lit on the strip above the map | `impl_render/map_strips.rs`, `draw_map_strips` | 5-6 |
 | R225 | S4 | A Sequence node with fewer outputs keeps the wires of those that are gone. They are not drawn and do nothing, and come back when it gets more | `graph_page.rs`, `set_node_value`; `sim/graph/mod.rs` | 5-4 |
 | R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta. The theme names its font as `bristlebit/assets/fonts/CascadiaMono.ttf` from there too: without that file the letters are the blocky ones, although the font is in the program | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
-| R234 | S3 | Play on the start screen plays a project whose `project.ron` is damaged, from the first level by name and with the default rules, although the page says that the file cannot be read. An exported game refuses (`exported_level`) | `start_screen/actions.rs`, `play` | 5-6 |
 
 ## Exported games
 
@@ -73,14 +71,8 @@ Each was done at least twice, the second time after a new start of the editor in
 
 | # | Sev | Problem | Steps | Where (likely) | Step |
 | --- | --- | --- | --- | --- | --- |
-| R244 | S3 | Export says SUCCESS for a game with a script that does not compile, or with an exit to a level that is not there (F48) | Save `fn x(` in a script, export | `impl_state/export.rs` looks at the start level only | 7-2 |
-| R247 | S3 | The character table of the tile page offers signs the game font does not have. The table and the palette show them, the map and the game a hollow box: `▲`, `●`, `■` and `►` (F11) | + Tile, click the triangle, paint, F5 | `impl_render/tile_page.rs`, its table; `font/glyphs.rs` | 2-6 |
 | R248 | S3 | Editor Settings: 1x and 1.5x look exactly like 2x, and nothing says why. At 4x on 1440 by 900 the buttons Map, Graph and Script are gone (F44) | Edit > Editor Settings, choose each size | `impl_render/kit_host.rs`, `fit_kit`: `(ui_scale / 2.0).max(1.0)` | 5-6 |
-| R249 | S3 | No key stops F5. If the project's own pause scene does not offer it, or is broken, only the X of the window leads back, and nothing says that it does not close the editor (F12) | A `scenes/pause.rhai` without "Back to Editor", F5, Escape | `play.rs`; F5 and Shift+F5 are free while playing | 5-10 |
-| R250 | S3 | An error on the game screen begins with the full path of the script and is cut off at the right edge, so what went wrong cannot be read. The same with "Hot-reloaded" (F07) | Any error in a script of a project in Documents, F5 | `play/render.rs`, `draw_recent_log`; beside R184 | 5-10 |
-| R252 | S4 | The window opens where the system puts it and at a fixed size: on 1440 by 900 its lower edge, and once its close button, are off the screen. It does not remember that it was maximised. Exported games the same (F01) | Start the editor or an exported game on a small screen | `engine/window.rs`, `WindowInit` sets a size and no place | 5-6 |
 | R258 | S4 | Collision Layers: a layer that objects use can be taken away without a word. The Inspector goes on showing it (F46) | An object on `solid`, replace `solid` in the window | `windows/typed.rs` | 3-2 |
 | R259 | S4 | New nodes of a graph are put below each other, soon out of sight, and the view does not follow (F36, seen once) | Click ten nodes in the list | `graph_page.rs` | 5-4 |
 | R260 | S4 | While an area is pasted, or a line drawn, tiles with a picture are shown as letters (F45, both seen once) | Copy Area over sprite tiles, V | `impl_render/map_marks.rs` | 5-6 |
 | R261 | S4 | A `scripts` folder that another program made in a new project is not noticed, also not after coming back to the window. Until Files opens some folder, the row "Script: file (none)" does not react and says nothing (F08, seen once) | New project, make `scripts/a.rhai` outside, come back | `documents/`, when the list of files is read | 5-6 |
-| R262 | S4 | The game font has no long dash, but the engine's own warnings use it: "no tile named none ▯ declare it". And Export writes its paths with doubled backslashes (F40, F32) | `tile_set` with an undeclared name; File > Export Game | `simulation/tiles.rs:150`; `impl_state/export.rs:110`, `{export_root:?}` | 5-6 |

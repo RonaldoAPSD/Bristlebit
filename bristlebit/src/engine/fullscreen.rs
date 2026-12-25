@@ -35,6 +35,7 @@ impl Engine {
             self.renderer.try_handle_resize();
             (self.width, self.height) = (self.renderer.width, self.renderer.height);
         }
+        self.center_window();
     }
 
     /// Once a frame: `toggle` when F11 was pressed.

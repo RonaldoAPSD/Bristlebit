@@ -33,7 +33,7 @@ use crate::renderer::Renderer;
 use bristlebit_sim::components::{AnimationClip, ClipFrames, SpriteSource};
 use bristlebit_sim::fov::FovVisibility;
 use bristlebit_sim::math::{Rect, Vec2};
-use bristlebit_sim::scripting::{HudDraw, LogEntry, LogLevel, ShakeState};
+use bristlebit_sim::scripting::{HudDraw, ShakeState};
 use bristlebit_sim::world::{EntityId, World};
 use rand::rngs::SmallRng;
 use rand::Rng;
@@ -374,22 +374,6 @@ pub(super) fn draw_hud_queue<'a>(
                 .with_colors(*fg, *bg)
                 .draw(renderer),
         }
-    }
-}
-
-/// The last `max` console log entries, newest at the bottom — used to sit
-/// just above the old hardcoded HUD bar (Step 4g removed it; there's no
-/// bar to sit above anymore, just the bottom of the full-height viewport).
-pub(super) fn draw_recent_log(renderer: &mut Renderer, log: &[LogEntry], max: usize) {
-    let log_len = log.len();
-    for i in 0..log_len.min(max) {
-        let entry = &log[log_len - 1 - i];
-        let col = match entry.level {
-            LogLevel::Error => Color::Red,
-            LogLevel::Warning => Color::Yellow,
-            LogLevel::Info => Color::Cyan,
-        };
-        renderer.draw_str(1, renderer.height - 1 - i, &entry.text, col, Color::Reset);
     }
 }
 

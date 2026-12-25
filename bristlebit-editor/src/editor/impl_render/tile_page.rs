@@ -294,6 +294,14 @@ fn colours(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bristlebit::renderer::font::glyphs;
+
+    /// R247: some were offered that the map and the game drew as a hollow box.
+    #[test]
+    fn r247_every_sign_on_offer_is_in_the_games_font() {
+        let missing: Vec<char> = LETTERS.chars().filter(|c| !glyphs::has(*c)).collect();
+        assert!(missing.is_empty(), "{missing:?}");
+    }
 
     #[test]
     fn every_character_is_offered_once() {

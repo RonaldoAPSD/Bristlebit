@@ -13,6 +13,7 @@
 // FILE-backed store constructs `PrefsStore::File(some_temp_path)` directly.
 
 use super::panel::SavedLayout;
+use bristlebit::engine::WindowPlace;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -113,6 +114,8 @@ pub struct EditorPrefs {
     pub theme: String,
     /// Where the panels are, by the page they belong to (`PageId::word`).
     pub layouts: BTreeMap<String, SavedLayout>,
+    /// Where the window was when the program ended (R252).
+    pub window: Option<WindowPlace>,
 }
 
 impl Default for EditorPrefs {
@@ -121,6 +124,7 @@ impl Default for EditorPrefs {
             ui_scale: UiScaleChoice::default(),
             theme: super::theme_loader::DEFAULT_THEME.to_string(),
             layouts: BTreeMap::new(),
+            window: None,
         }
     }
 }
@@ -170,6 +174,18 @@ impl PrefsStore {
                 }),
                 Err(_) => EditorPrefs::default(),
             },
+        }
+    }
+
+    /// The same, but `None` when there is a file that cannot be read. For who would
+    /// write it back without being asked.
+    pub fn load_if_readable(&self) -> Option<EditorPrefs> {
+        match self {
+            PrefsStore::InMemory(prefs) => Some(prefs.clone()),
+            PrefsStore::File(path) if path.exists() => {
+                ron::from_str(&std::fs::read_to_string(path).ok()?).ok()
+            }
+            PrefsStore::File(_) => Some(EditorPrefs::default()),
         }
     }
 

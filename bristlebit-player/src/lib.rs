@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use bristlebit::project::ProjectData;
-use bristlebit::start_level::{exported_level, CannotPlay};
+use bristlebit::start_level::{level_to_play, CannotPlay};
 use bristlebit_sim::level::LevelData;
 
 /// Why the game does not start, or had to stop.
@@ -53,7 +53,7 @@ pub fn find_game(exe: &Path) -> Result<LevelData, Trouble> {
     if folder.is_empty() {
         return Err(Trouble::NoGame("(unknown)".to_string()));
     }
-    exported_level(&folder).map_err(|why| match why {
+    level_to_play(&folder).map_err(|why| match why {
         CannotPlay::NoLevel => Trouble::NoGame(folder.clone()),
         CannotPlay::Damaged(why) => Trouble::Damaged(why),
     })

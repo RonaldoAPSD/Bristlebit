@@ -160,6 +160,8 @@ impl StartScreen {
     /// Plays what is saved, from the level the game starts on. The editor is not
     /// opened, and the game comes back here.
     fn play(&mut self, folder: &str) {
+        // As an exported game does: with settings that cannot be read it would be
+        // another game, with other rules (R234).
         match level_to_play(folder) {
             Ok(level) => self.pending = Some(Transition::ToPlay(level)),
             Err(CannotPlay::NoLevel) if Path::new(folder).is_dir() => {

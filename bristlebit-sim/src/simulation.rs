@@ -18,6 +18,7 @@
 // `simulation/spawn.rs`), not a `scripting`-style module-tree sibling. See
 // that file's own header comment for why this one is a child instead.
 pub mod camera;
+pub mod check;
 mod spawn;
 // Which players sit here, and what they do in a tick (step 1-7).
 mod players;
