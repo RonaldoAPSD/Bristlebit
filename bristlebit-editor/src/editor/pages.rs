@@ -268,9 +268,9 @@ impl EditorState {
             | SetBrushSize(_) | ToggleLayerShown(_) | ToggleLayerLocked(_) | ToggleSolid
             | ToggleTrigger | EditTag | AttachScript | EditExit | EditScriptOf(_)
             | EditGraphOf(_) | FocusOn(_) | DuplicateOf(_) | Remove(_) | MakeObject(..)
-            | AddSpawnAt(..) | PasteAt(..) | AddNamedSpawn | RenameLevel | ResizeLevel
-            | CollisionLayers | ToggleGrid | TogglePhysics | ResetView | SaveAs | CloseLevel(_)
-            | CloseOtherLevels(_) => map,
+            | AddObjectAt(..) | AddObject(_) | AddSpawnAt(..) | PasteAt(..) | AddNamedSpawn
+            | RenameLevel | ResizeLevel | CollisionLayers | ToggleGrid | TogglePhysics
+            | ResetView | SaveAs | CloseLevel(_) | CloseOtherLevels(_) => map,
 
             // Only a player can start somewhere else.
             PlayFromHere | PlayAt(..) => map && self.level.grid.player().is_some(),

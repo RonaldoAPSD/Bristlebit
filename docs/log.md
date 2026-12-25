@@ -58,6 +58,12 @@ When this file passes 20 entries, move the oldest into
   the layer in use. After Del nothing is selected, so that a second Del does not take the ground. Ticking Solid on an object without a
   collision layer puts it on "solid", as a wall is. An object that takes turns and looks like no palette entry stands under People.
   A right-click on the ground offers both what can be put there and what can be done with the tile. `played by` lists all 8 players.
+- **Part 5, done:** Add Object and Add Player, in the Level menu and in the right-click menu of the ground (`impl_state/create.rs`,
+  `tests/editor_create.rs`). The new object is selected and the keyboard is in its name. Fixed: R226, 32 collision layers could be typed and
+  the engine knows 31.
+- **Part 5, decided without asking:** a new object goes on the layer in use, like everything else that is put on the map. From the Level menu
+  it goes in the selected cell, or in the middle of the view, or in the nearest free cell beside it. A plain new object has no picture.
+  With all 8 players taken, Add Player makes nothing and says so.
 
 ### 1-17 Every other screen, 2026-12-24, done
 

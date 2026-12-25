@@ -180,10 +180,12 @@ pub enum ToolbarAction {
     // A cell of the map, from the menu of the ground
     /// Makes an object of the tile there.
     MakeObject(i32, i32),
+    AddObjectAt(crate::editor::impl_state::NewObject, i32, i32),
     AddSpawnAt(i32, i32),
     PasteAt(i32, i32),
     PlayAt(i32, i32),
     // Level
+    AddObject(crate::editor::impl_state::NewObject),
     AddNamedSpawn,
     RenameLevel,
     ResizeLevel,

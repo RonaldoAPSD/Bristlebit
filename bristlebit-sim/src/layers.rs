@@ -138,9 +138,9 @@ impl<'de> Deserialize<'de> for CollisionMask {
 /// none that the level knows.
 pub const NO_LAYER: u32 = 1 << 31;
 
-/// Bits 0..=30 are assignable to real layers — one short of `u32`'s 32 bits,
-/// bit 31 being reserved above.
-const MAX_LAYERS: usize = 31;
+/// How many layers a level can have. Bits 0..=30 are theirs — one short of
+/// `u32`'s 32 bits, bit 31 being reserved above.
+pub const MAX_LAYERS: usize = 31;
 
 /// The name<->bit table for one loaded level. Immutable after construction
 /// (see this module's header comment for why) — `Clone` is cheap (a small

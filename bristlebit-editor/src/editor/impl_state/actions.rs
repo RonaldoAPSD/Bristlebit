@@ -125,11 +125,13 @@ impl EditorState {
             DuplicateOf(what) => self.duplicate(what),
             Remove(what) => self.remove(what),
             MakeObject(x, y) => self.make_object(x, y),
+            AddObjectAt(new, x, y) => self.add_object_at(new, (x, y)),
             AddSpawnAt(x, y) => self.ask_spawn_name(x, y),
             PasteAt(x, y) => self.stamp_paste((x, y)),
             PlayAt(x, y) => self.play(Some((x as f32, y as f32))),
 
             // ── Level ────────────────────────────────────────────────────────
+            AddObject(new) => self.add_object_somewhere(new),
             AddNamedSpawn => self.start_text_input(TextInputPurpose::NamedSpawn),
             RenameLevel => self.start_text_input(TextInputPurpose::LevelName),
             ResizeLevel => self.start_text_input(TextInputPurpose::ResizeLevel),
@@ -334,7 +336,7 @@ impl EditorState {
     }
 
     /// The cell in the middle of what the map shows, if the level goes that far.
-    fn middle_of_view(&self) -> Option<(i32, i32)> {
+    pub(super) fn middle_of_view(&self) -> Option<(i32, i32)> {
         let r = self.ui_space.rect_to_logical(self.panels.viewport().content_rect().into());
         self.mouse_to_grid(r.x + r.w / 2.0, r.y + r.h / 2.0)
             .filter(|(x, y)| self.level.grid.in_bounds(*x, *y))

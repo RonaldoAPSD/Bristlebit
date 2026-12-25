@@ -16,6 +16,7 @@
 // Actions without a key are here as well, for their names. What the mouse does
 // is not: that is not one press (`MOUSE` lists it for the "?" page).
 
+use super::impl_state::NewObject;
 use super::ui::{ToolKind, ToolbarAction};
 use bristlebit::input::{InputManager, Key};
 use ToolbarAction::*;
@@ -132,6 +133,8 @@ pub static SHORTCUTS: &[Shortcut] = &[
     row(Group::Edit, EditorSettings, "Editor Settings...", &[]),
     row(Group::Edit, Cancel, "Cancel", &[key(Key::Escape)]),
     // ── Level ────────────────────────────────────────────────────────────────
+    row(Group::Level, AddObject(NewObject::Plain), "Add Object", &[]),
+    row(Group::Level, AddObject(NewObject::Player), "Add Player", &[]),
     row(Group::Level, AddNamedSpawn, "Add Spawn...", &[shift(Key::P)]),
     row(Group::Level, RenameLevel, "Rename...", &[key(Key::N)]),
     row(Group::Level, ResizeLevel, "Resize...", &[key(Key::Z)]),

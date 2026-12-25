@@ -6,6 +6,7 @@
 // the mouse and the keyboard (`impl_render/bars.rs`).
 
 use super::types::*;
+use crate::editor::impl_state::NewObject;
 use crate::editor::shortcuts;
 use bristlebit::kit::{Item, Mark};
 use MenuKind::*;
@@ -88,7 +89,10 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuLine> {
         ],
         // Rename, Resize and Collision Layers go to Level Settings with 2-8.
         Level => {
-            vec![all(vec![AddNamedSpawn]), all(vec![RenameLevel, ResizeLevel, CollisionLayers])]
+            vec![
+                all(vec![AddObject(NewObject::Plain), AddObject(NewObject::Player), AddNamedSpawn]),
+                all(vec![RenameLevel, ResizeLevel, CollisionLayers]),
+            ]
         }
         View => vec![
             all(vec![

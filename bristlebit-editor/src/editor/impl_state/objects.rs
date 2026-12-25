@@ -221,7 +221,7 @@ impl EditorState {
 
     /// The nearest cell of the level that is free: to the right and further down
     /// if there is one, else before `(x, y)`.
-    fn free_cell_near(
+    pub(super) fn free_cell_near(
         &self,
         (x, y): (i32, i32),
         is_free: impl Fn((i32, i32)) -> bool,

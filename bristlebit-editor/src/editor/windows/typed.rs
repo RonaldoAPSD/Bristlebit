@@ -6,16 +6,14 @@ use super::super::project_settings::scene_template;
 use super::super::questions::NameAction;
 use super::super::{EditorMode, EditorState, TextInputPurpose};
 use super::Prompt;
-
-/// The most collision layers a level can have: one bit each.
-const MOST_LAYERS: usize = 32;
+use bristlebit_sim::layers::MAX_LAYERS;
 
 /// `solid, enemy bullet` as names, each one once. Commas or spaces between them: a
 /// layer's name never has a space in it.
 fn layer_names(text: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for name in text.split([',', ' ']).filter(|n| !n.is_empty()) {
-        if !names.iter().any(|n| n == name) && names.len() < MOST_LAYERS {
+        if !names.iter().any(|n| n == name) && names.len() < MAX_LAYERS {
             names.push(name.to_string());
         }
     }
@@ -141,10 +139,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn layer_names_are_taken_apart_once_each_and_never_too_many() {
+    fn r226_layer_names_are_taken_apart_once_each_and_never_too_many() {
         assert_eq!(layer_names(" solid, enemy pbullet,enemy,  "), ["solid", "enemy", "pbullet"]);
         assert!(layer_names(" , ,").is_empty());
+        // R226: one more than the engine knows could be typed, and did nothing.
         let many: Vec<String> = (0..40).map(|n| format!("l{n}")).collect();
-        assert_eq!(layer_names(&many.join(",")).len(), MOST_LAYERS);
+        assert_eq!(layer_names(&many.join(",")).len(), MAX_LAYERS);
     }
 }

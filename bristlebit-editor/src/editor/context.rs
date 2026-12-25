@@ -12,6 +12,7 @@ use bristlebit::mouse::MouseState;
 use bristlebit::renderer::UiPainter;
 
 use super::graph_nodes::{Group, NODES};
+use super::impl_state::NewObject;
 use super::pages::PageId;
 use super::panel::{DockSide, PanelId};
 use super::ui::{HierarchySelection, ToolbarAction, WidgetId};
@@ -203,7 +204,11 @@ impl EditorState {
             }
         }
         let (x, y) = cell;
-        let mut lines = vec![("Add Spawn...", AddSpawnAt(x, y))];
+        let mut lines = vec![
+            ("Add Object", AddObjectAt(NewObject::Plain, x, y)),
+            ("Add Player", AddObjectAt(NewObject::Player, x, y)),
+            ("Add Spawn...", AddSpawnAt(x, y)),
+        ];
         if !self.clipboard.is_empty() {
             lines.push(("Paste", PasteAt(x, y)));
         }

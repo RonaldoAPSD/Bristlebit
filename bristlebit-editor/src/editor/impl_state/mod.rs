@@ -247,6 +247,8 @@ mod export;
 /// Carrying out what a menu, a tab or a key asks for.
 mod actions;
 mod area;
+mod create;
+pub use create::NewObject;
 mod objects;
 pub(super) use actions::By;
 pub(super) use area::Clipboard;

@@ -44,7 +44,15 @@ fn the_right_button_erases_with_a_drawing_tool_and_opens_a_menu_with_select() {
     click_cell(&mut h, 5, 5);
     h.key(Key::Q);
     right_click_cell(&mut h, 5, 5);
-    let ground = ["Add Spawn...", "Make Object", "Duplicate", "Delete", "Play From Here"];
+    let ground = [
+        "Add Object",
+        "Add Player",
+        "Add Spawn...",
+        "Make Object",
+        "Duplicate",
+        "Delete",
+        "Play From Here",
+    ];
     assert_eq!(names(&h), ground);
     assert!(has_tile(&h, 5, 5), "nothing was erased");
     h.key(Key::Escape);
@@ -95,7 +103,7 @@ fn the_ground_has_a_menu_of_its_own() {
     let mut h = EditorHarness::new();
     h.key(Key::Q);
     right_click_cell(&mut h, 7, 6);
-    assert_eq!(names(&h), ["Add Spawn...", "Play From Here"]);
+    assert_eq!(names(&h), ["Add Object", "Add Player", "Add Spawn...", "Play From Here"]);
     h.key(Key::Escape);
 
     right_click_cell(&mut h, 9, 6);
