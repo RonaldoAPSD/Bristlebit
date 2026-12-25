@@ -32,7 +32,7 @@ mod mod_types {
     ];
     pub const TEMPLATE_LABELS: &[(&str, &str)] = &[
         ("Empty Canvas", "Blank grid — place everything yourself"),
-        ("Basic Room", "Floor, walls, and a player spawn pre-built"),
+        ("Basic Room", "A floor with walls around it"),
     ];
     pub const LOOP_LABELS: &[(&str, &str)] = &[
         ("Real-Time", "Standard updates every frame (action/platformer)"),

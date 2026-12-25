@@ -9,7 +9,7 @@
 
 use super::commands::Command;
 use super::palette::same_paint;
-use super::ui::{bresenham, transform_offset};
+use super::ui::{bresenham, HierarchySelection};
 use super::EditorState;
 use bristlebit::engine::Transition;
 use bristlebit_sim::scripting::LogEntry;
@@ -50,7 +50,8 @@ impl EditorState {
         }
     }
 
-    /// The same for the eraser.
+    /// The same for the eraser, which only takes ground away. Where there is only an
+    /// object it says how to remove that.
     pub(super) fn erase_stroke(&mut self, at: (i32, i32)) {
         if !self.may_change_layer() {
             return;
@@ -59,6 +60,16 @@ impl EditorState {
         for (x, y) in brush_cells(self.brush_size, at) {
             if let Some(removed) = self.level.grid.erase(x, y, layer) {
                 self.level.record_stroke((x, y, layer), Some(removed), None);
+            }
+        }
+        // A cell that this stroke has just emptied was not "only an object".
+        let emptied = self.level.stroke.as_ref().is_some_and(|stroke| {
+            brush_cells(self.brush_size, at).any(|(x, y)| stroke.contains_key(&(x, y, layer)))
+        });
+        if !emptied {
+            if let Some(HierarchySelection::Object(id)) = self.thing_under(at) {
+                let name = self.object_name(id);
+                self.say(format!("The eraser only removes ground. Del removes {name}."));
             }
         }
     }
@@ -178,86 +189,6 @@ impl EditorState {
         }
     }
 
-    pub(super) fn stamp_paste(&mut self, cursor: (i32, i32)) {
-        if !self.may_change_layer() {
-            return;
-        }
-        let max_dx = self.clipboard.iter().map(|(dx, _, _)| *dx).max().unwrap_or(0);
-        let max_dy = self.clipboard.iter().map(|(_, dy, _)| *dy).max().unwrap_or(0);
-        let mut cells = Vec::new();
-        let lyr = self.active_layer;
-        let clipboard = std::mem::take(&mut self.clipboard);
-        for (dx, dy, ref tile) in &clipboard {
-            let (tdx, tdy) = transform_offset(
-                *dx,
-                *dy,
-                max_dx,
-                max_dy,
-                self.paste_flip_x,
-                self.paste_flip_y,
-                self.paste_rotate,
-            );
-            let gx = cursor.0 + tdx;
-            let gy = cursor.1 + tdy;
-            if !self.level.grid.in_bounds(gx, gy) {
-                continue;
-            }
-            let mut new_tile = tile.clone();
-            new_tile.x = gx;
-            new_tile.y = gy;
-            new_tile.layer = lyr;
-            let before = self.level.grid.get(gx, gy, lyr).cloned();
-            self.level.grid.place(gx, gy, lyr, new_tile.clone());
-            cells.push((gx, gy, lyr, before, Some(new_tile)));
-        }
-        self.clipboard = clipboard;
-        if !cells.is_empty() {
-            self.level.record(Command::Batch { cells });
-        }
-    }
-
-    pub(super) fn copy_selection(&mut self, anchor: (i32, i32), current: (i32, i32)) {
-        let x0 = anchor.0.min(current.0);
-        let y0 = anchor.1.min(current.1);
-        let x1 = anchor.0.max(current.0);
-        let y1 = anchor.1.max(current.1);
-        self.clipboard.clear();
-        self.paste_flip_x = false;
-        self.paste_flip_y = false;
-        self.paste_rotate = 0;
-        let lyr = self.active_layer;
-        for gy in y0..=y1 {
-            for gx in x0..=x1 {
-                if let Some(tile) = self.level.grid.get(gx, gy, lyr).cloned() {
-                    self.clipboard.push((gx - x0, gy - y0, tile));
-                }
-            }
-        }
-    }
-
-    pub(super) fn cut_selection(&mut self, anchor: (i32, i32), current: (i32, i32)) {
-        self.copy_selection(anchor, current);
-        if !self.may_change_layer() {
-            return;
-        }
-        let x0 = anchor.0.min(current.0);
-        let y0 = anchor.1.min(current.1);
-        let x1 = anchor.0.max(current.0);
-        let y1 = anchor.1.max(current.1);
-        let mut cells = Vec::new();
-        let lyr = self.active_layer;
-        for gy in y0..=y1 {
-            for gx in x0..=x1 {
-                if let Some(removed) = self.level.grid.erase(gx, gy, lyr) {
-                    cells.push((gx, gy, lyr, Some(removed), None));
-                }
-            }
-        }
-        if !cells.is_empty() {
-            self.level.record(Command::Batch { cells });
-        }
-    }
-
     /// Live syntax check for the currently open script buffer (7C-7,
     /// master plan §5.3, R18) — a throwaway `rhai::Engine`, deliberately
     /// NOT `bristlebit-sim`'s `ScriptEngine::compile_str`: that one caches an
@@ -284,13 +215,10 @@ impl EditorState {
         };
     }
 
-    // `make_player_tile_record` (a `TileRecord` copy of the player for
-    // the Inspector to draw) was removed at Step 9-6 — the Inspector shows
-    // the `PlayerRecord` itself now (`ui::InspSubject::Player`).
-
-    /// Plays the level in front, as it is on the screen, from `start` or from
-    /// the player's own spawn. The other open files go along when the game
-    /// asks for them (`files_to_play`).
+    /// Plays the level in front, as it is on the screen. With `start`, the player's
+    /// object begins there, and not where it stands. A level without one is
+    /// played as it is. The other open files go along when the game asks for them
+    /// (`files_to_play`).
     pub(super) fn play(&mut self, start: Option<(f32, f32)>) {
         self.finish_edits();
         // A script saved in another program is played as that program saved it.
@@ -318,8 +246,10 @@ mod export;
 
 /// Carrying out what a menu, a tab or a key asks for.
 mod actions;
+mod area;
 mod objects;
 pub(super) use actions::By;
+pub(super) use area::Clipboard;
 mod script_functions;
 pub(super) use script_functions::REFERENCE;
 

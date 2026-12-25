@@ -1,8 +1,10 @@
-// editor/ui/panels/inspector.rs — the Inspector: everything about the tile or
-// the player that is selected, in the rows where it is changed.
+// editor/ui/panels/inspector.rs — the Inspector: everything about the object that
+// is selected, or the tile of the ground, in the rows where it is changed. The
+// ground has a look, a body and a tag. An object has all there is, and a name; a
+// player is an object like the others (step 1-19).
 //
 // It looks as in docs/ui/01-map.png and 10-ascii-map.png, and is built from the
-// UI kit (step 1-11). `show_inspector` gets a COPY of the tile or player and the
+// UI kit (step 1-11). `show_inspector` gets a COPY of what is selected and the
 // parts change that copy. The editor then compares the two and makes one undo
 // step of the difference (input/inspector_edit.rs). So nothing here knows about
 // undo, and each part is one line.
@@ -14,22 +16,23 @@
 
 use bristlebit::kit::{Hsv, Icon, Id, Item, Picture, Ui};
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::old::{PlayerRecord, TileRecord};
-use bristlebit_sim::level::ActorRecord;
+use bristlebit_sim::level::{layer_order, ActorRecord, ObjectRecord, TileRecord};
 use bristlebit_sim::math::Rect;
+use bristlebit_sim::orders::MAX_PLAYERS;
 use bristlebit_sim::scripting::color_to_name;
 use bristlebit_sim::tileset::SpriteRef;
 
 use super::super::frame::InspectorField as Field;
 use crate::editor::sprites::SpriteAssets;
 
+mod colours;
 mod layers;
 
 /// What the Inspector is showing, as a copy to change.
 #[derive(Debug, Clone)]
 pub enum Subject {
-    Tile(TileRecord),
-    Player(PlayerRecord),
+    Object(Box<ObjectRecord>),
+    Ground(TileRecord),
     /// A named spawn point. It has nothing to change here.
     Spawn(String),
 }
@@ -38,7 +41,7 @@ pub enum Subject {
 pub struct Choices<'a> {
     pub sprites: &'a SpriteAssets,
     pub anim_time: f32,
-    /// What the tile stands on, for the picture of it.
+    /// What it stands on, for the picture of it.
     pub ground: Option<SpriteRef>,
     pub scripts: &'a [String],
     pub levels: &'a [String],
@@ -128,8 +131,8 @@ pub fn show_inspector(
     ui.space(6.0);
     let area = ui.rest();
     ui.scrolled("fields", area, |ui| match subject {
-        Subject::Tile(t) => form.tile(ui, t),
-        Subject::Player(p) => form.player(ui, p),
+        Subject::Object(o) => form.object(ui, o),
+        Subject::Ground(t) => form.ground(ui, t),
         Subject::Spawn(name) => {
             ui.section("Spawn", "", true, |ui| {
                 ui.line("name", |ui| ui.label(name));
@@ -198,34 +201,68 @@ impl Form<'_> {
         }
     }
 
-    fn tile(&mut self, ui: &mut Ui, t: &mut TileRecord) {
-        self.section(ui, "Look", "", true, |f, ui| f.tile_look(ui, t));
+    /// A tile of the ground: what it looks like, and what bumps into it.
+    fn ground(&mut self, ui: &mut Ui, t: &mut TileRecord) {
+        self.section(ui, "Look", "", true, |f, ui| {
+            let TileRecord { glyph, fg, bg, sprite, clip, .. } = t;
+            f.look(ui, LookOf { glyph, fg, bg, sprite, clip });
+        });
         self.section(ui, "Body", "", true, |f, ui| {
-            f.ticks(ui, &mut t.solid, &mut t.trigger, &mut t.camera_follow);
-            f.layers(ui, &mut t.collider_layer, &mut t.collider_mask);
+            f.ticks(ui, &mut t.solid, &mut t.trigger);
+            f.layer(ui, &mut t.collider_layer, &[]);
         });
-        self.section(ui, "Turns", "", true, |f, ui| f.turns(ui, t));
-        if t.actor.is_some() {
-            self.section(ui, "Stats", "", true, |f, ui| f.stats(ui, t));
+        let mut s = Subject::Ground(t.clone());
+        self.tag(ui, &t.tag, &mut s);
+        if let Subject::Ground(new) = s {
+            *t = new;
         }
-        let tag = if t.tag.is_empty() { NONE.into() } else { t.tag.clone() };
-        self.section(ui, "Tag", &tag, false, |f, ui| {
-            ui.line("tag", |ui| on_tile(t, |s, t| f.text(ui, Field::Tag, &t.tag, 15, s)));
+        ui.space(8.0);
+        ui.padded(|ui| {
+            let dim = ui.style.dim;
+            ui.paragraph(
+                "This is ground. For a script, an exit or a name: right-click it with Select, \
+                 and choose Make Object.",
+                dim,
+            );
         });
-        let exit = t.next_level.clone().unwrap_or_default();
+    }
+
+    fn object(&mut self, ui: &mut Ui, o: &mut Box<ObjectRecord>) {
+        ui.space(4.0);
+        ui.line("name", |ui| on_object(o, |s, o| self.text(ui, Field::Name, &o.name, 17, s)));
+        ui.space(4.0);
+        self.section(ui, "Look", "", true, |f, ui| {
+            let ObjectRecord { glyph, fg, bg, sprite, clip, .. } = &mut **o;
+            f.look(ui, LookOf { glyph, fg, bg, sprite, clip });
+            f.draw_order(ui, o);
+        });
+        self.section(ui, "Body", "", true, |f, ui| {
+            f.ticks(ui, &mut o.solid, &mut o.trigger);
+            ui.checkbox("Camera follow", &mut o.camera_follow);
+            f.here(ui, Field::CameraFollow);
+            f.size(ui, &mut o.size);
+            f.layer(ui, &mut o.collider_layer, o.collider_mask.names());
+            f.hits(ui, &o.collider_layer, &mut o.collider_mask);
+        });
+        self.section(ui, "Turns", "", true, |f, ui| f.turns(ui, o));
+        if o.actor.is_some() {
+            self.section(ui, "Stats", "", true, |f, ui| f.stats(ui, o));
+        }
+        on_object(o, |s, o| self.tag(ui, &o.tag, s));
+        let exit = o.next_level.clone().unwrap_or_default();
         let (level, spawn) = exit.split_once('#').unwrap_or((&exit, ""));
         let shown = if level.is_empty() { NONE } else { short(level) };
-        self.section(ui, "Exit", shown, false, |f, ui| f.exit(ui, t, level, spawn));
-        let script = t.script.clone();
+        self.section(ui, "Exit", shown, false, |f, ui| f.exit(ui, o, level, spawn));
+        let script = o.script.clone();
         let shown = script.as_deref().map_or(NONE, short).to_string();
-        self.section(ui, "Script", &shown, false, |f, ui| f.script(ui, &mut t.script));
-        let shown = t.graph.as_ref().map_or(NONE.into(), |g| match g.nodes.len() {
+        self.section(ui, "Script", &shown, false, |f, ui| f.script(ui, &mut o.script));
+        let shown = o.graph.as_ref().map_or(NONE.into(), |g| match g.nodes.len() {
             1 => "1 node".to_string(),
             n => format!("{n} nodes"),
         });
         self.section(ui, "Graph", &shown, false, |f, ui| {
             ui.row(32.0, |ui| {
-                let pressed = match t.graph {
+                let pressed = match o.graph {
                     Some(_) => ui.primary("Open"),
                     None => ui.button("+ New graph"),
                 };
@@ -237,54 +274,27 @@ impl Form<'_> {
         });
     }
 
-    fn player(&mut self, ui: &mut Ui, p: &mut PlayerRecord) {
-        self.section(ui, "Look", "", true, |f, ui| {
-            f.glyph(ui, &mut p.glyph);
-            f.colours(ui, ("colour", Field::Fg, p.fg), ("behind", Field::Bg, p.bg));
+    fn tag(&mut self, ui: &mut Ui, tag: &str, into: &mut Subject) {
+        let shown = if tag.is_empty() { NONE } else { tag };
+        self.section(ui, "Tag", shown, false, |f, ui| {
+            ui.line("tag", |ui| f.text(ui, Field::Tag, tag, 15, into));
         });
-        self.section(ui, "Body", "", true, |f, ui| {
-            f.ticks(ui, &mut p.solid, &mut p.trigger, &mut p.camera_follow);
-            ui.line("size", |ui| {
-                let range = (0.05, 64.0);
-                if let Some(v) = ui.number("w", f64::from(p.collider_w), range, 0.05, 4) {
-                    p.collider_w = v as f32;
-                }
-                f.here(ui, Field::ColliderW);
-                ui.label(" x ");
-                if let Some(v) = ui.number("h", f64::from(p.collider_h), range, 0.05, 4) {
-                    p.collider_h = v as f32;
-                }
-                f.here(ui, Field::ColliderH);
-            });
-            f.layers(ui, &mut p.collider_layer, &mut p.collider_mask);
-        });
-        let tag = if p.tag.is_empty() { NONE.into() } else { p.tag.clone() };
-        self.section(ui, "Tag", &tag, false, |f, ui| {
-            ui.line("tag", |ui| {
-                let mut s = Subject::Player(p.clone());
-                f.text(ui, Field::Tag, &p.tag, 15, &mut s);
-                if let Subject::Player(new) = s {
-                    *p = new;
-                }
-            });
-        });
-        let shown = p.script.as_deref().map_or(NONE, short).to_string();
-        self.section(ui, "Script", &shown, false, |f, ui| f.script(ui, &mut p.script));
     }
 
     // ── Look ───────────────────────────────────────────────────────────────
 
-    fn tile_look(&mut self, ui: &mut Ui, t: &mut TileRecord) {
+    fn look(&mut self, ui: &mut Ui, look: LookOf) {
+        let LookOf { glyph, fg, bg, sprite, clip } = look;
         let assets = self.choices.sprites;
-        let clip = t.clip.as_ref().and_then(|c| assets.clip_frame(c, self.choices.anim_time));
-        let image = clip.or_else(|| t.sprite.as_ref().and_then(|s| assets.resolve(s)));
+        let frame = clip.as_ref().and_then(|c| assets.clip_frame(c, self.choices.anim_time));
+        let image = frame.or_else(|| sprite.as_ref().and_then(|s| assets.resolve(s)));
         if let Some((texture, src)) = image {
             // Both ways it can be drawn, side by side.
-            let back = if t.bg == Color::Reset { Color::Black } else { t.bg };
+            let back = if *bg == Color::Reset { Color::Black } else { *bg };
             ui.space(4.0);
             ui.row(64.0, |ui| {
                 ui.gap(10.0);
-                ui.image(64.0, 64.0, Icon::Letter(t.glyph, t.fg), back);
+                ui.image(64.0, 64.0, Icon::Letter(*glyph, *fg), back);
                 let ground = self.choices.ground.as_ref().and_then(|s| assets.resolve(s));
                 let ground = ground.map(|(texture, src)| Picture { texture, src });
                 let square = ui.image(64.0, 64.0, ground.map_or(Icon::None, Icon::Picture), back);
@@ -292,14 +302,27 @@ impl Form<'_> {
             });
             ui.space(8.0);
         }
-        self.glyph(ui, &mut t.glyph);
-        self.sprite(ui, t);
-        self.colours(ui, ("colour", Field::Fg, t.fg), ("behind", Field::Bg, t.bg));
+        self.glyph(ui, glyph);
+        self.sprite(ui, sprite);
+        self.colours(ui, ("colour", Field::Fg, *fg), ("behind", Field::Bg, *bg));
         let clips: Vec<String> = assets.clips.keys().cloned().collect();
         ui.line("clip", |ui| {
-            if let Some(new) = self.pick(ui, Field::Clip, t.clip.as_deref(), &clips, 13, |c| c) {
-                t.clip = new;
+            if let Some(new) = self.pick(ui, Field::Clip, clip.as_deref(), &clips, 13, |c| c) {
+                *clip = new;
             }
+        });
+    }
+
+    /// What is drawn over what: the ground of Main and its objects are 10, a
+    /// player is 15, and Foreground is 20.
+    fn draw_order(&mut self, ui: &mut Ui, o: &mut ObjectRecord) {
+        ui.line("draw order", |ui| {
+            let range = (-1000.0, 1000.0);
+            if let Some(v) = ui.number("order", f64::from(o.order()), range, 1.0, 4) {
+                let v = v.round() as i32;
+                o.draw_order = (v != layer_order(o.layer)).then_some(v);
+            }
+            self.here(ui, Field::DrawOrder);
         });
     }
 
@@ -312,7 +335,7 @@ impl Form<'_> {
         });
     }
 
-    fn sprite(&mut self, ui: &mut Ui, t: &mut TileRecord) {
+    fn sprite(&mut self, ui: &mut Ui, sprite: &mut Option<SpriteRef>) {
         let sets = &self.choices.sprites.tilesets;
         let name = |s: &SpriteRef| format!("{}:{}", s.tileset, s.region);
         let all: Vec<String> = sets
@@ -321,14 +344,14 @@ impl Form<'_> {
                 loaded.data.regions.iter().map(move |r| format!("{set}:{}", r.name))
             })
             .collect();
-        let now = t.sprite.as_ref().map(name);
+        let now = sprite.as_ref().map(name);
         ui.line("sprite", |ui| {
             // The picture's name is what tells it apart; the sheet is in the list.
             let region = |s: &'_ str| s.split_once(':').map_or(s, |(_, r)| r).to_string();
             let shown = now.as_deref().map(region);
             let picked = self.pick_as(ui, Field::Sprite, now.as_deref(), shown, &all, 13);
             if let Some(new) = picked {
-                t.sprite = new.and_then(|s| {
+                *sprite = new.and_then(|s| {
                     s.split_once(':').map(|(set, region)| SpriteRef::new(set, region))
                 });
             }
@@ -358,7 +381,7 @@ impl Form<'_> {
 
     // ── Body ───────────────────────────────────────────────────────────────
 
-    fn ticks(&mut self, ui: &mut Ui, solid: &mut bool, trigger: &mut bool, follow: &mut bool) {
+    fn ticks(&mut self, ui: &mut Ui, solid: &mut bool, trigger: &mut bool) {
         ui.row(26.0, |ui| {
             ui.checkbox("Solid", solid);
             self.here(ui, Field::Solid);
@@ -367,13 +390,26 @@ impl Form<'_> {
             ui.checkbox("Trigger", trigger);
             self.here(ui, Field::Trigger);
         });
-        ui.checkbox("Camera follow", follow);
-        self.here(ui, Field::CameraFollow);
+    }
+
+    fn size(&mut self, ui: &mut Ui, size: &mut (f32, f32)) {
+        ui.line("size", |ui| {
+            let range = (0.05, 64.0);
+            if let Some(v) = ui.number("w", f64::from(size.0), range, 0.05, 4) {
+                size.0 = v as f32;
+            }
+            self.here(ui, Field::ColliderW);
+            ui.label(" x ");
+            if let Some(v) = ui.number("h", f64::from(size.1), range, 0.05, 4) {
+                size.1 = v as f32;
+            }
+            self.here(ui, Field::ColliderH);
+        });
     }
 
     // ── Turns and stats ────────────────────────────────────────────────────
 
-    fn turns(&mut self, ui: &mut Ui, t: &mut TileRecord) {
+    fn turns(&mut self, ui: &mut Ui, t: &mut ObjectRecord) {
         let mut takes = t.actor.is_some();
         ui.checkbox("Takes turns", &mut takes);
         self.here(ui, Field::ActorToggle);
@@ -391,11 +427,8 @@ impl Form<'_> {
             self.here(ui, Field::ActorSpeed);
         });
         ui.line("played by", |ui| {
-            // Two players cover a game at one screen. A script can name eight.
-            let mut who = vec![None, Some(0), Some(1)];
-            if !who.contains(&a.player) {
-                who.push(a.player);
-            }
+            let who: Vec<Option<u8>> =
+                std::iter::once(None).chain((0..MAX_PLAYERS).map(Some)).collect();
             let items: Vec<Item> = who.iter().map(|w| Item::new(player_name(*w))).collect();
             let at = who.iter().position(|w| *w == a.player);
             let shown = player_name(a.player);
@@ -408,7 +441,7 @@ impl Form<'_> {
         self.colours(ui, ("awake", Field::TintAware, awake), ("asleep", Field::TintAsleep, asleep));
     }
 
-    fn stats(&mut self, ui: &mut Ui, t: &mut TileRecord) {
+    fn stats(&mut self, ui: &mut Ui, t: &mut Box<ObjectRecord>) {
         let stats: Vec<(String, f64)> = match &t.actor {
             Some(a) => a.stats.iter().map(|(k, v)| (k.clone(), *v)).collect(),
             None => return,
@@ -420,7 +453,7 @@ impl Form<'_> {
                 // As narrow as the number, with room to type a longer one.
                 let id = ui.id("text");
                 let room = shown.len() + if ui.has_keyboard(id) { 6 } else { 0 };
-                on_tile(t, |s, _| self.text(ui, field, &shown, room, s));
+                on_object(t, |s, _| self.text(ui, field, &shown, room, s));
             });
         }
         if self.memory.adding {
@@ -428,7 +461,7 @@ impl Form<'_> {
                 let id = ui.id("text");
                 // It is there for as long as it is typed in.
                 self.memory.adding = ui.is_open_for(id);
-                on_tile(t, |s, _| self.text(ui, Field::ActorStatAdd, "", 15, s));
+                on_object(t, |s, _| self.text(ui, Field::ActorStatAdd, "", 15, s));
             });
         } else {
             let pressed = ui.link("+ Add stat");
@@ -445,7 +478,7 @@ impl Form<'_> {
 
     // ── Exit and script ────────────────────────────────────────────────────
 
-    fn exit(&mut self, ui: &mut Ui, t: &mut TileRecord, level: &str, spawn: &str) {
+    fn exit(&mut self, ui: &mut Ui, t: &mut Box<ObjectRecord>, level: &str, spawn: &str) {
         let now = (!level.is_empty()).then_some(level);
         let levels = self.choices.levels;
         ui.line("level", |ui| {
@@ -455,7 +488,7 @@ impl Form<'_> {
         });
         if now.is_some() {
             ui.line("arrive at", |ui| {
-                on_tile(t, |s, _| self.text(ui, Field::ExitSpawn, spawn, 15, s));
+                on_object(t, |s, _| self.text(ui, Field::ExitSpawn, spawn, 15, s));
             });
         }
     }
@@ -525,74 +558,24 @@ impl Form<'_> {
         self.here(ui, field);
         picked.map(|n| names[n].clone())
     }
-
-    // ── The colour box ─────────────────────────────────────────────────────
-
-    fn colour_box(&mut self, ui: &mut Ui, subject: &mut Subject) {
-        let Some(mut pick) = self.memory.colour.take() else { return };
-        let Some(before) = colour_of(subject, pick.field) else { return };
-        const SIZE: (f32, f32) = (364.0, 326.0);
-        let screen = ui.middle(f32::MAX, f32::MAX);
-        let x = (pick.under.x + 18.0 - SIZE.0).max(0.0);
-        let y = (pick.under.y + 24.0).min(screen.h - SIZE.1).max(0.0);
-        let mut done = false;
-        let open = ui.sheet_under(Rect::new(x, y, SIZE.0, SIZE.1), |ui| {
-            ui.space(8.0);
-            ui.padded(|ui| {
-                for (n, line) in OFFERED.chunks(8).enumerate() {
-                    if let Some(c) = ui.swatches(["first", "second"][n], line, pick.draft) {
-                        pick.draft = c;
-                        pick.hsv = c.to_hsv(0xffffff);
-                    }
-                }
-                ui.space(8.0);
-                if ui.colour_picker("own", &mut pick.hsv) {
-                    pick.draft = Color::from_hsv(pick.hsv.0, pick.hsv.1, pick.hsv.2);
-                }
-                ui.space(10.0);
-                ui.name_letters(Some(6));
-                ui.line("code", |ui| {
-                    let typed = ui.text_field("code", &color_to_name(pick.draft), 12);
-                    self.here(ui, Field::ColourCode);
-                    if let Some(text) = typed {
-                        match crate::editor::input::parse_colour_input(&text) {
-                            Some(c) => {
-                                pick.draft = c;
-                                pick.hsv = c.to_hsv(0xffffff);
-                            }
-                            None => self.out.problems.push(format!("'{text}' isn't a colour")),
-                        }
-                    }
-                });
-                ui.space(6.0);
-                ui.row(28.0, |ui| {
-                    ui.gap(8.0);
-                    done = ui.primary("Done");
-                    self.here(ui, Field::ColourDone);
-                    if ui.button("No colour") {
-                        pick.draft = Color::Reset;
-                    }
-                });
-                ui.name_letters(None);
-            });
-        });
-        // A drag across the field is one change, made when it ends.
-        if pick.draft != before && !ui.is_dragging() {
-            set_colour(subject, pick.field, pick.draft);
-        }
-        if open && !done {
-            self.memory.colour = Some(pick);
-        }
-    }
 }
 
-/// Runs `add` on a tile as a `Subject`, which is what `set_text` takes.
-fn on_tile(t: &mut TileRecord, add: impl FnOnce(&mut Subject, &TileRecord)) {
-    let before = t.clone();
-    let mut s = Subject::Tile(before.clone());
+/// What an object and a tile have that can be seen.
+struct LookOf<'a> {
+    glyph: &'a mut char,
+    fg: &'a mut Color,
+    bg: &'a mut Color,
+    sprite: &'a mut Option<SpriteRef>,
+    clip: &'a mut Option<String>,
+}
+
+/// Runs `add` on an object as a `Subject`, which is what `set_text` takes.
+fn on_object(o: &mut Box<ObjectRecord>, add: impl FnOnce(&mut Subject, &ObjectRecord)) {
+    let before = o.clone();
+    let mut s = Subject::Object(before.clone());
     add(&mut s, &before);
-    if let Subject::Tile(new) = s {
-        *t = new;
+    if let Subject::Object(new) = s {
+        *o = new;
     }
 }
 
@@ -612,40 +595,24 @@ pub fn player_name(player: Option<u8>) -> String {
     }
 }
 
-fn colour_mut(subject: &mut Subject, field: Field) -> Option<&mut Color> {
-    match (subject, field) {
-        (Subject::Tile(t), Field::Fg) => Some(&mut t.fg),
-        (Subject::Tile(t), Field::Bg) => Some(&mut t.bg),
-        (Subject::Tile(t), Field::TintAware) => t.actor.as_mut().map(|a| &mut a.tint_aware),
-        (Subject::Tile(t), Field::TintAsleep) => t.actor.as_mut().map(|a| &mut a.tint_asleep),
-        (Subject::Player(p), Field::Fg) => Some(&mut p.fg),
-        (Subject::Player(p), Field::Bg) => Some(&mut p.bg),
-        _ => None,
-    }
-}
-fn colour_of(subject: &mut Subject, field: Field) -> Option<Color> {
-    colour_mut(subject, field).map(|c| *c)
-}
-fn set_colour(subject: &mut Subject, field: Field, color: Color) {
-    if let Some(c) = colour_mut(subject, field) {
-        *c = color;
-    }
-}
-
 /// Puts typed text into `field`. `Err` says why it makes no sense; then nothing
 /// is changed.
 pub fn set_text(subject: &mut Subject, field: Field, text: &str) -> Result<(), String> {
     let text = text.trim();
     match (subject, field) {
-        (Subject::Tile(t), Field::Tag) => t.tag = text.to_string(),
-        (Subject::Player(p), Field::Tag) => p.tag = text.to_string(),
-        (Subject::Tile(t), Field::ExitSpawn) => {
+        (Subject::Ground(t), Field::Tag) => t.tag = text.to_string(),
+        (Subject::Object(o), Field::Tag) => o.tag = text.to_string(),
+        (Subject::Object(_), Field::Name) if text.is_empty() => {
+            return Err("an object needs a name".to_string());
+        }
+        (Subject::Object(o), Field::Name) => o.name = text.to_string(),
+        (Subject::Object(t), Field::ExitSpawn) => {
             if let Some(exit) = &mut t.next_level {
                 let level = exit.split('#').next().unwrap_or_default().to_string();
                 *exit = join_exit(&level, text);
             }
         }
-        (Subject::Tile(t), Field::ActorStat(n)) => {
+        (Subject::Object(t), Field::ActorStat(n)) => {
             let Some(actor) = &mut t.actor else { return Ok(()) };
             let Some(name) = actor.stats.keys().nth(n as usize).cloned() else { return Ok(()) };
             if text.is_empty() {
@@ -656,7 +623,7 @@ pub fn set_text(subject: &mut Subject, field: Field, text: &str) -> Result<(), S
             let value = value.ok_or_else(|| format!("'{text}' isn't a number"))?;
             actor.stats.insert(name, value);
         }
-        (Subject::Tile(t), Field::ActorStatAdd) if !text.is_empty() => {
+        (Subject::Object(t), Field::ActorStatAdd) if !text.is_empty() => {
             let Some(actor) = &mut t.actor else { return Ok(()) };
             let (name, value) = crate::editor::input::parse_stat_input(text)
                 .ok_or_else(|| format!("'{text}' isn't a stat: write a name, or hp = 6"))?;
@@ -672,15 +639,15 @@ mod tests {
     use super::*;
 
     fn actor() -> Subject {
-        let mut t = TileRecord::new(1, 1, 1, 'r', Color::Red, Color::Reset, true, false, "enemy");
+        let mut t = ObjectRecord { name: "Rat".into(), ..ObjectRecord::new(1.0, 1.0, 1) };
         let mut a = ActorRecord::default();
         a.stats.insert("hp".into(), 6.0);
         a.stats.insert("atk".into(), 1.5);
         t.actor = Some(a);
-        Subject::Tile(t)
+        Subject::Object(Box::new(t))
     }
     fn stats(s: &Subject) -> Vec<(String, f64)> {
-        let Subject::Tile(t) = s else { panic!("a tile") };
+        let Subject::Object(t) = s else { panic!("an object") };
         t.actor.as_ref().unwrap().stats.iter().map(|(k, v)| (k.clone(), *v)).collect()
     }
 
@@ -710,11 +677,11 @@ mod tests {
         let mut s = actor();
         set_text(&mut s, Field::ExitSpawn, "gate").unwrap();
         let exit = |s: &Subject| match s {
-            Subject::Tile(t) => t.next_level.clone(),
+            Subject::Object(t) => t.next_level.clone(),
             _ => None,
         };
         assert_eq!(exit(&s), None, "no exit, nothing to arrive at");
-        if let Subject::Tile(t) = &mut s {
+        if let Subject::Object(t) = &mut s {
             t.next_level = Some("inn.level#door".into());
         }
         set_text(&mut s, Field::ExitSpawn, "gate").unwrap();

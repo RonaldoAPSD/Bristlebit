@@ -3,7 +3,7 @@
 use crate::editor::grid::LevelGrid;
 use bristlebit::input::Key;
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::TileRecord;
 
 pub fn key_to_char(key: Key, shift: bool) -> Option<char> {
     match key {
@@ -136,5 +136,4 @@ pub fn apply_basic_room(grid: &mut LevelGrid) {
             grid.place(gx, gy, 1, tile);
         }
     }
-    grid.spawn_point = (w as f32 / 2.0, h as f32 / 2.0);
 }

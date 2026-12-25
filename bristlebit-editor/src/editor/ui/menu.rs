@@ -87,10 +87,9 @@ pub fn menu_entries(kind: MenuKind) -> Vec<MenuLine> {
             all(vec![EditorSettings]),
         ],
         // Rename, Resize and Collision Layers go to Level Settings with 2-8.
-        Level => vec![
-            all(vec![SetSpawn, AddNamedSpawn]),
-            all(vec![RenameLevel, ResizeLevel, CollisionLayers]),
-        ],
+        Level => {
+            vec![all(vec![AddNamedSpawn]), all(vec![RenameLevel, ResizeLevel, CollisionLayers])]
+        }
         View => vec![
             all(vec![
                 ToggleHierarchy,

@@ -16,7 +16,7 @@ use bristlebit_editor::editor::pages::PageId;
 use bristlebit_editor::editor::tileset_doc::TilesetField;
 use bristlebit_editor::editor::ui::{MenuKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::TileRecord;
 use bristlebit_sim::math::Rect;
 use bristlebit_sim::tileset::{SpriteRef, TilesetData};
 use common::{canvas_pixel_for_grid, ensure_workspace_root_cwd, press, EditorHarness};

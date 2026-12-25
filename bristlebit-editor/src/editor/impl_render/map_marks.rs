@@ -20,7 +20,15 @@ const SMALLEST_CELL: f32 = 6.0;
 struct Mark {
     cell: (i32, i32),
     name: String,
-    is_spawn: bool,
+    kind: MarkKind,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MarkKind {
+    /// An object the game draws nothing for. Only the editor shows where it is.
+    Unseen,
+    Spawn,
+    Selected,
 }
 
 impl EditorState {
@@ -77,13 +85,23 @@ impl EditorState {
 
         for mark in marks {
             let cell = place(mark.cell.0, mark.cell.1);
-            let color = if mark.is_spawn { style.start } else { style.accent };
+            let color = match mark.kind {
+                MarkKind::Unseen => style.dim,
+                MarkKind::Spawn => style.start,
+                MarkKind::Selected => style.accent,
+            };
             ui.outline(cell, color);
             if mark.name.is_empty() {
                 continue; // an empty cell
             }
             let wide = ui.width(&mark.name) + 2.0 * PAD;
-            if mark.is_spawn {
+            if mark.kind == MarkKind::Unseen {
+                // Its first letter, in the middle of its cell.
+                let letter: String = mark.name.chars().take(1).collect();
+                let at = Rect::new(cell.x, cell.y + (cell.h - ROW) / 2.0, cell.w, ROW);
+                ui.fill_faint(cell, style.field, 0.5);
+                ui.text_middle(at, &letter, color);
+            } else if mark.kind == MarkKind::Spawn {
                 // Under it, on a dark ground: green letters would be lost on grass.
                 let at =
                     Rect::new((cell.x + (cell.w - wide) / 2.0).round(), cell.y + cell.h, wide, ROW);
@@ -102,34 +120,39 @@ impl EditorState {
         painter.clip(None);
     }
 
-    /// The spawns, and then what is selected, which lies on top.
+    /// The objects that cannot be seen, the spawns, and then what is selected, which
+    /// lies on top.
     fn map_marks(&self) -> Vec<Mark> {
         let grid = &self.level.grid;
-        let cell = |x: f32, y: f32| (x.round() as i32, y.round() as i32);
-        let spawns = grid.extra_spawns.iter().map(|(name, x, y)| Mark {
-            cell: cell(*x, *y),
+        let unseen =
+            grid.objects.values().filter(|o| !o.can_be_seen() && !self.is_layer_hidden(o.layer));
+        let mut marks: Vec<Mark> = unseen
+            .map(|o| Mark { cell: o.cell(), name: o.name.clone(), kind: MarkKind::Unseen })
+            .collect();
+        marks.extend(grid.spawns.iter().map(|(name, x, y)| Mark {
+            cell: (x.round() as i32, y.round() as i32),
             name: format!("Spawn: {name}"),
-            is_spawn: true,
-        });
-        let mut marks: Vec<Mark> = spawns.collect();
-        let selected = match self.hierarchy_sel {
-            Some(HierarchySelection::Player) => {
-                let (x, y) = grid.spawn_point;
-                Some((cell(x, y), "Player".to_string()))
+            kind: MarkKind::Spawn,
+        }));
+        let selected = match self.selected_thing() {
+            Some(what) => {
+                let name = match what {
+                    HierarchySelection::Object(id) => self.object_name(id),
+                    HierarchySelection::Spawn(n) => grid.spawns[n].0.clone(),
+                    HierarchySelection::Ground { x, y, layer } => {
+                        grid.get(x, y, layer).map(|t| self.tile_name(t)).unwrap_or_default()
+                    }
+                };
+                self.place_of(what).map(|cell| (cell, name))
             }
-            Some(HierarchySelection::Spawn(n)) => {
-                grid.extra_spawns.get(n).map(|(name, x, y)| (cell(*x, *y), name.clone()))
-            }
-            Some(HierarchySelection::Tile { .. }) | None => self
+            // An empty cell can be selected too.
+            None => self
                 .selected_pos
                 .filter(|_| matches!(self.mode, EditorMode::Inspect))
-                .map(|(x, y)| {
-                    let tile = grid.get(x, y, self.active_layer);
-                    ((x, y), tile.map(|t| self.tile_name(t)).unwrap_or_default())
-                }),
+                .map(|cell| (cell, String::new())),
         };
         if let Some((cell, name)) = selected {
-            marks.push(Mark { cell, name, is_spawn: false });
+            marks.push(Mark { cell, name, kind: MarkKind::Selected });
         }
         marks
     }

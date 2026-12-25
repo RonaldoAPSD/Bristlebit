@@ -1,20 +1,19 @@
-// editor/hierarchy.rs — what the Hierarchy lists: everything in the level that
-// is more than scenery, in groups (R160).
+// editor/hierarchy.rs — what the Hierarchy lists: every object of the level and
+// every spawn, in groups (R160).
 //
-//   People, ...  the player, and every tile that does something. The group is
-//                that of its palette entry (`names.rs`), or Things.
-//   Exits        tiles that lead to another level, by where they lead
+//   People, ...  objects, in the group of the palette entry they look like. One
+//                that has none stands under People when it takes turns, and else
+//                under Things (`names.rs`)
+//   Exits        objects that lead to another level
 //   Spawns       the named places
 //
-// "Does something" is the rule the game itself uses to decide which tiles become
-// objects (`TileRecord::is_static`), so a wall is never listed and a sign with a
-// script always is.
+// An object is listed whether it does anything yet or not. The ground never is.
 
 use super::palette::NO_GROUP;
 use super::ui::{HierarchySelection, ToolKind};
 use super::{EditorMode, EditorState};
 use bristlebit::renderer::color::Color;
-use std::collections::BTreeMap;
+use bristlebit_sim::level::ObjectRecord;
 
 const PEOPLE: &str = "People";
 const EXITS: &str = "Exits";
@@ -33,36 +32,22 @@ pub(super) struct Branch {
     pub things: Vec<Thing>,
 }
 
-/// Gives the second of two with the same name a 2, and so on.
-fn number_twins(things: &mut [Thing]) {
-    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-    for thing in things {
-        let n = seen.entry(thing.name.clone()).or_insert(0);
-        *n += 1;
-        if *n > 1 {
-            thing.name = format!("{} {n}", thing.name);
-        }
-    }
-}
-
-/// `inn` from `inn.level#door`.
-fn where_to(exit: &str) -> String {
-    super::documents::short_name(exit.split('#').next().unwrap_or(exit))
-}
-
 impl EditorState {
+    /// The group an object stands in.
+    pub(super) fn group_of(&self, object: &ObjectRecord) -> String {
+        if object.next_level.is_some() {
+            return EXITS.to_string();
+        }
+        let entry = self.object_entry(object).map(|e| e.group.clone()).filter(|g| !g.is_empty());
+        let other = if object.actor.is_some() { PEOPLE } else { NO_GROUP };
+        entry.unwrap_or_else(|| other.to_string())
+    }
+
     /// Every group that has something in it with `find` in its name.
     pub(super) fn hierarchy(&self) -> Vec<Branch> {
         let grid = &self.level.grid;
-        let player = Thing {
-            what: HierarchySelection::Player,
-            name: "Player".to_string(),
-            glyph: grid.player.glyph,
-            color: Color::Rgb(85, 232, 106),
-        };
         let branch = |name: &str| Branch { name: name.to_string(), things: Vec::new() };
         let mut groups = vec![branch(PEOPLE)];
-        groups[0].things.push(player);
         // In the order of the palette, so that both panels have the same one.
         for entry in &self.palette.tiles {
             if !entry.group.is_empty() && !groups.iter().any(|g| g.name == entry.group) {
@@ -75,65 +60,48 @@ impl EditorState {
             }
         }
 
-        let mut objects: Vec<_> = grid.iter().filter(|(_, tile)| !tile.is_static()).collect();
+        let mut objects: Vec<_> = grid.objects.iter().collect();
         // From the top left to the bottom right, as one reads a map.
-        objects.sort_by_key(|((x, y, layer), _)| (*y, *x, *layer));
-        for (&(x, y, layer), tile) in objects {
-            let entry = self.palette_entry(tile);
-            let (group, name, glyph) = match &tile.next_level {
-                Some(exit) => (EXITS, where_to(exit), '>'),
-                None => {
-                    let group = entry.map(|e| e.group.as_str()).filter(|g| !g.is_empty());
-                    (group.unwrap_or(NO_GROUP), self.tile_name(tile), tile.glyph)
-                }
+        objects.sort_by_key(|(_, o)| (o.cell().1, o.cell().0, o.layer));
+        for (id, object) in objects {
+            let group = self.group_of(object);
+            let glyph = match object.next_level {
+                Some(_) => '>',
+                None if object.glyph.is_whitespace() => '·',
+                None => object.glyph,
             };
-            let what = HierarchySelection::Tile { x, y, layer };
+            let what = HierarchySelection::Object(*id);
             if let Some(group) = groups.iter_mut().find(|g| g.name == group) {
-                group.things.push(Thing { what, name, glyph, color: tile.fg });
+                let name = object.name.clone();
+                group.things.push(Thing { what, name, glyph, color: object.fg });
             }
         }
         if let Some(spawns) = groups.iter_mut().find(|g| g.name == SPAWNS) {
-            spawns.things.extend(grid.extra_spawns.iter().enumerate().map(|(n, (name, _, _))| {
-                Thing {
-                    what: HierarchySelection::Spawn(n),
-                    name: name.clone(),
-                    glyph: '+',
-                    color: Color::Rgb(85, 232, 106),
-                }
+            spawns.things.extend(grid.spawns.iter().enumerate().map(|(n, (name, _, _))| Thing {
+                what: HierarchySelection::Spawn(n),
+                name: name.clone(),
+                glyph: '+',
+                color: Color::Rgb(85, 232, 106),
             }));
         }
 
         let find = self.hierarchy_find.to_lowercase();
         for group in &mut groups {
-            number_twins(&mut group.things);
             group.things.retain(|t| t.name.to_lowercase().contains(&find));
         }
         groups.retain(|g| !g.things.is_empty());
         groups
     }
 
-    /// The line that is marked: what the Inspector is about.
-    pub(super) fn hierarchy_at(&self) -> Option<HierarchySelection> {
-        self.hierarchy_sel.or_else(|| {
-            let (x, y) = self.selected_pos.filter(|_| matches!(self.mode, EditorMode::Inspect))?;
-            Some(HierarchySelection::Tile { x, y, layer: self.active_layer })
-        })
-    }
-
     /// Where something is, in cells.
     pub(super) fn place_of(&self, what: HierarchySelection) -> Option<(i32, i32)> {
-        let cell = |x: f32, y: f32| (x.round() as i32, y.round() as i32);
+        let grid = &self.level.grid;
         match what {
-            HierarchySelection::Player => {
-                let (x, y) = self.level.grid.spawn_point;
-                Some(cell(x, y))
-            }
+            HierarchySelection::Object(id) => grid.objects.get(&id).map(ObjectRecord::cell),
             HierarchySelection::Spawn(n) => {
-                self.level.grid.extra_spawns.get(n).map(|(_, x, y)| cell(*x, *y))
+                grid.spawns.get(n).map(|(_, x, y)| (x.round() as i32, y.round() as i32))
             }
-            HierarchySelection::Tile { x, y, layer } => {
-                self.level.grid.get(x, y, layer).map(|_| (x, y))
-            }
+            HierarchySelection::Ground { x, y, layer } => grid.get(x, y, layer).map(|_| (x, y)),
         }
     }
 
@@ -141,18 +109,14 @@ impl EditorState {
     pub(super) fn select_in_hierarchy(&mut self, what: HierarchySelection) {
         let Some((x, y)) = self.place_of(what) else { return };
         self.enter_typed_text();
-        if let HierarchySelection::Tile { layer, .. } = what {
+        if let HierarchySelection::Object(id) = what {
             // The same as clicking it on the map with the Select tool.
-            self.hierarchy_sel = None;
-            self.active_layer = layer;
-            self.selected_pos = Some((x, y));
+            self.active_layer = self.level.grid.objects[&id].layer;
             self.mode = EditorMode::Inspect;
-        } else {
-            self.hierarchy_sel = Some(what);
-            if matches!(self.mode, EditorMode::Select { .. } | EditorMode::Paste) {
-                self.mode = EditorMode::Paint(ToolKind::Paint);
-            }
+        } else if matches!(self.mode, EditorMode::Select { .. } | EditorMode::Paste) {
+            self.mode = EditorMode::Paint(ToolKind::Paint);
         }
+        self.select(what);
         self.center_on(x, y);
     }
 }
@@ -160,14 +124,7 @@ impl EditorState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bristlebit_sim::level::old::TileRecord;
 
-    fn put(editor: &mut EditorState, x: i32, change: impl FnOnce(&mut TileRecord)) {
-        let mut tile =
-            TileRecord::new(x, 3, 1, 's', Color::White, Color::Reset, false, false, "spider");
-        change(&mut tile);
-        editor.level.grid.place(x, 3, 1, tile);
-    }
     fn lines(editor: &EditorState) -> Vec<String> {
         let line = |g: Branch| {
             let names: Vec<String> = g.things.into_iter().map(|t| t.name).collect();
@@ -176,48 +133,43 @@ mod tests {
         editor.hierarchy().into_iter().map(line).collect()
     }
 
-    /// Only the player and the spawns were listed.
-    #[test]
-    fn r160_every_object_is_listed_in_its_group() {
-        let mut editor = EditorState::new("");
-        for x in [2, 5, 7] {
-            put(&mut editor, x, |t| t.script = Some("spider.rhai".into()));
-        }
-        put(&mut editor, 9, |_| {}); // scenery
-        put(&mut editor, 11, |t| t.next_level = Some("levels/inn.level#door".into()));
-        put(&mut editor, 13, |t| {
-            t.tag = String::new();
-            t.trigger = true;
-        });
-        editor.level.grid.extra_spawns.push(("gate".into(), 1.0, 1.0));
-        assert_eq!(
-            lines(&editor),
-            [
-                "People: Player",
-                "Things: spider, spider 2, spider 3, s",
-                "Exits: inn",
-                "Spawns: gate"
-            ]
-        );
+    fn put(editor: &mut EditorState, x: f32, change: impl FnOnce(&mut ObjectRecord)) {
+        let mut object = ObjectRecord::new(x, 3.0, 1);
+        change(&mut object);
+        editor.level.grid.add_object(object);
+    }
 
-        // With a palette entry that paints them, they have its name and group.
-        let mut entry = editor.palette.tiles[0].clone();
-        (entry.name, entry.group) = ("Spider".into(), "Enemies".into());
-        (entry.glyph, entry.tag, entry.solid) = ('s', "spider".into(), false);
-        entry.fg = Color::White;
-        entry.bg = Color::Reset;
-        editor.palette.tiles.push(entry);
-        assert_eq!(
-            lines(&editor),
-            [
-                "People: Player",
-                "Enemies: Spider, Spider 2, Spider 3",
-                "Things: s",
-                "Exits: inn",
-                "Spawns: gate"
-            ]
-        );
-        editor.hierarchy_find = "spider 2".into();
-        assert_eq!(lines(&editor), ["Enemies: Spider 2"]);
+    /// R160: the Hierarchy listed the player and nothing else.
+    #[test]
+    fn r160_every_object_is_listed_in_its_group_and_no_wall() {
+        let mut editor = EditorState::new("");
+        assert!(editor.hierarchy().is_empty(), "a new level has nothing in it");
+        editor.palette.tiles[1].group = "Nature".into();
+        let bush = editor.palette.tiles[1].to_object(8, 1, 1);
+        let wall = editor.palette.tiles[0].to_tile_record(4, 4);
+        editor.level.grid.place(4, 4, 1, wall);
+        editor.level.grid.add_object(ObjectRecord { name: "Bush".into(), ..bush });
+        put(&mut editor, 7.0, |o| o.name = "second".into());
+        put(&mut editor, 2.0, |o| o.name = "first".into());
+        put(&mut editor, 5.0, |o| (o.name, o.actor) = ("Guard".into(), Some(Default::default())));
+        put(&mut editor, 6.0, |o| {
+            (o.name, o.next_level) = ("Way out".into(), Some("inn.level".into()));
+        });
+        editor
+            .level
+            .grid
+            .add_object(ObjectRecord { name: "Hero".into(), ..ObjectRecord::player(1.0, 1.0, 0) });
+        editor.level.grid.spawns.push(("gate".into(), 2.0, 2.0));
+        let expected = [
+            "People: Hero, Guard",
+            "Nature: Bush",
+            "Things: first, second",
+            "Exits: Way out",
+            "Spawns: gate",
+        ];
+        assert_eq!(lines(&editor), expected);
+
+        editor.hierarchy_find = "IR".into();
+        assert_eq!(lines(&editor), ["Things: first"], "capitals do not matter");
     }
 }

@@ -90,11 +90,11 @@ fn r64_right_clicking_a_deep_hierarchy_row_targets_that_exact_spawn() {
         click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::AddNamedSpawn));
         h.type_text(&format!("Enemy{}", i));
         h.key(Key::Enter);
-        assert!(matches!(h.state.mode(), EditorMode::PlaceSpawn(Some(_))));
+        assert!(matches!(h.state.mode(), EditorMode::PlaceSpawn(_)));
         let (cx, cy) = canvas_pixel_for_grid(&h, 5 + i, 5);
         h.click(cx, cy);
     }
-    assert_eq!(h.state.grid().extra_spawns.len(), 8, "all 8 named spawns must have been placed");
+    assert_eq!(h.state.grid().spawns.len(), 8, "all 8 named spawns must have been placed");
 
     let row_rect = h
         .state

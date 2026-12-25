@@ -53,7 +53,7 @@ use std::collections::BTreeMap;
 mod bake;
 mod ground;
 mod object;
-pub mod old;
+pub(crate) mod old;
 mod spawns;
 
 pub use ground::TileRecord;

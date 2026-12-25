@@ -5,8 +5,8 @@
 //
 // ── WHOSE GRAPH ───────────────────────────────────────────────────────────────
 //
-// A graph is a part of its tile, and has no file and no undo of its own. The page
-// belongs to ONE tile in ONE level (`GraphAt`). When that is gone, because the
+// A graph is a part of its object, and has no file and no undo of its own. The page
+// belongs to ONE object in ONE level (`GraphAt`). When that is gone, because the
 // level was read again from its file or another one is in front, there is nothing to
 // show any more: the page goes back to the map and says why (`check_graph`).
 //
@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 
 use bristlebit_sim::graph::{Edge, Node, NodeGraph, NodeId, NodeKind};
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::ObjectRecord;
 use bristlebit_sim::math::Rect;
 
 use super::commands::Command;
@@ -25,18 +25,17 @@ use super::graph_layout::{
     cell_at, free_cell, place_of, port_place, title_of, view_of, CELL, NODE_W,
 };
 use super::graph_nodes::{make, set_value};
+use super::grid::ObjectId;
 use super::pages::PageId;
 use super::ui::{HierarchySelection, ToolKind};
 use super::{EditorMode, EditorState};
 
-/// The tile whose graph is shown.
+/// The object whose graph is shown.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct GraphAt {
     /// The level's number in `EditorState::level`.
     pub level: u32,
-    pub x: i32,
-    pub y: i32,
-    pub layer: u8,
+    pub object: ObjectId,
 }
 
 /// A node that follows the mouse. The whole way is one step to undo.
@@ -44,13 +43,15 @@ pub struct Drag {
     pub node: NodeId,
     /// Where in the node it is held.
     pub held: (f32, f32),
-    /// The tile as it was before.
-    before: TileRecord,
+    /// The object as it was before.
+    before: ObjectRecord,
 }
 
 #[derive(Default)]
 pub struct GraphPage {
     pub at: Option<GraphAt>,
+    /// What the object was called, for when it is gone.
+    name: String,
     /// How often that level had been read again from its file.
     reads: u32,
     /// The point of the graph in the upper left corner, in the kit's units.
@@ -69,41 +70,39 @@ pub struct GraphPage {
 }
 
 impl EditorState {
-    /// The tile the page is about.
-    fn graph_tile(&self) -> Option<&TileRecord> {
+    /// The object the page is about.
+    fn graph_object(&self) -> Option<&ObjectRecord> {
         let at = self.graph_page.at.filter(|at| self.level.front() == Some(at.level))?;
-        self.level.grid.get(at.x, at.y, at.layer)
+        self.level.grid.objects.get(&at.object)
     }
     /// The graph on the page.
     pub(super) fn graph(&self) -> Option<&NodeGraph> {
-        self.graph_tile()?.graph.as_ref()
+        self.graph_object()?.graph.as_ref()
     }
-    /// What its tile is called.
+    /// What its object is called.
     pub(super) fn graph_name(&self) -> String {
-        self.graph_tile().map(|t| self.tile_name(t)).unwrap_or_default()
+        self.graph_object().map(|o| o.name.clone()).unwrap_or_default()
     }
 
-    /// Opens the graph of a tile, making an empty one if it has none. One that is
+    /// Opens the graph of an object, making an empty one if it has none. One that is
     /// there is only looked at: nothing in it moves, and the level has no change.
-    pub(super) fn open_graph(&mut self, gx: i32, gy: i32) {
-        let layer = self.active_layer;
-        let has_one = self.level.grid.get(gx, gy, layer).is_some_and(|t| t.graph.is_some());
-        if !self.may_change_layer() {
+    pub(super) fn open_graph(&mut self, id: ObjectId) {
+        let Some(layer) = self.level.grid.objects.get(&id).map(|o| o.layer) else { return };
+        if !self.may_change(layer) {
             return;
         }
-        if !has_one {
-            self.edit_tile(gx, gy, |t| {
-                t.graph.get_or_insert_with(Default::default);
-            });
-        }
+        self.edit_object(id, |o| {
+            o.graph.get_or_insert_with(Default::default);
+        });
         let Some(level) = self.level.front() else { return };
-        self.show_graph_at(GraphAt { level, x: gx, y: gy, layer });
+        self.show_graph_at(GraphAt { level, object: id });
     }
 
     fn show_graph_at(&mut self, at: GraphAt) {
         let is_other = self.graph_page.at != Some(at);
         self.graph_page.at = Some(at);
         self.graph_page.reads = self.level.reads;
+        self.graph_page.name = self.graph_name();
         self.mode = EditorMode::Graph;
         if is_other {
             self.stop_wire();
@@ -115,49 +114,44 @@ impl EditorState {
 
     /// Whether the Graph tab leads back to the graph that was shown last. From another
     /// page it does, as the Script tab does to its script. On the map the tab is
-    /// about the tile that is selected.
+    /// about the object that is selected.
     pub(super) fn can_go_back_to_graph(&self) -> bool {
         self.page != PageId::Map && self.graph().is_some()
     }
     pub(super) fn go_back_to_graph(&mut self) {
         let Some(at) = self.graph_page.at else { return };
-        let before = std::mem::replace(&mut self.active_layer, at.layer);
-        if self.may_change_layer() {
+        let layer = self.graph_object().map(|o| o.layer);
+        if layer.is_some_and(|layer| self.may_change(layer)) {
             self.show_graph_at(at);
-        } else {
-            self.active_layer = before;
         }
     }
 
     /// A line of the Hierarchy was clicked on this page: its graph, if it has one.
     /// None is made: that would change the level.
     pub(super) fn show_graph_of(&mut self, what: HierarchySelection) {
-        let HierarchySelection::Tile { x, y, layer } = what else {
-            return self.say("Only a tile can have a graph.");
+        let HierarchySelection::Object(id) = what else {
+            return self.say("Only an object can have a graph.");
         };
-        let Some(tile) = self.level.grid.get(x, y, layer) else { return };
-        if tile.graph.is_none() {
-            let name = self.tile_name(tile);
+        let Some(object) = self.level.grid.objects.get(&id) else { return };
+        let (layer, name) = (object.layer, object.name.clone());
+        if object.graph.is_none() {
             return self.say(format!("{name} has no graph. Its Inspector on the map makes one."));
         }
         self.enter_typed_text();
         self.end_node_drag();
-        let before = std::mem::replace(&mut self.active_layer, layer);
-        if !self.may_change_layer() {
-            self.active_layer = before;
+        if !self.may_change(layer) {
             return;
         }
-        self.inspected_pos = Some((x, y));
-        self.selected_pos = Some((x, y));
+        self.select(what);
+        self.inspected_pos = self.selected_pos;
         if let Some(level) = self.level.front() {
-            self.show_graph_at(GraphAt { level, x, y, layer });
+            self.show_graph_at(GraphAt { level, object: id });
         }
     }
 
     /// The line of the Hierarchy that is marked on this page.
     pub(super) fn graph_in_hierarchy(&self) -> Option<HierarchySelection> {
-        let GraphAt { x, y, layer, .. } = self.graph_page.at?;
-        Some(HierarchySelection::Tile { x, y, layer })
+        self.graph_page.at.map(|at| HierarchySelection::Object(at.object))
     }
 
     /// Goes to the map when the graph on the page is gone, and says why. After every
@@ -166,15 +160,21 @@ impl EditorState {
         if !matches!(self.mode, EditorMode::Graph) {
             return;
         }
-        if self.graph().is_some() {
+        // Read again from its file, the level has counted its objects anew, and this
+        // number may be somebody else's.
+        let is_other =
+            self.graph_page.reads != self.level.reads && self.graph_page.name != self.graph_name();
+        if self.graph().is_some() && !is_other {
             self.graph_page.reads = self.level.reads;
+            self.graph_page.name = self.graph_name();
             return self.forget_gone_nodes();
         }
+        let has_object = self.graph_object().is_some() && !is_other;
         let Some(at) = self.graph_page.at.take() else { return self.leave_page() };
-        let place = format!("({},{})", at.x, at.y);
-        let what = match self.level.grid.get(at.x, at.y, at.layer) {
-            Some(tile) => format!("{} at {place} has no graph there", self.tile_name(tile)),
-            None => format!("the tile at {place} is not there"),
+        let name = &self.graph_page.name;
+        let what = match has_object {
+            true => format!("{name} has no graph there"),
+            false => format!("{name} is not there"),
         };
         let news = if self.level.front() != Some(at.level) {
             "Another level is open now, so its graph is closed.".to_string()
@@ -251,18 +251,17 @@ impl EditorState {
         // the undo list, as a stroke does on the map (R206).
         self.end_node_drag();
         let at = self.graph_page.at?;
-        let before = self.graph_tile()?.clone();
+        let before = self.graph_object()?.clone();
         let mut after = before.clone();
         let result = change(after.graph.as_mut()?);
         if !is_same_graph(&before, &after) {
-            let change = Command::cell(at.x, at.y, at.layer, Some(before), Some(after));
-            self.level.change(change);
+            self.level.change(Command::object(at.object, Some(before), Some(after)));
         }
         Some(result)
     }
 
     pub(super) fn start_node_drag(&mut self, node: NodeId, held: (f32, f32)) {
-        if let Some(before) = self.graph_tile().cloned() {
+        if let Some(before) = self.graph_object().cloned() {
             self.graph_page.drag = Some(Drag { node, held, before });
         }
     }
@@ -271,11 +270,11 @@ impl EditorState {
     pub(super) fn move_dragged_node(&mut self, (x, y): (f32, f32)) {
         let (Some(at), Some(drag)) = (self.graph_page.at, &self.graph_page.drag) else { return };
         let (id, to) = (drag.node, cell_at(x - drag.held.0, y - drag.held.1));
-        let Some(mut tile) = self.graph_tile().cloned() else { return };
-        let Some(node) = tile.graph.as_mut().and_then(|g| g.get_mut(id)) else { return };
-        if (node.x, node.y) != to {
+        // Noted as a change when it is let go.
+        let object = self.level.grid.objects.get_mut(&at.object);
+        let node = object.and_then(|o| o.graph.as_mut()).and_then(|g| g.get_mut(id));
+        if let Some(node) = node {
             (node.x, node.y) = to;
-            self.level.grid.place(at.x, at.y, at.layer, tile);
         }
     }
 
@@ -283,11 +282,11 @@ impl EditorState {
     /// to undo. A click that moved nothing is none (R201).
     pub(super) fn end_node_drag(&mut self) {
         let Some(Drag { before, .. }) = self.graph_page.drag.take() else { return };
-        let (Some(at), Some(after)) = (self.graph_page.at, self.graph_tile().cloned()) else {
+        let (Some(at), Some(after)) = (self.graph_page.at, self.graph_object().cloned()) else {
             return;
         };
         if !is_same_graph(&before, &after) {
-            self.level.record(Command::cell(at.x, at.y, at.layer, Some(before), Some(after)));
+            self.level.record(Command::object(at.object, Some(before), Some(after)));
         }
     }
 
@@ -400,23 +399,19 @@ impl EditorState {
     }
 }
 
-/// Whether two states of a tile have the same graph.
-fn is_same_graph(a: &TileRecord, b: &TileRecord) -> bool {
-    format!("{:?}", a.graph) == format!("{:?}", b.graph)
+/// Whether two states of an object have the same graph.
+fn is_same_graph(a: &ObjectRecord, b: &ObjectRecord) -> bool {
+    a.graph == b.graph
 }
 
 /// Whether a step changed the graph at `at` and nothing else. The step that made
 /// the graph is not one: taking it back would close the page.
 fn is_only_about(step: &Command, at: GraphAt) -> bool {
-    let Command::Batch { cells } = step else { return false };
-    let [(x, y, layer, Some(before), Some(after))] = cells.as_slice() else { return false };
-    if (*x, *y, *layer) != (at.x, at.y, at.layer) {
-        return false;
-    }
-    let without = |tile: &TileRecord| {
-        let mut tile = tile.clone();
-        tile.graph = None;
-        format!("{tile:?}")
-    };
-    before.graph.is_some() && after.graph.is_some() && without(before) == without(after)
+    let Command::Objects(changes) = step else { return false };
+    let [(id, Some(before), Some(after))] = changes.as_slice() else { return false };
+    let without = |o: &ObjectRecord| ObjectRecord { graph: None, ..o.clone() };
+    *id == at.object
+        && before.graph.is_some()
+        && after.graph.is_some()
+        && without(before) == without(after)
 }

@@ -92,7 +92,7 @@ impl EditorState {
             }
             TextInputPurpose::SpawnNameAt { gx, gy } => self.add_spawn_at(&name, gx, gy),
             TextInputPurpose::NamedSpawn => {
-                self.mode = EditorMode::PlaceSpawn(Some(name));
+                self.mode = EditorMode::PlaceSpawn(name);
                 self.say("Click on grid to place named spawn. Esc to cancel.");
             }
         }
@@ -103,22 +103,27 @@ impl EditorState {
         if (grid.width, grid.height) == (w, h) {
             return;
         }
-        // What will be outside goes away with it, so undo has to know it.
-        let outside = |x: i32, y: i32| x < 0 || y < 0 || x as usize >= w || y as usize >= h;
-        let lost = grid.tiles.iter().filter(|((x, y, _), _)| outside(*x, *y));
-        let before_tiles = lost.map(|(_, t)| t.clone()).collect();
-        let resize = Command::ResizeLevel {
-            before_w: grid.width,
-            before_h: grid.height,
-            before_tiles,
-            before_spawn: grid.spawn_point,
-            before_extra_spawns: grid.extra_spawns.clone(),
-            after_w: w,
-            after_h: h,
+        let gone = grid.outside_of(w, h);
+        let counted = |n: usize, what: &str| match n {
+            0 => None,
+            1 => Some(format!("1 {what}")),
+            n => Some(format!("{n} {what}s")),
         };
+        let gone: Vec<String> =
+            [counted(gone.objects.len(), "object"), counted(gone.spawns.len(), "spawn")]
+                .into_iter()
+                .flatten()
+                .collect();
+        let resize = Command::resize(grid, (w, h));
         self.level.change(resize);
         self.clamp_scroll();
-        self.say(format!("Resized to {w}×{h}"));
+        self.say(match gone.is_empty() {
+            true => format!("Resized to {w}×{h}"),
+            false => format!(
+                "Resized to {w}×{h}. That removed {}. Ctrl+Z brings back what is gone.",
+                gone.join(" and ")
+            ),
+        });
     }
 }
 

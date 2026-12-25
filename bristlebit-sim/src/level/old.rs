@@ -296,11 +296,6 @@ impl TileRecord {
             && self.clip.is_none()
     }
 
-    /// Whether the brush of today could have painted it.
-    pub fn is_ground(&self) -> bool {
-        TileRecord { trigger: false, clip: None, ..self.clone() }.is_static()
-    }
-
     fn to_cell(&self) -> Cell {
         let def = self.is_static().then(|| TileDef {
             glyph: self.glyph,

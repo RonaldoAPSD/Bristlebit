@@ -11,8 +11,7 @@ mod common;
 
 use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
-use bristlebit::renderer::Color;
-use bristlebit_editor::editor::grid::LevelGrid;
+use bristlebit_editor::editor::grid::{LevelGrid, ObjectId};
 use bristlebit_editor::editor::pages::PageId;
 use bristlebit_editor::editor::panel::{DockSide, PanelId};
 use bristlebit_editor::editor::prefs::PrefsStore;
@@ -21,7 +20,7 @@ use bristlebit_editor::editor::shortcuts::{Chord, SHORTCUTS};
 use bristlebit_editor::editor::ui::{menu_entries, MenuKind, Page, ToolbarAction, WidgetId, MENUS};
 use bristlebit_editor::editor::{EditorMode, EditorState, HierarchySelection, PaletteField};
 use bristlebit_sim::graph::{NodeGraph, NodeKind};
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::ObjectRecord;
 use common::{
     canvas_pixel_for_grid, click_menu_item, click_page, middle_of, open_menu, press, EditorHarness,
 };
@@ -68,12 +67,13 @@ fn project(tag: &str) -> (EditorHarness, PathBuf) {
         r#"(name: "blink", tileset: "sheet", frames: ["red", "too"], fps: 4.0)"#,
     );
     let mut grid = LevelGrid::new(12, 8);
-    let mut gem = TileRecord::new(5, 5, 1, 's', Color::White, Color::Reset, false, false, "gem");
+    let mut gem = ObjectRecord::new(5.0, 5.0, 1);
+    (gem.name, gem.glyph, gem.tag) = ("gem".into(), 's', "gem".into());
     let mut graph = NodeGraph::default();
     graph.add_node(NodeKind::OnStart, 0, 0);
     gem.graph = Some(graph);
-    grid.place(5, 5, 1, gem);
-    grid.extra_spawns.push(("gate".into(), 9.0, 5.0));
+    grid.add_object(gem);
+    grid.spawns.push(("gate".into(), 9.0, 5.0));
     let path = dir.join("m.level").to_string_lossy().into_owned();
     grid.to_level_data().save(&path).unwrap();
 
@@ -134,7 +134,7 @@ fn go_to(h: &mut EditorHarness, dir: &Path, page: PageId) {
             pick(h, MenuKind::Edit, |a| matches!(a, ToolbarAction::EditorSettings))
         }
         PageId::Graph => {
-            let gem = HierarchySelection::Tile { x: 5, y: 5, layer: 1 };
+            let gem = HierarchySelection::Object(ObjectId(1));
             press(h, WidgetId::HierarchyRow(gem));
             click_page(h, Page::Graph);
         }

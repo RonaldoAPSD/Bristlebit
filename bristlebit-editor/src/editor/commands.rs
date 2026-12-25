@@ -4,19 +4,25 @@
 // done to the grid (`apply`) and taken back (`reverse`). The lists of what can
 // be undone and redone are the level's `History` (documents/history.rs).
 //
+// The ground and the objects have a command each. No change to one can touch the
+// other by accident, and what changes both, such as cutting an area, is `Steps`.
+//
 // Adding a kind of change? Then a level can hold something new that is edited.
 // Give the variant both the old and the new value, and `Box` it if it is big:
 // a list has room for the biggest variant in every one of its places (R90).
 
-use super::grid::LevelGrid;
-use bristlebit_sim::level::old::{PlayerRecord, TileRecord};
+use super::grid::{LevelGrid, ObjectId};
+use bristlebit_sim::level::{ObjectRecord, TileRecord};
 
-/// One cell of a change: x, y, layer, what was there and what is there now.
+/// One cell of the ground: x, y, layer, what was there and what is there now.
 /// `None` is an empty cell.
 pub type Cell = (i32, i32, u8, Option<TileRecord>, Option<TileRecord>);
 
+/// One object: as it was, and as it is now. `None` is one that is not there.
+pub type ObjectChange = (ObjectId, Option<ObjectRecord>, Option<ObjectRecord>);
+
 /// Named spawn points: name, x, y.
-type Spawns = Vec<(String, f32, f32)>;
+pub type Spawns = Vec<(String, f32, f32)>;
 
 /// One change that can be undone.
 #[derive(Debug, Clone)]
@@ -24,30 +30,31 @@ pub enum Command {
     /// Tiles placed, replaced and erased: one cell or many, but one step.
     Batch { cells: Vec<Cell> },
 
-    /// Another size. `before_tiles` holds only the tiles the new size cut off.
-    /// The spawns are kept whole (R132): resizing drops the named ones left
-    /// outside and moves the player's to the edge.
-    ResizeLevel {
-        before_w: usize,
-        before_h: usize,
-        before_tiles: Vec<TileRecord>,
-        before_spawn: (f32, f32),
-        before_extra_spawns: Spawns,
-        after_w: usize,
-        after_h: usize,
-    },
+    /// Objects made, changed, moved and taken away.
+    Objects(Vec<ObjectChange>),
 
-    /// Where the player starts.
-    MoveSpawn { before: (f32, f32), after: (f32, f32) },
+    /// Several changes that are one step, in this order.
+    Steps(Vec<Command>),
 
-    /// The player's own values: tag, glyph, script and so on.
-    UpdatePlayer { before: Box<PlayerRecord>, after: Box<PlayerRecord> },
+    /// Another size. What the new size cut off is kept here (R132).
+    ResizeLevel(Box<Resize>),
 
     /// The named spawn points.
-    UpdateExtraSpawns { before: Spawns, after: Spawns },
+    UpdateSpawns { before: Spawns, after: Spawns },
 
     /// The names of the collision layers.
     UpdateCollisionLayers { before: Vec<String>, after: Vec<String> },
+}
+
+/// A level of another size: the sizes, and what is outside of the new one.
+#[derive(Debug, Clone)]
+pub struct Resize {
+    before: (usize, usize),
+    after: (usize, usize),
+    tiles: Vec<TileRecord>,
+    objects: Vec<(ObjectId, ObjectRecord)>,
+    /// All of them, as they were.
+    spawns: Spawns,
 }
 
 impl Command {
@@ -62,6 +69,36 @@ impl Command {
         Command::Batch { cells: vec![(x, y, layer, before, after)] }
     }
 
+    /// One object that changed.
+    pub fn object(id: ObjectId, before: Option<ObjectRecord>, after: Option<ObjectRecord>) -> Self {
+        Command::Objects(vec![(id, before, after)])
+    }
+
+    /// Several changes as one step. `None` when there are none, and a single one
+    /// stays what it is.
+    pub fn all(mut steps: Vec<Command>) -> Option<Self> {
+        match steps.len() {
+            0 | 1 => steps.pop(),
+            _ => Some(Command::Steps(steps)),
+        }
+    }
+
+    /// The smaller or bigger size, and what of `grid` would be outside of it.
+    pub fn resize(grid: &LevelGrid, after: (usize, usize)) -> Self {
+        let outside = grid.outside_of(after.0, after.1);
+        Command::ResizeLevel(Box::new(Resize {
+            before: (grid.width, grid.height),
+            after,
+            tiles: outside.tiles.iter().filter_map(|at| grid.tiles.get(at).cloned()).collect(),
+            objects: outside
+                .objects
+                .iter()
+                .filter_map(|id| Some((*id, grid.objects.get(id)?.clone())))
+                .collect(),
+            spawns: grid.spawns.clone(),
+        }))
+    }
+
     /// Makes the change, the first time or again.
     pub fn apply(&self, grid: &mut LevelGrid) {
         match self {
@@ -70,10 +107,14 @@ impl Command {
                     set_cell(grid, (*x, *y, *layer), after);
                 }
             }
-            Command::ResizeLevel { after_w, after_h, .. } => grid.resize(*after_w, *after_h),
-            Command::MoveSpawn { after, .. } => grid.spawn_point = *after,
-            Command::UpdatePlayer { after, .. } => grid.player = (**after).clone(),
-            Command::UpdateExtraSpawns { after, .. } => grid.extra_spawns = after.clone(),
+            Command::Objects(changes) => {
+                for (id, _, after) in changes {
+                    set_object(grid, *id, after);
+                }
+            }
+            Command::Steps(steps) => steps.iter().for_each(|step| step.apply(grid)),
+            Command::ResizeLevel(r) => grid.resize(r.after.0, r.after.1),
+            Command::UpdateSpawns { after, .. } => grid.spawns = after.clone(),
             Command::UpdateCollisionLayers { after, .. } => grid.collision_layers = after.clone(),
         }
     }
@@ -86,24 +127,21 @@ impl Command {
                     set_cell(grid, (*x, *y, *layer), before);
                 }
             }
-            Command::ResizeLevel {
-                before_w,
-                before_h,
-                before_tiles,
-                before_spawn,
-                before_extra_spawns,
-                ..
-            } => {
-                grid.resize(*before_w, *before_h);
-                for t in before_tiles {
+            Command::Objects(changes) => {
+                for (id, before, _) in changes.iter().rev() {
+                    set_object(grid, *id, before);
+                }
+            }
+            Command::Steps(steps) => steps.iter().rev().for_each(|step| step.reverse(grid)),
+            Command::ResizeLevel(r) => {
+                grid.resize(r.before.0, r.before.1);
+                for t in &r.tiles {
                     grid.place(t.x, t.y, t.layer, t.clone());
                 }
-                grid.spawn_point = *before_spawn;
-                grid.extra_spawns = before_extra_spawns.clone();
+                grid.objects.extend(r.objects.iter().cloned());
+                grid.spawns = r.spawns.clone();
             }
-            Command::MoveSpawn { before, .. } => grid.spawn_point = *before,
-            Command::UpdatePlayer { before, .. } => grid.player = (**before).clone(),
-            Command::UpdateExtraSpawns { before, .. } => grid.extra_spawns = before.clone(),
+            Command::UpdateSpawns { before, .. } => grid.spawns = before.clone(),
             Command::UpdateCollisionLayers { before, .. } => grid.collision_layers = before.clone(),
         }
     }
@@ -113,6 +151,13 @@ fn set_cell(grid: &mut LevelGrid, (x, y, layer): (i32, i32, u8), tile: &Option<T
     match tile {
         Some(tile) => grid.place(x, y, layer, tile.clone()),
         None => grid.erase(x, y, layer),
+    };
+}
+
+fn set_object(grid: &mut LevelGrid, id: ObjectId, object: &Option<ObjectRecord>) {
+    match object {
+        Some(object) => grid.objects.insert(id, object.clone()),
+        None => grid.objects.remove(&id),
     };
 }
 
@@ -130,5 +175,36 @@ mod tests {
         let lists_and_numbers = size_of::<Vec<u8>>() * 2 + size_of::<usize>() * 6;
         assert!(size_of::<Command>() <= lists_and_numbers, "{} bytes", size_of::<Command>());
         assert!(size_of::<Command>() < size_of::<TileRecord>(), "smaller than one tile");
+    }
+
+    /// An object that comes back has its old number, and so its old turn.
+    #[test]
+    fn undo_puts_an_object_back_in_its_place_in_the_order() {
+        let mut grid = LevelGrid::new(9, 9);
+        let ids: Vec<_> =
+            (0..3).map(|x| grid.add_object(ObjectRecord::new(x as f32, 0.0, 1))).collect();
+        let gone = Command::object(ids[1], grid.objects.get(&ids[1]).cloned(), None);
+        gone.apply(&mut grid);
+        let xs = |g: &LevelGrid| g.objects.values().map(|o| o.x).collect::<Vec<_>>();
+        assert_eq!(xs(&grid), [0.0, 2.0]);
+        gone.reverse(&mut grid);
+        assert_eq!(xs(&grid), [0.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn steps_are_taken_back_in_the_opposite_order() {
+        let mut grid = LevelGrid::new(9, 9);
+        let (a, b) = (ObjectRecord::new(1.0, 1.0, 1), ObjectRecord::new(2.0, 2.0, 1));
+        let id = grid.next_id();
+        let steps = Command::all(vec![
+            Command::object(id, None, Some(a.clone())),
+            Command::object(id, Some(a), Some(b)),
+        ])
+        .unwrap();
+        steps.apply(&mut grid);
+        assert_eq!(grid.objects[&id].x, 2.0);
+        steps.reverse(&mut grid);
+        assert!(grid.objects.is_empty());
+        assert!(Command::all(Vec::new()).is_none());
     }
 }

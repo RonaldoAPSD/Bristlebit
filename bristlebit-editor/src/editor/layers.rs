@@ -34,9 +34,14 @@ impl EditorState {
         self.level.layers.locked.get(usize::from(layer)).copied().unwrap_or(false)
     }
 
-    /// Whether the tiles of the layer in use may be changed. Says why, if not.
+    /// Whether the layer in use may be changed. Says why, if not.
     pub(super) fn may_change_layer(&mut self) -> bool {
-        let layer = self.active_layer;
+        self.may_change(self.active_layer)
+    }
+
+    /// Whether the ground and the objects of a layer may be changed. Says why, if
+    /// not.
+    pub(super) fn may_change(&mut self, layer: u8) -> bool {
         let why = if self.is_layer_locked(layer) {
             "locked"
         } else if self.is_layer_hidden(layer) {

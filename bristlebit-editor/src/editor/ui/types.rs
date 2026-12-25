@@ -45,10 +45,11 @@ pub enum PanelId {
 // derives both.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum HierarchySelection {
-    Player,
+    Object(crate::editor::grid::ObjectId),
+    /// By its place in the list of spawns.
     Spawn(usize),
-    /// An object: a tile that does something.
-    Tile {
+    /// A tile of the ground. It is on the map only, and never in the Hierarchy.
+    Ground {
         x: i32,
         y: i32,
         layer: u8,
@@ -177,12 +178,12 @@ pub enum ToolbarAction {
     DuplicateOf(HierarchySelection),
     Remove(HierarchySelection),
     // A cell of the map, from the menu of the ground
-    StartAt(i32, i32),
+    /// Makes an object of the tile there.
+    MakeObject(i32, i32),
     AddSpawnAt(i32, i32),
     PasteAt(i32, i32),
     PlayAt(i32, i32),
     // Level
-    SetSpawn,
     AddNamedSpawn,
     RenameLevel,
     ResizeLevel,
@@ -201,7 +202,7 @@ pub enum ToolbarAction {
     ClearConsole,
     ToggleGrid,
     TogglePhysics,
-    /// The map on the player's start, at its normal size.
+    /// The map on the player, or on the middle of the level, at its normal size.
     ResetView,
     ResetLayout,
     // A panel, from its right-click menu

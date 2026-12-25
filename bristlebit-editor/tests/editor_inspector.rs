@@ -8,25 +8,15 @@ use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit::renderer::color::Color;
 use bristlebit::renderer::draw_log::DrawOp;
-use bristlebit_editor::editor::ui::{
-    HierarchySelection, InspectorField, MenuKind, ToolKind, ToolbarAction, WidgetId,
-};
+use bristlebit_editor::editor::ui::{InspectorField, MenuKind, ToolKind, ToolbarAction};
 use bristlebit_editor::editor::EditorState;
 use bristlebit_sim::layers::CollisionMask;
-use bristlebit_sim::level::old::TileRecord;
-use bristlebit_sim::level::LevelData;
+use bristlebit_sim::level::{LevelData, ObjectRecord, TileRecord};
 use common::{canvas_pixel_for_grid, click_field, click_menu_item, open_menu, EditorHarness};
 
 fn select(h: &mut EditorHarness, x: i32, y: i32) {
     let (cx, cy) = canvas_pixel_for_grid(h, x, y);
     h.click(cx, cy);
-    h.frame();
-}
-
-fn select_player(h: &mut EditorHarness) {
-    let row = WidgetId::HierarchyRow(HierarchySelection::Player);
-    let row = h.state.ui_frame().rect_of(row).expect("the Hierarchy lists the player");
-    h.click(row.x + 2.0, row.y + 2.0);
     h.frame();
 }
 
@@ -42,8 +32,21 @@ fn selected_tile() -> EditorHarness {
     h
 }
 
+/// The same, with an object made of each.
+fn selected_object() -> EditorHarness {
+    let mut h = selected_tile();
+    for x in [7, 5] {
+        common::make_object(&mut h, x, 5);
+    }
+    h
+}
+
 fn tile_at(h: &EditorHarness, x: i32) -> TileRecord {
     h.state.grid().get(x, 5, 1).cloned().expect("a tile")
+}
+fn object_at(h: &EditorHarness, x: i32) -> ObjectRecord {
+    let id = h.state.grid().object_at((x, 5), 1).expect("an object");
+    h.state.grid().objects[&id].clone()
 }
 
 /// Clicks `field`, types over what is in it, and presses Enter.
@@ -56,11 +59,11 @@ fn set(h: &mut EditorHarness, field: InspectorField, text: &str) {
 }
 
 #[test]
-fn a_tiles_turns_and_stats_are_set_in_the_inspector() {
-    let mut h = selected_tile();
-    assert!(tile_at(&h, 5).actor.is_none());
+fn an_objects_turns_and_stats_are_set_in_the_inspector() {
+    let mut h = selected_object();
+    assert!(object_at(&h, 5).actor.is_none());
     click_field(&mut h, InspectorField::ActorToggle);
-    assert!(tile_at(&h, 5).actor.is_some(), "the tick makes the tile an actor");
+    assert!(object_at(&h, 5).actor.is_some(), "the tick makes the object an actor");
     h.frame();
 
     set(&mut h, InspectorField::ActorSpeed, "150");
@@ -71,22 +74,22 @@ fn a_tiles_turns_and_stats_are_set_in_the_inspector() {
     h.key(Key::Enter);
     h.frame();
     h.frame();
-    let a = tile_at(&h, 5).actor.unwrap();
+    let a = object_at(&h, 5).actor.unwrap();
     assert_eq!((a.speed, a.stats.get("hp")), (150, Some(&6.0)));
 
     let undo_before = h.state.undo_len();
     set(&mut h, InspectorField::ActorStat(0), "7.5");
-    assert_eq!(tile_at(&h, 5).actor.unwrap().stats["hp"], 7.5);
+    assert_eq!(object_at(&h, 5).actor.unwrap().stats["hp"], 7.5);
     assert_eq!(h.state.undo_len(), undo_before + 1, "one change, one step to undo");
     set(&mut h, InspectorField::ActorStat(0), "lots");
-    assert_eq!(tile_at(&h, 5).actor.unwrap().stats["hp"], 7.5, "nonsense changes nothing");
+    assert_eq!(object_at(&h, 5).actor.unwrap().stats["hp"], 7.5, "nonsense changes nothing");
     assert_eq!(h.state.undo_len(), undo_before + 1);
     assert!(h.state.console_log().iter().any(|l| l.text.contains("lots")), "and says so");
     click_field(&mut h, InspectorField::ActorStat(0));
     h.key(Key::Backspace);
     h.key(Key::Enter);
     h.frame();
-    assert!(tile_at(&h, 5).actor.unwrap().stats.is_empty(), "an empty value removes it");
+    assert!(object_at(&h, 5).actor.unwrap().stats.is_empty(), "an empty value removes it");
 }
 
 #[test]
@@ -114,17 +117,97 @@ fn a_colour_change_is_one_undo_step() {
     assert!(h.state.inspector_place(InspectorField::ColourDone).is_none());
 }
 
+/// What only the player had, and what it had not: every object has both.
 #[test]
-fn the_player_has_a_size_and_no_exit() {
-    let mut h = EditorHarness::new();
+fn a_player_and_any_other_object_have_the_same_fields() {
+    let mut fields = Vec::new();
+    for player in [false, true] {
+        let mut h = selected_object();
+        if player {
+            click_field(&mut h, InspectorField::ActorToggle);
+            click_field(&mut h, InspectorField::ActorController);
+            h.key(Key::Down);
+            h.key(Key::Enter);
+            h.frame();
+            assert_eq!(object_at(&h, 5).driven_by(), Some(0));
+            click_field(&mut h, InspectorField::ActorToggle); // the same rows as the other
+        }
+        set(&mut h, InspectorField::Name, "Hero");
+        set(&mut h, InspectorField::ColliderW, "0.7");
+        set(&mut h, InspectorField::ColliderH, "0,6");
+        set(&mut h, InspectorField::DrawOrder, "15");
+        set(&mut h, InspectorField::Tag, "hero");
+        let o = object_at(&h, 5);
+        assert_eq!((o.name.as_str(), o.size, o.order()), ("Hero", (0.7, 0.6), 15));
+        assert_eq!(o.tag, "hero");
+        // The number of its layer is none of its own.
+        set(&mut h, InspectorField::DrawOrder, "10");
+        assert_eq!(object_at(&h, 5).draw_order, None);
+        let there = |f: &InspectorField| h.state.inspector_place(*f).is_some();
+        let all = ["Look", "Body", "Turns", "Tag", "Exit", "Script", "Graph"];
+        let all: Vec<_> = all.map(InspectorField::Section).into_iter().filter(there).collect();
+        fields.push(all);
+    }
+    assert_eq!(fields[0].len(), 7, "{:?}", fields[0]);
+    assert_eq!(fields[0], fields[1]);
+}
+
+#[test]
+fn an_object_keeps_its_name_when_nothing_is_typed() {
+    let mut h = selected_object();
+    let name = object_at(&h, 5).name;
+    assert!(!name.is_empty());
+    click_field(&mut h, InspectorField::Name);
+    h.key(Key::Backspace);
+    h.key(Key::Enter);
     h.frame();
-    select_player(&mut h);
-    set(&mut h, InspectorField::ColliderW, "0.7");
-    set(&mut h, InspectorField::ColliderH, "0,6");
-    set(&mut h, InspectorField::Tag, "hero");
-    let p = &h.state.grid().player;
-    assert_eq!((p.collider_w, p.collider_h, p.tag.as_str()), (0.7, 0.6, "hero"));
-    assert!(h.state.inspector_place(InspectorField::Section("Exit")).is_none());
+    assert_eq!(object_at(&h, 5).name, name);
+    assert!(h.state.console_log().iter().any(|l| l.text.contains("an object needs a name")));
+}
+
+/// The ground has no script, exit or turns, and says how to get them.
+#[test]
+fn the_ground_has_only_a_look_a_body_and_a_tag() {
+    let mut h = selected_tile();
+    let there =
+        |h: &EditorHarness, name| h.state.inspector_place(InspectorField::Section(name)).is_some();
+    assert!(["Look", "Body", "Tag"].into_iter().all(|name| there(&h, name)));
+    assert!(!["Turns", "Exit", "Script", "Graph"].into_iter().any(|name| there(&h, name)));
+    set(&mut h, InspectorField::Tag, "moss");
+    assert_eq!(tile_at(&h, 5).tag, "moss");
+    // The keys for the others say it, too.
+    let steps = h.state.undo_len();
+    for key in [Key::T, Key::D] {
+        let (x, y) = canvas_pixel_for_grid(&h, 5, 5);
+        h.move_mouse(x, y);
+        h.start_recording();
+        h.key(key);
+        h.frame();
+        let says =
+            |op: &DrawOp| matches!(op, DrawOp::Text { text, .. } if text.contains("Make Object"));
+        assert!(h.draw_ops().iter().any(says), "{key:?}");
+    }
+    assert_eq!(h.state.undo_len(), steps);
+}
+
+/// Ticking Solid puts an object on the layer "solid", as a wall is. It can be
+/// taken off again.
+#[test]
+fn a_solid_object_is_on_solid_until_somebody_says_otherwise() {
+    let mut h = selected_object();
+    let solid = object_at(&h, 5).solid;
+    if solid {
+        click_field(&mut h, InspectorField::Solid);
+        h.frame();
+    }
+    click_field(&mut h, InspectorField::Solid);
+    h.frame();
+    assert_eq!((object_at(&h, 5).solid, object_at(&h, 5).collider_layer.as_str()), (true, "solid"));
+    click_field(&mut h, InspectorField::Layer);
+    h.key(Key::Up);
+    h.key(Key::Enter);
+    h.frame();
+    assert_eq!((object_at(&h, 5).solid, object_at(&h, 5).collider_layer.as_str()), (true, ""));
 }
 
 /// Clicking another tile takes the field away while it is being typed in. The
@@ -209,16 +292,16 @@ fn the_inspector_works_without_a_mouse() {
 
 #[test]
 fn layers_are_ticked_in_a_list_that_stays_open() {
-    let mut h = selected_tile();
+    let mut h = selected_object();
     let layers = h.state.grid().collision_layers.clone();
-    assert_eq!(tile_at(&h, 5).collider_mask, CollisionMask::Everything);
+    assert_eq!(object_at(&h, 5).collider_mask, CollisionMask::Everything);
     click_field(&mut h, InspectorField::Mask);
     assert!(h.state.kit().popup_is_open());
     h.key(Key::Enter);
     h.frame();
     assert!(h.state.kit().popup_is_open(), "for the next tick");
     // Without "Everything", each layer still has its tick.
-    assert_eq!(tile_at(&h, 5).collider_mask, CollisionMask::Only(layers));
+    assert_eq!(object_at(&h, 5).collider_mask, CollisionMask::Only(layers));
     h.key(Key::Escape);
     h.frame();
     assert!(!h.state.kit().popup_is_open());
@@ -301,26 +384,24 @@ fn r209_painting_over_a_tile_of_another_colour_changes_it() {
 fn r210_unticking_the_last_layer_hits_nothing() {
     let only = |names: &[&str]| CollisionMask::Only(names.iter().map(|n| n.to_string()).collect());
     let layers = ["walls", "foes", "items"];
+    // For any object and for a player, which was a thing of its own when this broke.
     for player in [false, true] {
         common::ensure_workspace_root_cwd();
         let mut data = EditorState::new("").grid().to_level_data();
         data.collision_layers = layers.map(String::from).to_vec();
+        data.objects.push(match player {
+            true => ObjectRecord::player(5.0, 5.0, 0),
+            false => ObjectRecord::new(5.0, 5.0, 1),
+        });
         let name = format!("bristlebit-r210-{}-{player}.level", std::process::id());
         let file = std::env::temp_dir().join(name).to_string_lossy().into_owned();
         data.save(&file).unwrap();
         let mut h = EditorHarness::with_state(EditorState::load(&file).unwrap());
         h.start_recording();
-        select(&mut h, 5, 5);
         open_menu(&mut h, MenuKind::Tools);
         click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
         select(&mut h, 5, 5);
-        if player {
-            select_player(&mut h);
-        }
-        let mask = |h: &EditorHarness| match player {
-            true => h.state.grid().player.collider_mask.clone(),
-            false => tile_at(h, 5).collider_mask,
-        };
+        let mask = |h: &EditorHarness| object_at(h, 5).collider_mask;
         let steps = h.state.undo_len();
         let press = |h: &mut EditorHarness, key: Key| {
             h.key(key);
@@ -366,8 +447,7 @@ fn r210_unticking_the_last_layer_hits_nothing() {
         // And it is still so after saving the level and opening it again.
         h.ctrl(Key::S);
         let saved = LevelData::load(&file).unwrap();
-        let object = if player { saved.player() } else { saved.objects.first() };
-        assert_eq!(object.unwrap().collider_mask, only(&[]));
+        assert_eq!(saved.objects[0].collider_mask, only(&[]));
         for left in [&["items"][..], &["foes", "items"]] {
             h.ctrl(Key::Z);
             assert_eq!(mask(&h), only(left));

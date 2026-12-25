@@ -4,12 +4,15 @@
 mod common;
 
 use bristlebit::engine::{GameState, Transition};
+use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit::renderer::DisplayScale;
+use bristlebit_editor::editor::grid::LevelGrid;
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use bristlebit_editor::editor::ui::{HierarchySelection, MenuKind, ToolKind, WidgetId, MENUS};
 use bristlebit_editor::editor::{EditorMode, EditorState};
+use bristlebit_sim::level::ObjectRecord;
 use common::{canvas_pixel_for_grid, open_menu, press, EditorHarness};
 
 fn names(h: &EditorHarness) -> Vec<&'static str> {
@@ -41,7 +44,8 @@ fn the_right_button_erases_with_a_drawing_tool_and_opens_a_menu_with_select() {
     click_cell(&mut h, 5, 5);
     h.key(Key::Q);
     right_click_cell(&mut h, 5, 5);
-    assert_eq!(names(&h), ["Edit Graph", "Focus Camera", "Duplicate", "Delete"]);
+    let ground = ["Add Spawn...", "Make Object", "Duplicate", "Delete", "Play From Here"];
+    assert_eq!(names(&h), ground);
     assert!(has_tile(&h, 5, 5), "nothing was erased");
     h.key(Key::Escape);
     assert!(h.state.context_menu().is_none());
@@ -52,7 +56,7 @@ fn the_right_button_erases_with_a_drawing_tool_and_opens_a_menu_with_select() {
 }
 
 #[test]
-fn an_object_is_duplicated_and_deleted_from_its_menu() {
+fn a_tile_and_an_object_are_duplicated_and_deleted_from_their_menus() {
     let mut h = EditorHarness::new();
     for x in [5, 6] {
         click_cell(&mut h, x, 5);
@@ -72,9 +76,18 @@ fn an_object_is_duplicated_and_deleted_from_its_menu() {
     assert!(!has_tile(&h, x, y) && has_tile(&h, 5, 5));
     h.ctrl(Key::Z);
     assert!(has_tile(&h, x, y));
+
+    // An object has the same, and no ground goes with it.
+    let id = common::make_object(&mut h, 6, 5);
+    right_click_cell(&mut h, 6, 5);
+    assert_eq!(names(&h), ["Edit Graph", "Focus Camera", "Duplicate", "Delete"]);
+    choose(&mut h, "Duplicate");
+    assert_eq!(h.state.grid().objects.len(), 2);
+    let tiles = h.state.grid().tiles.len();
     right_click_cell(&mut h, 6, 5);
     choose(&mut h, "Delete");
-    assert!(!has_tile(&h, 6, 5));
+    assert!(!h.state.grid().objects.contains_key(&id));
+    assert_eq!((h.state.grid().objects.len(), h.state.grid().tiles.len()), (1, tiles));
 }
 
 #[test]
@@ -82,11 +95,7 @@ fn the_ground_has_a_menu_of_its_own() {
     let mut h = EditorHarness::new();
     h.key(Key::Q);
     right_click_cell(&mut h, 7, 6);
-    assert_eq!(names(&h), ["Player Starts Here", "Add Spawn...", "Play From Here"]);
-    choose(&mut h, "Player Starts Here");
-    assert_eq!(h.state.grid().spawn_point, (7.0, 6.0));
-    right_click_cell(&mut h, 7, 6);
-    assert_eq!(names(&h), ["Focus Camera"], "the player cannot be deleted");
+    assert_eq!(names(&h), ["Add Spawn...", "Play From Here"]);
     h.key(Key::Escape);
 
     right_click_cell(&mut h, 9, 6);
@@ -94,18 +103,52 @@ fn the_ground_has_a_menu_of_its_own() {
     h.type_text("gate");
     h.key(Key::Enter);
     h.frame();
-    assert_eq!(h.state.grid().extra_spawns, [("gate".to_string(), 9.0, 6.0)]);
+    assert_eq!(h.state.grid().spawns, [("gate".to_string(), 9.0, 6.0)]);
     h.key(Key::Q);
     right_click_cell(&mut h, 9, 6);
     assert_eq!(names(&h), ["Focus Camera", "Duplicate", "Delete"]);
     choose(&mut h, "Delete");
-    assert!(h.state.grid().extra_spawns.is_empty());
+    assert!(h.state.grid().spawns.is_empty());
+}
 
-    right_click_cell(&mut h, 3, 8);
-    choose(&mut h, "Play From Here");
-    let Some(Transition::ToPlay(level)) = h.state.take_transition() else { panic!("it plays") };
-    assert_eq!(level.player().map(|p| p.cell()), Some((3, 8)));
-    assert_eq!(h.state.grid().spawn_point, (7.0, 6.0), "the level itself is not changed");
+/// Only a player can start somewhere else, so without one the line is grey, and
+/// F5 plays the level as it is.
+#[test]
+fn play_from_here_needs_a_player() {
+    let grid = |player: bool| {
+        let mut grid = LevelGrid::new(12, 10);
+        if player {
+            grid.add_object(ObjectRecord::player(7.0, 6.0, 0));
+        }
+        grid
+    };
+    for player in [false, true] {
+        let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(format!("here_{player}.level")).to_string_lossy().into_owned();
+        grid(player).to_level_data().save(&path).unwrap();
+        let mut h = EditorHarness::with_state(EditorState::load(&path).unwrap());
+        h.frame();
+        h.key(Key::Q);
+        right_click_cell(&mut h, 3, 8);
+        choose(&mut h, "Play From Here");
+        let here = h.state.take_transition();
+        if player {
+            let Some(Transition::ToPlay(level)) = here else { panic!("it plays") };
+            assert_eq!(level.player().map(|p| p.cell()), Some((3, 8)));
+            let start = h.state.grid().objects.values().next().unwrap().cell();
+            assert_eq!(start, (7, 6), "the level itself is not changed");
+        } else {
+            assert!(here.is_none() && h.state.context_menu().is_some(), "it is grey");
+            h.key(Key::Escape);
+            h.key(Key::F5);
+            let Some(Transition::ToPlay(level)) = h.state.take_transition() else {
+                panic!("F5 plays")
+            };
+            assert!(level.player().is_none());
+            assert!(h.state.console_log().is_empty(), "without a warning");
+        }
+    }
 }
 
 /// Its own menu, wherever in the Hierarchy: what is picked there is what it is
@@ -114,10 +157,9 @@ fn the_ground_has_a_menu_of_its_own() {
 fn a_line_of_the_hierarchy_has_the_same_menu() {
     let mut h = EditorHarness::new();
     click_cell(&mut h, 5, 5);
-    h.key(Key::Apostrophe); // a trigger is an object
-    let tile = WidgetId::HierarchyRow(HierarchySelection::Tile { x: 5, y: 5, layer: 1 });
-    h.frame();
-    let (x, y) = common::middle_of(&h, tile);
+    let id = common::make_object(&mut h, 5, 5);
+    let line = WidgetId::HierarchyRow(HierarchySelection::Object(id));
+    let (x, y) = common::middle_of(&h, line);
     h.right_click(x, y);
     assert_eq!(names(&h), ["Edit Graph", "Focus Camera", "Duplicate", "Delete"]);
     choose(&mut h, "Edit Graph");

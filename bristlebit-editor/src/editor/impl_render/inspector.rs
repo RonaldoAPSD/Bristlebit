@@ -9,33 +9,26 @@ use super::super::ui::{self, Choices, HierarchySelection, InspectorField, UiRect
 use super::super::{EditorMode, EditorState, InspTarget};
 
 impl EditorState {
-    /// What the Inspector is about: what was picked in the Hierarchy, else the
-    /// selected tile, else the one under the mouse.
+    /// What the Inspector is about: what is selected, or else, with a tool that
+    /// draws, what is under the mouse.
     fn inspector_target(&self) -> Option<(InspTarget, (i32, i32))> {
-        match self.hierarchy_sel {
-            Some(HierarchySelection::Player) => {
-                let (x, y) = self.level.grid.spawn_point;
-                Some((InspTarget::Player, (x as i32, y as i32)))
-            }
-            Some(HierarchySelection::Spawn(n)) => {
-                let (_, x, y) = self.level.grid.extra_spawns.get(n)?;
-                Some((InspTarget::Spawn(n), (*x as i32, *y as i32)))
-            }
-            // A tile is never kept there: it is selected on the map.
-            Some(HierarchySelection::Tile { .. }) | None => {
-                let selecting = matches!(self.mode, EditorMode::Inspect);
-                let (gx, gy) = if selecting { self.selected_pos } else { self.inspected_pos }?;
-                Some((InspTarget::Tile { gx, gy }, (gx, gy)))
-            }
-        }
+        let selecting = matches!(self.mode, EditorMode::Inspect);
+        let under = || self.thing_under(self.inspected_pos.filter(|_| !selecting)?);
+        let what = self.selected_thing().or_else(under)?;
+        let target = match what {
+            HierarchySelection::Object(id) => InspTarget::Object(id),
+            HierarchySelection::Spawn(n) => InspTarget::Spawn(n),
+            HierarchySelection::Ground { x, y, layer } => InspTarget::Ground { x, y, layer },
+        };
+        Some((target, self.place_of(what)?))
     }
 
     /// What stands in the amber line.
     fn inspector_name(&self, subject: &ui::Subject) -> String {
         match subject {
-            ui::Subject::Player(_) => "Player".to_string(),
+            ui::Subject::Object(object) => object.name.clone(),
             ui::Subject::Spawn(name) => format!("Spawn: {name}"),
-            ui::Subject::Tile(tile) => self.tile_name(tile),
+            ui::Subject::Ground(tile) => self.tile_name(tile),
         }
     }
 
@@ -70,13 +63,13 @@ impl EditorState {
                 ui.space(10.0);
                 ui.padded(|ui| {
                     ui.paragraph(
-                        "Nothing here. Point at a tile on the map, or press Q and click one.",
+                        "Nothing here. Point at something on the map, or press Q and click it.",
                         style.dim,
                     );
                 });
                 return None;
             };
-            // Each tile's fields have names of their own, so that text typed
+            // The fields of each have names of their own, so that text typed
             // for one can never end up in the next.
             let answers = ui.named(format!("{target:?}"), |ui| {
                 ui::show_inspector(ui, &name, &format!("({x},{y})"), &mut subject, &choices, memory)

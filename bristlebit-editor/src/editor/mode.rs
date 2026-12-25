@@ -11,14 +11,15 @@
 
 use super::ui::ToolKind;
 
-/// What an Inspector prompt edits (Step 9-6): the player, or the tile at
-/// a grid cell on the active layer.
+/// What the Inspector is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InspTarget {
-    Player,
-    Tile {
-        gx: i32,
-        gy: i32,
+    Object(super::grid::ObjectId),
+    /// The tile in a cell of the ground.
+    Ground {
+        x: i32,
+        y: i32,
+        layer: u8,
     },
     /// The nth named spawn point.
     Spawn(usize),
@@ -61,7 +62,7 @@ pub enum Typed {
     Tileset(u32, super::tileset_doc::TilesetField),
     /// Of an open clip, by its number.
     Clip(u32, super::clip_editor::ClipField),
-    /// The value of a node, in the graph of this tile.
+    /// The value of a node, in the graph of this object.
     Node(super::graph_page::GraphAt, bristlebit_sim::graph::NodeId),
 }
 
@@ -97,14 +98,12 @@ pub enum EditorMode {
         cutting: bool,
     },
     Paste,
-    /// `None` places the single default spawn; `Some(name)` adds a named
-    /// one — was `placing_spawn: bool` and `placing_named_spawn:
-    /// Option<String>`, two fields that were never both engaged at once.
-    PlaceSpawn(Option<String>),
+    /// The next click puts a spawn point with this name there.
+    PlaceSpawn(String),
     /// The script editor, which fills the window. Scripts open nowhere else:
     /// there is no script panel beside the map.
     Script,
-    /// The node graph of the tile in `EditorState::graph_page`.
+    /// The node graph of the object in `EditorState::graph_page`.
     Graph,
     PaletteEditor,
     /// A window that asks for a name or a size: see editor/windows/. Like a

@@ -39,7 +39,6 @@ impl EditorState {
         ui::draw_void(renderer, &self.level.grid, &view);
         ui::draw_level_boundary(renderer, &self.level.grid, &view);
         ui::draw_grid(renderer, &self.level.grid, &self.sprites, self.anim_time, hidden, &view);
-        ui::draw_player_start(renderer, &self.level.grid, &view);
 
         // ── Mode overlays ─────────────────────────────────────────────
         let sel_anchor =

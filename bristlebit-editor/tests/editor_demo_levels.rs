@@ -7,8 +7,11 @@
 // the editor alone — no field the editor can't hold, no generator-only
 // layout.
 
+mod common;
+
 use bristlebit::files::OnDisk;
 use bristlebit_editor::editor::grid::LevelGrid;
+use bristlebit_editor::editor::EditorState;
 use bristlebit_sim::level::LevelData;
 
 fn ron(level: &LevelData) -> String {
@@ -45,4 +48,29 @@ fn every_demo_level_round_trips_through_the_editor_unchanged() {
     // the shooter's arena + stress level (9.5-5), the tactics skirmish
     // (9.6-4), title and Great War (9.6-5).
     assert!(checked >= 11, "every demo's levels were checked ({checked})");
+}
+
+/// Step 1-19: opened in the editor and saved again, a level from before objects is
+/// the level that the game reads from the old file, in the same order. Only the
+/// names of its objects are new.
+#[test]
+fn an_old_level_saved_by_the_editor_is_the_one_the_game_reads() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../bristlebit/tests/fixtures/level_format_10");
+    let mut objects = 0;
+    for file in ["rpg/town", "rpg/field", "rpg/inn", "tactics/skirmish", "shooter/arena"] {
+        let path = format!("{root}/{file}.level");
+        let old = LevelData::load(&path).unwrap();
+        let mut editor = EditorState::load(&path).unwrap();
+        editor.open_project_folder(format!("{root}/{}", file.split('/').next().unwrap()));
+        let mut h = common::EditorHarness::with_state(editor);
+        h.frame();
+        assert!(!h.state.unsaved(), "{file}: opening is no change");
+        let mut saved = h.state.grid().to_level_data();
+        for object in &mut saved.objects {
+            assert!(!std::mem::take(&mut object.name).is_empty(), "{file}: each has a name");
+            objects += 1;
+        }
+        assert_eq!(ron(&saved), ron(&old), "{file}");
+    }
+    assert!(objects > 20, "{objects}");
 }

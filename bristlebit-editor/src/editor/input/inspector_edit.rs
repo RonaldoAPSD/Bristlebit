@@ -1,20 +1,17 @@
 // editor/input/inspector_edit.rs — what the editor does with a change made in
 // the Inspector.
 //
-// The Inspector changes a copy of the selected tile or player
+// The Inspector changes a copy of the selected object or tile
 // (ui/panels/inspector.rs). Here the copy is put back, as one undo step if it
-// differs: a tile through `Command::Batch`, the same record of before and after
-// that painting makes, and the player through `Command::UpdatePlayer`.
+// differs (`edit_object`, `edit_ground`).
 
 use super::super::clip_editor::ClipField;
-use super::super::commands::Command;
 use super::super::impl_render::{set_tile_text, set_tileset_name, set_tileset_number};
 use super::super::project_settings::set_project_field;
 use super::super::tileset_doc::{NewName, TilesetField};
 use super::super::ui::{set_text, Answers, Ask, Subject, ToolbarAction};
 use super::super::{EditorState, InspTarget, Typed};
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::old::{PlayerRecord, TileRecord};
 use bristlebit_sim::scripting::{parse_color, LogEntry};
 
 /// A typed colour: a name `parse_color` knows, or `#RRGGBB`. `None` for
@@ -68,17 +65,19 @@ impl EditorState {
         self.replace_target(target, subject);
         match (answers.ask, target) {
             (Some(Ask::OpenScript(path)), _) => self.open_script(&path),
-            (Some(Ask::OpenGraph), InspTarget::Tile { gx, gy }) => self.open_graph(gx, gy),
+            (Some(Ask::OpenGraph), InspTarget::Object(id)) => self.open_graph(id),
             _ => {}
         }
     }
 
     fn replace_target(&mut self, target: InspTarget, subject: Subject) {
         match (target, subject) {
-            (InspTarget::Tile { gx, gy }, Subject::Tile(new)) => {
-                self.edit_tile(gx, gy, |t| *t = new);
+            (InspTarget::Object(id), Subject::Object(new)) => {
+                self.edit_object(id, |object| *object = *new);
             }
-            (InspTarget::Player, Subject::Player(new)) => self.edit_player(|p| *p = new),
+            (InspTarget::Ground { x, y, layer }, Subject::Ground(new)) => {
+                self.edit_ground((x, y, layer), |_| Some(new));
+            }
             _ => {}
         }
     }
@@ -154,48 +153,16 @@ impl EditorState {
     /// A copy of what `target` names.
     pub(in crate::editor) fn inspector_subject(&self, target: InspTarget) -> Option<Subject> {
         Some(match target {
-            InspTarget::Player => Subject::Player(self.level.grid.player.clone()),
-            InspTarget::Spawn(n) => Subject::Spawn(
-                self.level.grid.extra_spawns.get(n).map(|(name, _, _)| name.clone())?,
-            ),
-            InspTarget::Tile { gx, gy } => Subject::Tile(self.shown_tile((gx, gy))?.clone()),
+            InspTarget::Object(id) => {
+                Subject::Object(Box::new(self.level.grid.objects.get(&id)?.clone()))
+            }
+            InspTarget::Spawn(n) => {
+                Subject::Spawn(self.level.grid.spawns.get(n).map(|(name, _, _)| name.clone())?)
+            }
+            InspTarget::Ground { x, y, layer } => {
+                Subject::Ground(self.level.grid.get(x, y, layer)?.clone())
+            }
         })
-    }
-
-    /// One undoable change to the tile at `(gx, gy)` on the active layer.
-    /// A change that changes nothing records nothing.
-    pub(in crate::editor) fn edit_tile(
-        &mut self,
-        gx: i32,
-        gy: i32,
-        change: impl FnOnce(&mut TileRecord),
-    ) {
-        let layer = self.active_layer;
-        let Some(before) = self.level.grid.get(gx, gy, layer).cloned() else { return };
-        let mut after = before.clone();
-        change(&mut after);
-        if format!("{before:?}") == format!("{after:?}") || !self.may_change_layer() {
-            return;
-        }
-        self.level.record(Command::Batch {
-            cells: vec![(gx, gy, layer, Some(before), Some(after.clone()))],
-        });
-        self.level.grid.place(gx, gy, layer, after);
-    }
-
-    /// One undoable change to the player record.
-    fn edit_player(&mut self, change: impl FnOnce(&mut PlayerRecord)) {
-        let before = self.level.grid.player.clone();
-        let mut after = before.clone();
-        change(&mut after);
-        if format!("{before:?}") == format!("{after:?}") {
-            return;
-        }
-        self.level.record(Command::UpdatePlayer {
-            before: Box::new(before),
-            after: Box::new(after.clone()),
-        });
-        self.level.grid.player = after;
     }
 }
 

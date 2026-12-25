@@ -6,10 +6,8 @@
 
 use super::*;
 use bristlebit::files::OnDisk;
-use bristlebit::renderer::color::Color;
 use bristlebit_sim::graph as node_graph;
-use bristlebit_sim::level::old::TileRecord;
-use bristlebit_sim::level::LevelData;
+use bristlebit_sim::level::{LevelData, ObjectRecord};
 
 /// R174: saving used to replace the graph with the script made from it, so
 /// after closing the level there was no graph left to edit.
@@ -30,11 +28,11 @@ fn r174_a_saved_level_keeps_its_node_graph() {
     assert!(graph.add_edge(on_start, 0, log, 0)); // On Start.Out -> Log.In
     assert!(graph.add_edge(text, 0, log, 1)); // Str.Value -> Log.Msg
 
-    let mut tile = TileRecord::new(5, 5, 1, '#', Color::White, Color::Reset, false, false, "npc");
-    tile.script = Some("npc.rhai".into());
-    tile.graph = Some(graph.clone());
+    let mut npc = ObjectRecord { tag: "npc".into(), ..ObjectRecord::new(5.0, 5.0, 1) };
+    npc.script = Some("npc.rhai".into());
+    npc.graph = Some(graph.clone());
     let mut editor = EditorState::new(level_path.to_str().unwrap());
-    editor.level.grid.place(5, 5, 1, tile);
+    editor.level.grid.add_object(npc);
     assert!(editor.save());
 
     let data = LevelData::load(level_path.to_str().unwrap()).expect("the level must load again");
@@ -238,7 +236,7 @@ fn paste_batches_the_whole_clipboard_into_one_undo_step() {
         }
     }
     editor.copy_selection((0, 0), (1, 1)); // 2x2 = 4 tiles into the clipboard
-    assert_eq!(editor.clipboard.len(), 4);
+    assert_eq!(editor.clipboard.tiles.len(), 4);
     assert_eq!(
         editor.level.history.steps().0,
         0,

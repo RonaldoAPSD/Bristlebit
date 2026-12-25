@@ -6,12 +6,11 @@ mod common;
 
 use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
-use bristlebit::renderer::color::Color;
 use bristlebit::renderer::draw_log::DrawOp;
-use bristlebit_editor::editor::grid::LevelGrid;
+use bristlebit_editor::editor::grid::{LevelGrid, ObjectId};
 use bristlebit_editor::editor::ui::{HierarchySelection, InspectorField, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::ObjectRecord;
 use common::{canvas_pixel_for_grid, middle_of, press, EditorHarness};
 use std::path::PathBuf;
 
@@ -30,18 +29,20 @@ fn spiders(tag: &str, n: usize) -> EditorHarness {
     let mut grid = LevelGrid::new(200, 80);
     for i in 0..n {
         let (x, y) = ((i % 190) as i32 + 2, (i / 190) as i32 + 2);
-        let mut tile =
-            TileRecord::new(x, y, 2, 's', Color::White, Color::Reset, false, false, "spider");
-        tile.script = Some("spider.rhai".into());
-        grid.place(x, y, 2, tile);
+        let mut spider = ObjectRecord::new(x as f32, y as f32, 2);
+        (spider.glyph, spider.tag) = ('s', "spider".into());
+        spider.script = Some("spider.rhai".into());
+        // No name, as in a level from before objects had one: they get one.
+        grid.add_object(spider);
     }
-    grid.extra_spawns.push(("gate".into(), 9.0, 9.0));
+    grid.spawns.push(("gate".into(), 9.0, 9.0));
     let path = folder(tag).join("l.level").to_string_lossy().into_owned();
     grid.to_level_data().save(&path).unwrap();
     EditorHarness::with_state(EditorState::load(&path).unwrap())
 }
-fn row(x: i32) -> WidgetId {
-    WidgetId::HierarchyRow(HierarchySelection::Tile { x, y: 2, layer: 2 })
+/// The line of the spider in column `x` of the first row.
+fn row(x: u32) -> WidgetId {
+    WidgetId::HierarchyRow(HierarchySelection::Object(ObjectId(x - 1)))
 }
 fn shows(h: &mut EditorHarness, words: &str) -> bool {
     h.start_recording();
@@ -55,7 +56,7 @@ fn picking_an_object_selects_it_on_its_layer() {
     press(&mut h, row(3));
     assert!(matches!(h.state.mode(), EditorMode::Inspect));
     assert_eq!(h.state.active_layer(), 2);
-    assert!(shows(&mut h, "SPIDER"), "the Inspector is about it");
+    assert!(shows(&mut h, "SPIDER 2"), "the Inspector is about it");
     // Selected on the map, it is the one that is marked: the arrows go on from it.
     press(&mut h, row(2));
     h.key(Key::Down);
@@ -76,7 +77,7 @@ fn picking_an_object_selects_it_on_its_layer() {
 #[test]
 fn the_hierarchy_finds_and_folds() {
     let mut h = spiders("find", 3);
-    press(&mut h, WidgetId::HierarchyBranch(2));
+    press(&mut h, WidgetId::HierarchyBranch(0));
     assert!(h.state.ui_frame().rect_of(row(2)).is_none());
     assert!(shows(&mut h, "[+] Things (3)"));
     // The search is the first thing Tab comes to.

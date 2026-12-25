@@ -46,8 +46,9 @@ impl EditorState {
         let mut uses = Vec::new();
 
         for (_, level) in self.level.iter() {
-            let tiles = level.grid.tiles.values();
-            let count = tiles.filter(|t| t.sprite.as_ref() == Some(&wanted)).count();
+            let sprites = level.grid.tiles.values().map(|t| &t.sprite);
+            let sprites = sprites.chain(level.grid.objects.values().map(|o| &o.sprite));
+            let count = sprites.filter(|s| s.as_ref() == Some(&wanted)).count();
             if count > 0 {
                 uses.push(counted(&level.label(), count));
             }

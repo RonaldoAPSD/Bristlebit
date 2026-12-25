@@ -113,14 +113,17 @@ impl EditorState {
         let in_inspector = self.kit.has_focus_in(zone_name(PanelId::Inspector));
         if on_canvas && (click || !in_inspector) {
             self.inspected_pos = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
-            if click || mouse.right_just_pressed() {
+            let selecting = matches!(self.mode, EditorMode::Inspect);
+            if (click || mouse.right_just_pressed()) && !selecting {
                 self.hierarchy_sel = None;
             }
         }
 
         let inspecting = matches!(self.mode, EditorMode::Inspect);
         if inspecting && click && on_canvas {
-            self.selected_pos = self.inspected_pos;
+            if let Some(cell) = self.inspected_pos {
+                self.pick_at(cell);
+            }
             return;
         }
 

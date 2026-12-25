@@ -8,17 +8,16 @@ use bristlebit::engine::{GameState, Transition};
 use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
-use bristlebit::renderer::{Color, DisplayScale};
+use bristlebit::renderer::DisplayScale;
 use bristlebit_editor::editor::graph_nodes::NODES;
-use bristlebit_editor::editor::grid::LevelGrid;
+use bristlebit_editor::editor::grid::{LevelGrid, ObjectId};
 use bristlebit_editor::editor::pages::PageId;
 use bristlebit_editor::editor::panel::{PanelId, Place};
 use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use bristlebit_editor::editor::ui::{HierarchySelection, Page, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::graph::{ports_for, NodeGraph, NodeId, NodeKind, PortDir};
-use bristlebit_sim::level::old::TileRecord;
-use bristlebit_sim::level::LevelData;
+use bristlebit_sim::level::{LevelData, ObjectRecord};
 use common::{click_page, press, EditorHarness};
 use std::path::{Path, PathBuf};
 
@@ -39,16 +38,15 @@ fn old_graph() -> NodeGraph {
     graph
 }
 
-fn tile(x: i32, tag: &str, graph: Option<NodeGraph>) -> TileRecord {
-    let mut tile = TileRecord::new(x, 5, 1, 's', Color::White, Color::Reset, false, true, tag);
-    tile.graph = graph;
-    tile
+fn object(x: f32, name: &str, graph: Option<NodeGraph>) -> ObjectRecord {
+    let name = name.to_string();
+    ObjectRecord { name, glyph: 's', trigger: true, graph, ..ObjectRecord::new(x, 5.0, 1) }
 }
 
-fn write_level(path: &Path, tiles: Vec<TileRecord>) {
+fn write_level(path: &Path, objects: Vec<ObjectRecord>) {
     let mut grid = LevelGrid::new(12, 8);
-    for tile in tiles {
-        grid.place(tile.x, tile.y, tile.layer, tile);
+    for object in objects {
+        grid.add_object(object);
     }
     grid.to_level_data().save(path.to_str().unwrap()).unwrap();
 }
@@ -63,12 +61,12 @@ fn level(tag: &str) -> PathBuf {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.rhai"), "let a = 1;\n").unwrap();
     let path = dir.join("m.level");
-    write_level(&path, vec![tile(5, "elder", Some(old_graph())), tile(8, "sign", None)]);
+    write_level(&path, vec![object(5.0, "elder", Some(old_graph())), object(8.0, "sign", None)]);
     path
 }
 
-const ELDER: HierarchySelection = HierarchySelection::Tile { x: 5, y: 5, layer: 1 };
-const SIGN: HierarchySelection = HierarchySelection::Tile { x: 8, y: 5, layer: 1 };
+const ELDER: HierarchySelection = HierarchySelection::Object(ObjectId(1));
+const SIGN: HierarchySelection = HierarchySelection::Object(ObjectId(2));
 
 fn open_with(path: &Path, prefs: EditorPrefs) -> EditorHarness {
     let state = EditorState::load(path.to_str().unwrap()).unwrap();
@@ -88,7 +86,7 @@ fn open(tag: &str) -> (EditorHarness, PathBuf) {
 }
 
 fn graph(h: &EditorHarness) -> &NodeGraph {
-    h.state.grid().get(5, 5, 1).unwrap().graph.as_ref().unwrap()
+    h.state.grid().objects[&ObjectId(1)].graph.as_ref().unwrap()
 }
 fn all(h: &EditorHarness) -> String {
     format!("{:?}", graph(h))
@@ -356,7 +354,7 @@ fn undo_does_not_take_the_graph_itself_away() {
     h.frame();
     assert_eq!(h.state.page(), PageId::Graph);
     let count = |h: &EditorHarness| {
-        h.state.grid().get(8, 5, 1).unwrap().graph.as_ref().map(|g| g.nodes.len())
+        h.state.grid().objects[&ObjectId(2)].graph.as_ref().map(|g| g.nodes.len())
     };
     press(&mut h, WidgetId::GraphKind(0));
     assert_eq!((count(&h), h.state.undo_len()), (Some(1), 2));
@@ -477,10 +475,10 @@ fn escape_gives_up_a_value_and_the_node_keeps_the_old_one() {
 
 #[test]
 fn a_graph_that_is_gone_leads_to_the_map_and_says_why() {
-    let elder = || tile(5, "elder", Some(old_graph()));
-    for (what, tiles) in [
-        ("the tile", vec![tile(8, "sign", None)]),
-        ("its graph", vec![tile(5, "elder", None)]),
+    let elder = || object(5.0, "elder", Some(old_graph()));
+    for (what, objects) in [
+        ("the object", vec![object(8.0, "sign", Some(old_graph()))]),
+        ("its graph", vec![object(5.0, "elder", None)]),
         ("nothing", vec![elder()]),
     ] {
         for by in [Key::S, Key::F5] {
@@ -488,7 +486,7 @@ fn a_graph_that_is_gone_leads_to_the_map_and_says_why() {
             click_node(&mut h, 1);
             // Another program writes the level. There are no changes here, so it is
             // read again when it is saved or played next.
-            write_level(&path, tiles.clone());
+            write_level(&path, objects.clone());
             if by == Key::S {
                 h.ctrl(by);
             } else {
@@ -503,7 +501,7 @@ fn a_graph_that_is_gone_leads_to_the_map_and_says_why() {
             assert!(matches!(h.state.mode(), EditorMode::Paint(_)));
             assert!(shows(&mut h, "The level was read again from its file"), "{what}");
             let news = &h.state.console_log().last().unwrap().text;
-            assert!(news.contains("(5,5)"), "{news}");
+            assert!(news.contains("elder"), "{news}");
             // And nothing of it is left behind.
             h.key(Key::Delete);
             h.ctrl(Key::Z);
@@ -516,7 +514,7 @@ fn a_graph_that_is_gone_leads_to_the_map_and_says_why() {
 fn another_level_in_front_closes_the_page() {
     let (mut h, path) = open("other_level");
     let other = path.with_file_name("other.level");
-    write_level(&other, vec![tile(5, "elder", Some(old_graph()))]);
+    write_level(&other, vec![object(5.0, "elder", Some(old_graph()))]);
     type_value(&mut h, "typed");
     h.key(Key::Enter);
     h.frame();
@@ -622,8 +620,8 @@ fn the_hierarchy_shows_other_graphs_and_makes_none() {
     press(&mut h, WidgetId::HierarchyRow(SIGN));
     assert!(shows(&mut h, "sign has no graph"));
     assert!(shows(&mut h, "Graph: elder"), "it is still the elder's");
-    assert!(h.state.grid().get(8, 5, 1).unwrap().graph.is_none());
+    assert!(h.state.grid().objects[&ObjectId(2)].graph.is_none());
     assert!(!h.state.unsaved());
     press(&mut h, WidgetId::HierarchyRow(ELDER));
-    assert_eq!(h.state.graph_at().map(|at| (at.x, at.y)), Some((5, 5)));
+    assert_eq!(h.state.graph_at().map(|at| at.object), Some(ObjectId(1)));
 }

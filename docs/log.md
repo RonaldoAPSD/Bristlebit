@@ -49,6 +49,15 @@ When this file passes 20 entries, move the oldest into
 - **Part 3, done:** `bristlebit/tests/no_player.rs` plays levels without a player as F5 does, in real time and in turns: keys and mouse in
   `on_update`, menus, dialogue, the pause menu, a camera moved by a script, saving and loading, and going to a level with a player and back.
   Nothing had to change for it after part 2, and nothing is logged as a problem.
+- **Part 4, done:** the editor has ground and objects apart (`grid.rs`: `tiles` and `objects`, by a number that lasts as long as the level is
+  open; `commands.rs`: `Batch`, `Objects`, and `Steps` for both at once). The Hierarchy lists every object by its own name, and the
+  Inspector shows the same fields for all of them, with name, size and draw order; the ground has a look, a body and a tag. The graph page
+  belongs to an object. Copying, cutting and pasting take both along (`impl_state/area.rs`). `Make Object` is there. Gone: `Set Player
+  Start`, P, `Player Starts Here`, and every line of code about the one player. Objects of an old level get the names the Hierarchy showed.
+- **Part 4, decided without asking:** a click takes what is in front in the cell, whatever layer is in use, then spawns, then the ground of
+  the layer in use. After Del nothing is selected, so that a second Del does not take the ground. Ticking Solid on an object without a
+  collision layer puts it on "solid", as a wall is. An object that takes turns and looks like no palette entry stands under People.
+  A right-click on the ground offers both what can be put there and what can be done with the tile. `played by` lists all 8 players.
 
 ### 1-17 Every other screen, 2026-12-24, done
 

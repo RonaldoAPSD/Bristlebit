@@ -132,7 +132,6 @@ pub static SHORTCUTS: &[Shortcut] = &[
     row(Group::Edit, EditorSettings, "Editor Settings...", &[]),
     row(Group::Edit, Cancel, "Cancel", &[key(Key::Escape)]),
     // ── Level ────────────────────────────────────────────────────────────────
-    row(Group::Level, SetSpawn, "Set Player Start", &[key(Key::P)]),
     row(Group::Level, AddNamedSpawn, "Add Spawn...", &[shift(Key::P)]),
     row(Group::Level, RenameLevel, "Rename...", &[key(Key::N)]),
     row(Group::Level, ResizeLevel, "Resize...", &[key(Key::Z)]),
@@ -147,7 +146,7 @@ pub static SHORTCUTS: &[Shortcut] = &[
     row(Group::View, ToggleGrid, "Grid", &[key(Key::Tab)]),
     row(Group::View, TogglePhysics, "Collision", &[key(Key::G)]),
     row(Group::View, ShowGraph, "Graph", &[ctrl(Key::G)]),
-    row(Group::View, ResetView, "Go to the player", &[key(Key::Home)]),
+    row(Group::View, ResetView, "Go to the player, or the middle", &[key(Key::Home)]),
     row(Group::View, ResetLayout, "Reset Layout", &[ctrl(Key::Key0)]),
     // ── File ─────────────────────────────────────────────────────────────────
     row(Group::File, NewLevel, "New Level...", &[]),

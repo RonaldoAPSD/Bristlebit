@@ -13,7 +13,7 @@ use bristlebit_editor::editor::grid::LevelGrid;
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::ui::{InspectorField, ToolKind, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState, TextInputPurpose};
-use bristlebit_sim::level::LevelData;
+use bristlebit_sim::level::{LevelData, ObjectRecord};
 use common::{canvas_pixel_for_grid, click_field, middle_of, press, EditorHarness};
 use std::path::PathBuf;
 
@@ -354,7 +354,7 @@ fn hidden_and_locked_layers_are_saved_and_played() {
 #[test]
 fn the_selected_tile_and_the_spawns_have_their_names_on_the_map() {
     let mut grid = LevelGrid::new(20, 12);
-    grid.extra_spawns.push(("gate".into(), 3.0, 3.0));
+    grid.spawns.push(("gate".into(), 3.0, 3.0));
     let dir =
         std::env::temp_dir().join(format!("bristlebit-{}", std::process::id())).join("map_marks");
     std::fs::create_dir_all(&dir).unwrap();
@@ -370,4 +370,89 @@ fn the_selected_tile_and_the_spawns_have_their_names_on_the_map() {
     tool(&mut h, "Select");
     click_cell(&mut h, 5, 5);
     assert_eq!(count(&mut h), before + 1, "over the tile");
+}
+
+fn open_level(tag: &str, grid: &LevelGrid) -> EditorHarness {
+    common::ensure_workspace_root_cwd();
+    let dir = std::env::temp_dir().join(format!("bristlebit-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join(format!("map_{tag}.level")).to_string_lossy().into_owned();
+    grid.to_level_data().save(&path).unwrap();
+    let mut h = EditorHarness::with_state(EditorState::load(&path).unwrap());
+    h.frame();
+    h
+}
+
+/// The game draws nothing for it. The editor shows where it is, by the first letter
+/// of its name.
+#[test]
+fn an_object_without_a_picture_is_marked_on_the_map() {
+    let mut grid = LevelGrid::new(20, 12);
+    let waves = ObjectRecord { name: "Waves".into(), ..ObjectRecord::new(6.0, 4.0, 1) };
+    assert!(!waves.can_be_seen());
+    grid.add_object(waves);
+    grid.add_object(ObjectRecord {
+        name: "Vase".into(),
+        glyph: 'v',
+        ..ObjectRecord::new(8.0, 4.0, 1)
+    });
+    let mut h = open_level("unseen", &grid);
+    let shown = texts(&mut h);
+    assert!(shown.iter().any(|t| t == "W") && !shown.iter().any(|t| t == "V"), "{shown:?}");
+    // It is found with the mouse like any other, and hidden with its layer.
+    tool(&mut h, "Select");
+    click_cell(&mut h, 6, 4);
+    assert!(shows(&mut h, "WAVES"));
+    click_cell(&mut h, 12, 9);
+    open_layers(&mut h);
+    press(&mut h, WidgetId::LayerShown(1));
+    assert!(!texts(&mut h).iter().any(|t| t == "W"));
+}
+
+/// Home goes to the player, and without one to the middle. P did set the player's
+/// start, and does nothing now.
+#[test]
+fn home_works_without_a_player_and_p_does_nothing() {
+    for player in [true, false] {
+        let mut grid = LevelGrid::new(300, 200);
+        if player {
+            grid.add_object(ObjectRecord::player(200.0, 40.0, 0));
+        }
+        let mut h = open_level(&format!("home_{player}"), &grid);
+        h.key(Key::Home);
+        for _ in 0..200 {
+            h.frame();
+        }
+        let wanted = if player { (200, 40) } else { (150, 100) };
+        let before = h.state.grid().to_level_data().to_ron().unwrap();
+        // P, and then a click: it is still the brush that paints there.
+        h.key(Key::P);
+        assert!(matches!(h.state.mode(), EditorMode::Paint(ToolKind::Paint)));
+        let (cx, cy) = common::canvas_center(&h);
+        h.click(cx, cy);
+        let (x, y, _) = *h.state.grid().tiles.keys().next().expect("painted in the middle");
+        assert!((x - wanted.0).abs() < 3 && (y - wanted.1).abs() < 3, "{player}: {x},{y}");
+        h.ctrl(Key::Z);
+        assert_eq!(h.state.grid().to_level_data().to_ron().unwrap(), before);
+    }
+}
+
+#[test]
+fn a_smaller_level_says_what_it_removed() {
+    let mut grid = LevelGrid::new(20, 12);
+    for (n, x) in [3.0, 15.0, 16.0].into_iter().enumerate() {
+        let name = format!("o{n}");
+        grid.add_object(ObjectRecord { name, glyph: 'o', ..ObjectRecord::new(x, 4.0, 1) });
+    }
+    grid.spawns = vec![("in".into(), 1.0, 1.0), ("out".into(), 12.0, 1.0)];
+    let mut h = open_level("smaller", &grid);
+    h.key(Key::Z);
+    h.type_text("10");
+    h.key(Key::Enter);
+    h.frame();
+    let says = |t: &String| t.contains("That removed 2 objects and 1 spawn.");
+    assert!(texts(&mut h).iter().any(says));
+    assert_eq!((h.state.grid().objects.len(), h.state.grid().spawns.len()), (1, 1));
+    h.ctrl(Key::Z);
+    assert_eq!((h.state.grid().objects.len(), h.state.grid().spawns.len()), (3, 2));
 }

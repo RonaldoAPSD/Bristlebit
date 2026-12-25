@@ -2,18 +2,18 @@
 // tab or with a key. The one place that does: a key and the menu line it is
 // shown beside cannot do different things.
 
-use super::super::commands::Command;
 use super::super::documents::DocId;
+use super::super::grid::ObjectId;
 use super::super::impl_render::zone_name;
 use super::super::impl_render::BIGGEST_BRUSH;
 use super::super::layers::layer_name;
 use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::questions::{AfterSave, QuestionKind};
-use super::super::ui::{InspectorField, ToolKind, ToolbarAction};
+use super::super::ui::{HierarchySelection, InspectorField, ToolKind, ToolbarAction};
 use super::super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::TileRecord;
 
 /// How an action was asked for. Some keys are about the cell the mouse is on,
 /// which means nothing when a menu was clicked.
@@ -87,20 +87,30 @@ impl EditorState {
                 Some(what) => self.duplicate(what),
                 None => self.say_why_not("duplicated"),
             },
-            Delete => match self.selected_thing() {
-                Some(what) => self.remove(what),
+            Delete => match (self.selected_thing(), cell) {
+                (Some(what), _) => self.remove(what),
                 // Only a tool that draws is about the cell under the mouse (R220).
-                None if self.hierarchy_sel.is_none()
-                    && matches!(self.mode, EditorMode::Paint(_)) =>
-                {
-                    if let Some((x, y)) = cell {
-                        self.erase_brush(x, y);
+                (None, Some(at)) if matches!(self.mode, EditorMode::Paint(_)) => {
+                    match self.thing_under(at) {
+                        Some(object @ HierarchySelection::Object(_)) => self.remove(object),
+                        _ => self.erase_brush(at.0, at.1),
                     }
                 }
-                None => self.say_why_not("deleted"),
+                (None, None) if matches!(self.mode, EditorMode::Paint(_)) => {}
+                (None, _) => self.say_why_not("deleted"),
             },
-            ToggleSolid => self.edit_cell_at(cell, |t| t.solid = !t.solid),
-            ToggleTrigger => self.edit_cell_at(cell, |t| t.trigger = !t.trigger),
+            ToggleSolid => match cell.and_then(|at| self.thing_under(at)) {
+                Some(HierarchySelection::Object(id)) => {
+                    self.edit_object(id, |o| o.solid = !o.solid);
+                }
+                _ => self.edit_ground_at(cell, |t| t.solid = !t.solid),
+            },
+            ToggleTrigger => match cell.and_then(|at| self.thing_under(at)) {
+                Some(HierarchySelection::Object(id)) => {
+                    self.edit_object(id, |o| o.trigger = !o.trigger);
+                }
+                _ => self.edit_ground_at(cell, |t| t.trigger = !t.trigger),
+            },
             EditTag => self.edit_in_inspector(cell, InspectorField::Tag),
             AttachScript => self.edit_in_inspector(cell, InspectorField::Script),
             EditExit => self.edit_in_inspector(cell, InspectorField::Exit),
@@ -114,16 +124,12 @@ impl EditorState {
             }
             DuplicateOf(what) => self.duplicate(what),
             Remove(what) => self.remove(what),
-            StartAt(x, y) => self.start_player_at(x, y),
+            MakeObject(x, y) => self.make_object(x, y),
             AddSpawnAt(x, y) => self.ask_spawn_name(x, y),
             PasteAt(x, y) => self.stamp_paste((x, y)),
             PlayAt(x, y) => self.play(Some((x as f32, y as f32))),
 
             // ── Level ────────────────────────────────────────────────────────
-            SetSpawn => {
-                self.enter(EditorMode::PlaceSpawn(None));
-                self.say("Click on grid to place spawn. Esc to cancel.");
-            }
             AddNamedSpawn => self.start_text_input(TextInputPurpose::NamedSpawn),
             RenameLevel => self.start_text_input(TextInputPurpose::LevelName),
             ResizeLevel => self.start_text_input(TextInputPurpose::ResizeLevel),
@@ -140,12 +146,12 @@ impl EditorState {
             AddNode { key, at } => self.add_graph_node(key, at),
             TidyGraph => self.tidy_graph(),
             ShowGraph => {
-                if let Some((x, y)) = self.graph_target() {
-                    self.open_graph(x, y);
+                if let Some(id) = self.graph_target() {
+                    self.open_graph(id);
                 } else if self.can_go_back_to_graph() {
                     self.go_back_to_graph();
                 } else {
-                    self.say("Select a tile with a graph first. The Inspector makes one.");
+                    self.say("Select an object with a graph first. The Inspector makes one.");
                 }
             }
             // Scripts have a page of their own. There is no script panel beside the
@@ -182,8 +188,12 @@ impl EditorState {
             ToggleGrid => self.show_grid = !self.show_grid,
             TogglePhysics => self.show_physics = !self.show_physics,
             ResetView => {
-                let (x, y) = self.level.grid.spawn_point;
-                self.center_on(x as i32, y as i32);
+                // Where the player starts, or else the middle of the level.
+                let grid = &self.level.grid;
+                let player = grid.player().map(|id| grid.objects[&id].cell());
+                let middle = (grid.width as i32 / 2, grid.height as i32 / 2);
+                let (x, y) = player.unwrap_or(middle);
+                self.center_on(x, y);
                 self.level.zoom = 1.0;
             }
             ToggleHelp => self.show_help = !self.show_help,
@@ -295,24 +305,32 @@ impl EditorState {
         }
     }
 
-    /// The tile that is selected, if there is one on this layer.
-    pub(in crate::editor) fn selected_tile(&self) -> Option<(i32, i32)> {
+    /// The tile of the ground that is selected, if there is one on this layer.
+    pub(in crate::editor) fn selected_tile(&self) -> Option<HierarchySelection> {
         let at = self.selected_pos.filter(|_| matches!(self.mode, EditorMode::Inspect))?;
-        self.shown_tile(at).map(|_| at)
+        self.shown_ground(at)
     }
 
-    /// The tile at a cell of the layer in use, unless that layer is hidden.
+    /// The tile in a cell of the layer in use, unless that layer is hidden.
     pub(in crate::editor) fn shown_tile(&self, (x, y): (i32, i32)) -> Option<&TileRecord> {
         let shown = !self.is_layer_hidden(self.active_layer);
         self.level.grid.get(x, y, self.active_layer).filter(|_| shown)
     }
 
-    /// The tile whose graph the Graph tab would show: the one the Inspector is
+    /// The object whose graph the Graph tab would show: the one the Inspector is
     /// about, if it has one.
-    pub(in crate::editor) fn graph_target(&self) -> Option<(i32, i32)> {
-        let selecting = matches!(self.mode, EditorMode::Inspect);
-        let (x, y) = if selecting { self.selected_pos } else { self.inspected_pos }?;
-        self.shown_tile((x, y))?.graph.as_ref().map(|_| (x, y))
+    pub(in crate::editor) fn graph_target(&self) -> Option<ObjectId> {
+        let id = match self.selected_thing() {
+            Some(HierarchySelection::Object(id)) => id,
+            None if !matches!(self.mode, EditorMode::Inspect) => {
+                match self.thing_under(self.inspected_pos?)? {
+                    HierarchySelection::Object(id) => id,
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        self.level.grid.objects.get(&id)?.graph.as_ref().map(|_| id)
     }
 
     /// The cell in the middle of what the map shows, if the level goes that far.
@@ -322,39 +340,38 @@ impl EditorState {
             .filter(|(x, y)| self.level.grid.in_bounds(*x, *y))
     }
 
-    /// Changes the tile at a cell, as one step to undo. `None` takes it away.
-    pub(super) fn edit_cell(
-        &mut self,
-        (x, y): (i32, i32),
-        change: impl FnOnce(&TileRecord) -> Option<TileRecord>,
-    ) {
-        let layer = self.active_layer;
-        let Some(before) = self.level.grid.get(x, y, layer).cloned() else { return };
-        if !self.may_change_layer() {
-            return;
-        }
-        let after = change(&before);
-        self.level.change(Command::cell(x, y, layer, Some(before), after));
-    }
-    fn edit_cell_at(&mut self, cell: Option<(i32, i32)>, change: impl FnOnce(&mut TileRecord)) {
-        let Some(at) = cell else { return };
-        self.edit_cell(at, |tile| {
+    fn edit_ground_at(&mut self, cell: Option<(i32, i32)>, change: impl FnOnce(&mut TileRecord)) {
+        let Some((x, y)) = cell else { return };
+        self.edit_ground((x, y, self.active_layer), |tile| {
             let mut tile = tile.clone();
             change(&mut tile);
             Some(tile)
         });
     }
 
-    /// Goes to a field of the Inspector, about the tile the mouse is on.
+    /// Goes to a field of the Inspector, about what the mouse is on.
     fn edit_in_inspector(&mut self, cell: Option<(i32, i32)>, field: InspectorField) {
-        let Some(at) = cell.filter(|at| self.shown_tile(*at).is_some()) else { return };
-        if !self.may_change_layer() {
+        let Some((at, what)) = cell.and_then(|at| Some((at, self.thing_under(at)?))) else {
+            return;
+        };
+        let layer = match what {
+            HierarchySelection::Object(id) => self.level.grid.objects[&id].layer,
+            _ if field != InspectorField::Tag => {
+                return self.say(
+                    "The ground only stands there. Right-click it with Select and choose Make \
+                     Object, or add an object.",
+                );
+            }
+            _ => self.active_layer,
+        };
+        if !self.may_change(layer) {
             return;
         }
-        self.hierarchy_sel = None;
         self.inspected_pos = Some(at);
         if matches!(self.mode, EditorMode::Inspect) {
-            self.selected_pos = Some(at);
+            self.select(what);
+        } else {
+            self.hierarchy_sel = None;
         }
         self.panels.show(PanelId::Inspector);
         self.inspector_memory.wanted = Some(field);

@@ -1,6 +1,5 @@
 // editor/input/mod.rs — Input orchestration for EditorState.
 
-use super::commands::Command;
 use super::impl_state::By;
 use super::pages::PageId;
 use super::panel::PanelId;
@@ -171,11 +170,11 @@ impl EditorState {
 
     fn handle_place_spawn_input(
         &mut self,
-        named: Option<String>,
+        name: String,
         input: &bristlebit::input::InputManager,
         mouse: &bristlebit::mouse::MouseState,
     ) {
-        self.mode = EditorMode::PlaceSpawn(named.clone());
+        self.mode = EditorMode::PlaceSpawn(name.clone());
 
         if input.just_pressed(bristlebit::input::Key::Escape) || mouse.right_just_pressed() {
             self.save_message = Some("Spawn placement cancelled.".to_string());
@@ -185,24 +184,7 @@ impl EditorState {
         }
         if mouse.left_just_pressed() {
             if let Some((gx, gy)) = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y) {
-                match named {
-                    None => {
-                        let before = self.level.grid.spawn_point;
-                        let after = (gx as f32, gy as f32);
-                        self.level.record(Command::MoveSpawn { before, after });
-                        self.level.grid.spawn_point = after;
-                        self.save_message = Some("Spawn placed.".to_string());
-                    }
-                    Some(name) => {
-                        let before = self.level.grid.extra_spawns.clone();
-                        let mut after = before.clone();
-                        after.push((name, gx as f32, gy as f32));
-                        self.level
-                            .record(Command::UpdateExtraSpawns { before, after: after.clone() });
-                        self.level.grid.extra_spawns = after;
-                        self.save_message = Some("Named spawn placed.".to_string());
-                    }
-                }
+                self.add_spawn_at(&name, gx, gy);
                 self.ignore_drag = true;
                 self.save_message_timer = 0;
                 self.mode = EditorMode::Paint(ToolKind::Paint);

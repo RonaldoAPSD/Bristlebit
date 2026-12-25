@@ -267,10 +267,13 @@ impl EditorState {
             | PasteTurnLeft | PasteTurnRight | Cancel | SetLayer(_) | PickTile(_) | EditTile(_)
             | SetBrushSize(_) | ToggleLayerShown(_) | ToggleLayerLocked(_) | ToggleSolid
             | ToggleTrigger | EditTag | AttachScript | EditExit | EditScriptOf(_)
-            | EditGraphOf(_) | FocusOn(_) | DuplicateOf(_) | Remove(_) | StartAt(..)
-            | AddSpawnAt(..) | PasteAt(..) | PlayAt(..) | SetSpawn | AddNamedSpawn
-            | RenameLevel | ResizeLevel | CollisionLayers | ToggleGrid | TogglePhysics
-            | ResetView | SaveAs | PlayFromHere | CloseLevel(_) | CloseOtherLevels(_) => map,
+            | EditGraphOf(_) | FocusOn(_) | DuplicateOf(_) | Remove(_) | MakeObject(..)
+            | AddSpawnAt(..) | PasteAt(..) | AddNamedSpawn | RenameLevel | ResizeLevel
+            | CollisionLayers | ToggleGrid | TogglePhysics | ResetView | SaveAs | CloseLevel(_)
+            | CloseOtherLevels(_) => map,
+
+            // Only a player can start somewhere else.
+            PlayFromHere | PlayAt(..) => map && self.level.grid.player().is_some(),
 
             // ── About the tile that is being edited ──────────────────────────
             CopyTile | NewGroup => self.page == PageId::Tiles,

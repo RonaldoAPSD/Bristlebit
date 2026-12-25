@@ -2,9 +2,11 @@
 
 use super::rect::UiRect;
 use crate::editor::grid::LevelGrid;
+use crate::editor::impl_state::Clipboard;
 use crate::editor::sprites::SpriteAssets;
 use bristlebit::renderer::{color::Color, DrawSurface};
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::{layer_order, ObjectRecord, TileRecord};
+use bristlebit_sim::tileset::SpriteRef;
 
 /// Width/height of one character cell in pixels, re-exported from
 /// `bristlebit::renderer` (Phase 7 Part 1e, docs/bristlebit-phase7-plan.md, E2).
@@ -112,12 +114,60 @@ pub fn draw_scaled_tile(
     renderer.draw_char_sized_pixels(px, py, glyph, fg, bg, view.glyph_size());
 }
 
-/// Step 8-2 (docs/bristlebit-master-plan.md §5.7): a tile with a `sprite`
-/// that `sprites` can resolve is drawn as that tileset region, stretched
-/// over its cell exactly the way play mode draws it (one cell, not the
-/// sheet's natural size); a tile whose tileset or region is missing keeps
-/// drawing its glyph, so a broken reference is visible rather than blank.
-#[allow(clippy::too_many_arguments)]
+/// What a tile or an object looks like, wherever it is.
+#[derive(Clone, Copy)]
+pub struct Looks<'a> {
+    glyph: char,
+    fg: Color,
+    bg: Color,
+    sprite: Option<&'a SpriteRef>,
+    clip: Option<&'a String>,
+}
+
+impl<'a> From<&'a TileRecord> for Looks<'a> {
+    fn from(t: &'a TileRecord) -> Self {
+        let (sprite, clip) = (t.sprite.as_ref(), t.clip.as_ref());
+        Looks { glyph: t.glyph, fg: t.fg, bg: t.bg, sprite, clip }
+    }
+}
+impl<'a> From<&'a ObjectRecord> for Looks<'a> {
+    fn from(o: &'a ObjectRecord) -> Self {
+        let (sprite, clip) = (o.sprite.as_ref(), o.clip.as_ref());
+        Looks { glyph: o.glyph, fg: o.fg, bg: o.bg, sprite, clip }
+    }
+}
+
+/// Draws a tile or an object in a cell, as play mode does: the frame of its clip,
+/// or else its picture, filling the cell, or else its glyph. One whose picture is
+/// missing shows its glyph, so that a broken name is seen and not blank.
+pub fn draw_looks(
+    renderer: &mut dyn DrawSurface,
+    (gx, gy): (i32, i32),
+    looks: Looks,
+    (sprites, anim_time): (&SpriteAssets, f32),
+    view: &CanvasView,
+) {
+    let clip = looks.clip.and_then(|c| sprites.clip_frame(c, anim_time));
+    let image = clip.or_else(|| looks.sprite.and_then(|s| sprites.resolve(s)));
+    let Some((tex, src)) = image else {
+        return draw_scaled_tile(renderer, gx, gy, looks.glyph, looks.fg, looks.bg, view);
+    };
+    let (px, py) = view.grid_to_pixel(gx, gy);
+    let (cw, ch) = view.cell_px();
+    let dest = bristlebit_sim::math::Rect::new(px as f32, py as f32, cw, ch);
+    // Off-screen skip, same rule `draw_scaled_tile` applies.
+    let vp = view.viewport;
+    let is_seen = dest.x + dest.w > vp.x
+        && dest.x < vp.x + vp.w
+        && dest.y + dest.h > vp.y
+        && dest.y < vp.y + vp.h;
+    if is_seen {
+        renderer.draw_texture_px(dest, tex, Some(src), Color::White);
+    }
+}
+
+/// The ground and the objects of every layer that is shown, in the order in which
+/// the game draws them.
 pub fn draw_grid(
     renderer: &mut dyn DrawSurface,
     grid: &LevelGrid,
@@ -126,51 +176,36 @@ pub fn draw_grid(
     hidden: [bool; 3],
     view: &CanvasView,
 ) {
-    // Optimized range: only iterate tiles potentially on screen — the
-    // viewport's size in grid cells, which the old `Layout.canvas_w`/
-    // `canvas_h` used to store directly.
+    // Only what may be on the screen.
     let (cw_grid, ch_grid) = view.visible_cells();
-
     let x0 = view.scroll.0.floor() as i32 - 1;
     let y0 = view.scroll.1.floor() as i32 - 1;
-    let x1 = x0 + cw_grid + 2;
-    let y1 = y0 + ch_grid + 2;
+    let is_near =
+        |(x, y): (i32, i32)| x >= x0 && x <= x0 + cw_grid + 2 && y >= y0 && y <= y0 + ch_grid + 2;
+    let is_shown = |layer: u8| !hidden.get(usize::from(layer)).copied().unwrap_or(false);
+    let assets = (sprites, anim_time);
 
-    for l in (0..3).filter(|l| !hidden[*l as usize]) {
-        for (&(gx, gy, lyr), tile) in &grid.tiles {
-            if lyr != l {
-                continue;
-            }
-            if gx < x0 || gx > x1 || gy < y0 || gy > y1 {
-                continue;
-            }
+    let mut objects: Vec<_> = grid
+        .objects
+        .iter()
+        .filter(|(_, o)| is_shown(o.layer) && is_near(o.cell()) && o.can_be_seen())
+        .map(|(id, o)| (o.order(), *id, o))
+        .collect();
+    objects.sort_by_key(|(order, id, _)| (*order, *id));
+    let mut objects = objects.into_iter().peekable();
 
-            // Step 8-3: an animated tile shows its clip's current frame
-            // (`anim_time`, the editor's own clock) first; then its sprite;
-            // then its glyph — the same precedence play mode draws with.
-            let image = tile
-                .clip
-                .as_ref()
-                .and_then(|c| sprites.clip_frame(c, anim_time))
-                .or_else(|| tile.sprite.as_ref().and_then(|s| sprites.resolve(s)));
-            if let Some((tex, src)) = image {
-                let (px, py) = view.grid_to_pixel(gx, gy);
-                let (cw, ch) = view.cell_px();
-                let dest = bristlebit_sim::math::Rect::new(px as f32, py as f32, cw, ch);
-                // Off-screen skip, same rule `draw_scaled_tile` applies.
-                let vp = view.viewport;
-                if dest.x + dest.w <= vp.x
-                    || dest.x >= vp.x + vp.w
-                    || dest.y + dest.h <= vp.y
-                    || dest.y >= vp.y + vp.h
-                {
-                    continue;
-                }
-                renderer.draw_texture_px(dest, tex, Some(src), Color::White);
-                continue;
-            }
-            draw_scaled_tile(renderer, gx, gy, tile.glyph, tile.fg, tile.bg, view);
+    for layer in (0..3).filter(|l| is_shown(*l)) {
+        while let Some((_, _, o)) = objects.next_if(|(order, ..)| *order < layer_order(layer)) {
+            draw_looks(renderer, o.cell(), o.into(), assets, view);
         }
+        for (&(x, y, _), tile) in grid.tiles.iter().filter(|((.., l), _)| *l == layer) {
+            if is_near((x, y)) {
+                draw_looks(renderer, (x, y), tile.into(), assets, view);
+            }
+        }
+    }
+    for (_, _, o) in objects {
+        draw_looks(renderer, o.cell(), o.into(), assets, view);
     }
 }
 
@@ -213,13 +248,6 @@ pub fn draw_level_boundary(renderer: &mut dyn DrawSurface, grid: &LevelGrid, vie
         draw_scaled_tile(renderer, gx, gh, '-', Color::DarkGrey, Color::Reset, view);
     }
     draw_scaled_tile(renderer, gw, gh, '+', Color::DarkGrey, Color::Reset, view);
-}
-
-/// The player's own character where they start.
-pub fn draw_player_start(renderer: &mut dyn DrawSurface, grid: &LevelGrid, view: &CanvasView) {
-    let (x, y) = grid.spawn_point;
-    let (x, y) = (x.round() as i32, y.round() as i32);
-    draw_scaled_tile(renderer, x, y, grid.player.glyph, grid.player.fg, Color::Reset, view);
 }
 
 pub fn draw_rect_preview(
@@ -293,22 +321,23 @@ pub fn draw_selection_preview(
 #[allow(clippy::too_many_arguments)]
 pub fn draw_paste_preview(
     renderer: &mut dyn DrawSurface,
-    clipboard: &[(i32, i32, TileRecord)],
+    clipboard: &Clipboard,
     cursor: (i32, i32),
     flip_x: bool,
     flip_y: bool,
     rotate: i32,
     view: &CanvasView,
 ) {
-    let max_dx = clipboard.iter().map(|(dx, _, _)| *dx).max().unwrap_or(0);
-    let max_dy = clipboard.iter().map(|(_, dy, _)| *dy).max().unwrap_or(0);
-    for (dx, dy, tile) in clipboard {
-        let (tdx, tdy) = transform_offset(*dx, *dy, max_dx, max_dy, flip_x, flip_y, rotate);
+    let (max_dx, max_dy) = clipboard.reach();
+    let tiles = clipboard.tiles.iter().map(|(x, y, t)| (*x, *y, t.glyph));
+    let objects = clipboard.objects.iter().map(|(x, y, o)| (*x, *y, o.glyph));
+    for (dx, dy, glyph) in tiles.chain(objects) {
+        let (tdx, tdy) = transform_offset(dx, dy, max_dx, max_dy, flip_x, flip_y, rotate);
         draw_scaled_tile(
             renderer,
             cursor.0 + tdx,
             cursor.1 + tdy,
-            tile.glyph,
+            glyph,
             Color::Black,
             Color::Yellow,
             view,
@@ -370,27 +399,29 @@ pub fn draw_physics_overlay(
     hidden: [bool; 3],
     view: &CanvasView,
 ) {
+    let mut draw = |(x, y), layer: u8, glyph, solid: bool, trigger: bool, is_exit: bool| {
+        if !solid && !trigger && !is_exit {
+            return;
+        }
+        let (mut fg, mut bg) = if is_exit {
+            (Color::White, Color::Cyan)
+        } else if solid {
+            (Color::White, Color::DarkRed)
+        } else {
+            (Color::Black, Color::DarkYellow)
+        };
+        if layer != active_layer {
+            fg = dim_color(fg);
+            bg = dim_color(bg);
+        }
+        draw_scaled_tile(renderer, x, y, glyph, fg, bg, view);
+    };
     for l in (0..3).filter(|l| !hidden[*l as usize]) {
-        for (&(gx, gy, lyr), tile) in &grid.tiles {
-            if lyr != l {
-                continue;
-            }
-            let is_exit = tile.next_level.is_some();
-            if !tile.solid && !tile.trigger && !is_exit {
-                continue;
-            }
-            let (mut fg, mut bg) = if is_exit {
-                (Color::White, Color::Cyan)
-            } else if tile.solid {
-                (Color::White, Color::DarkRed)
-            } else {
-                (Color::Black, Color::DarkYellow)
-            };
-            if lyr != active_layer {
-                fg = dim_color(fg);
-                bg = dim_color(bg);
-            }
-            draw_scaled_tile(renderer, gx, gy, tile.glyph, fg, bg, view);
+        for (&(x, y, layer), t) in grid.tiles.iter().filter(|((.., layer), _)| *layer == l) {
+            draw((x, y), layer, t.glyph, t.solid, t.trigger, false);
+        }
+        for o in grid.objects.values().filter(|o| o.layer == l) {
+            draw(o.cell(), l, o.glyph, o.solid, o.trigger, o.next_level.is_some());
         }
     }
 }

@@ -174,13 +174,16 @@ fn a_click_on_the_shortcuts_page_only_closes_it() {
 // ── Page tabs and Play ───────────────────────────────────────────────────────
 
 #[test]
-fn the_graph_tab_opens_the_graph_of_the_selected_tile() {
+fn the_graph_tab_opens_the_graph_of_the_selected_object() {
     let mut h = EditorHarness::new();
     let (x, y) = canvas_pixel_for_grid(&h, 5, 5);
     h.click(x, y);
     h.frame();
     click_page(&mut h, Page::Graph);
-    assert!(matches!(h.state.mode(), EditorMode::Paint(_)), "the tile has no graph");
+    assert!(matches!(h.state.mode(), EditorMode::Paint(_)), "the ground has no graph");
+    common::make_object(&mut h, 5, 5);
+    click_page(&mut h, Page::Graph);
+    assert!(matches!(h.state.mode(), EditorMode::Inspect), "nor has the object");
     common::click_field(&mut h, InspectorField::GraphBtn);
     h.frame();
     assert!(matches!(h.state.mode(), EditorMode::Graph), "made in the Inspector");

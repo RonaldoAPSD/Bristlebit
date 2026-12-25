@@ -1,5 +1,5 @@
 // editor/ui/panels/inspector/layers.rs — the two rows about collision layers:
-// which one a tile or the player is on, and which ones it hits.
+// which one an object or a tile is on, and which ones an object hits.
 
 use bristlebit::kit::{Item, Mark, Ui};
 use bristlebit_sim::layers::CollisionMask;
@@ -7,14 +7,22 @@ use bristlebit_sim::layers::CollisionMask;
 use super::{Field, Form};
 
 impl Form<'_> {
-    pub(super) fn layers(&mut self, ui: &mut Ui, layer: &mut String, mask: &mut CollisionMask) {
+    /// Every layer there is to choose: those of the level, and any that is in use
+    /// although the level no longer lists it.
+    fn all_layers(&self, used: &[&str]) -> Vec<String> {
         let mut all = self.choices.layers.to_vec();
-        for used in mask.names().iter().chain([&*layer]) {
-            // One a level no longer lists is still what this object has.
-            if !used.is_empty() && !all.contains(used) {
-                all.push(used.clone());
+        for name in used {
+            if !name.is_empty() && !all.iter().any(|l| l == name) {
+                all.push(name.to_string());
             }
         }
+        all
+    }
+
+    /// `also` are more names in use, that the list then offers too.
+    pub(super) fn layer(&mut self, ui: &mut Ui, layer: &mut String, also: &[String]) {
+        let used: Vec<&str> = also.iter().map(String::as_str).chain([&**layer]).collect();
+        let all = self.all_layers(&used);
         ui.line("layer", |ui| {
             let now = (!layer.is_empty()).then_some(&**layer);
             let picked = self.pick_as(ui, Field::Layer, now, now.map(str::to_string), &all, 11);
@@ -22,6 +30,11 @@ impl Form<'_> {
                 *layer = new.unwrap_or_default();
             }
         });
+    }
+
+    pub(super) fn hits(&mut self, ui: &mut Ui, layer: &str, mask: &mut CollisionMask) {
+        let used: Vec<&str> = mask.names().iter().map(String::as_str).chain([layer]).collect();
+        let all = self.all_layers(&used);
         ui.line("hits", |ui| {
             let on = |l: &String| mask.is_everything() || mask.names().contains(l);
             let shown = match &*mask {

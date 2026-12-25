@@ -1,343 +1,231 @@
-// editor/grid.rs — In-memory tile grid that the editor works on directly.
+// editor/grid.rs — the level the editor works on: `LevelGrid`.
 //
-// ── WHAT IS A LevelGrid? ──────────────────────────────────────────────────────
+// `LevelData` (bristlebit-sim) is a level as it is in a file: the ground baked
+// into one grid, and lists. `LevelGrid` is the same level in a shape that is quick
+// to change: every tile of the ground by its place, and every object by a number.
+// `from_level_data` and `to_level_data` go from one to the other.
 //
-// LevelGrid is the editor's live, mutable representation of a level.
-// It's distinct from LevelData (in src/level.rs):
+// Only cells with a tile are in `tiles`, so an empty level has none. Both are
+// `BTreeMap`s, never `HashMap`s: they are looped over in a fixed order, so the
+// same level is always saved as the same file (D18).
 //
-//   LevelData  — the serialized format: a Vec<TileRecord> list, written to disk.
-//   LevelGrid  — the editor's working copy: a BTreeMap for O(log n) lookup by position.
-//
-// The editor always works with a LevelGrid. When the user saves or presses F5,
-// `to_level_data()` converts it back into the flat Vec format for disk/playmode.
-//
-// ── WHY BTreeMap<(i32, i32, u8), TileRecord>? ────────────────────────────────
-//
-// A Vec of tiles would require searching the entire list to find (or replace)
-// the tile at a given (x, y, layer) position — O(n) per click. With a map
-// keyed by (x, y, layer), every get/place/erase is fast: one lookup, no scan.
-//
-// D18 (7C-6, docs/bristlebit-master-plan.md §5.3): this was a `HashMap` until
-// here — iteration order (`iter()`, `to_level_data()`'s old unsorted
-// `.values().collect()`) depended on insertion order and the process's own
-// hash seed, so saving the identical level twice, or on two machines, could
-// write the tiles in a different order each time (a meaningless diff, but a
-// diff — `roguelike_level_integrity.rs`'s own "editor-saved level" check
-// exists because of this). `BTreeMap` iterates in a fixed key order
-// regardless of insertion history or process; `to_level_data()` below still
-// does its own explicit `(layer, y, x)` sort on top (matching
-// `gen_roguelike.rs`'s convention) since the map's own key order —
-// `(x, y, layer)`, chosen for lookup ergonomics, not file layout — isn't
-// the order the file wants.
-//
-// Using i32 (not usize) allows negative coordinates without panics.
-// The editor clamps to [0..width, 0..height] in in_bounds(), but storing i32
-// avoids any underflow issues when computing neighbor positions.
-//
-// SPARSITY: only cells that have a tile placed on them exist in the map.
-// An empty 80×24 grid has zero entries — the map is completely empty.
-// This is efficient: most levels are sparse (lots of empty floor space).
+// OBJECTS are in the order in which the game makes them (level/object.rs in
+// bristlebit-sim), which is the order of their numbers. A new one comes last. An
+// object keeps its number while it is moved, renamed and changed, and gets it
+// back when undo brings it back. The numbers are only for the open level: they
+// are not in the file.
 
 use std::collections::BTreeMap;
 
-use bristlebit_sim::level::old::{PlayerRecord, TileRecord};
-use bristlebit_sim::level::{LevelData, ObjectRecord, PLAYER_SPAWN};
+use bristlebit_sim::level::{LevelData, ObjectRecord, TileRecord};
 
-/// The editor's working representation of a level.
-///
-/// Contrast with `LevelData` (the serialized disk format):
-///   - LevelGrid is mutable and optimized for editor operations (fast lookup by position).
-///   - LevelData is a plain data struct with a Vec of tiles, suitable for saving/loading.
-///
-/// Call `to_level_data()` to convert this to the save format.
-/// Call `from_level_data()` to load a save file back into the editor.
+/// Which object of an open level.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+pub struct ObjectId(pub u32);
+
+/// The editor's working copy of a level.
 pub struct LevelGrid {
-    /// Width of the level canvas in character columns.
+    /// Width of the level in columns of cells.
     pub width: usize,
 
-    /// Height of the level canvas in character rows.
+    /// Height of the level in rows of cells.
     pub height: usize,
 
-    /// All tiles that have been placed, keyed by (column, row, layer).
-    ///
-    /// Only cells with a tile exist as entries — empty cells are simply absent.
-    /// This means a brand-new empty level has `tiles.len() == 0`. `BTreeMap`,
-    /// not `HashMap` — see this module's own header comment (D18).
+    /// The ground, by column, row and layer.
     pub tiles: BTreeMap<(i32, i32, u8), TileRecord>,
 
-    /// The position (column, row) where the player entity spawns when playing.
-    /// Displayed as the green '@' marker on the canvas.
-    pub spawn_point: (f32, f32),
+    /// Everything that is not ground.
+    pub objects: BTreeMap<ObjectId, ObjectRecord>,
 
-    /// Additional named spawn points placed with Shift+P.
-    ///
-    /// Each entry is (name, column, row). Game logic can look these up by name
-    /// to spawn enemies, NPCs, or scripted entities at the right location,
-    /// and a level transition can enter at one (Step 9-4). Since format v7
-    /// the file keeps these and `spawn_point` in ONE name → position map
-    /// (`LevelData::spawns`, `spawn_point` under `"player"`); the editor
-    /// keeps this list shape — the hierarchy, undo, and the inspector all
-    /// index it — and converts in `to_level_data`/`from_level_data`.
-    pub extra_spawns: Vec<(String, f32, f32)>,
+    /// The named places, as name, column, row.
+    pub spawns: Vec<(String, f32, f32)>,
 
-    /// Human-readable level name shown in the editor title bar and saved in the file.
+    /// The level's name, in the title bar and in the file.
     pub name: String,
 
-    /// Properties of the player entity (glyph, color, script, camera, etc.).
-    /// Editable through the inspector when the Player entry in the hierarchy is selected.
-    pub player: PlayerRecord,
-
-    /// Seeds every RNG stream play mode uses for this level (see
-    /// `LevelData::seed` / defect D3). Carried through untouched by
-    /// `from_level_data`/`to_level_data` so saving an existing level doesn't
-    /// silently re-randomize it; a brand-new grid picks a fresh one, same as
-    /// `LevelData::empty`.
+    /// Where the level's random numbers begin (`LevelData::seed`). Kept as it is,
+    /// so that saving a level does not change its luck.
     pub seed: u64,
 
-    /// The name<->bit table collision filtering resolves layer names
-    /// against (Phase 6 Step 7, docs/bristlebit-phase6-plan.md;
-    /// `LevelData::collision_layers`). Carried through untouched by
-    /// `from_level_data`/`to_level_data`, same as `seed` above — this editor
-    /// has no UI to edit the list yet, so its only job here is to not lose
-    /// it on a save. A brand-new grid gets `LevelData::default_collision_layers()`,
-    /// same one-entry default `LevelData::empty` uses.
+    /// The names of the collision layers, in their order
+    /// (`LevelData::collision_layers`).
     pub collision_layers: Vec<String>,
 }
 
 impl LevelGrid {
-    /// Create a new, empty level canvas with the given dimensions.
-    ///
-    /// No tiles are placed — the grid is completely empty.
-    /// The player spawns at (1, 1) by default (one cell in from the top-left corner).
+    /// A level of this size with nothing in it.
     pub fn new(width: usize, height: usize) -> Self {
         LevelGrid {
             width,
             height,
             tiles: BTreeMap::new(),
-            spawn_point: (1.0, 1.0),
-            extra_spawns: Vec::new(),
+            objects: BTreeMap::new(),
+            spawns: Vec::new(),
             name: "Untitled".to_string(),
-            player: PlayerRecord::default(),
             seed: rand::random(),
             collision_layers: bristlebit_sim::level::default_collision_layers(),
         }
     }
 
-    // ── Tile operations ───────────────────────────────────────────────────────
-    //
-    // These are the core editor actions: click to place, right-click to erase,
-    // hover to inspect. Each is O(1) — no scanning of the tile list.
+    // ── The ground ────────────────────────────────────────────────────────────
 
-    /// Place a tile at (x, y, layer), replacing any tile already there.
-    ///
-    /// Returns the old tile if one existed (used by the undo system to record
-    /// what was there before the edit so it can be restored on undo).
+    /// Puts a tile at a place. Returns the one that was there, for undo.
     pub fn place(&mut self, x: i32, y: i32, layer: u8, mut tile: TileRecord) -> Option<TileRecord> {
         tile.layer = layer;
         self.tiles.insert((x, y, layer), tile)
     }
 
-    /// Remove the tile at (x, y, layer) if one exists.
-    ///
-    /// Returns the removed tile (so the undo system can restore it).
-    /// Does nothing if the cell was already empty.
+    /// Takes the tile at a place away. Returns it, for undo.
     pub fn erase(&mut self, x: i32, y: i32, layer: u8) -> Option<TileRecord> {
         self.tiles.remove(&(x, y, layer))
     }
 
-    /// Return a reference to the tile at (x, y, layer), or None if the cell is empty.
-    ///
-    /// The `Option<&TileRecord>` return type forces the caller to handle the
-    /// "no tile here" case — there's no null pointer to forget to check.
+    /// The tile at a place.
     pub fn get(&self, x: i32, y: i32, layer: u8) -> Option<&TileRecord> {
         self.tiles.get(&(x, y, layer))
     }
 
-    /// Return true if (x, y) is within the level canvas boundaries.
-    ///
-    /// Used to prevent placing tiles outside the visible area or computing
-    /// neighbor positions that would wrap around the grid edges.
+    /// Whether a cell is in the level.
     pub fn in_bounds(&self, x: i32, y: i32) -> bool {
         x >= 0 && y >= 0 && (x as usize) < self.width && (y as usize) < self.height
     }
 
-    /// Iterate over all placed tiles as ((column, row, layer), TileRecord) pairs.
-    ///
-    /// Iterates in `(x, y, layer)` key order (deterministic — `BTreeMap`,
-    /// D18) — not draw order. The editor's render function sorts by
-    /// z_order after collecting, same as before this iterated a `HashMap`.
-    pub fn iter(&self) -> impl Iterator<Item = (&(i32, i32, u8), &TileRecord)> {
-        self.tiles.iter()
+    // ── Objects ───────────────────────────────────────────────────────────────
+
+    /// Puts an object at the end of the list, and returns its number.
+    pub fn add_object(&mut self, object: ObjectRecord) -> ObjectId {
+        let id = self.next_id();
+        self.objects.insert(id, object);
+        id
     }
 
-    /// Remove all tiles, leaving an empty canvas.
-    ///
-    /// Does NOT change width, height, spawn_point, or name — only the tile data.
-    pub fn clear_all(&mut self) {
-        self.tiles.clear();
+    /// The number that the next new object gets.
+    pub fn next_id(&self) -> ObjectId {
+        ObjectId(self.objects.keys().next_back().map_or(1, |last| last.0 + 1))
     }
 
-    /// Resize the level canvas to new_w × new_h.
-    ///
-    /// Tiles that fall outside the new bounds are removed.
-    /// Newly exposed area (if the canvas grows) is left empty — no tiles are added.
-    /// Spawn points are clamped to the new bounds so they stay on the canvas.
-    pub fn resize(&mut self, new_w: usize, new_h: usize) {
-        self.width = new_w;
-        self.height = new_h;
-
-        // Remove tiles outside the new canvas. `retain` keeps entries where
-        // the closure returns true, removes all others.
-        self.tiles.retain(|&(x, y, _), _| {
-            x >= 0 && y >= 0 && (x as usize) < new_w && (y as usize) < new_h
-        });
-
-        // Clamp the main player spawn point to stay within the resized canvas.
-        self.spawn_point.0 = self.spawn_point.0.min((new_w as f32) - 1.0).max(0.0);
-        self.spawn_point.1 = self.spawn_point.1.min((new_h as f32) - 1.0).max(0.0);
-
-        // Remove any named spawns that fell outside the new bounds.
-        self.extra_spawns.retain(|&(_, x, y)| {
-            x >= 0.0 && y >= 0.0 && (x as usize) < new_w && (y as usize) < new_h
-        });
+    /// The object in a cell of a layer. There is one at most, except in a level
+    /// from before that rule, and then it is the first.
+    pub fn object_at(&self, (x, y): (i32, i32), layer: u8) -> Option<ObjectId> {
+        self.objects.iter().find(|(_, o)| o.layer == layer && o.cell() == (x, y)).map(|(id, _)| *id)
     }
 
-    // ── Format conversion ─────────────────────────────────────────────────────
+    /// The object that enters the level for player 1, as in the game
+    /// (`LevelData::player`).
+    pub fn player(&self) -> Option<ObjectId> {
+        let first = |tagged: bool| {
+            let mut all = self.objects.iter();
+            all.find(|(_, o)| o.driven_by() == Some(0) && (!tagged || o.tag == "player"))
+        };
+        first(true).or_else(|| first(false)).map(|(id, _)| *id)
+    }
 
-    /// Convert this working grid into the serializable LevelData format.
-    ///
-    /// Called by:
-    ///   - The save function (S key) to write a .level file to disk.
-    ///   - F5 / play button to hand level data to PlayState.
-    ///
-    /// D18 (7C-6, docs/bristlebit-master-plan.md §5.3): explicitly sorted by
-    /// `(layer, y, x)`, matching `gen_roguelike.rs`'s own convention — the
-    /// map's own key order is `(x, y, layer)` (chosen for O(log n) lookup by
-    /// position, not file layout), so switching `tiles` to a `BTreeMap`
-    /// alone would still write a different tile order than the shipped
-    /// demos use. This sort is what actually makes saving the same level
-    /// twice produce a byte-identical file — the `BTreeMap` (vs. the old
-    /// `HashMap`) is what makes every OTHER iteration of `tiles` (this
-    /// method's own `.values()` below, `iter()`, `resize()`) deterministic
-    /// too, not just this one call site.
-    ///
-    /// Step 8-1 (docs/bristlebit-master-plan.md §5.7): the result is baked —
-    /// every static tile (`TileRecord::is_static`) moved into the v4
-    /// `tilemap` section, only interactive tiles left in `tiles` ("auto-
-    /// bake on save", the step's own scoping decision; the grid itself
-    /// never changes shape, only what gets written). Deterministic like
-    /// the sort above: `bake_tilemap` re-sorts and interns its palette in
-    /// that same (layer, y, x) order.
+    /// `name`, or with a number behind it if another object has it.
+    pub fn free_object_name(&self, name: &str) -> String {
+        free_name(name, |new| self.objects.values().any(|o| o.name == new))
+    }
+
+    // ── The whole level ───────────────────────────────────────────────────────
+
+    /// What would not be in the level any more with another size: tiles, objects
+    /// and spawns. What was outside before, as the player of an old level can be,
+    /// is not lost by it.
+    pub fn outside_of(&self, w: usize, h: usize) -> Outside {
+        let gone = |x: i32, y: i32| {
+            self.in_bounds(x, y) && !(x < w as i32 && y < h as i32) // both are above 0
+        };
+        let cell = |x: f32, y: f32| (x.round() as i32, y.round() as i32);
+        Outside {
+            tiles: self.tiles.keys().filter(|(x, y, _)| gone(*x, *y)).copied().collect(),
+            objects: self
+                .objects
+                .iter()
+                .filter(|(_, o)| gone(o.cell().0, o.cell().1))
+                .map(|(id, _)| *id)
+                .collect(),
+            spawns: (0..self.spawns.len())
+                .filter(|n| {
+                    let (_, x, y) = &self.spawns[*n];
+                    let (x, y) = cell(*x, *y);
+                    gone(x, y)
+                })
+                .collect(),
+        }
+    }
+
+    /// Gives the level another size, without what is outside of it then.
+    pub fn resize(&mut self, w: usize, h: usize) {
+        let outside = self.outside_of(w, h);
+        for at in outside.tiles {
+            self.tiles.remove(&at);
+        }
+        for id in outside.objects {
+            self.objects.remove(&id);
+        }
+        for n in outside.spawns.into_iter().rev() {
+            self.spawns.remove(n);
+        }
+        (self.width, self.height) = (w, h);
+    }
+
+    /// The level as it goes in a file and to the game: the ground sorted by layer,
+    /// row and column and then baked, and the objects in their order.
     pub fn to_level_data(&self) -> LevelData {
-        let mut tiles: Vec<TileRecord> = self.tiles.values().cloned().collect();
-        tiles.sort_by_key(|t| (t.layer, t.y, t.x));
         let mut data = LevelData::empty(self.width, self.height);
         data.name = self.name.clone();
         data.seed = self.seed;
         data.collision_layers = self.collision_layers.clone();
-        // Until the editor has objects of its own (1-19, part 4): what does
-        // something is one, and the player is the last.
-        for t in tiles {
-            if t.is_ground() {
-                data.tiles.push(ground_of(&t));
-            } else {
-                data.objects.push(t.into());
-            }
-        }
-        let mut player = ObjectRecord::from(self.player.clone());
-        (player.x, player.y) = self.spawn_point;
-        data.objects.push(player);
-        // A duplicate name, or a spawn literally named "player", gets a number.
-        data.spawns.insert(PLAYER_SPAWN.into(), self.spawn_point);
-        for (name, x, y) in &self.extra_spawns {
+        data.tiles = self.tiles.values().cloned().collect();
+        data.tiles.sort_by_key(|t| (t.layer, t.y, t.x));
+        data.objects = self.objects.values().cloned().collect();
+        // A second one with the same name gets a number, and is not lost.
+        for (name, x, y) in &self.spawns {
             data.add_spawn(name, (*x, *y));
         }
-        data.spawns.remove(PLAYER_SPAWN);
         data.bake_tilemap();
         data
     }
 
-    /// Build a LevelGrid from a saved LevelData.
-    ///
-    /// Called when the editor opens a .level file from disk.
-    /// Every tile — `all_tiles()`, so a v4 level's baked `tilemap` cells
-    /// are unpacked back into ordinary `TileRecord`s first (Step 8-1): the
-    /// editor paints, undoes, and inspects plain tiles and never sees a
-    /// tilemap — is inserted into the map one at a time, keyed by each
-    /// tile's (x, y, layer) position.
+    /// The level that a file holds.
     pub fn from_level_data(data: &LevelData) -> Self {
         let mut grid = LevelGrid::new(data.width, data.height);
         grid.name = data.name.clone();
-        grid.extra_spawns =
-            data.spawns.iter().map(|(name, &(x, y))| (name.clone(), x, y)).collect();
         grid.seed = data.seed;
         grid.collision_layers = data.collision_layers.clone();
-        for tile in data.all_tiles() {
-            // As an object it would say that it is on "solid".
-            let collider_layer = tile.collider_layer.clone();
-            let tile = TileRecord { collider_layer, ..tile_of(tile.into()) };
-            grid.tiles.insert((tile.x, tile.y, tile.layer), tile);
-        }
-        let player = data.player().map(|p| p as *const _);
+        grid.spawns = data.spawns.iter().map(|(name, &(x, y))| (name.clone(), x, y)).collect();
+        grid.tiles = data.all_tiles().into_iter().map(|t| ((t.x, t.y, t.layer), t)).collect();
         for object in &data.objects {
-            if player == Some(object as *const _) {
-                grid.spawn_point = (object.x, object.y);
-                grid.player = player_of(object.clone());
-            } else {
-                let tile = tile_of(object.clone());
-                grid.tiles.insert((tile.x, tile.y, tile.layer), tile);
-            }
+            grid.add_object(object.clone());
         }
-
         grid
     }
 }
 
-/// A tile as the editor knows it, until it knows ground and objects.
-fn tile_of(o: ObjectRecord) -> TileRecord {
-    let (x, y) = o.cell();
-    let mut t = TileRecord::new(x, y, o.layer, o.glyph, o.fg, o.bg, o.solid, o.trigger, o.tag);
-    t.collider_layer = o.collider_layer;
-    t.collider_mask = o.collider_mask;
-    t.camera_follow = o.camera_follow;
-    t.script = o.script;
-    t.graph = o.graph;
-    t.next_level = o.next_level;
-    t.texture = o.texture;
-    t.sprite = o.sprite;
-    t.clip = o.clip;
-    t.actor = o.actor;
-    t
+/// What a smaller level leaves out (`LevelGrid::outside_of`).
+#[derive(Default)]
+pub struct Outside {
+    pub tiles: Vec<(i32, i32, u8)>,
+    pub objects: Vec<ObjectId>,
+    /// By their place in `spawns`.
+    pub spawns: Vec<usize>,
 }
 
-fn player_of(o: ObjectRecord) -> PlayerRecord {
-    PlayerRecord {
-        layer: o.order(),
-        glyph: o.glyph,
-        fg: o.fg,
-        bg: o.bg,
-        tag: o.tag,
-        camera_follow: o.camera_follow,
-        script: o.script,
-        collider_layer: o.collider_layer,
-        collider_mask: o.collider_mask,
-        texture: o.texture,
-        collider_w: o.size.0,
-        collider_h: o.size.1,
-        ..PlayerRecord::default()
+/// `name` if it is free, or else with the next number that nobody has: `gate 2`
+/// for a second `gate`, and `gate 3`, not `gate 2 2`, for a second `gate 2`.
+pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(name) {
+        return name.to_string();
     }
-}
-
-fn ground_of(t: &TileRecord) -> bristlebit_sim::level::TileRecord {
-    let tag = t.tag.clone();
-    let mut g = bristlebit_sim::level::TileRecord::new(
-        t.x, t.y, t.layer, t.glyph, t.fg, t.bg, t.solid, t.trigger, tag,
-    );
-    g.collider_layer = t.collider_layer.clone();
-    g.texture = t.texture.clone();
-    g.sprite = t.sprite.clone();
-    g.clip = t.clip.clone();
-    g
+    let number = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let base = name.rsplit_once(' ').filter(|(_, n)| number(n)).map_or(name, |(base, _)| base);
+    let mut n = 2;
+    loop {
+        let new = format!("{base} {n}");
+        if !taken(&new) {
+            return new;
+        }
+        n += 1;
+    }
 }
 
 #[cfg(test)]
@@ -432,22 +320,59 @@ mod tests {
         assert_eq!(format!("{:?}", first.tilemap), format!("{:?}", second.tilemap));
     }
 
-    /// Step 9-4: the grid's player spawn + named list go into the file's one
-    /// `spawns` map and come back out — a duplicate name, or a named spawn
-    /// called "player", is renamed rather than lost.
+    /// A second spawn with the same name gets a number and is not lost.
     #[test]
-    fn spawns_convert_to_the_v7_map_and_back_without_losing_a_duplicate() {
+    fn spawns_go_into_the_file_and_back_without_losing_a_duplicate() {
         let mut grid = LevelGrid::new(10, 10);
-        grid.spawn_point = (2.0, 3.0);
-        grid.extra_spawns =
-            vec![("door".into(), 1.0, 1.0), ("door".into(), 4.0, 4.0), ("player".into(), 9.0, 9.0)];
-        let data = grid.to_level_data();
-        assert_eq!(data.player().map(|p| (p.x, p.y)), Some((2.0, 3.0)));
-        assert_eq!(data.spawns.len(), 3);
-        let back = LevelGrid::from_level_data(&data);
-        assert_eq!(back.spawn_point, (2.0, 3.0));
-        let names: Vec<&str> = back.extra_spawns.iter().map(|(n, _, _)| n.as_str()).collect();
-        assert_eq!(names, ["door", "door_2", "player_2"]);
-        assert_eq!(back.extra_spawns[1], ("door_2".into(), 4.0, 4.0));
+        grid.spawns = vec![("door".into(), 1.0, 1.0), ("door".into(), 4.0, 4.0)];
+        let back = LevelGrid::from_level_data(&grid.to_level_data());
+        assert_eq!(back.spawns, [("door".into(), 1.0, 1.0), ("door_2".into(), 4.0, 4.0)]);
+    }
+
+    fn object(name: &str, x: f32, y: f32) -> ObjectRecord {
+        ObjectRecord { name: name.into(), ..ObjectRecord::new(x, y, 1) }
+    }
+    fn names(grid: &LevelGrid) -> Vec<&str> {
+        grid.objects.values().map(|o| o.name.as_str()).collect()
+    }
+
+    /// The order decides who moves first in the game. Tiles are sorted by their
+    /// place when a level is saved, and objects never.
+    #[test]
+    fn objects_keep_their_order_and_stand_on_the_ground_of_their_own_cell() {
+        let mut grid = LevelGrid::new(10, 10);
+        for (name, x) in [("b", 9.0), ("a", 5.0), ("c", 1.0)] {
+            grid.add_object(object(name, x, 9.0 - x));
+        }
+        let tile = TileRecord::new(5, 4, 1, '.', Color::White, Color::Reset, false, false, "");
+        grid.place(5, 4, 1, tile);
+        let back = LevelGrid::from_level_data(&grid.to_level_data());
+        assert_eq!(names(&back), ["b", "a", "c"]);
+        assert_eq!(back.object_at((5, 4), 1), Some(ObjectId(2)));
+        assert_eq!(back.get(5, 4, 1).map(|t| t.glyph), Some('.'), "and the ground is there too");
+        assert_eq!(back.object_at((5, 4), 0), None, "each layer has its own");
+    }
+
+    #[test]
+    fn a_smaller_level_leaves_out_what_is_outside_and_nothing_else() {
+        let mut grid = LevelGrid::new(10, 10);
+        for (name, x) in [("in", 3.0), ("out", 8.0), ("was outside before", 40.0)] {
+            grid.add_object(object(name, x, 1.0));
+            grid.spawns.push((name.into(), x, 1.0));
+        }
+        grid.resize(5, 5);
+        assert_eq!(names(&grid), ["in", "was outside before"]);
+        assert_eq!(grid.spawns.len(), 2);
+    }
+
+    #[test]
+    fn a_name_that_is_taken_gets_the_next_number() {
+        let mut grid = LevelGrid::new(5, 5);
+        for name in ["gate", "gate 2", "gate 4", "7"] {
+            grid.add_object(object(name, 0.0, 0.0));
+        }
+        let free = |name: &str| grid.free_object_name(name);
+        assert_eq!([free("door"), free("gate"), free("gate 2")], ["door", "gate 3", "gate 3"]);
+        assert_eq!(free("7"), "7 2");
     }
 }

@@ -7,13 +7,12 @@ mod common;
 use bristlebit::engine::{GameState, Transition};
 use bristlebit::input::Key;
 use bristlebit::renderer::draw_log::DrawOp;
-use bristlebit::renderer::Color;
-use bristlebit_editor::editor::grid::LevelGrid;
+use bristlebit_editor::editor::grid::{LevelGrid, ObjectId};
 use bristlebit_editor::editor::pages::PageId;
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::ui::{MenuKind, ToolKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState, TextInputPurpose};
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::ObjectRecord;
 use common::{canvas_pixel_for_grid, click_menu_item, open_menu, press, EditorHarness};
 use std::path::PathBuf;
 
@@ -26,8 +25,9 @@ fn project(tag: &str) -> (EditorHarness, PathBuf) {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("a.rhai"), "let a = 1;\n").unwrap();
     let mut grid = LevelGrid::new(20, 12);
-    let gem = TileRecord::new(5, 5, 1, 's', Color::White, Color::Reset, false, false, "gem");
-    grid.place(5, 5, 1, gem);
+    let mut gem = ObjectRecord::new(5.0, 5.0, 1);
+    (gem.name, gem.glyph, gem.tag) = ("Gem".into(), 's', "gem".into());
+    grid.add_object(gem);
     let path = dir.join("main.level").to_string_lossy().into_owned();
     bristlebit::files::OnDisk::save(&grid.to_level_data(), &path).unwrap();
     let mut h = EditorHarness::with_state(EditorState::load(&path).unwrap());
@@ -224,7 +224,7 @@ fn the_keys_for_tag_script_and_exit_go_to_the_inspector() {
     point_at(&mut h, 9, 9);
     h.key(Key::Enter);
     h.frame();
-    let tag = |h: &EditorHarness| h.state.grid().get(5, 5, 1).unwrap().tag.clone();
+    let tag = |h: &EditorHarness| h.state.grid().objects[&ObjectId(1)].tag.clone();
     assert_eq!(tag(&h), "ruby");
     assert!(matches!(h.state.mode(), EditorMode::Paint(ToolKind::Paint)), "with the same tool");
     assert_eq!(h.state.undo_len(), 1);
@@ -239,7 +239,7 @@ fn the_keys_for_tag_script_and_exit_go_to_the_inspector() {
     h.key(Key::Down);
     h.key(Key::Enter);
     h.frame();
-    assert_eq!(h.state.grid().get(5, 5, 1).unwrap().script.as_deref(), Some("a.rhai"));
+    assert_eq!(h.state.grid().objects[&ObjectId(1)].script.as_deref(), Some("a.rhai"));
     h.key(Key::Escape);
     point_at(&mut h, 5, 5);
     h.key(Key::D);
@@ -247,7 +247,7 @@ fn the_keys_for_tag_script_and_exit_go_to_the_inspector() {
     h.key(Key::Down);
     h.key(Key::Enter);
     h.frame();
-    assert_eq!(h.state.grid().get(5, 5, 1).unwrap().next_level.as_deref(), Some("main.level"));
+    assert_eq!(h.state.grid().objects[&ObjectId(1)].next_level.as_deref(), Some("main.level"));
 
     // Where there is no tile they do nothing.
     h.key(Key::Escape);

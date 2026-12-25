@@ -38,7 +38,7 @@ impl EditorState {
         let area = self.kit_rect(area);
         let branches = self.hierarchy();
         let is_graph = self.page == PageId::Graph;
-        let marked = if is_graph { self.graph_in_hierarchy() } else { self.hierarchy_at() };
+        let marked = if is_graph { self.graph_in_hierarchy() } else { self.selected_thing() };
         let finding = !self.hierarchy_find.is_empty();
         self.enter_zone(PanelId::Hierarchy);
         let style = Style::from_theme(&self.theme);

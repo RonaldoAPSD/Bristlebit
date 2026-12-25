@@ -100,7 +100,7 @@ pub enum WidgetId {
     /// `TilePalette::build_layout()` — same "index, not the resolved value"
     /// reasoning as `MenuItem`.
     PaletteRow(usize),
-    /// One field of the Inspector, for the player as well as for a tile. The
+    /// One field of the Inspector, for an object as well as for a tile. The
     /// UI kit answers the clicks on it; its place is kept so that tests can
     /// find it (`impl_render/inspector.rs`, `inspector_place`).
     InspectorRow(InspectorField),
@@ -195,8 +195,7 @@ pub enum WidgetId {
     GraphGroup(usize),
     GraphKind(usize),
     GraphValue,
-    /// 7C-1: one row of the Hierarchy panel — the player, or an extra spawn
-    /// by index.
+    /// 7C-1: one row of the Hierarchy panel: an object or a spawn.
     HierarchyRow(HierarchySelection),
     /// A group, by its place in the list.
     HierarchyBranch(usize),
@@ -228,11 +227,13 @@ pub enum WidgetId {
 pub enum InspectorField {
     /// The title of a part that folds.
     Section(&'static str),
+    Name,
     Glyph,
     Sprite,
     Fg,
     Bg,
     Clip,
+    DrawOrder,
     Solid,
     Trigger,
     CameraFollow,

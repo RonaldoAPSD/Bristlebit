@@ -10,15 +10,14 @@ use bristlebit::renderer::Color;
 use bristlebit_editor::editor::grid::LevelGrid;
 use bristlebit_editor::editor::ui::{menu_entries, HierarchySelection, MenuKind, Page, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::{ObjectRecord, TileRecord};
 use common::{canvas_pixel_for_grid, click_page, open_menu, press, EditorHarness};
 
 fn tile(x: i32, y: i32, solid: bool, tag: &str) -> TileRecord {
     TileRecord::new(x, y, 1, 's', Color::White, Color::Reset, solid, false, tag)
 }
 
-/// A level of 12 by 8 in a project of its own, with one script. The player
-/// starts at (1, 1).
+/// A level of 12 by 8 in a project of its own, with one script.
 fn level(tag: &str, fill: impl FnOnce(&mut LevelGrid)) -> EditorHarness {
     common::ensure_workspace_root_cwd();
     let dir = std::env::temp_dir()
@@ -55,7 +54,7 @@ fn tiles(h: &EditorHarness) -> Vec<(i32, i32)> {
     h.state.grid().tiles.keys().map(|(x, y, _)| (*x, *y)).collect()
 }
 fn spawns(h: &EditorHarness) -> Vec<(&str, f32, f32)> {
-    h.state.grid().extra_spawns.iter().map(|(n, x, y)| (n.as_str(), *x, *y)).collect()
+    h.state.grid().spawns.iter().map(|(n, x, y)| (n.as_str(), *x, *y)).collect()
 }
 
 /// Whether the title bar says something with `words` in it.
@@ -111,11 +110,6 @@ fn r220_del_in_select_only_deletes_what_is_selected() {
     assert_eq!(tiles(&h), all, "empty ground is selected");
     assert!(says(&mut h, "Nothing is there"));
 
-    pick(&mut h, HierarchySelection::Player);
-    point_at(&mut h, 5, 5);
-    h.key(Key::Delete);
-    assert_eq!(tiles(&h), all, "the player is selected");
-    assert!(says(&mut h, "The player cannot be deleted"));
     assert_eq!(h.state.undo_len(), 0);
 
     click_cell(&mut h, 7, 5);
@@ -129,7 +123,7 @@ fn r220_del_with_a_drawing_tool_erases_under_the_mouse() {
     let mut h = level("del_tool", |g| {
         put(g, tile(5, 5, false, "gem"));
         put(g, tile(7, 5, false, "gem"));
-        g.extra_spawns.push(("gate".into(), 9.0, 5.0));
+        g.spawns.push(("gate".into(), 9.0, 5.0));
     });
     for key in [Key::R, Key::B] {
         h.key(key);
@@ -149,7 +143,7 @@ fn r220_del_with_a_drawing_tool_erases_under_the_mouse() {
 /// Edit > Delete on the Script page took away a spawn that nobody saw.
 #[test]
 fn r221_delete_on_the_script_page_deletes_nothing() {
-    let mut h = level("page_delete", |g| g.extra_spawns.push(("gate".into(), 9.0, 5.0)));
+    let mut h = level("page_delete", |g| g.spawns.push(("gate".into(), 9.0, 5.0)));
     pick(&mut h, HierarchySelection::Spawn(0));
     open_the_script(&mut h);
     let works = choose(&mut h, MenuKind::Edit, "Delete");
@@ -163,7 +157,7 @@ fn r221_delete_on_the_script_page_deletes_nothing() {
 fn r221_edit_and_level_are_grey_where_there_is_no_map() {
     let mut h = level("pages", |g| {
         put(g, tile(5, 5, false, "gem"));
-        g.extra_spawns.push(("gate".into(), 9.0, 5.0));
+        g.spawns.push(("gate".into(), 9.0, 5.0));
     });
     // Something to undo and something to paste, so that nothing is grey only
     // for want of it.
@@ -226,12 +220,13 @@ fn r221_undo_on_the_script_page_is_for_the_script() {
 #[test]
 fn r222_a_duplicated_spawn_gets_a_free_name_and_cell_and_is_selected() {
     let mut h = level("spawn", |g| {
-        g.extra_spawns.push(("gate".into(), 11.0, 7.0)); // the last cell
-        g.extra_spawns.push(("gate 2".into(), 10.0, 7.0));
+        g.spawns.push(("gate".into(), 11.0, 7.0)); // the last cell
+        g.spawns.push(("gate 2".into(), 10.0, 7.0));
         put(g, tile(10, 6, true, "wall"));
-        let mut exit = tile(11, 6, false, "");
+        let mut exit = ObjectRecord::new(11.0, 6.0, 1);
         exit.next_level = Some("other.level".into());
-        put(g, exit);
+        g.add_object(exit);
+        g.add_object(ObjectRecord::player(1.0, 1.0, 0));
     });
     // From the right-click menu, and with the key.
     for key in [false, true] {
@@ -285,7 +280,7 @@ fn ctrl_d_twice_makes_two_copies_and_undo_takes_them_back() {
 
 #[test]
 fn a_spawn_is_duplicated_twice_and_undone() {
-    let mut h = level("spawn_twice", |g| g.extra_spawns.push(("gate".into(), 5.0, 5.0)));
+    let mut h = level("spawn_twice", |g| g.spawns.push(("gate".into(), 5.0, 5.0)));
     pick(&mut h, HierarchySelection::Spawn(0));
     h.ctrl(Key::D);
     h.ctrl(Key::D);
@@ -320,14 +315,12 @@ fn duplicate_is_in_the_edit_menu_between_paste_and_delete() {
     assert_eq!(lines[at].key, "Ctrl+D");
 
     let mut h = level("menu", |g| put(g, tile(5, 5, false, "gem")));
-    // Grey with nothing, with the ground and with the player selected, wherever
-    // the mouse was before.
+    // Grey with nothing and with an empty cell selected, wherever the mouse was
+    // before.
     h.key(Key::Q);
     point_at(&mut h, 5, 5);
     assert!(!choose(&mut h, MenuKind::Edit, "Duplicate"));
     click_cell(&mut h, 3, 3);
-    assert!(!choose(&mut h, MenuKind::Edit, "Duplicate"));
-    pick(&mut h, HierarchySelection::Player);
     assert!(!choose(&mut h, MenuKind::Edit, "Duplicate"));
     // Nor does the key copy what the mouse is on.
     point_at(&mut h, 5, 5);
@@ -340,4 +333,221 @@ fn duplicate_is_in_the_edit_menu_between_paste_and_delete() {
     click_cell(&mut h, 5, 5);
     assert!(choose(&mut h, MenuKind::Edit, "Duplicate"));
     assert_eq!(tiles(&h), [(5, 5), (6, 5)]);
+}
+
+// ── Objects and the ground under them (step 1-19) ────────────────────────────
+
+fn object(name: &str, x: f32, y: f32) -> ObjectRecord {
+    ObjectRecord { name: name.into(), glyph: 'o', ..ObjectRecord::new(x, y, 1) }
+}
+/// The names of the objects, in their order, with their cells.
+fn objects(h: &EditorHarness) -> Vec<(&str, i32, i32)> {
+    let all = h.state.grid().objects.values();
+    all.map(|o| (o.name.as_str(), o.cell().0, o.cell().1)).collect()
+}
+fn only(h: &EditorHarness, name: &str) -> ObjectRecord {
+    h.state.grid().objects.values().find(|o| o.name == name).expect(name).clone()
+}
+
+/// A chest on a floor, with a chest on the layer above it and nothing beside it.
+fn chest_on_floor(tag: &str) -> EditorHarness {
+    level(tag, |g| {
+        put(g, tile(5, 5, false, "floor"));
+        g.add_object(object("Chest", 5.0, 5.0));
+    })
+}
+
+#[test]
+fn deleting_and_copying_an_object_never_touches_the_ground() {
+    let mut h = chest_on_floor("ground");
+    let floor = h.state.grid().tiles.clone();
+    h.key(Key::Q);
+    click_cell(&mut h, 5, 5);
+    h.key(Key::Delete);
+    assert!(objects(&h).is_empty());
+    assert!(says(&mut h, "Chest is deleted"));
+    assert_eq!(h.state.grid().tiles, floor);
+    h.ctrl(Key::Z);
+    assert_eq!(objects(&h), [("Chest", 5, 5)]);
+    h.ctrl(Key::D);
+    assert_eq!(objects(&h), [("Chest", 5, 5)], "nothing is selected any more");
+    click_cell(&mut h, 5, 5);
+    h.ctrl(Key::D);
+    h.ctrl(Key::D);
+    assert_eq!(objects(&h), [("Chest", 5, 5), ("Chest 2", 6, 5), ("Chest 3", 7, 5)]);
+    assert_eq!(h.state.grid().tiles, floor);
+}
+
+/// A click takes the object, and another click on it the ground under it.
+#[test]
+fn a_second_click_selects_what_is_behind() {
+    let mut h = level("behind", |g| {
+        put(g, tile(5, 5, false, "floor"));
+        g.add_object(object("Chest", 5.0, 5.0));
+        g.add_object(ObjectRecord { layer: 2, ..object("Bird", 5.0, 5.0) });
+    });
+    h.key(Key::Q);
+    for name in ["BIRD", "CHEST", "FLOOR", "BIRD"] {
+        click_cell(&mut h, 5, 5);
+        assert!(says(&mut h, name), "{name} is in the Inspector");
+    }
+    // On a layer that is hidden it is not there for the mouse.
+    press(&mut h, WidgetId::LayersButton);
+    press(&mut h, WidgetId::LayerShown(2));
+    press(&mut h, WidgetId::LayersButton);
+    click_cell(&mut h, 8, 2);
+    click_cell(&mut h, 5, 5);
+    assert!(says(&mut h, "CHEST"));
+}
+
+/// The brush paints under an object, and the eraser says what removes one.
+#[test]
+fn the_brush_and_the_eraser_only_change_the_ground() {
+    let mut h = level("brush", |g| {
+        g.add_object(object("Chest", 5.0, 5.0));
+    });
+    click_cell(&mut h, 5, 5);
+    assert_eq!((tiles(&h), objects(&h)), (vec![(5, 5)], vec![("Chest", 5, 5)]));
+    h.key(Key::E);
+    click_cell(&mut h, 5, 5);
+    assert_eq!((tiles(&h), objects(&h)), (vec![], vec![("Chest", 5, 5)]));
+    assert!(!says(&mut h, "Del removes"), "there was ground to erase");
+    click_cell(&mut h, 5, 5);
+    assert!(says(&mut h, "The eraser only removes ground. Del removes Chest."));
+    assert_eq!(objects(&h).len(), 1);
+    h.key(Key::Delete);
+    assert!(objects(&h).is_empty(), "and it does");
+}
+
+#[test]
+fn an_object_on_a_locked_layer_stays_as_it_is() {
+    let mut h = chest_on_floor("locked_object");
+    press(&mut h, WidgetId::LayersButton);
+    press(&mut h, WidgetId::LayerLocked(1));
+    press(&mut h, WidgetId::LayersButton);
+    // Another layer is in use: it is the object's own that counts.
+    h.key(Key::Key1);
+    h.key(Key::Q);
+    click_cell(&mut h, 5, 5);
+    for key in [Key::Delete, Key::Semicolon] {
+        h.key(key);
+    }
+    h.ctrl(Key::D);
+    assert_eq!((objects(&h), h.state.undo_len()), (vec![("Chest", 5, 5)], 0));
+    assert!(says(&mut h, "Main is locked"));
+}
+
+// ── Copies of a player ───────────────────────────────────────────────────────
+
+fn drag_area(h: &mut EditorHarness, key: Key, from: (i32, i32), to: (i32, i32)) {
+    h.key(key);
+    let (a, b) = (canvas_pixel_for_grid(h, from.0, from.1), canvas_pixel_for_grid(h, to.0, to.1));
+    h.drag(a, b);
+}
+fn paste_at(h: &mut EditorHarness, x: i32, y: i32) {
+    h.key(Key::V);
+    click_cell(h, x, y);
+}
+
+#[test]
+fn a_copy_of_the_player_is_the_next_player_and_leaves_the_camera() {
+    let mut h = level("copy_player", |g| {
+        g.add_object(ObjectRecord { name: "Hero".into(), ..ObjectRecord::player(2.0, 2.0, 0) });
+    });
+    h.key(Key::Q);
+    click_cell(&mut h, 2, 2);
+    h.ctrl(Key::D);
+    let (hero, copy) = (only(&h, "Hero"), only(&h, "Hero 2"));
+    assert_eq!((hero.driven_by(), hero.camera_follow), (Some(0), true));
+    assert_eq!((copy.driven_by(), copy.camera_follow), (Some(1), false));
+    // Eight players are all there can be.
+    for _ in 0..7 {
+        h.ctrl(Key::D);
+    }
+    let drivers: Vec<_> = h.state.grid().objects.values().map(|o| o.driven_by()).collect();
+    let mut expected: Vec<_> = (0..8).map(Some).collect();
+    expected.push(None);
+    assert_eq!(drivers, expected);
+    assert!(says(&mut h, "All 8 players have an object already, so nobody plays Hero 9."));
+    // Without a camera anywhere else, a copy would keep it.
+    let mut h = level("copy_camera", |g| {
+        g.add_object(ObjectRecord { name: "Hero".into(), ..ObjectRecord::player(2.0, 2.0, 0) });
+    });
+    drag_area(&mut h, Key::C, (1, 1), (3, 3));
+    h.key(Key::Q);
+    click_cell(&mut h, 2, 2);
+    h.key(Key::Delete);
+    paste_at(&mut h, 6, 3);
+    assert_eq!(only(&h, "Hero").driven_by(), Some(0));
+    assert!(only(&h, "Hero").camera_follow);
+}
+
+#[test]
+fn cutting_and_pasting_changes_nothing_about_a_player_and_takes_the_ground_along() {
+    let mut h = level("cut_player", |g| {
+        put(g, tile(3, 2, false, "floor"));
+        g.add_object(object("Before", 0.0, 0.0));
+        g.add_object(ObjectRecord { name: "Hero".into(), ..ObjectRecord::player(3.0, 2.0, 0) });
+        g.add_object(object("Next", 4.0, 2.0));
+    });
+    let hero = only(&h, "Hero");
+    drag_area(&mut h, Key::X, (3, 2), (4, 3));
+    assert_eq!((tiles(&h), objects(&h)), (vec![], vec![("Before", 0, 0)]));
+    assert_eq!(h.state.undo_len(), 1, "ground and objects are one step");
+    paste_at(&mut h, 7, 5);
+    assert_eq!(tiles(&h), [(7, 5)]);
+    assert_eq!(objects(&h), [("Before", 0, 0), ("Hero", 7, 5), ("Next", 8, 5)]);
+    assert_eq!(only(&h, "Hero"), ObjectRecord { x: 7.0, y: 5.0, ..hero.clone() });
+    // A second time it is a copy.
+    paste_at(&mut h, 1, 5);
+    assert_eq!(
+        (only(&h, "Hero 2").driven_by(), only(&h, "Hero 2").camera_follow),
+        (Some(1), false)
+    );
+    for _ in 0..3 {
+        h.ctrl(Key::Z);
+    }
+    assert_eq!(objects(&h), [("Before", 0, 0), ("Hero", 3, 2), ("Next", 4, 2)], "in their order");
+    assert_eq!(only(&h, "Hero"), hero);
+}
+
+#[test]
+fn pasting_leaves_an_object_that_is_there_alone_and_says_so() {
+    let mut h = level("paste_on", |g| {
+        g.add_object(object("Chest", 2.0, 2.0));
+        g.add_object(object("Guard", 3.0, 2.0));
+        g.add_object(object("Statue", 7.0, 5.0));
+    });
+    drag_area(&mut h, Key::C, (2, 2), (3, 2));
+    paste_at(&mut h, 7, 5);
+    assert_eq!(objects(&h)[2..], [("Statue", 7, 5), ("Guard 2", 8, 5)]);
+    assert!(says(&mut h, "One object was left out: its cell has one already."));
+}
+
+// ── Make Object ──────────────────────────────────────────────────────────────
+
+#[test]
+fn a_ground_tile_becomes_an_object_with_the_same_look_and_undo_puts_it_back() {
+    let mut h = level("make", |g| {
+        let mut spikes = tile(5, 5, true, "spikes");
+        spikes.collider_layer = "enemy".into();
+        put(g, spikes);
+        put(g, tile(6, 5, true, ""));
+        g.add_object(object("spikes", 1.0, 1.0));
+    });
+    let before = h.state.grid().to_level_data().to_ron().unwrap();
+    let id = common::make_object(&mut h, 5, 5);
+    let made = h.state.grid().objects[&id].clone();
+    assert_eq!((made.name.as_str(), made.glyph, made.tag.as_str()), ("spikes 2", 's', "spikes"));
+    assert!(made.solid && !made.trigger && made.can_be_seen());
+    assert_eq!((made.collider_layer.as_str(), made.size, made.order()), ("enemy", (1.0, 1.0), 10));
+    assert_eq!(tiles(&h), [(6, 5)], "the ground is the object now");
+    assert_eq!(h.state.undo_len(), 1);
+    // It is selected, ready for a script.
+    assert!(says(&mut h, "SPIKES 2"));
+    h.ctrl(Key::Z);
+    assert_eq!(h.state.grid().to_level_data().to_ron().unwrap(), before);
+    // A plain wall was on "solid", and still is.
+    let id = common::make_object(&mut h, 6, 5);
+    assert_eq!(h.state.grid().objects[&id].collider_layer, "solid");
 }

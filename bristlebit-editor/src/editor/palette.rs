@@ -26,7 +26,7 @@
 //   └────────────────┘
 
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::{ObjectRecord, TileRecord};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -109,9 +109,8 @@ impl TileDefinition {
 }
 
 /// R117 (Step 9-8): whether two tiles look the same to the Fill tool —
-/// every property a palette entry paints (`to_tile_record` above), and
-/// nothing a tile gets afterwards in the Inspector (script, exit, actor):
-/// filling repaints a region, it doesn't care what's attached to it.
+/// every property a palette entry paints (`to_tile_record` above), and not the
+/// collision layer, which a tile can get afterwards in the Inspector.
 pub fn same_paint(a: &TileRecord, b: &TileRecord) -> bool {
     a.glyph == b.glyph
         && a.fg == b.fg
@@ -124,8 +123,27 @@ pub fn same_paint(a: &TileRecord, b: &TileRecord) -> bool {
 }
 
 impl TileDefinition {
+    /// An object that looks and behaves like a tile painted with this entry.
+    pub fn to_object(&self, x: i32, y: i32, layer: u8) -> ObjectRecord {
+        let mut tile = self.to_tile_record(x, y);
+        tile.layer = layer;
+        ObjectRecord { name: self.name.clone(), ..tile.into() }
+    }
+
+    /// The same as `paints`, for an object. The Hierarchy asks it for every one.
+    pub fn looks_like(&self, o: &ObjectRecord) -> bool {
+        self.glyph == o.glyph
+            && self.fg == o.fg
+            && self.bg == o.bg
+            && self.solid == o.solid
+            && self.trigger == o.trigger
+            && self.tag == o.tag
+            && self.sprite == o.sprite
+            && self.clip == o.clip
+    }
+
     /// Whether this entry paints exactly such a tile: `same_paint`, without
-    /// making a tile first. The Hierarchy asks it for every object there is.
+    /// making a tile first.
     pub fn paints(&self, tile: &TileRecord) -> bool {
         self.glyph == tile.glyph
             && self.fg == tile.fg

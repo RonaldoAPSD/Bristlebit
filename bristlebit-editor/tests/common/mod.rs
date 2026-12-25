@@ -651,3 +651,22 @@ pub fn click_field(h: &mut EditorHarness, field: InspectorField) {
     }
     panic!("the Inspector's {field:?} never came into view");
 }
+
+/// Makes an object of the tile in a cell of the layer in use, from its right-click
+/// menu. It is selected then, with the Select tool.
+#[allow(dead_code)]
+pub fn make_object(
+    h: &mut EditorHarness,
+    x: i32,
+    y: i32,
+) -> bristlebit_editor::editor::grid::ObjectId {
+    h.key(Key::Q);
+    let (px, py) = canvas_pixel_for_grid(h, x, y);
+    h.right_click(px, py);
+    let lines = &h.state.context_menu().expect("the ground has a menu").items;
+    let n = lines.iter().position(|(name, _)| *name == "Make Object").expect("Make Object");
+    press(h, WidgetId::ContextMenuRow(n));
+    h.frame();
+    let layer = h.state.active_layer();
+    h.state.grid().object_at((x, y), layer).expect("it is an object now")
+}

@@ -3,7 +3,8 @@
 // of the list of clips, and on the map with the Select tool. With a tool that
 // draws, the right button erases, as it always did.
 //
-// Lines that would do nothing are left out. The kit draws the menu exactly where
+// Lines that are not about what was clicked are left out. One that is, but can do
+// nothing now, such as Play From Here without a player, is grey. The kit draws the menu exactly where
 // the button was pressed, and always inside the window (R81, R83).
 
 use bristlebit::kit::{Item, Style, Ui};
@@ -170,56 +171,56 @@ impl EditorState {
 
     /// For something in the Hierarchy, or on the map.
     fn object_menu(&self, what: HierarchySelection) -> Vec<Lines> {
-        let grid = &self.level.grid;
-        let (has_script, is_tile) = match what {
-            HierarchySelection::Player => (grid.player.script.is_some(), false),
-            HierarchySelection::Spawn(_) => (false, false),
-            HierarchySelection::Tile { x, y, layer } => {
-                (grid.get(x, y, layer).is_some_and(|t| t.script.is_some()), true)
-            }
-        };
         let mut edits = Vec::new();
-        if has_script {
-            edits.push(("Edit Script", EditScriptOf(what)));
-        }
-        if is_tile {
+        if let HierarchySelection::Object(id) = what {
+            if self.level.grid.objects.get(&id).is_some_and(|o| o.script.is_some()) {
+                edits.push(("Edit Script", EditScriptOf(what)));
+            }
             edits.push(("Edit Graph", EditGraphOf(what)));
         }
-        let mut rest = vec![("Focus Camera", FocusOn(what))];
-        if what != HierarchySelection::Player {
-            rest.extend([("Duplicate", DuplicateOf(what)), ("Delete", Remove(what))]);
-        }
+        let rest = vec![
+            ("Focus Camera", FocusOn(what)),
+            ("Duplicate", DuplicateOf(what)),
+            ("Delete", Remove(what)),
+        ];
         vec![edits, rest]
     }
 
-    /// For a cell of the map: what is there, which gets selected, or the ground.
-    fn map_menu(&mut self, (x, y): (i32, i32)) -> Vec<Lines> {
-        let here = |at: (f32, f32)| (at.0.round() as i32, at.1.round() as i32) == (x, y);
-        let grid = &self.level.grid;
-        let spawn = grid.extra_spawns.iter().position(|(_, sx, sy)| here((*sx, *sy)));
-        let layer = self.active_layer;
-        let what = if here(grid.spawn_point) {
-            Some(HierarchySelection::Player)
-        } else if let Some(n) = spawn {
-            Some(HierarchySelection::Spawn(n))
-        } else {
-            self.shown_tile((x, y)).map(|_| HierarchySelection::Tile { x, y, layer })
-        };
-        self.selected_pos = Some((x, y));
-        self.hierarchy_sel = what.filter(|w| !matches!(w, HierarchySelection::Tile { .. }));
+    /// For a cell of the map: the object or the spawn that is there, or else the
+    /// ground and what can be put on it.
+    fn map_menu(&mut self, cell: (i32, i32)) -> Vec<Lines> {
+        // What is selected there already, else what is in front.
+        let here = self.things_at(cell);
+        let selected = self.selected_thing().filter(|what| here.contains(what));
+        let what = selected.or(here.first().copied());
+        self.selected_pos = Some(cell);
+        self.hierarchy_sel = None;
+        let is_ground = matches!(what, None | Some(HierarchySelection::Ground { .. }));
         if let Some(what) = what {
-            return self.object_menu(what);
+            self.select(what);
+            if !is_ground {
+                return self.object_menu(what);
+            }
         }
-        let mut lines =
-            vec![("Player Starts Here", StartAt(x, y)), ("Add Spawn...", AddSpawnAt(x, y))];
+        let (x, y) = cell;
+        let mut lines = vec![("Add Spawn...", AddSpawnAt(x, y))];
         if !self.clipboard.is_empty() {
             lines.push(("Paste", PasteAt(x, y)));
         }
-        vec![lines, vec![("Play From Here", PlayAt(x, y))]]
+        let ground = what.map(|what| {
+            vec![
+                ("Make Object", MakeObject(x, y)),
+                ("Duplicate", DuplicateOf(what)),
+                ("Delete", Remove(what)),
+            ]
+        });
+        vec![lines, ground.unwrap_or_default(), vec![("Play From Here", PlayAt(x, y))]]
     }
 
     /// Over everything else. What is chosen is done in the next step.
     pub(super) fn draw_context_menu(&mut self, painter: &mut UiPainter) {
+        let Some(menu) = &self.context else { return };
+        let off: Vec<bool> = menu.items.iter().map(|(_, a)| !self.can_do(a)).collect();
         let Some(menu) = &mut self.context else { return };
         let mut ends = 0;
         let last = menu.items.len();
@@ -242,7 +243,7 @@ impl EditorState {
                     AddNode { key, .. } if is_first => group_of(key),
                     _ => "",
                 };
-                let item = Item::new(*name).key(group);
+                let item = Item::new(*name).key(group).off_if(off[n]);
                 if n + 1 < last && ends.contains(&(n + 1)) {
                     item.then_line()
                 } else {

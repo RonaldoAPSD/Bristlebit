@@ -39,7 +39,7 @@ impl GraphEditor {
         h.click(x, y);
         open_menu(&mut h, MenuKind::Tools);
         click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
-        h.click(x, y);
+        common::make_object(&mut h, 5, 5);
         common::click_field(&mut h, InspectorField::GraphBtn);
         h.frame();
         assert!(matches!(h.state.mode(), EditorMode::Graph));
@@ -47,7 +47,7 @@ impl GraphEditor {
     }
 
     fn graph(&self) -> &NodeGraph {
-        self.h.state.grid().get(5, 5, 1).and_then(|t| t.graph.as_ref()).expect("the graph")
+        self.h.state.grid().objects.values().find_map(|o| o.graph.as_ref()).expect("the graph")
     }
 
     /// Adds a node from the right-click menu, its corner at this cell.

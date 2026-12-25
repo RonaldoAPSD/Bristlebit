@@ -104,7 +104,7 @@ fn adding_a_graph_node_then_undoing_removes_it() {
 
     open_menu(&mut h, MenuKind::Tools);
     click_menu_item(&mut h, MenuKind::Tools, |a| matches!(a, ToolbarAction::EnterInspect));
-    h.click(cx, cy); // select the tile in Inspect mode
+    let object = common::make_object(&mut h, 5, 5);
     assert!(matches!(h.state.mode(), EditorMode::Inspect));
 
     common::click_field(&mut h, InspectorField::GraphBtn);
@@ -114,9 +114,8 @@ fn adding_a_graph_node_then_undoing_removes_it() {
         "clicking GraphBtn must open the graph editor"
     );
 
-    fn node_count(h: &EditorHarness) -> Option<usize> {
-        h.state.grid().get(5, 5, 1).and_then(|t| t.graph.as_ref()).map(|g| g.nodes.len())
-    }
+    let node_count =
+        |h: &EditorHarness| h.state.grid().objects[&object].graph.as_ref().map(|g| g.nodes.len());
     assert_eq!(node_count(&h), Some(0), "a freshly attached graph must start empty");
 
     let undo_before = h.state.undo_len();
@@ -150,11 +149,11 @@ fn deleting_a_named_spawn_via_the_context_menu_is_undoable() {
     click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::AddNamedSpawn));
     h.type_text("Enemy");
     h.key(Key::Enter);
-    assert!(matches!(h.state.mode(), EditorMode::PlaceSpawn(Some(_))));
+    assert!(matches!(h.state.mode(), EditorMode::PlaceSpawn(_)));
 
     let (cx, cy) = canvas_pixel_for_grid(&h, 5, 5);
     h.click(cx, cy);
-    assert_eq!(h.state.grid().extra_spawns.len(), 1, "clicking must have placed the named spawn");
+    assert_eq!(h.state.grid().spawns.len(), 1, "clicking must have placed the named spawn");
 
     let row_rect = h
         .state
@@ -178,13 +177,13 @@ fn deleting_a_named_spawn_via_the_context_menu_is_undoable() {
     h.click(item_rect.x + 1.0, item_rect.y + 1.0);
     h.frame();
 
-    assert_eq!(h.state.grid().extra_spawns.len(), 0, "Delete must remove the named spawn");
+    assert_eq!(h.state.grid().spawns.len(), 0, "Delete must remove the named spawn");
 
     h.press_key(Key::LeftCtrl);
     h.press_key(Key::Z);
     h.release_key(Key::Z);
     h.release_key(Key::LeftCtrl);
-    assert_eq!(h.state.grid().extra_spawns.len(), 1, "undo must restore the deleted spawn");
+    assert_eq!(h.state.grid().spawns.len(), 1, "undo must restore the deleted spawn");
 }
 
 #[test]
@@ -200,11 +199,10 @@ fn r132_undoing_a_level_resize_restores_every_spawn() {
     };
     place(&mut h, "near", 2, 2);
     place(&mut h, "far", 15, 8);
-    // "P", then a click, moves the player's own spawn.
-    h.key(Key::P);
-    assert!(matches!(h.state.mode(), EditorMode::PlaceSpawn(None)));
+    // An object is lost and brought back in the same way.
     let (cx, cy) = canvas_pixel_for_grid(&h, 12, 7);
     h.click(cx, cy);
+    common::make_object(&mut h, 12, 7);
     let undo = |h: &mut EditorHarness, key: Key| {
         h.press_key(Key::LeftCtrl);
         h.press_key(key);
@@ -212,10 +210,9 @@ fn r132_undoing_a_level_resize_restores_every_spawn() {
         h.release_key(Key::LeftCtrl);
     };
     let spawns =
-        |h: &EditorHarness| (h.state.grid().spawn_point, h.state.grid().extra_spawns.clone());
+        |h: &EditorHarness| (h.state.grid().objects.clone(), h.state.grid().spawns.clone());
     let before = spawns(&h);
     assert_eq!(before.1.len(), 2);
-    assert!(before.0 .0 > 4.0, "the player must start outside the small size: {before:?}");
 
     open_menu(&mut h, MenuKind::Level);
     click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::ResizeLevel));
@@ -226,7 +223,7 @@ fn r132_undoing_a_level_resize_restores_every_spawn() {
     let small = spawns(&h);
     assert_eq!(h.state.grid().width, 5);
     assert_eq!(small.1.len(), 1, "the far spawn is outside a 5x4 level");
-    assert_ne!(small.0, before.0, "the player's spawn moves inside");
+    assert!(small.0.is_empty(), "and so is the object");
 
     undo(&mut h, Key::Z);
     assert_eq!(spawns(&h), before, "undo must bring both back");

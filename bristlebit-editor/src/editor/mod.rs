@@ -41,7 +41,6 @@ pub mod windows;
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
 use bristlebit::renderer::{Font, UiSpace};
 use bristlebit::theme::Theme;
-use bristlebit_sim::level::old::TileRecord;
 use bristlebit_sim::scripting::LogEntry;
 use documents::{DiskCopy, LevelDoc, Open, PaletteDoc, ScriptDoc, SettingsDoc, Watched};
 use grid::LevelGrid;
@@ -198,7 +197,7 @@ pub struct EditorState {
     pub(super) line_anchor: Option<(i32, i32)>,
     /// How many cells wide the brush and the eraser are.
     pub(super) brush_size: usize,
-    pub(super) clipboard: Vec<(i32, i32, TileRecord)>,
+    pub(super) clipboard: impl_state::Clipboard,
     pub(super) paste_flip_x: bool,
     pub(super) paste_flip_y: bool,
     pub(super) paste_rotate: i32,
@@ -367,7 +366,7 @@ impl EditorState {
             line_anchor: None,
             brush_size: 1,
             answered: None,
-            clipboard: Vec::new(),
+            clipboard: Default::default(),
             paste_flip_x: false,
             paste_flip_y: false,
             paste_rotate: 0,
@@ -582,6 +581,7 @@ impl EditorState {
 impl GameState for EditorState {
     fn update(&mut self, ctx: UpdateContext) {
         self.handle_update(ctx);
+        self.name_objects();
         self.check_graph();
         self.settle_page();
         self.look_at_documents();
