@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-12 A separate game player, 2026-12-24, stopped partway
+### 1-12 A separate game player, 2026-12-24, done
 
 - **The parts,** one commit each: 1 what both programs use, in the `bristlebit` crate; 2 the player and how it is built; 3 Export; 4 the four demos exported and played, and the documents.
 - **Part 1, done:** which level a game starts on is in `bristlebit/src/start_level.rs`, for the start screen, the editor and the player. `run_game` (`session.rs`) plays one in a window of its own.
@@ -35,6 +35,21 @@ When this file passes 20 entries, move the oldest into
 - **Part 3, done:** Export looks for the player first, before it asks or writes anything (`find_player.rs`), and refuses one that is missing, is no player, or has another version, level format, save format or script API. In
   `target` it also says when the player is older than the editor. Files in the export folder that are not the project's are named and kept. The editor's program no longer plays an exported game: `standalone.rs` is gone.
 - **Fixed on the way:** a project called `game 1.5` was exported as `game 1.exe`. And Export said SUCCESS for a game without a level, or with a damaged start level or `project.ron`. It says now that the game can't start.
+- **Part 4, done:** all four demos were exported with the release editor, through the menu and the folder window, to a drive letter with nothing of Bristlebit on it, in a folder called `Games & café`. Each was started from `C:\`. Depths of Ember was
+  played, saved, closed, started again and continued, and went on from the same place. Exported once more over that folder, it named the save and a file that was no longer in the project. Whole games are 8.3 MB smaller; Depths of Ember
+  is 7.4 MB zipped and was 10.4. A game exported with the program from before this step still runs.
+- **Decided without asking:**
+  - The player ignores what is typed after its name. Before, `game.exe other.level` played that level.
+  - A damaged `project.ron` stops an exported game, because it would start on another level with other rules. Play on the start screen still plays it, which is R234 now. A start level that is not there at all is still replaced by the first by name, in both.
+  - The editor's program no longer looks for the marker, so a new `bristlebit.exe` put into an old exported game opens the editor.
+  - The player is not started to ask its version. It has a stamp in its file, so a wrong program is never run.
+  - A player that is older than the editor, or a debug one, is used, with a warning. One that does not fit is refused.
+  - Saved games in the export folder are named with the other files that do not belong. Export says NOT complete when the game could not start.
+  - `scripts/build.ps1` sets the time of the player to now, because Cargo leaves it alone when only the editor changed.
+- **Checked:** 1321 tests passed, 0 failed, 1 ignored (1306 before the step), `check.ps1`, `check.sh` and three replays, on Windows. `cargo run` starts the editor with the same arguments as before. **Linux was not tested**, also not `build.sh`; that waits for the end of Phase 1.
+- **Try by hand:** 38 to 42 of the list for Phase 1, under 1-17. The checklist has more, by "Step 1-12".
+- **Next chat should know:** the next one closes Phase 1. A release takes about 10 minutes from nothing. After a change in the engine, build the player again (`-Dev` for `target/debug`), or Export warns. A download needs `themes` and
+  `bristlebit/assets/fonts/CascadiaMono.ttf` beside the editor too (R170), which is in 7-5. In a folder window of Windows, Enter only goes into the folder: a script has to click Select Folder.
 
 ### 1-18 The start screen and New Project, 2026-12-24, done
 
