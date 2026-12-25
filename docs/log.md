@@ -22,6 +22,16 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-20 accepted, and step 1-21 planned, 2026-12-25, done
+
+- **Changed:** only documents. Step 1-21, "How a game looks on the screen", is in the roadmap after 1-20, and is the next step. `scaling` moved there from 2-1, and "no console window" from 7-2. Closing Phase 1 comes after it.
+- **Decided (Pichu):** 1-20 is accepted, with everything that was decided without asking, except one thing: **F3 must not open the engine's panel in an exported game.** It still does; that is fixed in 1-21. In F5 it stays.
+- **Decided (Pichu):** Linux is tested after 1-21, not before.
+- **Try by hand:** the notes of 1-20 were only in its own entry. They are 43 to 49 of the one list for the end of Phase 1 now, under 1-17. In that list, 35 says 2x in place of 1x, which 1-20 took away, and 19 says that F3 is for F5.
+- **Checked:** `check.ps1`. No code changed, so the tests were not run again.
+- **Not done:** 1-21 is not started.
+- **Next chat should know:** the row of 1-21 ends with three questions for Pichu. The causes named in it were read in the code, not tried. Filling the screen changes a rule in design.md, "a whole number of times bigger", so change that with it.
+
 ### 1-20 What the playtest found, 2026-12-25, done
 
 - **The parts,** one commit each: 1 files and names; 2 mouse, keys and typing; 3 scripts; 4 games; 5 the editor; then a place for every other remark of the report.
@@ -39,7 +49,7 @@ When this file passes 20 entries, move the oldest into
 - **Part 4, done:** R184, R234, R244, R247, R249, R250, R252, R262. The engine's own lines (`play/notices.rs`) are short, begin with what went wrong, lie over the game's HUD, and go away after 5 seconds, errors after 12. An exported game has none.
   Shift+F5 leads back to the editor, or to the start screen, whatever the game does, and the first line on the screen says so. Export compiles every script and looks for every exit, spawn and script (`simulation/check.rs`); the four demos have no problem.
   The game's font has the seven signs of the tile page now, and dashes, an ellipsis and quotes. A window is never larger than the screen and in its middle, has the game's name, also in F5, and the editor's comes back where it was, maximised too.
-- **Part 4, decided:** `ctx.log` counts as a line for whoever makes the game, so an exported game does not show it either; no demo used it for players. A game started from a terminal, exported or not, writes errors and warnings there in full. F3 still shows its panel in an exported game, because it only comes when somebody presses it.
+- **Part 4, decided:** `ctx.log` counts as a line for whoever makes the game, so an exported game does not show it either; no demo used it for players. A game started from a terminal, exported or not, writes errors and warnings there in full. F3 still shows its panel in an exported game, because it only comes when somebody presses it (Pichu decided against that afterwards: 1-21).
   Export says `Exported, but the game has 2 problem(s)` when all files are there and something in them is wrong. A graph or an object with an exit counts; what a script loads by a name it puts together cannot be found.
 - **Part 5, done:** R170, R248, R260, R261. Themes are found beside the program or in the repository (`with_the_program`), and a font that is missing is the built-in one, never the blocky one. The sizes on offer are Auto, 2x, 3x and 4x; one without room is grey, and a line says how
   large a window it needs. A level is shown whole, in cells of whole pixels, until the user moves the map or its size, if a cell stays at least 8 by 12 pixels. Outside the level it is grey, with a line around it. What is pasted or drawn is shown with its pictures. Coming back to the window looks at the files again.
@@ -49,7 +59,7 @@ When this file passes 20 entries, move the oldest into
 - **Tried by hand** in the release editor, set up like a download and started from another folder: every fix, in a new project. That found one fault of part 5, fixed: with a whole small level on the screen, Add Player put the player at the level's edge instead of the middle of what is seen. And R263: the system's folder window has no owner.
   Glyphlings (a copy) opens whole, exports with SUCCESS, and was played as an exported game: new game, the save of the playtest, two towns, a battle, saved, closed and continued.
 - **Checked:** 1389 passed, 0 failed, 1 ignored; `check.ps1`; replay three times. The recorded games play as before. Scripts are as fast as before (`bench_sim`, three runs each). The player has 16.0 MB now, 5.7 MB zipped. Not on Linux.
-- **Try by hand:** a real mouse and a touchpad: short taps (R241) and the wheel (R242); typing by dictation (R246). Sound, which nobody has heard yet, and a gamepad. A larger screen, with 4x and F11. Old projects and saves. The demos to their ends, Ember Front with two people. The tutorials from start to end; their pictures of the map still show it at its own size.
+- **Try by hand** (43 to 49 of the list for Phase 1, under 1-17): a real mouse and a touchpad: short taps (R241) and the wheel (R242); typing by dictation (R246). Sound, which nobody has heard yet, and a gamepad. A larger screen, with 4x and F11. Old projects and saves. The demos to their ends, Ember Front with two people. The tutorials from start to end; their pictures of the map still show it at its own size.
 - **Not done:** R258 (3-2), R259 (5-4) and R263 (5-6), and what the table in the report gives to later steps.
 - **Next chat should know:** a save holds the level as it was, so an exit that was made later is not in it. That is how it should be, and looks like a broken exit. A window that another program puts back without giving it the keyboard is not "coming back" (R261). Once, in about 40 starts, the first click of a test was not taken; it could not be repeated, also not in nine tries with the same steps.
 
@@ -396,7 +406,7 @@ When this file passes 20 entries, move the oldest into
   17. Roguelike: from New Game. Aim a fireball with the arrows and with the mouse near the bottom, cancel one with Backspace, choose a bonus at a new level. Save right after a monster hits
       you, and Continue, also your old save.
   18. Shooter: move, fire, die, press R, and play the boss. Ember Front: two people at one keyboard, then the Great War map against the computer, with keys and with the mouse.
-  19. Screen (1-8): resize the window during a game, F11 twice, and back to the editor from a full-screen preview. On a 1080p, 1440p or 4K screen F11 leaves no border. F3 shows the real frame rate.
+  19. Screen (1-8): resize the window during a game, F11 twice, and back to the editor from a full-screen preview. On a 1080p, 1440p or 4K screen F11 leaves no border. During F5, F3 shows the real frame rate.
   20. Graphs (1-4, 1-10): a score, a dice roll, and two objects that add to one global (2 a step). Close the level and open it again: the graph is still there.
   21. Export (1-3, 1-9): a demo, and a project with levels in a subfolder. Play it, save, close it, Continue. The game has the plain icon; the editor has the hedgehog on the taskbar, the title
       bar and the file (1-1).
@@ -414,7 +424,7 @@ When this file passes 20 entries, move the oldest into
   32. A copy of each demo: it has your name for it, plays, and Continue finds only its own saves.
   33. Rename a project's folder, then put it back. Break a level in Notepad and look at the start screen, Open and Play.
   34. Open a folder with photos in it: it asks, and Cancel changes nothing.
-  35. Both screens at 1x and at 3x, and in a window as small as it gets.
+  35. Both screens at 2x and at 3x, and in a window as small as it gets.
   36. No black squares (R231): Emberfall's title beside the well, and the corners of both Ember Front maps with Fog off, which is a choice on its title screen.
   37. Open a folder on `scripts` of one of your projects: it offers that project. New Project with a place inside a project, and inside `demos`: it says why not (R232).
   38. Exported games (1-12): `powershell -ExecutionPolicy Bypass -File scripts/build.ps1`, start `target/release/bristlebit.exe`, and export Depths of Ember to a USB stick or another drive. Play it there, save and quit,
@@ -423,7 +433,15 @@ When this file passes 20 entries, move the oldest into
   40. Rename `bristlebit-player.exe` and choose Export Game: it says what is missing and how to build it, and asks for no folder. Name it back.
   41. Take the levels out of an exported game, and cut one short in Notepad in another: would you understand the message if you had only downloaded the game?
   42. A game you exported before today still plays.
-  - **Marks (2026-12-25):** what the playtest did of these 42, with the results, is a table in [playtest-phase-1.md](playtest-phase-1.md). Not touched at all: 8, 10, 20, 25, 27, 28, 33 to 35, 37, 40 and 42. No number is ticked off completely.
+  43. A real mouse and a touchpad (1-20): short taps on list boxes, buttons and the map (R241); the wheel one notch at a time over a list and over the map (R242).
+  44. Dictation (Windows+H) into a name and into a script: every letter arrives (R246).
+  45. Sound, which nobody has heard yet: music and effects in the demos, in F5 and in an exported game.
+  46. A gamepad in a game: walk, and go through its menus.
+  47. A larger screen: 4x in Editor Settings, and a game with F11 (with 19).
+  48. All the tutorials from start to end, not only the first (28). Their pictures of the map still show it at its own size.
+  49. Linux, after 1-21: the tests, `scripts/check.sh`, `scripts/build.sh`, the editor, and an exported game.
+  - **Also asked for by 1-20,** and in the list already: old projects and saves (16, 17, 27, 29), the demos to their ends and Ember Front with two people (16 to 18).
+  - **Marks (2026-12-25):** what the playtest did of the first 42, with the results, is a table in [playtest-phase-1.md](playtest-phase-1.md). Not touched at all: 8, 10, 20, 25, 27, 28, 33 to 35, 37, 40 and 42. No number is ticked off completely.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
@@ -842,31 +860,3 @@ When this file passes 20 entries, move the oldest into
 - **Next chat should know:** 1-5 is next. **R127 now matters more:** graphs in saved levels also stop
   after loading a saved game. A port number is its place in `ports_for`'s whole list. In
   `codegen.rs`, `mem` is why a value can be read back in the event that set it.
-
-### 1-3 Wrong behaviour, 2026-12-23, done
-
-- **Changed:** script queries find an attached object where it really is (R129). Accents, lines,
-  blocks, Greek and Hiragana draw; other characters are a hollow box (R130). Escape that closes a
-  menu does not also pause (R131). Undoing a resize restores every spawn (R132). Export copies
-  every folder and says SUCCESS only if all of it worked (R133). `reachable_within` stops at 65,536
-  cells (R134). Infinite turn costs and impossible paths no longer crash (R135). `clear_hud()`, HUD
-  drawn in `on_input`, and `load_level` or `quit_game` in `on_start` work (R136). A level finds its
-  `project.ron` from inside the project and from a subfolder (R138).
-- **Decided (Pichu):** Escape still pauses over a dialogue box or a menu that can't be cancelled.
-  Export leaves out hidden folders, `.sav` files, older exports and unknown loose files, and names
-  the loose ones. `API_VERSION` stays 7; the script reference lists the changes.
-- **Checked:** 787 tests passed and 1 ignored; replay three times; `check.ps1`; no new clippy
-  warnings; Ember Front's computer match takes 3.62 s, 3.52 s before.
-  Most new tests were also run on the old code, where they fail. On Windows, by screenshot: the
-  characters, Escape, a project started from inside its folder, `load_level` in `on_start`, and an
-  export through the real dialog, then the exported game. **Linux was not tested.**
-- **Try by hand** (also in the checklist, "Step 1-3" in section 11, and section 3):
-  1. In Emberfall, Escape out of a shopkeeper's menu. Only the menu should close.
-  2. Shrink a level past its spawn points, then Ctrl+Z.
-  3. Export a project with levels in a subfolder and play it.
-  4. Play the shooter's boss and a Great War turn: their attached parts are what R129 touches.
-- **Not done:** nothing. Found on the way and left: R169 (`animate_move` on an attached object) and
-  R170 (the editor is magenta when started outside the repository folder).
-- **Next chat should know:** 1-4 is next. World overlays drawn in `on_input` still vanish; that is
-  documented, so it stayed. `font/glyphs.rs` is the only place that knows the font texture's
-  layout. `ProjectData::folder_of` finds a level's project. `on_start` is in `simulation/spawn.rs`.

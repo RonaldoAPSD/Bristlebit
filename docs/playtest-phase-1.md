@@ -257,4 +257,4 @@ The long list with every node and function is `FEATURES.md` in the evidence fold
 | A copy of a level under a new name in one step | Fixed: Save As does it, and the level gets that name |
 | Renaming a script in the editor | 5-11 |
 
-**What was not tried.** Those things are not faults. They are in the list "Try by hand" of step 1-20 in [log.md](log.md), which closing Phase 1 goes through. Hundreds of objects and many hours of use are in 7-7.
+**What was not tried.** Those things are not faults. They are in the one list for the end of Phase 1, under 1-17 in [log.md](log.md); 43 to 49 are the ones that came with 1-20. Hundreds of objects and many hours of use are in 7-7.

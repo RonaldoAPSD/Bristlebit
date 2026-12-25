@@ -420,7 +420,7 @@ The last line says "the same": single runs were between 953 and 1,170.
 - **The same pictures everywhere.** `IMAGE_EXTENSIONS` lists the four kinds, for the editor, F5 and exported games. A test fails when the decoders that are built in are not those.
 - **It never starts another level than the right one.** The start level is found as Play on the start screen finds it (`start_level.rs`). If that one or `project.ron` is damaged, or there is no game beside the program, a window says what the player can do.
 - **Export looks at the whole game** (step 1-20, `simulation/check.rs`). It compiles every script and every graph and looks for every exit, spawn and script an object names, without playing anything. It says SUCCESS only when nothing is wrong. What a script loads by a name it puts together cannot be checked.
-- **The engine says nothing on the screen of an exported game.** Errors and warnings go to the program's output, where whoever starts it from a terminal sees them.
+- **The engine says nothing on the screen of an exported game.** Errors and warnings go to the program's output, where whoever starts it from a terminal sees them. One thing is left: F3 still opens the engine's panel there, until step 1-21.
 - **Export names what does not belong.** Files that an earlier export left in the folder, and saved games in it, are listed and never deleted.
 - **The editor is only a part of the size.** Graphics, scripting, sound and windowing are most of the rest, and every game needs them.
 - **Optional parts could go further.** A game with no sound or no gamepad support could leave those out, but each option is one more version to test. Measure first.

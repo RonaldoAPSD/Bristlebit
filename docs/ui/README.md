@@ -31,7 +31,7 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 | 11 | [Tilesets and autotiling](11-tilesets.png) | 1-17; "When placed" in 3-2; autotiles in 5-5 |
 | 12 | [Animation clips](12-clips.png) | 1-17; ASCII clips, "On frame" and "Used by" in 5-11; "Back and forth" is an idea for later |
 | 13 | [Tile and colour editor](13-tile-and-colours.png) | 1-17; terrain, layer and "Used" in 3-2 |
-| 14 | [Project settings](14-project-settings.png) | 1-8 view size, 1-17 the page, 2-1 look and scaling, 2-2 controls, 3-2 collision layers, 4-1 players and teams, 6-6 online, 7-2 made by, version, icon, saves and export |
+| 14 | [Project settings](14-project-settings.png) | 1-8 view size, 1-17 the page, 1-21 scaling, 2-1 look, 2-2 controls, 3-2 collision layers, 4-1 players and teams, 6-6 online, 7-2 made by, version, icon, saves and export |
 | 15 | [Controls](15-controls.png) | 2-2 |
 | 16 | [Export](16-export.png) | 7-2 |
 | 17 | [Playing inside the editor](17-playing.png) | 5-10 |
