@@ -179,7 +179,9 @@ impl Ui<'_, '_> {
             // "Letters: jump to an item."
             if let Some(ch) = text.chars().rfind(|c| c.is_alphanumeric()) {
                 let starts = |n: &usize| {
-                    let first = items[*n].text.chars().next();
+                    // Of a file it is the name, and not the folder in front of it.
+                    let name = items[*n].text.rsplit('/').next().unwrap_or_default();
+                    let first = name.chars().next();
                     first.is_some_and(|f| f.to_lowercase().eq(ch.to_lowercase()))
                 };
                 if let Some(n) = (1..=count).map(|n| (at + n) % count).find(starts) {

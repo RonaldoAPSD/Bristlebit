@@ -47,9 +47,13 @@ fn words(p: &Prompt, folder: &str) -> Words {
         TextInputPurpose::SaveAs => {
             w("Save as", "Save", "name", 24, "The one it is now stays as it was last saved.")
         }
-        TextInputPurpose::ResizeLevel => {
-            w("Resize level", "Resize", "", 0, "Tiles outside the new size are taken away.")
-        }
+        TextInputPurpose::ResizeLevel => w(
+            "Resize level",
+            "Resize",
+            "",
+            0,
+            "Tiles and objects outside the new size are taken away.",
+        ),
         TextInputPurpose::CollisionLayers => w(
             "Collision layers",
             "Apply",

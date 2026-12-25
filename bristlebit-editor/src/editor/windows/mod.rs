@@ -106,6 +106,22 @@ impl EditorState {
         });
     }
 
+    /// The mode the user is in, or was in before a window opened over it.
+    pub(super) fn mode_beneath(&self) -> &EditorMode {
+        let mut mode = &self.mode;
+        loop {
+            mode = match mode {
+                EditorMode::Question(q) => &q.back,
+                EditorMode::Prompt(p) => &p.back,
+                EditorMode::OpenLevel => match &self.open_level_box.back {
+                    Some(back) => back,
+                    None => return mode,
+                },
+                mode => return mode,
+            };
+        }
+    }
+
     /// Closes the window. What it interrupted goes on.
     fn close_window(&mut self) {
         self.kit.blur();

@@ -110,7 +110,7 @@ bash scripts/build.sh                                              # the same on
 | Asset browser + drag-and-drop, also from the Palette (`plan_drop` says what a drop would do) | bristlebit-editor/src/editor/assets.rs, impl_state/asset_drop.rs; the list: impl_render/bottom.rs; what follows the mouse: impl_render/overlays.rs |
 | Tile and colour editor | bristlebit-editor/src/editor/impl_render/tile_page.rs, tile_inspector.rs; tests: bristlebit-editor/tests/editor_tiles.rs |
 | Tilesets | bristlebit-sim/src/tileset.rs, bristlebit-sim/src/simulation/tilesets.rs (load-time resolution); the editor's: bristlebit-editor/src/editor/{sprites,tileset_doc}.rs, impl_state/tileset_edit.rs, impl_render/tileset_page.rs, tileset_inspector.rs; tests: bristlebit-editor/tests/editor_tilesets.rs |
-| Where a picture is used (`uses_of_picture`), for the question before it is renamed or deleted | bristlebit-editor/src/editor/uses.rs |
+| Where a picture (`uses_of_picture`) or a file (`uses_of_file`) is used, for the question before it is renamed or deleted | bristlebit-editor/src/editor/uses.rs; tests: bristlebit-editor/tests/editor_names.rs |
 | What a collider hits (`CollisionMask`), and layer names as bits | bristlebit-sim/src/layers.rs; tests: bristlebit/tests/hits_nothing.rs, collision_layers.rs |
 | Components | bristlebit-sim/src/components/ |
 | Renderer | bristlebit/src/renderer/ |
@@ -120,7 +120,10 @@ bash scripts/build.sh                                              # the same on
 | Commands / input snapshots | bristlebit-sim/src/command.rs |
 | Play mode (presentation) | bristlebit/src/play.rs, bristlebit/src/play/{animation,render}.rs |
 | Headless simulation + entity spawning | bristlebit-sim/src/simulation.rs, bristlebit-sim/src/simulation/spawn.rs |
-| Window and program icon | bristlebit/src/engine/icon.rs, bristlebit-app/build.rs |
+| Window and program icon; where the window is (`WindowPlace`) | bristlebit/src/engine/icon.rs, bristlebit-app/build.rs; bristlebit/src/engine/place.rs |
+| Presses, clicks, letters and the wheel, handed to each step in order | bristlebit/src/press_buffer.rs, input.rs, mouse.rs; for the UI kit: bristlebit/src/kit/input.rs; tests at 20 to 144 Hz: bristlebit-editor/tests/editor_quick_input.rs |
+| The engine's own lines on a running game's screen, and Shift+F5 (`Launch`) | bristlebit/src/play/notices.rs, bristlebit/src/session.rs |
+| Whether a game's scripts, exits and spawns are all there, for Export | bristlebit-sim/src/simulation/check.rs |
 | Font system | bristlebit/src/renderer/font/ |
 | Editor core | bristlebit-editor/src/editor/mod.rs, impl_state/mod.rs |
 | Every key of the map, in one table (menus, status bar and "?" page read it) | bristlebit-editor/src/editor/shortcuts.rs |
@@ -156,6 +159,7 @@ bash scripts/build.sh                                              # the same on
 | The game player (R120, step 1-12): finding the game beside it, and what it says when it can't | bristlebit-player/src/lib.rs; the window for that: bristlebit/src/message.rs |
 | Export: `find_player` (which player may be used, and what is said), then what is copied | bristlebit-editor/src/editor/impl_state/find_player.rs, export.rs; tests: export_tests.rs. The stamp by which a player is known: bristlebit/src/player_program.rs |
 | Which level a game starts on, for Play on the start screen, the player and Export | bristlebit/src/start_level.rs |
+| What of the first view, previews, sizes and coming back to the window the playtest found | tests: bristlebit-editor/tests/editor_view.rs, editor_keys.rs |
 | The kinds of picture that can be used (`IMAGE_EXTENSIONS`), the same everywhere | bristlebit/src/renderer/texture.rs; `image` in bristlebit/Cargo.toml names the same ones |
 | RPG demo + its tests | demos/rpg/, bristlebit/tests/rpg_demo.rs, bristlebit-editor/tests/editor_demo_levels.rs |
 | Shooter demo + its tests | demos/shooter/, bristlebit/tests/shooter_siege.rs; the classic 80x24 arena: bristlebit/tests/fixtures/classic_shooter/ |

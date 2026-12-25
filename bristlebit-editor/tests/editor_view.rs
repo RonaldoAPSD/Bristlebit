@@ -299,3 +299,96 @@ fn r261_a_folder_made_outside_is_there_after_coming_back() {
     assert!(h.state.file_browser_files().iter().any(|f| f.contains("scripts")));
     assert!(matches!(h.state.mode(), EditorMode::Inspect | EditorMode::Paint(_)));
 }
+
+// ── Small remarks of the report ──────────────────────────────────────────────
+
+fn says(h: &mut EditorHarness, words: &str) -> bool {
+    h.start_recording();
+    h.frame();
+    h.draw_ops().iter().any(|op| matches!(op, DrawOp::Text { text, .. } if text.contains(words)))
+}
+
+/// A door on a painted wall stayed shut, and nothing showed that there were two things.
+#[test]
+fn an_object_in_a_wall_says_so() {
+    let (state, _) = project("in_a_wall", (10, 8));
+    let mut h = on_laptop(state);
+    let id = *h.state.grid().objects.keys().next().unwrap();
+    press(&mut h, WidgetId::HierarchyRow(HierarchySelection::Object(id)));
+    assert!(!says(&mut h, "Stands in a solid tile"));
+    h.key(Key::B);
+    let (x, y) = cell_middle(&h, 2, 1);
+    h.click(x, y);
+    press(&mut h, WidgetId::HierarchyRow(HierarchySelection::Object(id)));
+    assert!(!says(&mut h, "Stands in a solid tile"), "grass is not solid");
+    h.key(Key::Q);
+    h.click(x, y); // it is selected already, so this is the ground under it
+    h.key(Key::Semicolon);
+    press(&mut h, WidgetId::HierarchyRow(HierarchySelection::Object(id)));
+    assert!(says(&mut h, "Stands in a solid tile"));
+}
+
+/// R224: under a question no tool was lit.
+#[test]
+fn r224_the_tool_stays_lit_under_a_window() {
+    let (state, _) = project("lit", (10, 8));
+    let mut h = on_laptop(state);
+    h.key(Key::F);
+    h.frame();
+    let lit = |h: &EditorHarness| h.state.lit_tool().map(|t| format!("{t:?}"));
+    let before = lit(&h);
+    assert!(before.as_deref().is_some_and(|t| t.contains("Fill")), "{before:?}");
+    h.key(Key::N);
+    h.frame();
+    assert!(matches!(h.state.mode(), EditorMode::Prompt(_)));
+    assert_eq!(lit(&h), before);
+}
+
+#[test]
+fn a_key_with_nothing_to_act_on_and_a_copied_area_say_so() {
+    let (state, _) = project("say_so", (10, 8));
+    let mut h = on_laptop(state);
+    let (x, y) = cell_middle(&h, 7, 6);
+    h.move_mouse(x, y);
+    h.key(Key::Semicolon);
+    assert!(says(&mut h, "Nothing is selected, and nothing is under the mouse"));
+    h.key(Key::C);
+    let (from, to) = (cell_middle(&h, 1, 1), cell_middle(&h, 3, 2));
+    h.drag(from, to);
+    assert!(says(&mut h, "Copied: 3 x 2 cells"));
+    h.key(Key::Key3);
+    h.key(Key::C);
+    h.drag(from, to);
+    assert!(says(&mut h, "There is nothing to copy here on Foreground"));
+}
+
+#[test]
+fn the_script_page_of_a_project_without_scripts_says_how_to_make_one() {
+    let (state, _) = project("no_scripts", (10, 8));
+    let mut h = on_laptop(state);
+    common::click_page(&mut h, Page::Script);
+    h.frame();
+    assert!(says(&mut h, "There are no scripts yet"));
+}
+
+/// With all of a small level on the screen, the middle of the panel is beside it, or at
+/// its edge, and that is where a new player came.
+#[test]
+fn a_new_player_comes_in_the_middle_of_the_part_of_the_level_that_is_seen() {
+    let (state, _) = project("new_player", (24, 8));
+    let mut h = on_laptop(state);
+    let middle = |h: &EditorHarness| {
+        let (area, cell) = map(h);
+        let half = |room: f32, cell: f32, size: f32| ((room / cell).min(size) / 2.0) as i32;
+        (half(area.w, cell.0, 24.0), half(area.h, cell.1, 8.0))
+    };
+    let expected = middle(&h);
+    let menu = bristlebit_editor::editor::ui::menu_entries(MenuKind::Level);
+    let line = menu.iter().position(|l| l.label == "Add Player").unwrap();
+    open_menu(&mut h, MenuKind::Level);
+    press(&mut h, WidgetId::MenuItem(MenuKind::Level, line));
+    h.frame();
+    h.frame();
+    let player = h.state.grid().objects.values().find(|o| o.tag == "player").unwrap().cell();
+    assert_eq!(player, expected);
+}

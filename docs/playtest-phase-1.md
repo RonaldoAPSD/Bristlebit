@@ -8,6 +8,8 @@ project's own documents were not read until the game was done. Only the bugs are
 **Seen or not:** "tested" means done in the running program. What was not done is listed at the end. Claude's input is quicker and more exact than
 a hand, and it cannot hear.
 
+**Since then:** step 1-20 fixed most of it on 25 December 2026. The last section says where every remark went, so nothing has to be looked up in the text above it.
+
 ## The verdict
 
 1. **Could a new developer make this game? Yes, if they can program.** Title to credits, 20 levels, 50 creatures and 62 moves, made and exported. Without scripts nobody could: graphs have no dialogue or menus.
@@ -196,3 +198,63 @@ The long list with every node and function is `FEATURES.md` in the evidence fold
 - Demos to their ends. Saves from older versions. Games online.
 - The exported Feature Room was started and ran, but not looked at: the screen control was only allowed for programs that had been approved.
 - How the editor behaves with hundreds of objects or many hours open. The longest session was about an hour and a half.
+
+## Where each remark went
+
+"Fixed" is step 1-20. A step number means that it is written there, in [roadmap.md](roadmap.md). F-numbers are those of the notes.
+
+| Remark | Where it went |
+| --- | --- |
+| R235 to R257, R260 to R262, and R78, R170, R184, R224, R234 from before | Fixed |
+| R258 Collision Layers, a layer in use (F46) | 3-2 |
+| R259 New graph nodes out of sight (F36); wires behind nodes after Tidy (F29) | 5-4 |
+| No game name on the window (F31) | Fixed. The icon is in 7-2 |
+| Placed tiles do not follow the palette (F13) | 3-2 |
+| "Where is it used" and renaming everywhere | 5-11. The questions before renaming and deleting are there now |
+| R217, R191 and R192, R185 | 2-5, 5-12, 7-2 |
+| A "Stack overflow" names no line or function (F16) | 5-12. That a function of your own replaces a built-in one is in the reference now |
+| A renamed, unsaved picture shows on the map and not in F5 (F43) | 5-11 |
+| The Console opening at its oldest line (F17), a lost Ctrl+Shift+S (F26) | Withdrawn. F26 was the same fault as R241, which is fixed |
+
+**What was confusing or slow**
+
+| Remark | Where it went |
+| --- | --- |
+| Pasting a script, tags on the wrong object, quick clicks, leaving F5 (F06, F19, F02, F12) | Fixed: R238, R237, R241, R249 |
+| A door that stayed blocked by the wall under it (F20) | Fixed: the Inspector says "Stands in a solid tile", with the tile's name |
+| Where a new project goes | 5-6: the full folder is shown |
+| Zoom: 25 of 40 columns, 15 turns of the wheel (F10) | Fixed: a level is shown whole until the map is moved. A command to show all of it again is in 5-6. Each tab keeps its own view |
+| An empty level is a black panel (F05) | Fixed: grey outside, and a line around it |
+| Two ways to add a spawn, and Ctrl+S while one waits (F18) | 5-6 |
+| Water of a new project is a trigger (F14) | 5-3 |
+| "Click a script at the left" with nothing there (F33) | Fixed |
+| Menus made by scripts move one row for each press (F41) | 2-2 |
+| The first level is `main` in the files and has the project's name on its tab (F04) | 5-6 |
+| `View` offers three sizes and does not say how many cells fit | 5-3 |
+| Letters typed in a list of files do not jump (F27) | Fixed: they go by the file's name, not by its folder |
+| Copy Area says nothing; Resize only speaks of tiles; keys with nothing to act on say nothing | Fixed |
+| No Cut, Copy and Paste in the menus of the Script page | 5-12 |
+| The Inspector counts players from 1 and scripts from 0 | 3-1 |
+| Only one theme in the list | 5-11, "themes" |
+
+**The tutorials and the reference**
+
+| Remark | Where it went |
+| --- | --- |
+| The reference is written for the people who build the engine | 3-1, one line for each function first. Until then it begins with "What to know first" |
+| What functions return (`get_entity_at`, `count_by_tag`) | Fixed for the lists of names; examples come with 3-1 |
+| Wrong: `set_size` as outstanding, `timer_done` | Fixed |
+| Silent: `1` and `1.0`, tiles with a clip (F39), "Reset" (F21), functions that replace built-in ones | Fixed, in the reference |
+| The tutorials tell a newcomer to install Rust; each expects the ones before it | 7-4 |
+| The RPG tutorial does not say that a pause scene needs a way back | Fixed in the tutorial, and Shift+F5 works without one |
+
+**What was missing**
+
+| Remark | Where it went |
+| --- | --- |
+| Dialogue, menus, scenes, saving in graphs; text and place typed in on Draw HUD (F28) | 5-4 |
+| Changing a palette tile everywhere; one table of creatures, moves and items | 3-2 |
+| A copy of a level under a new name in one step | Fixed: Save As does it, and the level gets that name |
+| Renaming a script in the editor | 5-11 |
+
+**What was not tried.** Those things are not faults. They are in the list "Try by hand" of step 1-20 in [log.md](log.md), which closing Phase 1 goes through. Hundreds of objects and many hours of use are in 7-7.

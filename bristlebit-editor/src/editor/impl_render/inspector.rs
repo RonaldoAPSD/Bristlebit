@@ -65,6 +65,12 @@ impl EditorState {
             levels: &self.project_levels,
             layers: &self.level.grid.collision_layers,
             gone,
+            stands_in: found
+                .filter(|(target, _)| matches!(target, InspTarget::Object(_)))
+                .and_then(|(_, (x, y))| {
+                    let tiles = (0..3).filter_map(|layer| self.level.grid.get(x, y, layer));
+                    tiles.into_iter().find(|t| t.solid).map(|t| self.tile_name(t))
+                }),
         };
         let memory = &mut self.inspector_memory;
         let mut ui =

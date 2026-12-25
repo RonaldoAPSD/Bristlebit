@@ -47,6 +47,9 @@ pub struct Choices<'a> {
     pub scripts: &'a [String],
     pub levels: &'a [String],
     pub layers: &'a [String],
+    /// The solid tile that is in the cell of this object, by its name. A door on a wall
+    /// stays shut, and nothing else shows that there are two things.
+    pub stands_in: Option<String>,
     /// Whether the level of its exit and its script are not in the project (R245).
     pub gone: (bool, bool),
 }
@@ -244,6 +247,10 @@ impl Form<'_> {
         });
         self.section(ui, "Body", "", true, |f, ui| {
             f.ticks(ui, &mut o.solid, &mut o.trigger);
+            if let Some(wall) = &f.choices.stands_in {
+                let color = ui.style.accent;
+                ui.label_as(&format!("Stands in a solid tile: {wall}"), color);
+            }
             ui.checkbox("Camera follow", &mut o.camera_follow);
             f.here(ui, Field::CameraFollow);
             f.size(ui, &mut o.size);

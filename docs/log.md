@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-20 What the playtest found, 2026-12-25, in progress
+### 1-20 What the playtest found, 2026-12-25, done
 
 - **The parts,** one commit each: 1 files and names; 2 mouse, keys and typing; 3 scripts; 4 games; 5 the editor; then a place for every other remark of the report.
 - **Part 1, done:** R235, R236, R240, R245, R253. Renaming a level that something leads to asks first and names every place: exits, graphs, scripts and the start level, in open files as they are on the screen. Deleting a level, script, clip,
@@ -44,6 +44,14 @@ When this file passes 20 entries, move the oldest into
 - **Part 5, done:** R170, R248, R260, R261. Themes are found beside the program or in the repository (`with_the_program`), and a font that is missing is the built-in one, never the blocky one. The sizes on offer are Auto, 2x, 3x and 4x; one without room is grey, and a line says how
   large a window it needs. A level is shown whole, in cells of whole pixels, until the user moves the map or its size, if a cell stays at least 8 by 12 pixels. Outside the level it is grey, with a line around it. What is pasted or drawn is shown with its pictures. Coming back to the window looks at the files again.
 - **Part 5, decided:** 1x and 1.5x are gone from the page. They did nothing, and settings that have one mean 2x. At other zooms dark lines ran between the cells; each cell is drawn up to the next one now.
+- **Then a place for everything else:** the last section of [playtest-phase-1.md](playtest-phase-1.md) is a table of every remark, with the notes of the evidence folder. Small ones were fixed at once: an object that stands in a solid tile says so, the Script page without
+  scripts says how to make one, Copy Area says what it copied, letters in a list of files go by the file's name, and the tool stays lit under a window (R224). No old row of the register is left in 5-6: R191 and R192 went to 5-12, R75 to 2-3 with the other font work, and R194 to 2-2, where the demo scripts are changed.
+- **Tried by hand** in the release editor, set up like a download and started from another folder: every fix, in a new project. That found one fault of part 5, fixed: with a whole small level on the screen, Add Player put the player at the level's edge instead of the middle of what is seen. And R263: the system's folder window has no owner.
+  Glyphlings (a copy) opens whole, exports with SUCCESS, and was played as an exported game: new game, the save of the playtest, two towns, a battle, saved, closed and continued.
+- **Checked:** 1389 passed, 0 failed, 1 ignored; `check.ps1`; replay three times. The recorded games play as before. Scripts are as fast as before (`bench_sim`, three runs each). The player has 16.0 MB now, 5.7 MB zipped. Not on Linux.
+- **Try by hand:** a real mouse and a touchpad: short taps (R241) and the wheel (R242); typing by dictation (R246). Sound, which nobody has heard yet, and a gamepad. A larger screen, with 4x and F11. Old projects and saves. The demos to their ends, Ember Front with two people. The tutorials from start to end; their pictures of the map still show it at its own size.
+- **Not done:** R258 (3-2), R259 (5-4) and R263 (5-6), and what the table in the report gives to later steps.
+- **Next chat should know:** a save holds the level as it was, so an exit that was made later is not in it. That is how it should be, and looks like a broken exit. A window that another program puts back without giving it the keyboard is not "coming back" (R261). Once, in about 40 starts, the first click of a test was not taken; it could not be repeated, also not in nine tries with the same steps.
 
 ### Playtest of Phase 1, 2026-12-25, done
 
@@ -862,32 +870,3 @@ When this file passes 20 entries, move the oldest into
 - **Next chat should know:** 1-4 is next. World overlays drawn in `on_input` still vanish; that is
   documented, so it stayed. `font/glyphs.rs` is the only place that knows the font texture's
   layout. `ProjectData::folder_of` finds a level's project. `on_start` is in `simulation/spawn.rs`.
-
-### 1-2 Lost work and crashes, 2026-12-23, done
-
-- **Changed:** closing the window, Close Project, switching level and opening another script ask
-  about unsaved work. A level name in use is never taken without asking. New Project refuses a
-  taken name, and opening a project never resets its `project.ron`. Files are swapped in whole. A
-  save with no level, and any HUD size, no longer stop the game. Hidden panels get no input.
-- **Decided (Pichu):** `quit_game()` in an F5 preview goes back to the editor. New Project has no
-  Replace and no suggested name: it says the name exists and asks for another.
-- **Found on the way, fixed:** switching level reset the palette to the built-in one (R166). Close
-  Project and opening a script dropped edits (R167). The docked script swallowed tab clicks.
-- **Checked:** 767 tests passed and 1 ignored; replay three times; `check.ps1`. On Windows, by
-  screenshot: the save box from the editor and from a preview, `quit_game()` in a preview, a taken
-  level name, a taken project name, and boxes of absurd sizes.
-- **Checked on Linux:** by hand at `969d182`, reported by Pichu, with Rust 1.97.0 instead of the
-  pinned 1.98.1. 767 tests passed, 0 failed and 1 ignored; replay three times; `check.sh`. For
-  R163, with the Vulkan drivers hidden, the version before 1-2 quit at startup. The new one ran
-  the editor and Ember Front on OpenGL and drew both correctly.
-- **Try by hand** (also in the checklist, sections 3 and 9):
-  1. Paint a tile and edit a script, then close the window. Try Escape, a tick box and Save.
-  2. Do the same with Close Project, by opening another level, and by opening another script.
-  3. Close the window during an F5 preview, and use Quit Game in one.
-  4. Give New Level, Rename Level and Save As a name in use. Try all three buttons.
-  5. Make a New Project with a name in use. Open a project whose levels are in subfolders.
-  6. Put the Console in front of an open script, click it and type. The script must not change.
-- **Not done:** the R163 check used a software graphics driver, not an old computer; 7-7 tries a
-  real one. R163's automatic test is part of 1-14.
-- **Next chat should know:** 1-3 is next. Ask before losing work with `ask_to_save`
-  (`questions.rs`), and write files with `save::write_file`. HUD positions are signed now.

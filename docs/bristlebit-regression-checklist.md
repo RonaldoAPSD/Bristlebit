@@ -54,6 +54,10 @@ CLAUDE.md's "Workspace"). Since step 1-12 there is a second program,
 
 ## 2. Window and surface
 
+- [ ] Step 1-20: start the editor and an exported game: the whole window is on the screen, in its middle. Move the
+      editor's window, or maximise it, close the program and start it: it is where it was (R252)
+- [ ] Step 1-20: the window has the game's name during F5, in Play on the start screen and in an exported game
+- [ ] Step 1-20: start `bristlebit` from another folder than its own: colours and letters are the same (R170)
 - [ ] Step 1-8: resize the window while a game runs. It always shows the same part
       of the world, a whole number of times bigger, in the middle of a black
       border. In a window smaller than the view, all of it is still there
@@ -98,7 +102,7 @@ Step 1-18, the start screen:
 - [ ] Open a folder on a folder inside a project says which project, and opens that one (R232). A folder that
       holds projects says so and cannot become one. A project inside another one still opens
 - [ ] Projects from the old `Projects` folder are listed at the first start
-- [ ] In every UI scale from 1x to 3x, and in a small window, everything can be reached
+- [ ] In every size that is offered, and in a small window, everything can be reached
 - [ ] Learn opens in the browser for a user whose name has a `&` in it (R233)
 
 Step 1-18, New Project:
@@ -133,6 +137,8 @@ Step 1-18, New Project:
 
 ## 5. Editor — clipboard and undo
 
+- [ ] Step 1-20: copy an area with sprites, press V and move the mouse: the pictures show, not letters. The same for
+      a line and a rectangle (R260)
 *(The level's own clipboard and undo. Since step 1-15 every level, script, clip,
 tileset, the palette and the project settings have an undo each; the script
 editor's is checked in §8.)*
@@ -150,6 +156,12 @@ editor's is checked in §8.)*
 
 ## 6. Editor — properties and inspector
 
+- [ ] Step 1-20: rename a level that an exit leads to: it asks and names every place. Keep changes nothing (R235)
+- [ ] Step 1-20: File > Save As, type a plain name: the new level is in the project, with that name on its tab. `../x`
+      is refused (R236, R253)
+- [ ] Step 1-20: select an object in the Hierarchy, rest the mouse on another, press `;` `'` `I` `T` `D`: it is always the
+      selected one (R237). Ctrl+S while a field is typed in saves (R243). `+ Add stat`, a name, Tab, a value (R254)
+- [ ] Step 1-20: press N a few times: the present name is there, and never an n (R240)
 - [✓] Rename level; resize level (what is outside the new bounds is removed; since 1-19 it says how many objects and spawns that were) (8 gate, 2026-10-01)
 - [ ] Give an object a script, a tag, a character and an exit
 - [✓] Toggle solid / trigger (8 gate, 2026-10-01)
@@ -219,6 +231,8 @@ editor's is checked in §8.)*
 
 ## 8. Editor — script editor
 
+- [ ] Step 1-20: copy text in another program and paste it in a script (R238). Ctrl+Home, Ctrl+End, Page Up, Page Down,
+      and selecting with the mouse, also past the lower edge (R257, R78)
 - [ ] Step 1-17: open a script from the map's Files, from the list at the left, and with the Script tab. Make one
       with + and with [ + New script ]
 - [ ] Step 1-17: three scripts open: go from tab to tab. Each keeps its cursor, its place and its undo. Close one
@@ -248,6 +262,12 @@ editor's is checked in §8.)*
 
 ## 9. Editor — panels, menus, files
 
+- [ ] Step 1-20: open a level for the first time: all of it is seen, with its edge. Zoom, go to another tab and back:
+      the view is as it was left
+- [ ] Step 1-20: tap list boxes on a touchpad, and turn the wheel one notch at a time over a list and over the map (R241, R242)
+- [ ] Step 1-20: right-click a script in use in Files, Delete: every place is named (R245). A double click on a folder opens
+      it (R255). Make a folder with a script in the Explorer and come back: it is there (R261)
+- [ ] Step 1-20: export a game with a script that has a mistake and an exit to nowhere: both are named, and no SUCCESS (R244)
 - [ ] Step 1-13: drag each panel by its title or tab to the left, the right and the
       bottom. Boxes show where it can land, and it is always the one you see after
 - [ ] Step 1-13: let a panel go away from every box: it floats. Its corner makes it
@@ -327,7 +347,7 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
       is. While typing a value, Ctrl+S and F5 enter it, and Escape gives it up: the node keeps the old one
 - [ ] Step 1-17: with a graph open, take its object out of the level in another program and press Ctrl+S here: the map,
       and the reason
-- [ ] Step 1-17: the graph at 1x, 2x and 3x in Edit > Editor Settings (R79)
+- [ ] Step 1-17: the graph at 2x and 3x in Edit > Editor Settings (R79)
 - [ ] Graph saves into the `.level`; close the level, open it, and the graph is
       still there to edit (R174)
 - [ ] Generated Rhai runs in play mode
@@ -347,6 +367,10 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 
 ## 11. Play mode
 
+- [ ] Step 1-20: F5 with a mistake in a script: a short line says what is wrong first, and goes away. The Console has all of
+      it. An exported game shows no line of the engine at all (R184, R250)
+- [ ] Step 1-20: Shift+F5 leads back to the editor, also in the pause menu and in a battle, and does nothing in an exported
+      game (R249)
 - [ ] Step 1-18: an object without a picture draws nothing (R231): Emberfall's title beside the well, and the
       corners of both Ember Front maps without fog. A script that gives it a character, a picture or a colour shows it
 - [✓] F5 enters play; Escape opens the pause menu (7B gate, 2026-09-07)
@@ -627,7 +651,7 @@ this step, not on a script explicitly flagging one.
 - [ ] One keypress in the editor undoes/paints/menu-selects exactly once, under frame drops
 - [ ] A press on a frame where the accumulator runs zero steps is still observed
 - [ ] Press and release inside a single frame still registers
-- [ ] `is_held` stays true for the whole hold and false immediately on release
+- [ ] `is_held` stays true for the whole hold, for one step at least, and false in the next step after the release
 - [ ] Turn-based: a press while waiting for the turn is honoured when the turn arrives
 - [ ] Mouse and gamepad buttons behave the same as keys
 

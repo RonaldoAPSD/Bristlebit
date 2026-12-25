@@ -112,6 +112,21 @@ fn wrong(name: &str, n: usize, kind: Kind, value: &Dynamic) -> Box<EvalAltResult
     format!("{name}: value {n} has to be {wanted}, and it is {is}").into()
 }
 
+/// The value in one place of a call. Not `inline`: there are seven of these and more
+/// than two hundred functions, and a copy in each made every game 0.4 MB larger.
+#[inline(never)]
+fn taken<A: Takes>(
+    name: &str,
+    value: Option<(usize, &mut &mut Dynamic)>,
+) -> Result<A, Box<EvalAltResult>> {
+    let (n, value) = value.ok_or("a value is missing")?;
+    let value = value.take();
+    // Only a number can be of another kind than is wanted: Rhai has looked at the rest.
+    let is_number = matches!(A::KIND, Kind::Number | Kind::Whole);
+    let shown = is_number.then(|| value.clone());
+    A::take(value).ok_or_else(|| wrong(name, n + 1, A::KIND, &shown.unwrap_or_default()))
+}
+
 /// One function as scripts see it.
 #[derive(Debug, Clone)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -178,18 +193,7 @@ macro_rules! methods {
                         let mut values = values.iter_mut().enumerate();
                         // Taken apart in the order they are written.
                         #[allow(non_snake_case)]
-                        let ($($arg,)*) = ($({
-                            let (n, value) = values.next().ok_or("a value is missing")?;
-                            let value = value.take();
-                            // Only a number can be of another kind than is wanted: Rhai
-                            // has looked at the rest.
-                            match <$arg as Takes>::take(value.clone()) {
-                                Some(taken) => taken,
-                                None => {
-                                    return Err(wrong(name, n + 1, <$arg as Takes>::KIND, &value))
-                                }
-                            }
-                        },)*);
+                        let ($($arg,)*) = ($(taken::<$arg>(name, values.next())?,)*);
                         let mut this = this.write_lock::<ScriptCtx>().ok_or("no ctx")?;
                         Ok(self(&mut this, $($arg),*).give())
                     });

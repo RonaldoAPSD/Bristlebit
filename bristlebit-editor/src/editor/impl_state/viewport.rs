@@ -92,6 +92,19 @@ impl EditorState {
         (viewport.w / self.world_cell.0, viewport.h / self.world_cell.1)
     }
 
+    /// The cell in the middle of the part of the level that is seen. That is not the
+    /// middle of the panel, which can be larger than the level.
+    pub(super) fn middle_of_view(&self) -> Option<(i32, i32)> {
+        let (across, down) = self.viewport_tiles();
+        let grid = &self.level.grid;
+        let middle = |from: f32, room: f32, size: usize| {
+            ((from + (from + room / self.level.zoom).min(size as f32)) / 2.0) as i32
+        };
+        let x = middle(self.level.scroll.0, across, grid.width);
+        let y = middle(self.level.scroll.1, down, grid.height);
+        Some((x, y)).filter(|(x, y)| grid.in_bounds(*x, *y))
+    }
+
     /// A level that was opened is shown whole, if its cells stay large enough to be
     /// read. If not, or if it is small, it is shown at its own size. That goes on while
     /// the window and the panels change, until the user moves the map or makes it larger

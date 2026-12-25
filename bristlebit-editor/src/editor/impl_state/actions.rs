@@ -15,6 +15,8 @@ use super::super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
 use bristlebit_sim::level::TileRecord;
 
+const NOTHING_MEANT: &str = "Nothing is selected, and nothing is under the mouse.";
+
 /// How an action was asked for. A key can be about the cell the mouse is on, which
 /// means nothing when a menu was clicked. But what is selected always comes first,
 /// because that is what the Inspector shows (R237): see `EditorState::meant`.
@@ -342,13 +344,6 @@ impl EditorState {
         self.level.grid.objects.get(&id)?.graph.as_ref().map(|_| id)
     }
 
-    /// The cell in the middle of what the map shows, if the level goes that far.
-    pub(super) fn middle_of_view(&self) -> Option<(i32, i32)> {
-        let r = self.ui_space.rect_to_logical(self.panels.viewport().content_rect().into());
-        self.mouse_to_grid(r.x + r.w / 2.0, r.y + r.h / 2.0)
-            .filter(|(x, y)| self.level.grid.in_bounds(*x, *y))
-    }
-
     /// What a key is about: what is selected, or else what the mouse is on. Never
     /// the second while there is a first, because only that one is shown (R237).
     fn meant(&self, cell: Option<(i32, i32)>) -> Option<HierarchySelection> {
@@ -361,10 +356,10 @@ impl EditorState {
         change: impl FnOnce(&mut TileRecord),
     ) {
         let Some(HierarchySelection::Ground { x, y, layer }) = what else {
-            if what.is_some() {
-                self.say("A spawn is only a place. It is neither solid nor a trigger.");
-            }
-            return;
+            return self.say(match what {
+                Some(_) => "A spawn is only a place. It is neither solid nor a trigger.",
+                None => NOTHING_MEANT,
+            });
         };
         self.edit_ground((x, y, layer), |tile| {
             let mut tile = tile.clone();
@@ -378,7 +373,7 @@ impl EditorState {
         let is_selected = self.selected_thing().is_some();
         let what = self.meant(cell);
         let Some((at, what)) = what.and_then(|what| Some((self.place_of(what)?, what))) else {
-            return;
+            return self.say(NOTHING_MEANT);
         };
         let layer = match what {
             HierarchySelection::Object(id) => self.level.grid.objects[&id].layer,

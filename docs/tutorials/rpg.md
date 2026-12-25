@@ -534,6 +534,11 @@ Title screen and Close. Save is two lines:
         ctx.save_game("emberfall.sav");  // ...so the save doesn't include it
 ```
 
+A pause menu of your own takes the place of the built-in one, and with it goes
+**Back to Editor**. **Shift+F5** always leads back to the editor while you test.
+If you want a row for it as well, offer it only when `ctx.is_editor_preview()` is
+true, and call `ctx.return_to_editor()`.
+
 ![The pause menu](img/rpg/13_pause.png)
 
 ## 11. The title screen

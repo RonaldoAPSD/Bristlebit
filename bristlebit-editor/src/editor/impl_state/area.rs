@@ -7,6 +7,7 @@
 use bristlebit_sim::level::{layer_order, ObjectRecord, TileRecord};
 
 use super::super::commands::Command;
+use super::super::layers::layer_name;
 use super::super::ui::transform_offset;
 use super::super::EditorState;
 
@@ -51,6 +52,11 @@ impl EditorState {
             tiles: tiles.collect(),
             objects: objects.map(|o| (o.cell().0 - x0, o.cell().1 - y0, o.clone())).collect(),
         };
+        self.say(match self.clipboard.is_empty() {
+            // Often the wrong layer is in use, and nothing else shows it.
+            true => format!("There is nothing to copy here on {}.", layer_name(layer)),
+            false => format!("Copied: {} x {} cells. V pastes.", x1 - x0 + 1, y1 - y0 + 1),
+        });
     }
 
     pub(in crate::editor) fn cut_selection(&mut self, a: (i32, i32), b: (i32, i32)) {

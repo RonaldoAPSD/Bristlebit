@@ -71,8 +71,8 @@ A few keys to know:
 
 ## 3. The room
 
-The level is empty, so paint a room first. Turn the mouse wheel until you see all
-of the level, up to the dashed line around it.
+The level is empty, so paint a room first. You see all of it, up to the line around
+it. The mouse wheel zooms, if you want to be closer.
 
 1. Click **Wall** in the Palette and press **F** for the **Fill** tool. Click
    anywhere in the level: all of it is wall now.
@@ -215,7 +215,7 @@ the coins.
 ![All five](img/first/08_all_coins.png)
 
 Press **Escape** for the pause menu. **Back to Editor** returns to the
-editor; **Resume** carries on.
+editor; **Resume** carries on. **Shift+F5** goes back at any time.
 
 ![The pause menu](img/first/09_pause.png)
 

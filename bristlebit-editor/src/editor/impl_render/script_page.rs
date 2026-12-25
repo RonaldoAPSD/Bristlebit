@@ -41,7 +41,11 @@ impl EditorState {
                 Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "none", area);
             ui.fill(area, style.field);
             ui.space(6.0);
-            ui.padded(|ui| ui.note("Click a script at the left to open it."));
+            // Not "at the left" when nothing is there.
+            ui.padded(|ui| match self.project_scripts.is_empty() {
+                true => ui.note("There are no scripts yet. File > New Script makes one."),
+                false => ui.note("Click a script at the left to open it."),
+            });
             painter.clip(None);
             return;
         }

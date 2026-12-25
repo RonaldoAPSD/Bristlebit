@@ -2,12 +2,12 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R263**. Rows R123 to R142 come from the December 2026 review
+number is **R264**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
 R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 to R182 were found in steps 1-5 to 1-7 and fixed in 1-10. R183 was found in step 1-7, and R184 in step 1-8.
 R185 was found in step 1-9, where R186 to R189 were found and fixed. Step 1-10 fixed
 the last rows of Phase 1's own table, and R94 no longer applied: the demo generators are gone. R190 to R192 were found there, and R193 and R194 in step 1-11. R195 was found in 1-13. R196 to R201, R204 and R205 were found and fixed in step 1-15, and R202 and R203 were found there. R206 to R212 come from a review of 1-15 on 2026-12-24. They were fixed the same day, with R195, and R213 to R217 were found there. R218 to R222 were found and fixed in step 1-16. R77, R79, R97, R177, R193, R203, R213, R216 and R223 were fixed in step 1-17. R107, small layout faults in the palette, title bar, Add Node menu and context menus, no longer applied there: all four were rebuilt. R224 and R225 were found there. R190 was fixed in 1-19, where R226 was found and fixed, and R227 to R229 in a review of it the same day. R80, R105, R154 to R156 and R168 were fixed in 1-18, where R230 was found and fixed. R231 came from 1-19 and was found there, R232 and R233 in its review, and all three were fixed before 1-18 was closed. R235 to R262 come from the playtest at the end of Phase 1 (2026-12-25, `89bbe30`), in which a whole game was made
-with the release editor. [playtest-phase-1.md](playtest-phase-1.md) has the steps and what to expect; F-numbers are its own. Causes were read and not tried. R121 and
+with the release editor. [playtest-phase-1.md](playtest-phase-1.md) has the steps and what to expect, and says where each remark went. Step 1-20 fixed all of them but R258 and R259, and with them R78, R170, R184, R224 and R234. R263 was found in 1-20. R121 and
 R122 are older, fixed defects from Phase 9.6; they and the rest of the history are in the
 [archived plan](archive/bristlebit-master-plan.md), section 3.
 
@@ -24,9 +24,9 @@ in today's code before fixing it. File and line numbers may have moved too.
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
 | R217 | S3 | `get_path` does not know the level's edges: a wall from top to bottom is walked around on the outside. A script that follows the path leaves the map (seen in the R210 test) | `scripting/api_spatial.rs`, `get_path_diag` | 2-5 |
-| R191 | S4 | Rhai's own `print()` and `debug()` in a script write to the program's output, which nobody sees, and not to the Console. `ctx.log` is the one that works | `scripting/engine.rs`, `ScriptEngine::new` | 5-6 |
-| R192 | S4 | The script editor does not mark an `import` of a file that is missing or broken. It only shows when the level is played | `impl_state/mod.rs`, `check_script_syntax` | 5-6 |
-| R194 | S4 | Two demo scripts still say that scripts cannot share code, which `import` made untrue in 1-10. The shotgun pellet still keeps its own copy of the bullet's collision rules because of it | `demos/rpg/scripts/npc.rhai:11`, `demos/shooter/scripts/pellet.rhai:4` | 5-6 |
+| R191 | S4 | Rhai's own `print()` and `debug()` in a script write to the program's output, which nobody sees, and not to the Console. `ctx.log` is the one that works | `scripting/engine.rs`, `ScriptEngine::new` | 5-12 |
+| R192 | S4 | The script editor does not mark an `import` of a file that is missing or broken. It only shows when the level is played | `impl_state/mod.rs`, `check_script_syntax` | 5-12 |
+| R194 | S4 | Two demo scripts still say that scripts cannot share code, which `import` made untrue in 1-10. The shotgun pellet still keeps its own copy of the bullet's collision rules because of it | `demos/rpg/scripts/npc.rhai:11`, `demos/shooter/scripts/pellet.rhai:4` | 2-2 |
 
 ## Repository
 
@@ -48,9 +48,9 @@ in today's code before fixing it. File and line numbers may have moved too.
 
 | # | Sev | Problem | Where | Step |
 | --- | --- | --- | --- | --- |
-| R75 | S4 | A new glyph re-uploads the whole font texture (partly fixed) | `renderer/text.rs` | 5-6 |
-| R224 | S4 | While a window or a question is open, no tool is lit on the strip above the map | `impl_render/map_strips.rs`, `draw_map_strips` | 5-6 |
+| R75 | S4 | A new glyph re-uploads the whole font texture (partly fixed) | `renderer/text.rs` | 2-3 |
 | R225 | S4 | A Sequence node with fewer outputs keeps the wires of those that are gone. They are not drawn and do nothing, and come back when it gets more | `graph_page.rs`, `set_node_value`; `sim/graph/mod.rs` | 5-4 |
+| R263 | S4 | The system's window for picking a folder or a file has no owner. A click on the editor can lay it under the editor, which waits for it and answers nothing. Seen in 1-20 while a test tool kept the editor on top; without that it was only read | `projects/system.rs`, `impl_state/export.rs`, `tileset_edit.rs`, `rfd::FileDialog` | 5-6 |
 
 ## Exported games
 

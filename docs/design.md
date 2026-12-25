@@ -62,9 +62,15 @@ flowchart TD
 - **One clock.** `StepClock` turns frames of any length into ticks. A frame runs none, one or several,
   and at most 8, so a long hitch is dropped and not made up for. A level that is being left gets no
   more ticks.
+- **What the user does waits in a line** (step 1-20, `press_buffer.rs`). The system tells of presses between
+  two drawn frames, and a frame can have no tick or three. So each tick takes from the front of the line what
+  it can tell apart: a key that goes down is down for all of that tick, and that it came up is told in the
+  next. Nothing is lost, nothing counts twice, and the order stays, at any frame rate. The mouse is where it
+  was when the button went down, and the wheel says how far it was turned. Letters go along with their keys.
 - **One session runs every game** (step 1-9). `PlaySession` (`bristlebit/src/session.rs`) goes from level to
-  level and into saved games, for the editor's preview, a level file and an exported game alike. The three
-  differ in two answers, in `Launch`: is there an editor to go back to, and are changed scripts picked up.
+  level and into saved games, for the editor's preview, a level file and an exported game alike. They
+  differ in a few answers, in `Launch`: is there somewhere to go back to with Shift+F5, are changed scripts
+  picked up, and do the engine's own lines show on the screen (`play/notices.rs`).
 - **Players change the game only through orders** (step 1-7). `read_players` turns the keyboard and
   mouse of this computer into `PlayerOrders`: menu keys, menus opened, commands, and what is pressed.
   Scripts may read keys outside `on_input`, so everyone's go along (step 1-10, `Devices`). It runs `on_input`,
@@ -249,7 +255,7 @@ The engine has its own small set of UI parts, `bristlebit::kit`, shared by the e
 
 One call places a control, draws it and reports what the user did. The whole main screen of the editor is made of it since 1-16. So is every page since 1-17, and the start screen since 1-18. The text of a script and the nodes of a graph are drawn by themselves, with the kit's sizes and colours. `ScriptLayout` and `graph_layout.rs` tell drawing and clicking alike where everything is. What a menu, tab, button or key asks for is carried out in the step after the frame (`run_action`), because some of it opens a window of the system. `can_do` says which lines of the menus work now. The others are grey, and choosing them does nothing: whatever changes the level needs the map on the screen (R221). `cargo run --example ui_kit` shows every part, and its first page is picture 04.
 
-**How it is used.** The host keeps one `KitState`. Every update step it hands over what was pressed (`waiting.gather`). While drawing it calls `begin`, then the parts, then `finish`, which draws lists and windows over everything else. An answer comes while drawing, so a host that keeps an undo history takes the answers in the next update step, as the Inspector does with `Answers`.
+**How it is used.** The host keeps one `KitState`. Every update step it hands over what was pressed (`waiting.gather`). While drawing it calls `begin`, then the parts, then `finish`, which draws lists and windows over everything else. One frame gets one press or release of the mouse, and Tab by itself: what came right after it is for the next frame (`KitInput::earlier`), so no part has to think about clicks that are shorter than a frame. An answer comes while drawing, so a host that keeps an undo history takes the answers in the next update step, as the Inspector does with `Answers`.
 
 **Several panels.** A host whose areas can cover each other calls `KitState::zone` before it places each one. Only the zone on top gets the mouse, and Tab and the arrows go round inside one zone. A zone can also leave the keyboard alone, which is what a tool bar wants. In the editor `kit_panel_at` says which panel that is, for drawing and for input.
 
@@ -335,10 +341,10 @@ Everything open in the editor that has a file is a document (`bristlebit-editor/
 - **Hidden and locked layers** belong to the open level in the editor, like its scroll position, and never to its file (`editor/layers.rs`).
 - **The mark is never set.** Each state of a level has a number, and the saved one is remembered (`History`). The small documents are compared with what their file holds (`Watched`). Undoing back to the saved state therefore clears the mark by itself.
 - **Noting changes.** A level's changes are `Command`s, noted with `level.record` or made with `level.change`. The palette, settings, clips and tilesets are looked at once after every update step, so no code can forget to say that it changed something.
-- **One place for files.** `documents/saving.rs` saves, reads again, replaces and deletes, and `naming.rs` beside it does New Level, Rename and Save As. `save_docs` takes a list and what to do afterwards. When it has to ask something, the rest of the list waits in the question (`Pending`).
+- **One place for files.** `documents/saving.rs` saves, reads again, replaces and deletes, and `naming.rs` beside it does New Level, Rename and Save As. All three take a name, with a folder of the project in front if wanted, and nothing that is typed leads out of the project (R236). `save_docs` takes a list and what to do afterwards. When it has to ask something, the rest of the list waits in the question (`Pending`).
 - **Other programs.** `DiskCopy` remembers what a file held. If that changed outside, a document without changes is read again when it is next opened, played or saved, and one with changes asks before it is saved.
 - **F5** plays what is on the screen. The level in front goes with the order to play, and the other unsaved files, tilesets included, go in `UnsavedFiles`, which `ProjectFiles` looks in before the disk.
-- **Names other files use.** Tiles, palette entries, clips and scripts name a picture as `tileset:picture`, so a new name or none leaves them without it. `uses_of_picture` (`editor/uses.rs`) looks in open files as they are on the screen and in the others on the disk, and the question lists what it finds. A script can put a name together itself, which no search finds; the question says so. A tileset or a clip that has a file cannot be renamed yet, and undo does not bring back a name from before its first save (`Watched::rewrite`). All of it waits for "rename and update everywhere" in 5-11.
+- **Names other files use.** Tiles, palette entries, clips and scripts name a picture as `tileset:picture`, so a new name or none leaves them without it. `uses_of_picture` (`editor/uses.rs`) looks in open files as they are on the screen and in the others on the disk, and the question lists what it finds. `uses_of_file` does the same for a level, a script, a clip, a tileset and a picture file, before one is deleted and before a level is renamed (R235, R245). A name means the file that the game would find: beside the level first, then in the folders above it. A script can put a name together itself, which no search finds; the question says so. A tileset or a clip that has a file cannot be renamed yet, and undo does not bring back a name from before its first save (`Watched::rewrite`). All of it waits for "rename and update everywhere" in 5-11.
 - **A frame of a clip is a name** of a picture that is saved in a tileset, and all frames of a clip are from one. When the picture is gone, the frame stays in its place and says so, because leaving it out would change the clip. The game does not play a clip with a missing picture.
 - **Which one Undo means:** the document on the screen. With the map that is the one clicked in last, the map or the palette. When the palette has nothing left to undo, it is the map.
 
@@ -354,6 +360,8 @@ The start screen (`editor/start_screen/`) has two pages, the projects and New Pr
 - **A project opens on the level that was open last, else the one the game starts on, else the first.** One that cannot be read is passed over, and the editor says so. Play never does that: another level would not be the game.
 - **Demos are only copied**, without saved games, and their `preview.png` stays behind. They are looked for beside the program, and in the repository while it is being developed (`Places`).
 - **A save outside the project's folder belongs to one project** (R230): to the one its level is in, and never to a project that is younger than it.
+- **What comes with the program is looked for beside it,** then in the repository, then where it was started: themes and their font as well as the demos (`with_the_program`, R170).
+- **The window** is never larger than the screen and stands in its middle. The editor's comes back where it was left, if that is still on a screen (`engine/place.rs`, and `window` in the settings).
 - **Tests bring their own folders.** `Setup` holds everything that comes from outside: Documents, the demos, the list, the settings, and what is asked of the system. Only `bristlebit-app` asks for the user's own.
 
 ## Online play
@@ -394,7 +402,7 @@ Sizes are for the program alone, on Windows, without debug information. A megaby
 | The player, optimised as before, reading only PNG, JPEG, BMP and GIF | 17.5 MB | 6.4 MB |
 | **The player as it is built now**: the whole program optimised as one | **15.4 MB** | **5.9 MB** |
 
-That is 35% smaller. The editor is built in the same way and has 19.0 MB now, 7.4 MB zipped. It costs no speed. These are times in release builds on the developer's computer, the middle one of three runs. The benchmark (`bench_sim`) plays the same ticks each time.
+That is 35% smaller. The editor is built in the same way and had 19.0 MB then, 7.4 MB zipped. After step 1-20 the player has 16.0 MB (5.7 MB zipped) and the editor 19.7 MB (7.2 MB zipped). It costs no speed. These are times in release builds on the developer's computer, the middle one of three runs. The benchmark (`bench_sim`) plays the same ticks each time.
 
 | What | Before | Now |
 | --- | --- | --- |
@@ -411,6 +419,8 @@ The last line says "the same": single runs were between 953 and 1,170.
 - **The editor knows a player that fits** by a stamp in its file: version, level format, save format and script API (`player_program.rs`). Another one, or none, is refused before anything is written. During development Export also says when the player is older than the editor.
 - **The same pictures everywhere.** `IMAGE_EXTENSIONS` lists the four kinds, for the editor, F5 and exported games. A test fails when the decoders that are built in are not those.
 - **It never starts another level than the right one.** The start level is found as Play on the start screen finds it (`start_level.rs`). If that one or `project.ron` is damaged, or there is no game beside the program, a window says what the player can do.
+- **Export looks at the whole game** (step 1-20, `simulation/check.rs`). It compiles every script and every graph and looks for every exit, spawn and script an object names, without playing anything. It says SUCCESS only when nothing is wrong. What a script loads by a name it puts together cannot be checked.
+- **The engine says nothing on the screen of an exported game.** Errors and warnings go to the program's output, where whoever starts it from a terminal sees them.
 - **Export names what does not belong.** Files that an earlier export left in the folder, and saved games in it, are listed and never deleted.
 - **The editor is only a part of the size.** Graphics, scripting, sound and windowing are most of the rest, and every game needs them.
 - **Optional parts could go further.** A game with no sound or no gamepad support could leave those out, but each option is one more version to test. Measure first.
@@ -493,6 +503,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 
 - `bristlebit-scripting-api.md` lists every function, updated in the commit that changes it.
 - A breaking change raises `API_VERSION` and says how to update a script.
+- Every function takes `1` and `1.0` alike. `Functions::add` (`scripting/numbers.rs`) is the only way to register one, and `numbers_tests.rs` calls all of them with both.
 - A script can never crash, hang or close the editor.
 - Setting something on a missing entity does nothing; reading returns the documented default.
 

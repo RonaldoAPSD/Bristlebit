@@ -33,6 +33,16 @@ const TOOLS: [(&str, ToolbarAction); 6] = [
 ];
 
 impl EditorState {
+    /// The tool that is lit on the strip. Under a window it is the one that comes back
+    /// when the window closes (R224).
+    pub fn lit_tool(&self) -> Option<ToolbarAction> {
+        match self.mode_beneath() {
+            EditorMode::Inspect => Some(ToolbarAction::EnterInspect),
+            EditorMode::Paint(tool) => Some(ToolbarAction::SetTool(*tool)),
+            _ => None,
+        }
+    }
+
     pub(super) fn draw_map_strips(&mut self, painter: &mut UiPainter) {
         let style = Style::from_theme(&self.theme);
         let map = self.panels.viewport();
@@ -50,11 +60,7 @@ impl EditorState {
                 (n, format!("{}{star}", doc.grid.name), Some(n) == front)
             })
             .collect();
-        let tool = match &self.mode {
-            EditorMode::Inspect => Some(ToolbarAction::EnterInspect),
-            EditorMode::Paint(tool) => Some(ToolbarAction::SetTool(*tool)),
-            _ => None,
-        };
+        let tool = self.lit_tool();
         let (size, active, layers) = (self.brush_size, self.active_layer, self.level.layers);
         let (mut list_open, was_open) = (self.layers_open, self.layers_were_open);
 

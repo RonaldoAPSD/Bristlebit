@@ -2,6 +2,35 @@
 
 Moved here from [log.md](../log.md), newest first.
 
+### 1-2 Lost work and crashes, 2026-12-23, done
+
+- **Changed:** closing the window, Close Project, switching level and opening another script ask
+  about unsaved work. A level name in use is never taken without asking. New Project refuses a
+  taken name, and opening a project never resets its `project.ron`. Files are swapped in whole. A
+  save with no level, and any HUD size, no longer stop the game. Hidden panels get no input.
+- **Decided (Pichu):** `quit_game()` in an F5 preview goes back to the editor. New Project has no
+  Replace and no suggested name: it says the name exists and asks for another.
+- **Found on the way, fixed:** switching level reset the palette to the built-in one (R166). Close
+  Project and opening a script dropped edits (R167). The docked script swallowed tab clicks.
+- **Checked:** 767 tests passed and 1 ignored; replay three times; `check.ps1`. On Windows, by
+  screenshot: the save box from the editor and from a preview, `quit_game()` in a preview, a taken
+  level name, a taken project name, and boxes of absurd sizes.
+- **Checked on Linux:** by hand at `969d182`, reported by Pichu, with Rust 1.97.0 instead of the
+  pinned 1.98.1. 767 tests passed, 0 failed and 1 ignored; replay three times; `check.sh`. For
+  R163, with the Vulkan drivers hidden, the version before 1-2 quit at startup. The new one ran
+  the editor and Ember Front on OpenGL and drew both correctly.
+- **Try by hand** (also in the checklist, sections 3 and 9):
+  1. Paint a tile and edit a script, then close the window. Try Escape, a tick box and Save.
+  2. Do the same with Close Project, by opening another level, and by opening another script.
+  3. Close the window during an F5 preview, and use Quit Game in one.
+  4. Give New Level, Rename Level and Save As a name in use. Try all three buttons.
+  5. Make a New Project with a name in use. Open a project whose levels are in subfolders.
+  6. Put the Console in front of an open script, click it and type. The script must not change.
+- **Not done:** the R163 check used a software graphics driver, not an old computer; 7-7 tries a
+  real one. R163's automatic test is part of 1-14.
+- **Next chat should know:** 1-3 is next. Ask before losing work with `ask_to_save`
+  (`questions.rs`), and write files with `save::write_file`. HUD positions are signed now.
+
 ### 1-1 Repository, 2026-12-23, done
 
 - **Changed:** Rust is pinned to 1.98.1 in `rust-toolchain.toml`. The code is formatted, in a
