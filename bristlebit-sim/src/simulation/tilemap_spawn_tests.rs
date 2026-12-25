@@ -7,7 +7,7 @@
 use super::*;
 use crate::color::Color;
 use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use crate::level::{LevelData, TileRecord};
+use crate::level::{LevelData, ObjectRecord, TileRecord};
 use crate::level_source::LevelSource;
 use crate::save::SaveState;
 use crate::simulation::TickInput;
@@ -34,7 +34,7 @@ impl LevelSource for NoFiles {
 /// spawns on top of. Pre-8-1 the stairs was entity 6 (tile index + 1);
 /// with the walls collapsed into a tilemap it isn't — the R93 trap.
 fn walls_then_stairs() -> LevelData {
-    let mut level = LevelData::empty(10, 10);
+    let mut level = LevelData::with_player(10, 10);
     for x in 0..5 {
         level.tiles.push(TileRecord::new(
             x,
@@ -48,11 +48,20 @@ fn walls_then_stairs() -> LevelData {
             "wall",
         ));
     }
-    let mut stairs =
-        TileRecord::new(4, 4, 1, '>', Color::Yellow, Color::Reset, false, true, "stairs");
+    let mut stairs = ObjectRecord::from(TileRecord::new(
+        4,
+        4,
+        1,
+        '>',
+        Color::Yellow,
+        Color::Reset,
+        false,
+        true,
+        "stairs",
+    ));
     stairs.next_level = Some("next.level".to_string());
-    level.tiles.push(stairs);
-    level.set_player_spawn((4.0, 4.0));
+    level.objects.insert(0, stairs); // the player comes last
+    level.move_player((4.0, 4.0));
     level
 }
 
@@ -108,14 +117,10 @@ fn r93_an_exit_after_collapsed_walls_is_keyed_by_its_real_entity_id() {
 #[test]
 fn r93_a_pre_8_1_save_without_exits_gets_them_rebuilt_from_tile_order() {
     // Build the pre-8-1 world shape: every tile an entity, ids in tile
-    // order. `camera_follow` forces each wall to stay an entity (see
-    // `TileRecord::is_static`) without changing anything else here.
+    // order, and the player last.
     let mut level = walls_then_stairs();
-    for t in &mut level.tiles {
-        if t.is_static() {
-            t.camera_follow = true;
-        }
-    }
+    let walls = std::mem::take(&mut level.tiles).into_iter().map(ObjectRecord::from);
+    level.objects.splice(0..0, walls);
     let mut world = start(level.clone()).state.world;
     assert!(world.tilemaps.is_empty());
     let expected = world.exits.clone();

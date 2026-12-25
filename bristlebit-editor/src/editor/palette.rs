@@ -26,7 +26,7 @@
 //   └────────────────┘
 
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 

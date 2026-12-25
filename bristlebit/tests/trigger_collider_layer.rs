@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 #[test]
 fn trigger_tile_without_collider_layer_stays_unlabeled() {
-    let mut data = LevelData::empty(10, 10);
+    let mut data = LevelData::with_player(10, 10);
     data.tiles.push(TileRecord::new(
         2,
         2,
@@ -38,17 +38,26 @@ fn trigger_tile_without_collider_layer_stays_unlabeled() {
 
 #[test]
 fn solid_tile_without_collider_layer_still_defaults_to_solid() {
-    let mut data = LevelData::empty(10, 10);
+    let mut data = LevelData::with_player(10, 10);
     data.tiles.push(TileRecord::new(3, 3, 1, '#', Color::Grey, Color::Reset, true, false, "wall"));
     // Step 8-1 (docs/bristlebit-master-plan.md §5.7): a plain wall is static,
     // so it's a `Tilemap` cell now, not an entity with a `Collider` — its
     // default layer is checked there. An actor wall (a solid tile that
     // stays an entity, like an enemy) still takes the entity path, and is
     // checked the way this test always checked a wall.
-    let mut actor_wall =
-        TileRecord::new(5, 5, 1, 'B', Color::Grey, Color::Reset, true, false, "blocker");
+    let mut actor_wall = ObjectRecord::from(TileRecord::new(
+        5,
+        5,
+        1,
+        'B',
+        Color::Grey,
+        Color::Reset,
+        true,
+        false,
+        "blocker",
+    ));
     actor_wall.actor = Some(Default::default());
-    data.tiles.push(actor_wall);
+    data.objects.push(actor_wall);
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();

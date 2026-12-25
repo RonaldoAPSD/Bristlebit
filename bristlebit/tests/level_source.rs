@@ -34,11 +34,21 @@ impl LevelSource for FakeLevelSource {
 /// A level whose spawn point sits directly on a non-solid exit tile — the
 /// player overlaps it from the very first step, no movement needed.
 fn exit_tile_level() -> LevelData {
-    let mut data = LevelData::empty(10, 10);
-    let mut exit = TileRecord::new(5, 5, 1, '>', Color::Cyan, Color::Reset, false, true, "stairs");
+    let mut data = LevelData::with_player(10, 10);
+    let mut exit = ObjectRecord::from(TileRecord::new(
+        5,
+        5,
+        1,
+        '>',
+        Color::Cyan,
+        Color::Reset,
+        false,
+        true,
+        "stairs",
+    ));
     exit.next_level = Some("next.level".to_string());
-    data.tiles.push(exit);
-    data.set_player_spawn((5.0, 5.0));
+    data.objects.push(exit);
+    data.move_player((5.0, 5.0));
     data
 }
 
@@ -57,7 +67,7 @@ fn a_level_transition_succeeds_once_a_working_level_source_is_configured() {
     let mut sim = Simulation::new(exit_tile_level());
     sim.set_level_source(Box::new(FakeLevelSource {
         known_path: "next.level".to_string(),
-        next_level: LevelData::empty(10, 10),
+        next_level: LevelData::with_player(10, 10),
     }));
 
     let outcome = step_onto_the_exit(&mut sim);

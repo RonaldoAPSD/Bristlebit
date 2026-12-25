@@ -81,8 +81,8 @@ fn a_key_pressed_while_an_animation_plays_is_not_lost() {
     )
     .expect("write temp script");
 
-    let mut data = LevelData::empty(10, 10);
-    data.player.script = Some(script_path.to_string_lossy().to_string());
+    let mut data = LevelData::with_player(10, 10);
+    data.player_mut().unwrap().script = Some(script_path.to_string_lossy().to_string());
 
     let mut play = turn_based(data);
     let player_id = play.state().world.find_by_tag("player").expect("player should have spawned");
@@ -158,8 +158,8 @@ fn the_scheduler_waits_for_the_animation_queue_to_drain_before_the_next_turn() {
     )
     .expect("write temp script");
 
-    let mut data = LevelData::empty(10, 10);
-    data.player.script = Some(script_path.to_string_lossy().to_string());
+    let mut data = LevelData::with_player(10, 10);
+    data.player_mut().unwrap().script = Some(script_path.to_string_lossy().to_string());
 
     let mut play = turn_based(data);
 
@@ -239,12 +239,22 @@ fn two_actors_animations_overlap_instead_of_stacking() {
     )
     .expect("write temp script");
 
-    let mut data = LevelData::empty(10, 10);
-    data.player.script = Some(player_script.to_string_lossy().to_string());
-    let mut ai_tile = TileRecord::new(3, 3, 1, 'r', Color::Red, Color::Reset, true, false, "ai");
+    let mut data = LevelData::with_player(10, 10);
+    data.player_mut().unwrap().script = Some(player_script.to_string_lossy().to_string());
+    let mut ai_tile = ObjectRecord::from(TileRecord::new(
+        3,
+        3,
+        1,
+        'r',
+        Color::Red,
+        Color::Reset,
+        true,
+        false,
+        "ai",
+    ));
     ai_tile.script = Some(ai_script.to_string_lossy().to_string());
     ai_tile.actor = Some(ActorRecord::default());
-    data.tiles.push(ai_tile);
+    data.objects.push(ai_tile);
 
     let mut play = turn_based(data);
 

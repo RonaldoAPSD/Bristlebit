@@ -48,13 +48,10 @@ fn floor2(entity_mode: bool) -> LevelData {
     assert_eq!(data.version, bristlebit_sim::level::LEVEL_FORMAT_VERSION);
     if entity_mode {
         let path = data.path.clone();
-        let mut tiles = data.all_tiles();
-        for t in &mut tiles {
-            if t.is_static() {
-                t.camera_follow = true;
-            }
-        }
-        data.tiles = tiles;
+        // Every tile an object of its own, before the others.
+        let walls: Vec<_> = data.all_tiles().into_iter().map(ObjectRecord::from).collect();
+        data.objects.splice(0..0, walls);
+        data.tiles.clear();
         data.tilemap = None;
         data.path = path;
     }
@@ -64,7 +61,7 @@ fn floor2(entity_mode: bool) -> LevelData {
 fn start(data: LevelData, probe: Option<&str>) -> Simulation {
     let mut data = data;
     if let Some(src) = probe {
-        data.player.script = Some(probe_path(src));
+        data.player_mut().unwrap().script = Some(probe_path(src));
     }
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));

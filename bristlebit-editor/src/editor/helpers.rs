@@ -3,7 +3,7 @@
 use crate::editor::grid::LevelGrid;
 use bristlebit::input::Key;
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 
 pub fn key_to_char(key: Key, shift: bool) -> Option<char> {
     match key {

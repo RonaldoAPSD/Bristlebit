@@ -9,7 +9,7 @@
 
 use super::palette::TileDefinition;
 use super::EditorState;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 
 impl EditorState {
     /// The palette entry `tile` was painted with, as far as can be told.

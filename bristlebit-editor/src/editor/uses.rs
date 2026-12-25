@@ -57,7 +57,9 @@ impl EditorState {
             let level = (!is_open).then(|| LevelData::load(&format!("{root}/{file}")));
             let Some(Ok(level)) = level else { continue };
             let tiles = level.all_tiles();
-            let count = tiles.iter().filter(|t| t.sprite.as_ref() == Some(&wanted)).count();
+            let sprites = tiles.iter().map(|t| &t.sprite);
+            let sprites = sprites.chain(level.objects.iter().map(|o| &o.sprite));
+            let count = sprites.filter(|s| s.as_ref() == Some(&wanted)).count();
             if count > 0 {
                 uses.push(counted(file.strip_suffix(".level").unwrap_or(file), count));
             }

@@ -8,7 +8,8 @@ use super::*;
 use bristlebit::files::OnDisk;
 use bristlebit::renderer::color::Color;
 use bristlebit_sim::graph as node_graph;
-use bristlebit_sim::level::{LevelData, TileRecord};
+use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::LevelData;
 
 /// R174: saving used to replace the graph with the script made from it, so
 /// after closing the level there was no graph left to edit.
@@ -37,7 +38,7 @@ fn r174_a_saved_level_keeps_its_node_graph() {
     assert!(editor.save());
 
     let data = LevelData::load(level_path.to_str().unwrap()).expect("the level must load again");
-    let tile = data.tiles.iter().find(|t| t.tag == "npc").expect("the tile must be there");
+    let tile = data.objects.iter().find(|t| t.tag == "npc").expect("the tile must be there");
     let saved = tile.graph.as_ref().expect("the graph must be saved with the level");
     assert_eq!(format!("{saved:?}"), format!("{graph:?}"), "and come back unchanged");
     assert_eq!(tile.script.as_deref(), Some("npc.rhai"), "beside the object's own script");

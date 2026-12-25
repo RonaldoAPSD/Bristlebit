@@ -46,10 +46,10 @@ fn project(name: &str) -> PathBuf {
 /// A level called `name` in `dir`, whose player runs `script`. Not saved.
 fn level(dir: &Path, name: &str, script: &str) -> LevelData {
     std::fs::write(dir.join(format!("{name}.rhai")), script).unwrap();
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.name = name.to_string();
     data.seed = 7;
-    data.player.script = Some(format!("{name}.rhai"));
+    data.player_mut().unwrap().script = Some(format!("{name}.rhai"));
     data.path = dir.join(format!("{name}.level")).to_string_lossy().into_owned();
     data
 }

@@ -20,6 +20,11 @@ const LEVELS: &[&str] = &[
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/classic_roguelike/victory.level"),
 ];
 
+/// Every object of a level but the player.
+fn others(level: &LevelData) -> impl Iterator<Item = &ObjectRecord> {
+    level.objects.iter().filter(|o| o.driven_by().is_none())
+}
+
 #[test]
 fn every_level_has_a_pinned_nonzero_seed() {
     // LevelGrid::new (the editor's own constructor) picks a fresh seed from
@@ -66,7 +71,7 @@ fn every_levels_tiles_are_sorted_by_layer_then_y_then_x() {
     for path in LEVELS {
         let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {}: {}", path, e));
         let original: Vec<(u8, i32, i32)> =
-            data.tiles.iter().map(|t| (t.layer, t.y, t.x)).collect();
+            others(&data).map(|o| (o.layer, o.cell().1, o.cell().0)).collect();
         let mut sorted = original.clone();
         sorted.sort();
         assert_eq!(original, sorted, "{}: tiles must already be sorted by (layer, y, x)", path);
@@ -96,16 +101,11 @@ fn every_script_and_next_level_path_a_level_references_exists_on_disk() {
     };
     for path in LEVELS {
         let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {}: {}", path, e));
-        if let Some(ref script) = data.player.script {
-            assert!(exists(script, path), "{}: player script '{}' does not exist", path, script);
-        }
-        // Step 8-1: `all_tiles()`, not `tiles` — on a v4 level `tiles` is
-        // only the interactive ones; the walls/floors are in `tilemap`.
-        for tile in &data.all_tiles() {
+        for tile in &data.objects {
             if let Some(ref script) = tile.script {
                 assert!(
                     exists(script, path),
-                    "{}: tile ({},{}) script '{}' does not exist",
+                    "{}: object ({},{}) script '{}' does not exist",
                     path,
                     tile.x,
                     tile.y,
@@ -115,7 +115,7 @@ fn every_script_and_next_level_path_a_level_references_exists_on_disk() {
             if let Some(ref next) = tile.next_level {
                 assert!(
                     exists(next, path),
-                    "{}: tile ({},{}) next_level '{}' does not exist",
+                    "{}: object ({},{}) next_level '{}' does not exist",
                     path,
                     tile.x,
                     tile.y,
@@ -130,9 +130,10 @@ fn every_script_and_next_level_path_a_level_references_exists_on_disk() {
 fn every_levels_spawn_point_is_not_inside_a_solid_tile() {
     for path in LEVELS {
         let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {}: {}", path, e));
-        let (sx, sy) = (data.player_spawn().0.round() as i32, data.player_spawn().1.round() as i32);
+        let (sx, sy) = data.player().expect("a player").cell();
         // Step 8-1: every tile, baked tilemap cells included (see above).
-        let blocked = data.all_tiles().iter().any(|t| t.x == sx && t.y == sy && t.solid);
+        let blocked = data.all_tiles().iter().any(|t| t.x == sx && t.y == sy && t.solid)
+            || others(&data).any(|o| o.cell() == (sx, sy) && o.solid);
         assert!(!blocked, "{}: spawn point ({},{}) must not be inside a solid tile", path, sx, sy);
     }
 }
@@ -148,9 +149,13 @@ fn no_cell_in_any_level_has_more_than_one_collider_bearing_tile() {
         let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {}: {}", path, e));
         let mut seen: HashMap<(i32, i32), u32> = HashMap::new();
         // Step 8-1: every tile, baked tilemap cells included.
-        for t in &data.all_tiles() {
-            if t.solid || t.trigger {
-                *seen.entry((t.x, t.y)).or_insert(0) += 1;
+        let ground = data.all_tiles();
+        let ground = ground.iter().map(|t| (t.solid || t.trigger, (t.x, t.y)));
+        for (has_body, cell) in
+            ground.chain(others(&data).map(|o| (o.solid || o.trigger, o.cell())))
+        {
+            if has_body {
+                *seen.entry(cell).or_insert(0) += 1;
             }
         }
         for (&(x, y), &count) in &seen {
@@ -186,14 +191,15 @@ fn every_level_is_fully_walkable_from_spawn_to_the_stairs_and_every_enemy() {
         // a tilemap cell, not an entry in `tiles`; flood-filling over
         // `tiles` alone would see no walls at all and pass vacuously.
         let all = data.all_tiles();
-        let mut solid: HashSet<(i32, i32)> = HashSet::new();
-        for t in &all {
-            if t.solid && t.tag != "enemy" && t.tag != "boss" {
-                solid.insert((t.x, t.y));
+        let mut solid: HashSet<(i32, i32)> =
+            all.iter().filter(|t| t.solid).map(|t| (t.x, t.y)).collect();
+        for o in others(&data) {
+            if o.solid && o.tag != "enemy" && o.tag != "boss" {
+                solid.insert(o.cell());
             }
         }
 
-        let start = (data.player_spawn().0.round() as i32, data.player_spawn().1.round() as i32);
+        let start = data.player().expect("a player").cell();
         let (w, h) = (data.width as i32, data.height as i32);
         let mut visited: HashSet<(i32, i32)> = HashSet::new();
         let mut queue = VecDeque::new();
@@ -214,15 +220,14 @@ fn every_level_is_fully_walkable_from_spawn_to_the_stairs_and_every_enemy() {
         }
 
         assert!(solid.len() > 50, "{}: the flood fill must actually see the walls", path);
-        for t in &all {
-            if t.tag == "stairs" || t.tag == "enemy" || t.tag == "boss" {
+        for o in others(&data) {
+            if o.tag == "stairs" || o.tag == "enemy" || o.tag == "boss" {
                 assert!(
-                    visited.contains(&(t.x, t.y)),
-                    "{}: {} at ({},{}) is not reachable from spawn {:?}",
+                    visited.contains(&o.cell()),
+                    "{}: {} at {:?} is not reachable from spawn {:?}",
                     path,
-                    t.tag,
-                    t.x,
-                    t.y,
+                    o.tag,
+                    o.cell(),
                     start
                 );
             }

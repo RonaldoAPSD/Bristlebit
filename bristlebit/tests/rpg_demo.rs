@@ -152,7 +152,7 @@ fn a_battle_is_fought_to_victory_and_pays_gold() {
     )
     .unwrap();
     let mut data = level("field.level");
-    data.player.script = Some(script.to_string_lossy().into_owned());
+    data.player_mut().unwrap().script = Some(script.to_string_lossy().into_owned());
     let persistent = party_persistent(5, 24);
     let mut g = Game::start(data, persistent);
     g.step_keys(&[], false);

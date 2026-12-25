@@ -38,6 +38,14 @@ When this file passes 20 entries, move the oldest into
 - **Part 1, done:** `bristlebit/tests/recordings.rs` plays the four demos back, about 26,000 ticks with fights, shots, turns, exits, menus,
   dialogue, saving and continuing, and compares the whole game after every tick (`tests/recorded/`). The levels, scripts and one saved
   game of each demo are frozen in `tests/fixtures/level_format_10`, whose README says how it was made and what to do when one fails.
+- **Part 2, done:** level format 11 (design.md, "Levels"): ground, a list of objects in the order they are made, and spawns. No level holds a player of
+  its own any more. `level/old.rs` reads formats 0 to 10 and is the only place that knows them. All nine recordings play the same, and so do
+  fifteen other old levels, compared with the engine of before for 400 ticks each. Fixed: R190. Tests make a level with
+  `LevelData::with_player`, because `empty` is empty now. The editor reads and writes the new file but still looks and works as before
+  (`grid.rs` turns objects into its old tiles and back); part 4 replaces that.
+- **Part 2, decided without asking:** `get_spawn_point("player")` is where the player's object stands, also in an old level that had no such spawn,
+  where it was `[]`. At equal draw order the ground is drawn before objects; it went by the names of the picture files. Triggers and
+  animated tiles that the brush painted are drawn one below the objects of their layer.
 
 ### 1-17 Every other screen, 2026-12-24, done
 

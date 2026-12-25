@@ -13,7 +13,8 @@ use bristlebit_editor::editor::ui::{
 };
 use bristlebit_editor::editor::EditorState;
 use bristlebit_sim::layers::CollisionMask;
-use bristlebit_sim::level::{LevelData, TileRecord};
+use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::LevelData;
 use common::{canvas_pixel_for_grid, click_field, click_menu_item, open_menu, EditorHarness};
 
 fn select(h: &mut EditorHarness, x: i32, y: i32) {
@@ -365,8 +366,8 @@ fn r210_unticking_the_last_layer_hits_nothing() {
         // And it is still so after saving the level and opening it again.
         h.ctrl(Key::S);
         let saved = LevelData::load(&file).unwrap();
-        let (saved, tile) = (saved.player.collider_mask.clone(), saved.all_tiles()[0].clone());
-        assert_eq!(if player { saved } else { tile.collider_mask }, only(&[]));
+        let object = if player { saved.player() } else { saved.objects.first() };
+        assert_eq!(object.unwrap().collider_mask, only(&[]));
         for left in [&["items"][..], &["foes", "items"]] {
             h.ctrl(Key::Z);
             assert_eq!(mask(&h), only(left));

@@ -25,16 +25,26 @@ fn level(tag: &str, player: &str, monster: Option<&str>) -> LevelData {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("player.rhai"), player).unwrap();
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.seed = 3;
     data.path = dir.join("start.level").to_string_lossy().into_owned();
-    data.player.script = Some("player.rhai".to_string());
+    data.player_mut().unwrap().script = Some("player.rhai".to_string());
     if let Some(source) = monster {
         std::fs::write(dir.join("monster.rhai"), source).unwrap();
-        let mut m = TileRecord::new(6, 3, 1, 'm', Color::Red, Color::Reset, false, true, "monster");
+        let mut m = ObjectRecord::from(TileRecord::new(
+            6,
+            3,
+            1,
+            'm',
+            Color::Red,
+            Color::Reset,
+            false,
+            true,
+            "monster",
+        ));
         m.script = Some("monster.rhai".to_string());
         m.actor = Some(ActorRecord::default());
-        data.tiles.push(m);
+        data.objects.push(m);
     }
     data
 }
@@ -178,10 +188,10 @@ fn a_level_that_has_been_left_runs_no_more_ticks() {
     for gameplay_loop in BOTH_MODES {
         let data = level("leave", script, None);
         let next = std::path::Path::new(&data.path).with_file_name("next.level");
-        LevelData::empty(5, 5).save(&next.to_string_lossy()).unwrap();
+        LevelData::with_player(5, 5).save(&next.to_string_lossy()).unwrap();
         let mut play = PlayState::from_level(data, [("left".into(), 0_i64.into())].into());
         play.on_start(&mut EventBus::new(), VIEW.0, VIEW.1);
-        let mut screen = Screen::new(LevelData::empty(5, 5), gameplay_loop);
+        let mut screen = Screen::new(LevelData::with_player(5, 5), gameplay_loop);
         screen.play = play;
         screen.frame(0.1);
         assert_eq!(screen.play.state().persistent["left"].as_int(), Ok(1));

@@ -660,12 +660,12 @@ scheduling functions:
   changes or a scene pauses. Each extra turn gets a fresh snapshot, so
   every monster sees the moves the ones before it made.
 
-**Two players (Step 9.6-1).** The Player is always **player 0**. A second
-player drives an actor of its own, usually a "commander" that moves
-a whole side:
+**Two players (Step 9.6-1).** An object is a player when a player drives it:
+choose who in the Inspector, beside **played by** (step 1-19). In scripts the
+first is **player 0**. A second player drives an actor of its own, usually a
+"commander" that moves a whole side:
 - `set_controller(id, "player", n)` — player `n` (0 to 7) drives
-  actor `id`: its `on_input` runs whenever it's due, exactly like the
-  Player's. Today everyone shares one keyboard and mouse (hotseat). A player
+  actor `id`: its `on_input` runs whenever it's due. Today everyone shares one keyboard and mouse (hotseat). A player
   number means the same on every computer, and a script cannot ask where a
   player sits, because the answer would not (step 1-7).
   `set_controller(id, "ai")` hands it back to the computer.
@@ -675,8 +675,6 @@ a whole side:
   An entity that isn't an actor is left alone; an unknown kind or a slot
   out of range is a warning.
 - `get_controller(id)` → `"player"`, `"ai"` or `""` (not an actor). `get_player_slot(id)` → the player number, or -1.
-- In the editor, an actor tile's Inspector row **driven by** cycles
-  computer, player 0, player 1 (`ActorRecord::player` in the level file).
 - **Turn order.** At an equal turn time, player 0 goes before player 1,
   and every player before the computer. Under `Alternating`, two
   commanders take turns: a command that doesn't call `act()` keeps the
@@ -713,7 +711,7 @@ only ever sees its effect through `act`'s own fallback and, for
   chooses (a heavy attack costing more than a quick jab) drive turn order
   instead of a fixed per-actor speed.
 - `get_stat(id, key)` (Step 7.5-4, docs/bristlebit-master-plan.md §5.6) — a
-  numeric value authored on this actor's tile via `TileRecord.actor.stats`
+  numeric value authored on this object via `ObjectRecord.actor.stats`
   (a `BTreeMap<String, f64>`, e.g. `"hp"`/`"atk"`/`"awareness_range"`). `0.0`
   for a missing key or a non-actor entity, same neutral-default convention
   every other `get_*` uses (R32, 7.5-1) — there's no separate "does this key
@@ -722,7 +720,7 @@ only ever sees its effect through `act`'s own fallback and, for
   script per role.
 - `get_tint_aware(id)` / `get_tint_asleep(id)` (Step 7.5-4) — the color name
   string this actor's sprite should wear once aware of the player, and
-  while it's still asleep, authored via `TileRecord.actor.tint_aware`/
+  while it's still asleep, authored via `ObjectRecord.actor.tint_aware`/
   `tint_asleep`. Kept as their own fields, not `stats` entries, since
   `stats` is numeric-only and a color isn't. `"Reset"` for a non-actor
   entity.
@@ -1110,16 +1108,18 @@ a blob, a function pointer, a range or `ctx`, is refused by `set_global`,
 and a warning says so once (step 1-10, R179). `set_local` takes anything.
 
 **Spawn points and level transitions** (Step 9-4). A level's spawn points
-are one set of names (format v7's `spawns`): `"player"` is where the
-player starts when the level is entered normally, and every point placed
-with Shift+P in the editor is another name. `get_spawn_point(name)` reads
-any of them, `"player"` included.
+are the names placed with Shift+P in the editor. `"player"` is the place
+where player 1's object stands in the level, unless a spawn has that name.
+`get_spawn_point(name)` reads any of them, `"player"` included. In a level
+without a player object `"player"` is `[]`.
 
 - `load_level(path, spawn)` enters the next level at its spawn point
-  `spawn` instead of `"player"` — walking out of the inn puts the player
-  at the inn's door on the town map.
-- An exit tile's target can do the same: `town.level#inn_door`.
-- A name the level doesn't have logs a warning and uses `"player"`.
+  `spawn`: player 1's object is put there, and otherwise starts where it
+  stands. Walking out of the inn puts the player at the inn's door on the
+  town map. If player 1 drives several objects, it is the one tagged
+  `"player"`, or else the first. In a level without one, nobody is moved.
+- An exit's target can do the same: `town.level#inn_door`.
+- A name the level doesn't have logs a warning, and the player starts where it stands.
 
 Structured state needs no new type: `set_persistent` (and
 `set_global`) accept nested maps and arrays — a party roster as an array

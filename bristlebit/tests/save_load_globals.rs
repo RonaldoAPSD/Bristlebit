@@ -45,10 +45,20 @@ fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
     )
     .expect("write temp script");
 
-    let mut data = LevelData::empty(10, 10);
-    let mut tile = TileRecord::new(2, 2, 1, 'r', Color::Red, Color::Reset, false, false, "enemy");
+    let mut data = LevelData::with_player(10, 10);
+    let mut tile = ObjectRecord::from(TileRecord::new(
+        2,
+        2,
+        1,
+        'r',
+        Color::Red,
+        Color::Reset,
+        false,
+        false,
+        "enemy",
+    ));
     tile.script = Some(script_path.to_string_lossy().to_string());
-    data.tiles.push(tile);
+    data.objects.push(tile);
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();
@@ -82,7 +92,7 @@ fn a_scripts_set_global_survives_a_real_ron_round_trip_through_save_and_load() {
     // And the load-time reconstruction: from_save must actually populate
     // PlayState.globals from the restored save, not leave it empty like it
     // did before this fix.
-    let loaded_play = PlayState::from_save(LevelData::empty(10, 10), restored);
+    let loaded_play = PlayState::from_save(LevelData::with_player(10, 10), restored);
     assert_eq!(
         loaded_play.globals().get(&key).and_then(|d| d.as_int().ok()),
         Some(4),
@@ -119,10 +129,20 @@ fn on_load_runs_on_a_loaded_save_but_on_start_does_not_re_run() {
     )
     .expect("write temp script");
 
-    let mut data = LevelData::empty(10, 10);
-    let mut tile = TileRecord::new(2, 2, 1, 'r', Color::Red, Color::Reset, false, false, "enemy");
+    let mut data = LevelData::with_player(10, 10);
+    let mut tile = ObjectRecord::from(TileRecord::new(
+        2,
+        2,
+        1,
+        'r',
+        Color::Red,
+        Color::Reset,
+        false,
+        false,
+        "enemy",
+    ));
     tile.script = Some(script_path.to_string_lossy().to_string());
-    data.tiles.push(tile);
+    data.objects.push(tile);
 
     // Fresh spawn: on_start runs once, on_load never runs.
     let mut sim = Simulation::new(data.clone());

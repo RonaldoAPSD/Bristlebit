@@ -49,7 +49,7 @@ use bristlebit_sim::color::Color;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::layers::LayerRegistry;
-use bristlebit_sim::level::{ActorRecord, LevelData, TileRecord};
+use bristlebit_sim::level::{ActorRecord, LevelData, ObjectRecord, TileRecord};
 use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::scheduler::GameplayLoop;
 use bristlebit_sim::scripting::WorldSnapshot;
@@ -109,7 +109,7 @@ fn alloc_snapshot() -> (usize, usize) {
 // so this must be run from the repo root, same as `gen_roguelike.rs`.
 fn synth_level(n_tiles: usize, n_actors: usize, seed: u64) -> LevelData {
     let side = (n_tiles as f64).sqrt().ceil() as i32;
-    let mut data = LevelData::empty(side as usize, side as usize);
+    let mut data = LevelData::with_player(side as usize, side as usize);
     data.seed = seed;
     data.name = format!("bench-synthetic-{}", n_tiles);
 
@@ -137,13 +137,14 @@ fn synth_level(n_tiles: usize, n_actors: usize, seed: u64) -> LevelData {
     // script and turn-scheduler eligibility, matching how
     // examples/gen_roguelike.rs's rat()/boss() tiles are authored.
     if let Some(&(sx, sy)) = floor_cells.first() {
-        data.set_player_spawn((sx as f32, sy as f32));
+        data.move_player((sx as f32, sy as f32));
     }
-    data.player.script =
+    data.player_mut().unwrap().script =
         Some("bristlebit/tests/fixtures/classic_roguelike/scripts/player.rhai".to_string());
 
     for &(ax, ay) in floor_cells.iter().skip(1).take(n_actors) {
-        if let Some(tile) = data.tiles.iter_mut().find(|t| t.x == ax && t.y == ay) {
+        if let Some(n) = data.tiles.iter().position(|t| t.x == ax && t.y == ay) {
+            let mut tile = ObjectRecord::from(data.tiles.remove(n));
             tile.glyph = 'r';
             tile.solid = true;
             tile.collider_layer = "solid".to_string();
@@ -161,6 +162,7 @@ fn synth_level(n_tiles: usize, n_actors: usize, seed: u64) -> LevelData {
             ar.tint_aware = Color::Red;
             ar.tint_asleep = Color::DarkRed;
             tile.actor = Some(ar);
+            data.objects.push(tile);
         }
     }
 

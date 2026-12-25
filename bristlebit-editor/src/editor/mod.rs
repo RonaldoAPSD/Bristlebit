@@ -41,7 +41,7 @@ pub mod windows;
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
 use bristlebit::renderer::{Font, UiSpace};
 use bristlebit::theme::Theme;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 use bristlebit_sim::scripting::LogEntry;
 use documents::{DiskCopy, LevelDoc, Open, PaletteDoc, ScriptDoc, SettingsDoc, Watched};
 use grid::LevelGrid;

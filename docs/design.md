@@ -119,13 +119,35 @@ A script call reads and writes in two halves:
 
 **An error stops one object** (step 1-10). A script that runs for too long stops for all of them, since a hundred objects each trying an endless loop would freeze the game.
 
+## Levels
+
+Since step 1-19 (level format 11) a level is three things (`bristlebit-sim/src/level/`):
+
+| | What it is | In the game |
+| --- | --- | --- |
+| **Ground** (`TileRecord`, `ground.rs`) | What the brush paints: a look, solid or trigger, a tag. One tile for each cell and layer. It never has a script, an exit or a turn | One tilemap (`bake.rs`). Triggers and animated tiles are an entity each, drawn just under the objects of their layer |
+| **Objects** (`ObjectRecord`, `object.rs`) | Everything else, with a name, a body size and a draw order. One can stand on the ground of its own cell and layer | One entity each |
+| **Spawns** | Named places | Where a transition arrives, and `get_spawn_point` |
+
+- **The order of the objects is kept,** in the file and in the editor. They are made in that order, after the ground, and it decides who
+  comes first at an equal turn time and what `find_by_tag` finds.
+- **A player is an object whose actor a player drives** (`ActorRecord::player`), and nothing else makes it one. There may be none, or several. Nothing in
+  the engine makes a player by itself.
+- **Entering a level** at a named spawn moves player 1's object there (`LevelData::enter`): the one tagged "player", or else the first. Without a
+  name it starts where it stands. `"player"` is the name of that place for scripts and exits, as it was before.
+- **At equal draw order the ground is drawn first** (`DrawList`), so an object is never hidden by the tile it stands on.
+- **A solid object is on the collision layer it says,** or on none. Only the ground has the old rule that a solid tile without a layer is on "solid".
+- **Older levels** are read by `old.rs`, and only there. What did something becomes an object, in the same order, and the player the last one.
+  `bristlebit/tests/recordings.rs` plays whole games in levels of format 10 and compares every tick with the engine of that day.
+- **The version is read before the rest** (R190), so a file from a newer engine says so whatever is in it.
+
 ## Where the design strains
 
 One weak point is left. Seven more are gone: state without a single owner in step 1-5, a step split across crates with two clocks in step 1-6, rules that knew who was at the keyboard and menus shared by the whole game in step 1-7, rules that could see the screen in step 1-8, two copies of the play loop in step 1-9, and an editor with no idea of a document in step 1-15. Rows marked "new" were found while writing this design, by reading the code, and are not in the review.
 
 | Weak point | What it causes |
 | --- | --- |
-| **An entity can be described three ways:** `TileRecord`, `PlayerRecord`, and script spawn calls. | No clean home for a large cast of units |
+| **An entity can be described two ways:** `ObjectRecord` in a level, and script spawn calls. There was a third, `PlayerRecord`, until step 1-19. | No clean home for a large cast of units |
 
 ## Proposed design
 
@@ -160,7 +182,7 @@ flowchart TD
 
 **5. One `PlaySession`, with files on the host side.** The editor preview and the standalone game share one object that starts, loads and switches levels. It loads the next level fully before letting go of the current one. All reading and saving goes through `LevelSource`. *Done in step 1-9; closed R141.* `bristlebit/tests/play_session.rs` plays one game as a preview, as a level file and as an exported game, and compares everything a save holds.
 
-**6. Entity definitions.** One named record describes a thing: sprite, collider, script, stats, team. A placed tile, the player start and `ctx.spawn("goblin", x, y)` all point at it, with optional overrides. This is the unit catalogue and most of prefabs.
+**6. Entity definitions.** One named record describes a thing: sprite, collider, script, stats, team. An object in a level and `ctx.spawn("goblin", x, y)` all point at it, with optional overrides. This is the unit catalogue and most of prefabs.
 
 **7. A script contract worth freezing.** Put all writes in one ordered list, so calls apply in the order they were made. Allow shared script files, so one damage formula serves the forecast, the attack and the enemy AI. One script error stops that entity, not every entity using the script. *Done in step 1-10; closed R137 and R149, and R178 to R182.* `bristlebit/tests/script_contract.rs` checks all of it.
 

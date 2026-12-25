@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::layers::CollisionMask;
-use crate::level::{LevelData, TileRecord};
+use crate::level::{old, LevelData, TileRecord};
 
 fn wall() -> TileDef {
     TileDef {
@@ -166,7 +166,7 @@ fn a_deserialized_map_is_non_solid_until_refreshed() {
 // ── level/bake.rs ────────────────────────────────────────────────────────────
 
 fn mixed_level() -> LevelData {
-    let mut data = LevelData::empty(8, 8);
+    let mut data = LevelData::with_player(8, 8);
     for x in 0..4 {
         data.tiles.push(TileRecord::new(
             x,
@@ -191,13 +191,13 @@ fn mixed_level() -> LevelData {
             "floor",
         ));
     }
-    let mut stairs =
-        TileRecord::new(2, 1, 1, '>', Color::Yellow, Color::Reset, false, true, "stairs");
-    stairs.next_level = Some("floor2.level".to_string());
-    data.tiles.push(stairs);
-    let mut masked = TileRecord::new(3, 3, 1, '~', Color::Blue, Color::Reset, true, false, "");
-    masked.collider_mask = only(&["solid"]);
-    data.tiles.push(masked);
+    let tile = |x, y, glyph, trigger, tag| {
+        TileRecord::new(x, y, 1, glyph, Color::Yellow, Color::Reset, false, trigger, tag)
+    };
+    data.tiles.push(tile(2, 1, '>', true, "spikes"));
+    let mut waves = tile(3, 3, '~', false, "");
+    waves.clip = Some("waves".to_string());
+    data.tiles.push(waves);
     data.tiles.sort_by_key(|t| (t.layer, t.y, t.x));
     data
 }
@@ -212,28 +212,32 @@ fn is_static_keeps_every_interactive_kind_of_tile_an_entity() {
     let mut t = plain.clone();
     t.trigger = true;
     assert!(!t.is_static());
-    let mut t = plain.clone();
-    t.script = Some("x.rhai".to_string());
+    let mut t = plain;
+    t.clip = Some("x".to_string());
     assert!(!t.is_static());
-    let mut t = plain.clone();
-    t.next_level = Some("x.level".to_string());
-    assert!(!t.is_static());
-    let mut t = plain.clone();
-    t.actor = Some(Default::default());
-    assert!(!t.is_static());
-    let mut t = plain.clone();
-    t.collider_mask = only(&["solid"]);
-    assert!(!t.is_static());
+}
+
+/// What was ground in a level from before objects, and what became an object.
+#[test]
+fn in_an_old_level_every_tile_that_does_something_was_an_entity() {
+    let plain = old::TileRecord::new(0, 0, 1, '#', Color::Grey, Color::Reset, true, false, "wall");
+    assert!(plain.is_static());
+    let not = |change: &dyn Fn(&mut old::TileRecord)| {
+        let mut t = plain.clone();
+        change(&mut t);
+        assert!(!t.is_static(), "{t:?}");
+    };
+    not(&|t| t.trigger = true);
+    not(&|t| t.script = Some("x.rhai".to_string()));
+    not(&|t| t.next_level = Some("x.level".to_string()));
+    not(&|t| t.actor = Some(Default::default()));
+    not(&|t| t.collider_mask = only(&["solid"]));
     // R210: a cell cannot say that it hits nothing, so such a tile would have
     // been a wall again. One that lists every layer is not everything either.
-    for mask in [only(&[]), only(&["solid", "water"])] {
-        let mut t = plain.clone();
-        t.collider_mask = mask;
-        assert!(!t.is_static(), "{:?}", t.collider_mask);
-    }
-    let mut t = plain;
-    t.camera_follow = true;
-    assert!(!t.is_static());
+    not(&|t| t.collider_mask = only(&[]));
+    not(&|t| t.collider_mask = only(&["solid", "water"]));
+    not(&|t| t.camera_follow = true);
+    not(&|t| t.clip = Some("x".to_string()));
 }
 
 #[test]
@@ -243,7 +247,7 @@ fn baking_is_lossless_and_idempotent() {
 
     let mut baked = original.clone();
     baked.bake_tilemap();
-    assert_eq!(baked.tiles.len(), 2, "only the stairs and the masked tile stay entities");
+    assert_eq!(baked.tiles.len(), 2, "only the spikes and the waves stay entities");
     assert_eq!(baked.tilemap.as_ref().map(|m| m.tile_count()), Some(8));
     assert_eq!(format!("{:?}", baked.all_tiles()), before, "all_tiles must be unchanged by baking");
 
@@ -281,7 +285,7 @@ fn split_static_collapses_a_v3_level_and_keeps_entity_tiles_in_order() {
 
 #[test]
 fn static_tiles_too_far_apart_to_grid_all_stay_entities() {
-    let mut data = LevelData::empty(8, 8);
+    let mut data = LevelData::with_player(8, 8);
     data.tiles.push(TileRecord::new(0, 0, 1, '#', Color::Grey, Color::Reset, true, false, ""));
     data.tiles.push(TileRecord::new(
         100_000,
@@ -304,7 +308,7 @@ fn baking_keeps_a_tiles_sprite_ref_and_treats_it_as_part_of_the_defs_identity() 
     // Step 8-2: two walls identical except for which tileset region draws
     // them are two different defs, and the reference survives the bake.
     use crate::tileset::SpriteRef;
-    let mut data = LevelData::empty(4, 4);
+    let mut data = LevelData::with_player(4, 4);
     let mut a = TileRecord::new(0, 0, 1, '#', Color::Grey, Color::Reset, true, false, "wall");
     a.sprite = Some(SpriteRef::new("dungeon", "wall"));
     let mut b = a.clone();
@@ -354,22 +358,18 @@ fn editing_cells_interns_defs_and_growing_keeps_every_tile_in_place() {
 }
 
 #[test]
-fn r210_a_tile_that_hits_nothing_is_not_baked_and_not_changed() {
-    let mut data = LevelData::empty(8, 8);
-    for (x, mask) in [(1, CollisionMask::Everything), (2, only(&[])), (3, only(&["solid"]))] {
-        let mut t = TileRecord::new(x, 1, 1, '#', Color::Grey, Color::Reset, true, false, "wall");
-        t.collider_mask = mask;
-        data.tiles.push(t);
-    }
-    let before = data.all_tiles();
-    data.bake_tilemap();
-    assert_eq!(data.tilemap.as_ref().map(|m| m.tile_count()), Some(1), "only the plain one");
-    let back = LevelData::from_ron("x.level", &data.to_ron().unwrap()).unwrap();
-    let masks = |tiles: &[TileRecord]| -> Vec<_> {
-        tiles.iter().map(|t| t.collider_mask.clone()).collect()
+fn r210_an_old_tile_that_hits_nothing_is_an_object_and_keeps_what_it_hits() {
+    let wall = |x: i32, mask: &str| {
+        format!("(x: {x}, y: 1, glyph: '#', fg: Grey, bg: Reset, solid: true{mask}),")
     };
-    assert_eq!(masks(&back.all_tiles()), masks(&before));
-    // The running game takes them apart in the same way.
-    let (map, entities) = back.split_static();
-    assert_eq!((map.map(|m| m.tile_count()), entities.len()), (Some(1), 2));
+    let tiles = wall(1, "")
+        + wall(2, ", collider_mask: \"nothing\"").as_str()
+        + wall(3, ", collider_mask: [\"solid\"]").as_str();
+    let text = format!("(version: 10, name: \"x\", width: 8, height: 8, tiles: [{tiles}])");
+    let level = LevelData::from_ron("x.level", &text).unwrap();
+    assert_eq!(level.tilemap.as_ref().map(|m| m.tile_count()), Some(1), "only the plain one");
+    let back = LevelData::from_ron("x.level", &level.to_ron().unwrap()).unwrap();
+    // The third object is the player.
+    let masks: Vec<_> = back.objects.iter().map(|o| o.collider_mask.clone()).collect();
+    assert_eq!(masks, [only(&[]), only(&["solid"]), CollisionMask::Everything]);
 }

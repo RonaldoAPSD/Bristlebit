@@ -14,7 +14,7 @@ use super::super::tileset_doc::{NewName, TilesetField};
 use super::super::ui::{set_text, Answers, Ask, Subject, ToolbarAction};
 use super::super::{EditorState, InspTarget, Typed};
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::{PlayerRecord, TileRecord};
+use bristlebit_sim::level::old::{PlayerRecord, TileRecord};
 use bristlebit_sim::scripting::{parse_color, LogEntry};
 
 /// A typed colour: a name `parse_color` knows, or `#RRGGBB`. `None` for

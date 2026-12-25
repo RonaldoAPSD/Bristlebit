@@ -167,17 +167,17 @@ struct Small {
 }
 
 impl Small {
-    fn new(tag: &str, object: impl FnOnce(&Path, &mut TileRecord)) -> Self {
+    fn new(tag: &str, object: impl FnOnce(&Path, &mut ObjectRecord)) -> Self {
         let dir = common::test_temp_dir().join(format!("save_and_continue_{tag}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let mut level = LevelData::empty(20, 10);
+        let mut level = LevelData::with_player(20, 10);
         level.seed = 5;
         level.path = dir.join("small.level").to_string_lossy().into_owned();
-        let mut tile =
-            TileRecord::new(3, 3, 1, 'o', Color::White, Color::Reset, false, true, "object");
+        let tile = TileRecord::new(3, 3, 1, 'o', Color::White, Color::Reset, false, true, "object");
+        let mut tile = ObjectRecord::from(tile);
         object(&dir, &mut tile);
-        level.tiles.push(tile);
+        level.objects.insert(0, tile);
         level.save(&level.path.clone()).unwrap();
         Self::begin(dir, Simulation::new(level))
     }
@@ -494,7 +494,7 @@ fn a_save_made_during_a_collision_goes_on_as_if_never_saved() {
     let mut game = Small::new("r128_collide", |dir, tile| {
         std::fs::write(dir.join("object.rhai"), saving_script("r128_collide", source)).unwrap();
         tile.script = Some("object.rhai".into());
-        tile.y = 1;
+        tile.y = 1.0;
     });
     let player = game.sim.state.world.find_by_tag("player").unwrap();
     game.sim.state.world.transforms.get_mut(&player).unwrap().position = Vec2::new(3.0, 3.0);

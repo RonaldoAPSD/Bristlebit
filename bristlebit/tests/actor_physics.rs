@@ -25,14 +25,24 @@ fn spawn(data: LevelData) -> Simulation {
 /// guaranteed full overlap) — `physics` on the actor's own `ActorRecord`
 /// set as requested.
 fn wall_and_mover_level(physics: bool) -> LevelData {
-    let mut data = LevelData::empty(10, 10);
+    let mut data = LevelData::with_player(10, 10);
     data.tiles.push(TileRecord::new(5, 5, 1, '#', Color::White, Color::Reset, true, false, "wall"));
 
-    let mut mover = TileRecord::new(5, 5, 1, 'm', Color::White, Color::Reset, true, false, "mover");
+    let mut mover = ObjectRecord::from(TileRecord::new(
+        5,
+        5,
+        1,
+        'm',
+        Color::White,
+        Color::Reset,
+        true,
+        false,
+        "mover",
+    ));
     let mut actor = ActorRecord::default();
     actor.physics = physics;
     mover.actor = Some(actor);
-    data.tiles.push(mover);
+    data.objects.push(mover);
     data
 }
 
@@ -83,9 +93,9 @@ fn an_ai_actor_with_physics_disabled_is_left_overlapping_the_wall() {
 /// AI actor's own case above uses).
 #[test]
 fn the_local_player_is_still_pushed_out_of_a_wall_it_overlaps() {
-    let mut data = LevelData::empty(10, 10);
+    let mut data = LevelData::with_player(10, 10);
     data.tiles.push(TileRecord::new(5, 5, 1, '#', Color::White, Color::Reset, true, false, "wall"));
-    data.set_player_spawn((5.0, 5.0));
+    data.move_player((5.0, 5.0));
     let mut sim = spawn(data);
 
     let player = sim.state.world.find_by_tag("player").expect("player should have spawned");
@@ -104,14 +114,33 @@ fn the_local_player_is_still_pushed_out_of_a_wall_it_overlaps() {
 /// shared path, an AI actor must still never trigger one.
 #[test]
 fn an_ai_actor_walking_onto_an_exit_tile_never_triggers_a_level_transition() {
-    let mut data = LevelData::empty(10, 10);
-    let mut exit = TileRecord::new(5, 5, 1, '>', Color::Cyan, Color::Reset, false, true, "stairs");
+    let mut data = LevelData::with_player(10, 10);
+    let mut exit = ObjectRecord::from(TileRecord::new(
+        5,
+        5,
+        1,
+        '>',
+        Color::Cyan,
+        Color::Reset,
+        false,
+        true,
+        "stairs",
+    ));
     exit.next_level = Some("unused.level".to_string());
-    data.tiles.push(exit);
-    let mut ai_mover =
-        TileRecord::new(5, 5, 1, 'a', Color::White, Color::Reset, true, false, "ai_mover");
+    data.objects.push(exit);
+    let mut ai_mover = ObjectRecord::from(TileRecord::new(
+        5,
+        5,
+        1,
+        'a',
+        Color::White,
+        Color::Reset,
+        true,
+        false,
+        "ai_mover",
+    ));
     ai_mover.actor = Some(ActorRecord::default());
-    data.tiles.push(ai_mover);
+    data.objects.push(ai_mover);
 
     let mut sim = spawn(data);
     let outcome = resolve(&mut sim);

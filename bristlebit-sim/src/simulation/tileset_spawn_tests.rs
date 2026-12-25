@@ -65,7 +65,7 @@ fn project_files() -> Files {
 }
 
 fn level_with(tiles: Vec<TileRecord>) -> LevelData {
-    let mut level = LevelData::empty(10, 10);
+    let mut level = LevelData::with_player(10, 10);
     level.path = "proj/levels/a.level".to_string();
     level.tiles = tiles;
     level
@@ -89,7 +89,7 @@ fn an_entity_tiles_sprite_resolves_to_the_sheet_image_and_region_rect_at_one_cel
     // trigger: true keeps it an entity (TileRecord::is_static).
     let (world, logs) = start(level_with(vec![sprite_tile(3, "door", true)]), project_files());
     assert!(logs.iter().all(|l| !l.contains("Tile sprite")), "no warning expected: {logs:?}");
-    let sprite = world.sprites.values().find(|s| s.layer == 10).expect("the tile's sprite");
+    let sprite = world.sprites.values().find(|s| s.layer == 9).expect("the tile's sprite");
     match &sprite.source {
         SpriteSource::Texture { path, src } => {
             assert_eq!(norm(path), "proj/assets/tilesets/dungeon.png");
@@ -124,7 +124,7 @@ fn a_missing_tileset_warns_once_and_keeps_the_glyph() {
     let warnings: Vec<_> = logs.iter().filter(|l| l.contains("Tile sprite dungeon/wall")).collect();
     assert_eq!(warnings.len(), 1, "one broken reference, one warning: {logs:?}");
     assert!(warnings[0].contains("not found"));
-    for s in world.sprites.values().filter(|s| s.layer == 10) {
+    for s in world.sprites.values().filter(|s| s.layer == 9) {
         assert!(matches!(s.source, SpriteSource::Glyph { ch: '#', .. }), "falls back to the glyph");
     }
 }
@@ -179,7 +179,7 @@ fn an_animated_tile_plays_its_project_clip_as_a_rects_animation() {
 
     let world = &sim.state.world;
     assert!(world.tilemaps.is_empty(), "an animated tile is never collapsed into the tilemap");
-    let (&id, sprite) = world.sprites.iter().find(|(_, s)| s.layer == 10).expect("the tile");
+    let (&id, sprite) = world.sprites.iter().find(|(_, s)| s.layer == 9).expect("the tile");
     assert!(matches!(&sprite.source, SpriteSource::Clip { name } if name == "torch"));
     assert_eq!(sprite.size, Some(Vec2::new(1.0, 1.0)));
     assert!(world.animators.get(&id).is_some_and(|a| a.clip == "torch" && a.playing));
@@ -231,6 +231,6 @@ fn a_missing_clip_warns_once_and_the_tile_stays_unanimated() {
     assert!(world
         .sprites
         .values()
-        .filter(|s| s.layer == 10)
+        .filter(|s| s.layer == 9)
         .all(|s| matches!(s.source, SpriteSource::Glyph { ch: '*', .. })));
 }

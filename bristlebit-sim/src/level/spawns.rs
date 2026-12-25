@@ -1,44 +1,21 @@
-// level/spawns.rs — a level's named spawn points: the player's default
-// start, the points a level transition can enter at, and migrating a pre-v7
-// file's two separate spawn fields into the one map.
+// level/spawns.rs — the named places of a level, and who arrives at them.
 //
-// Step 9-4 (docs/bristlebit-master-plan.md §5.8). Before it a level had one
-// `spawn_point` (where the player starts) and, beside it, the editor's
-// `extra_spawns` list (named points scripts could look up). An RPG needs
-// the two to be the same thing: walking out of a house's door has to put
-// the player at the house's door on the town map, not at the town's single
-// start. So every point is now a name in `LevelData::spawns`, the player's
-// default is the one named `"player"`, and a transition names the one to
-// enter at (`LevelData::entry_spawn`).
+// A transition can name the place where the next level is entered:
+// `ctx.load_level(path, name)`, or an exit to `path#name` (step 9-4). Walking out
+// of a house puts the player at the door of that house. Player 1's object is put
+// there. Without a name it starts where it stands in the level (step 1-19), and
+// in a level without such an object nobody is moved.
 //
-// Names are unique (it's a map). The editor still keeps its own
-// player-spawn + named-list shape (`LevelGrid`, bristlebit-editor), so
-// converting its list in can meet a duplicate name; `unique_name` keeps
-// both rather than letting the second silently replace the first.
+// Until level format 10 the player's start was the spawn called "player", and
+// scripts and exits still use that name. `name_players_start` gives it the place
+// of the player's object, unless a level has a spawn with that name of its own.
 
-use serde::{Deserialize, Deserializer};
+use super::{LevelData, ObjectRecord};
 
-use super::LevelData;
-
-/// The `spawns` entry the player starts at when a level is entered without
-/// naming one.
+/// The name of the place where the player starts.
 pub const PLAYER_SPAWN: &str = "player";
 
-/// Where the player starts on a level that somehow has no `"player"` entry
-/// — what `LevelData::empty` has always used.
-const FALLBACK_SPAWN: (f32, f32) = (1.0, 1.0);
-
 impl LevelData {
-    /// The player's default start: `spawns["player"]`.
-    pub fn player_spawn(&self) -> (f32, f32) {
-        self.spawns.get(PLAYER_SPAWN).copied().unwrap_or(FALLBACK_SPAWN)
-    }
-
-    /// Moves the player's default start.
-    pub fn set_player_spawn(&mut self, at: (f32, f32)) {
-        self.spawns.insert(PLAYER_SPAWN.to_string(), at);
-    }
-
     /// Adds a named spawn point, renaming it (`"door"` → `"door_2"`, …) if
     /// the name is already taken. Returns the name it got.
     pub fn add_spawn(&mut self, name: &str, at: (f32, f32)) -> String {
@@ -47,30 +24,52 @@ impl LevelData {
         name
     }
 
-    /// Where the player starts on THIS visit: the spawn the transition into
-    /// the level named (`entry_spawn`) if the level has it, else
-    /// `player_spawn`. The `bool` is false when a name was asked for and the
-    /// level doesn't have it — `do_on_start` warns about that.
-    pub fn entry_point(&self) -> ((f32, f32), bool) {
-        match self.entry_spawn.as_deref() {
-            None => (self.player_spawn(), true),
-            Some(name) => match self.spawns.get(name) {
-                Some(&at) => (at, true),
-                None => (self.player_spawn(), false),
-            },
+    /// Which object enters the level for the players, by its place in `objects`:
+    /// one that player 1 drives. Of several it is the one tagged "player", or
+    /// else the first.
+    fn who_enters(&self) -> Option<usize> {
+        let first = |tagged: bool| {
+            self.objects
+                .iter()
+                .position(|o| o.driven_by() == Some(0) && (!tagged || o.tag == PLAYER_SPAWN))
+        };
+        first(true).or_else(|| first(false))
+    }
+
+    /// The object that enters the level: player 1's.
+    pub fn player(&self) -> Option<&ObjectRecord> {
+        self.who_enters().map(|n| &self.objects[n])
+    }
+    pub fn player_mut(&mut self) -> Option<&mut ObjectRecord> {
+        self.who_enters().map(|n| &mut self.objects[n])
+    }
+
+    /// Puts that object somewhere else, if there is one.
+    pub fn move_player(&mut self, (x, y): (f32, f32)) {
+        if let Some(player) = self.player_mut() {
+            (player.x, player.y) = (x, y);
         }
     }
 
-    /// Folds a pre-v7 file's `spawn_point` and `extra_spawns` into
-    /// `spawns` (the player's under `"player"`, every other under its own
-    /// name, a clash renamed by `add_spawn`). Called by `load`; a no-op on
-    /// a v7 file, which has neither.
-    pub(super) fn migrate_spawns(&mut self) {
-        if let Some(at) = self.legacy_spawn_point.take() {
-            self.set_player_spawn(at);
+    /// Makes "player" the name of the place where player 1's object stands.
+    pub(crate) fn name_players_start(&mut self) {
+        if let Some(at) = self.player().map(|p| (p.x, p.y)) {
+            self.spawns.entry(PLAYER_SPAWN.to_string()).or_insert(at);
         }
-        for (name, x, y) in std::mem::take(&mut self.legacy_extra_spawns) {
-            self.add_spawn(&name, (x, y));
+    }
+
+    /// Puts player 1's object at the place this visit begins at (`entry_spawn`).
+    /// Returns the name if the level has no such place; then nobody is moved.
+    pub(crate) fn enter(&mut self) -> Result<(), String> {
+        let Some(name) = self.entry_spawn.clone() else { return Ok(()) };
+        match self.spawns.get(&name).copied() {
+            Some(at) => {
+                self.move_player(at);
+                Ok(())
+            }
+            // Where the player starts, in a level that nobody enters.
+            None if name == PLAYER_SPAWN => Ok(()),
+            None => Err(name),
         }
     }
 }
@@ -80,14 +79,6 @@ fn unique_name(level: &LevelData, name: &str) -> String {
         return name.to_string();
     }
     (2..).map(|n| format!("{name}_{n}")).find(|n| !level.spawns.contains_key(n)).unwrap_or_default()
-}
-
-/// Reads a pre-v7 file's bare `spawn_point: (x, y)` into the `Option` that
-/// `LevelData::legacy_spawn_point` holds (absent → `None` via `default`).
-pub(super) fn legacy_point<'de, D: Deserializer<'de>>(
-    d: D,
-) -> Result<Option<(f32, f32)>, D::Error> {
-    <(f32, f32)>::deserialize(d).map(Some)
 }
 
 /// Splits an exit or `load_level` target `"path#spawn"` into the path and
@@ -104,43 +95,48 @@ pub fn split_spawn_target(target: &str) -> (&str, Option<&str>) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_pre_v7_level_migrates_its_spawn_point_and_named_spawns() {
-        let mut level: LevelData = ron::de::from_str(
-            "(version: 6, name: \"x\", width: 4, height: 4, spawn_point: (2.0, 3.0), \
-             extra_spawns: [(\"door\", 1.0, 1.0), (\"player\", 9.0, 9.0), (\"door\", 5.0, 5.0)], \
-             tiles: [])",
-        )
-        .expect("a v6 level parses");
-        level.migrate_spawns();
-        assert_eq!(level.player_spawn(), (2.0, 3.0));
-        assert_eq!(level.spawns.get("door"), Some(&(1.0, 1.0)));
-        assert_eq!(level.spawns.get("door_2"), Some(&(5.0, 5.0)), "a duplicate keeps its point");
-        assert_eq!(level.spawns.get("player_2"), Some(&(9.0, 9.0)), "so does a clash with player");
-        assert_eq!(level.spawns.len(), 4);
+    fn at(level: &LevelData) -> (f32, f32) {
+        level.player().map(|p| (p.x, p.y)).unwrap()
     }
 
     #[test]
-    fn a_v7_level_writes_spawns_and_no_legacy_fields() {
+    fn a_level_is_entered_at_the_named_spawn_or_where_the_player_stands() {
         let mut level = LevelData::empty(4, 4);
-        level.add_spawn("door", (2.0, 2.0));
-        let text = ron::ser::to_string(&level).unwrap();
-        assert!(text.contains("spawns:"), "{text}");
-        assert!(!text.contains("spawn_point") && !text.contains("extra_spawns"), "{text}");
-        let back: LevelData = ron::de::from_str(&text).unwrap();
-        assert_eq!(back.spawns, level.spawns);
-    }
-
-    #[test]
-    fn the_entry_point_follows_entry_spawn_and_falls_back_to_player() {
-        let mut level = LevelData::empty(4, 4);
-        level.set_player_spawn((1.0, 2.0));
+        level.objects.push(ObjectRecord::player(1.0, 2.0, 0));
         level.add_spawn("door", (3.0, 3.0));
-        assert_eq!(level.entry_point(), ((1.0, 2.0), true));
-        level.entry_spawn = Some("door".into());
-        assert_eq!(level.entry_point(), ((3.0, 3.0), true));
+        assert_eq!((level.enter(), at(&level)), (Ok(()), (1.0, 2.0)));
         level.entry_spawn = Some("nowhere".into());
-        assert_eq!(level.entry_point(), ((1.0, 2.0), false));
+        assert_eq!((level.enter(), at(&level)), (Err("nowhere".into()), (1.0, 2.0)));
+        level.entry_spawn = Some("door".into());
+        assert_eq!((level.enter(), at(&level)), (Ok(()), (3.0, 3.0)));
+    }
+
+    #[test]
+    fn player_is_the_name_of_where_the_player_starts() {
+        let mut level = LevelData::empty(4, 4);
+        level.name_players_start();
+        assert!(level.spawns.is_empty(), "nobody starts in a level without a player");
+        level.entry_spawn = Some(PLAYER_SPAWN.into());
+        assert_eq!(level.enter(), Ok(()), "and to go there anyway is no mistake");
+        level.objects.push(ObjectRecord::player(1.0, 2.0, 0));
+        level.name_players_start();
+        assert_eq!(level.spawns.get("player"), Some(&(1.0, 2.0)));
+        // A spawn that somebody gave this name is that spawn.
+        level.spawns.insert("player".into(), (3.0, 0.0));
+        level.name_players_start();
+        assert_eq!((level.enter(), at(&level)), (Ok(()), (3.0, 0.0)));
+    }
+
+    #[test]
+    fn of_several_objects_of_player_1_the_one_tagged_player_enters() {
+        let mut level = LevelData::empty(9, 9);
+        let mut horse = ObjectRecord::player(1.0, 1.0, 0);
+        horse.tag = "horse".into();
+        level.objects.push(ObjectRecord::player(5.0, 5.0, 1));
+        level.objects.push(horse);
+        assert_eq!(at(&level), (1.0, 1.0), "the first, and never another player's");
+        level.objects.push(ObjectRecord::player(2.0, 2.0, 0));
+        assert_eq!(at(&level), (2.0, 2.0));
     }
 
     #[test]

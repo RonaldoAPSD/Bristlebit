@@ -23,9 +23,9 @@ const VIEW_PX: (u32, u32) = (160, 160);
 fn play_with(tag: &str, script: &str) -> PlayState {
     let path = common::test_temp_dir().join(format!("camera_{tag}.rhai"));
     std::fs::write(&path, script).unwrap();
-    let mut data = LevelData::empty(60, 40);
-    data.set_player_spawn((5.0, 5.0));
-    data.player.script = Some(path.to_string_lossy().into_owned());
+    let mut data = LevelData::with_player(60, 40);
+    data.move_player((5.0, 5.0));
+    data.player_mut().unwrap().script = Some(path.to_string_lossy().into_owned());
     let mut play = PlayState::from_level(data, BTreeMap::new());
     play.set_view(VIEW_PX);
     play.on_start(&mut EventBus::new(), 0, 0);
@@ -272,7 +272,7 @@ fn a_loaded_game_shows_the_camera_where_it_was_saved() {
     play.state_mut().camera_position = Some(Vec2::new(20.0, 10.0));
     let save = SaveState::new("", play.state().clone());
     let save = SaveState::from_ron(&save.to_ron().unwrap()).unwrap();
-    let mut loaded = PlayState::from_save(LevelData::empty(60, 40), save);
+    let mut loaded = PlayState::from_save(LevelData::with_player(60, 40), save);
     loaded.set_view(VIEW_PX);
     loaded.on_start(&mut EventBus::new(), 0, 0);
     update(&mut loaded);

@@ -300,7 +300,7 @@ impl EditorState {
         let mut data = self.level.grid.to_level_data();
         data.path = self.level.disk.path().to_string();
         if let Some(start) = start {
-            data.set_player_spawn(start);
+            data.move_player(start);
         }
         self.pending_transition = Some(Transition::ToPlay(data));
     }

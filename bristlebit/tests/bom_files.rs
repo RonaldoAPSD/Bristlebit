@@ -22,9 +22,9 @@ fn r121_a_script_level_and_project_saved_with_a_bom_all_load() {
     std::fs::create_dir_all(&dir).unwrap();
 
     // A level written by the engine, then re-saved with a BOM.
-    let mut data = LevelData::empty(10, 5);
+    let mut data = LevelData::with_player(10, 5);
     data.tiles.clear();
-    data.player.script = Some("p.rhai".to_string());
+    data.player_mut().unwrap().script = Some("p.rhai".to_string());
     let level_path = dir.join("main.level");
     data.save(level_path.to_str().unwrap()).unwrap();
     let text = std::fs::read_to_string(&level_path).unwrap();

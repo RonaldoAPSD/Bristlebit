@@ -27,8 +27,18 @@ use std::collections::BTreeMap;
 /// A non-solid trigger so nothing here is ever physically blocked or moved
 /// by a tick's solid-collision resolver — this file is purely about
 /// which pairs raise a `Collision` event.
-fn overlapping_tile(tag: &str, layer: &str, mask: Vec<String>) -> TileRecord {
-    let mut t = TileRecord::new(0, 0, 1, '*', Color::White, Color::Reset, false, true, tag);
+fn overlapping_tile(tag: &str, layer: &str, mask: Vec<String>) -> ObjectRecord {
+    let mut t = ObjectRecord::from(TileRecord::new(
+        0,
+        0,
+        1,
+        '*',
+        Color::White,
+        Color::Reset,
+        false,
+        true,
+        tag,
+    ));
     t.collider_layer = layer.to_string();
     t.collider_mask = CollisionMask::from_list(mask);
     t
@@ -38,14 +48,14 @@ fn overlapping_tile(tag: &str, layer: &str, mask: Vec<String>) -> TileRecord {
 /// ("ghost_layer" isn't in `collision_layers`), so `ghost`'s mask below
 /// exercises the "unregistered mask entry" case directly.
 fn build_level() -> LevelData {
-    let mut data = LevelData::empty(10, 10);
+    let mut data = LevelData::with_player(10, 10);
     data.collision_layers = vec!["solid".to_string(), "enemy".to_string(), "pickup".to_string()];
-    data.tiles = vec![
+    data.objects.extend([
         overlapping_tile("wall", "solid", vec![]), // empty mask: matches everything
         overlapping_tile("rat", "enemy", vec!["solid".to_string()]), // wants only solids
         overlapping_tile("gold", "pickup", vec!["enemy".to_string()]), // wants only enemies, not solids
         overlapping_tile("ghost", "pickup", vec!["ghost_layer".to_string()]), // wants an UNREGISTERED layer
-    ];
+    ]);
     data
 }
 
@@ -99,7 +109,7 @@ fn an_empty_mask_matches_everything_regardless_of_the_other_layer() {
     // proving the empty-mask side of the check ignores layer_bits entirely
     // rather than merely tolerating an unlucky match.
     let mut data = build_level();
-    data.tiles.push(overlapping_tile("puddle", "unregistered_layer_name", vec![]));
+    data.objects.push(overlapping_tile("puddle", "unregistered_layer_name", vec![]));
     let (world, events) = spawn_and_detect(data);
     assert!(
         collided(&events, &world, "wall", "puddle"),

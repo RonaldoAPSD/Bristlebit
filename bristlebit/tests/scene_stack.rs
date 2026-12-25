@@ -41,9 +41,9 @@ impl Harness {
         }
         let script = dir.join("level.rhai");
         std::fs::write(&script, level).unwrap();
-        let mut data = LevelData::empty(20, 10);
+        let mut data = LevelData::with_player(20, 10);
         data.path = dir.join("level.level").to_string_lossy().into_owned();
-        data.player.script = Some(script.to_string_lossy().into_owned());
+        data.player_mut().unwrap().script = Some(script.to_string_lossy().into_owned());
         Self::start(dir, Simulation::new(data), view)
     }
 
@@ -287,7 +287,7 @@ fn on_update(id, ctx) {
     assert_eq!(save.state.scenes.len(), 1);
     assert_eq!(save.state.scenes[0].name, "menu");
     let level_data = LevelData::load(&h.sim.level().path).unwrap_or_else(|_| {
-        let mut d = LevelData::empty(20, 10);
+        let mut d = LevelData::with_player(20, 10);
         d.path = h.sim.level().path.clone();
         d
     });
@@ -422,7 +422,7 @@ fn r123_loading_a_save_whose_level_is_missing_keeps_the_game_running() {
     );
     let level = h.dir.join("level.level");
     let mut h = Harness::new("missing_level", &script, &[]);
-    LevelData::empty(20, 10).save(&level.to_string_lossy()).unwrap();
+    LevelData::with_player(20, 10).save(&level.to_string_lossy()).unwrap();
     h.step(&[]);
     assert!(h.step(&[]).pending_load.is_some(), "a good save loads");
 

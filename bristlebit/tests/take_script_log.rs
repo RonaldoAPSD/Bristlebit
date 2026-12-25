@@ -29,8 +29,8 @@ fn take_script_log_drains_and_clears_the_log() {
     )
     .expect("write temp script");
 
-    let mut data = LevelData::empty(20, 10);
-    data.player.script = Some(script_path.to_string_lossy().to_string());
+    let mut data = LevelData::with_player(20, 10);
+    data.player_mut().unwrap().script = Some(script_path.to_string_lossy().to_string());
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();

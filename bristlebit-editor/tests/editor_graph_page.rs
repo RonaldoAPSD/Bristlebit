@@ -17,7 +17,8 @@ use bristlebit_editor::editor::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
 use bristlebit_editor::editor::ui::{HierarchySelection, Page, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
 use bristlebit_sim::graph::{ports_for, NodeGraph, NodeId, NodeKind, PortDir};
-use bristlebit_sim::level::{LevelData, TileRecord};
+use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::LevelData;
 use common::{click_page, press, EditorHarness};
 use std::path::{Path, PathBuf};
 
@@ -374,7 +375,7 @@ fn undo_does_not_take_the_graph_itself_away() {
 
 fn saved(path: &Path) -> NodeGraph {
     let level = LevelData::load(path.to_str().unwrap()).unwrap();
-    level.tiles.iter().find(|t| t.x == 5).unwrap().graph.clone().unwrap()
+    level.objects.iter().find(|t| t.x == 5.0).unwrap().graph.clone().unwrap()
 }
 
 #[test]
@@ -394,7 +395,7 @@ fn a_node_being_dragged_is_not_lost() {
                 let Some(Transition::ToPlay(level)) = h.state.take_transition() else {
                     panic!("it plays")
                 };
-                let elder = level.tiles.iter().find(|t| t.x == 5).unwrap();
+                let elder = level.objects.iter().find(|t| t.x == 5.0).unwrap();
                 assert_eq!(elder.graph.as_ref().unwrap().get(2).map(|n| n.x), Some(27));
             }
             "Escape" => h.key(Key::Escape),

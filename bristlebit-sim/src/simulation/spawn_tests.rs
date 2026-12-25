@@ -10,7 +10,7 @@
 use super::*;
 use crate::color::Color;
 use crate::graph::{NodeGraph, NodeKind};
-use crate::level::{LevelData, TileRecord};
+use crate::level::{LevelData, ObjectRecord, TileRecord};
 use crate::level_source::LevelSource;
 use std::collections::BTreeMap as Map;
 
@@ -34,11 +34,21 @@ impl LevelSource for FakeSource {
 }
 
 fn level_with_graph_and_script(graph: NodeGraph, script_src: &str) -> (LevelData, FakeSource) {
-    let mut level = LevelData::empty(10, 10);
-    let mut tile = TileRecord::new(2, 2, 0, 'n', Color::White, Color::Reset, false, true, "npc");
+    let mut level = LevelData::with_player(10, 10);
+    let mut tile = ObjectRecord::from(TileRecord::new(
+        2,
+        2,
+        0,
+        'n',
+        Color::White,
+        Color::Reset,
+        false,
+        true,
+        "npc",
+    ));
     tile.graph = Some(graph);
     tile.script = Some("npc.rhai".to_string());
-    level.tiles.push(tile);
+    level.objects.insert(0, tile);
 
     let mut files = Map::new();
     files.insert("npc.rhai".to_string(), script_src.to_string());

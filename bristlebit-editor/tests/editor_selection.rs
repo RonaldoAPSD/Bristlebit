@@ -10,7 +10,7 @@ use bristlebit::renderer::Color;
 use bristlebit_editor::editor::grid::LevelGrid;
 use bristlebit_editor::editor::ui::{menu_entries, HierarchySelection, MenuKind, Page, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 use common::{canvas_pixel_for_grid, click_page, open_menu, press, EditorHarness};
 
 fn tile(x: i32, y: i32, solid: bool, tag: &str) -> TileRecord {

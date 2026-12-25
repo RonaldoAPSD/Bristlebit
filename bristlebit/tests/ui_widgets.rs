@@ -20,8 +20,8 @@ impl H {
     fn new(tag: &str, script: &str) -> Self {
         let path = common::test_temp_dir().join(format!("ui_widgets_{tag}.rhai"));
         std::fs::write(&path, script).unwrap();
-        let mut data = LevelData::empty(20, 10);
-        data.player.script = Some(path.to_string_lossy().into_owned());
+        let mut data = LevelData::with_player(20, 10);
+        data.player_mut().unwrap().script = Some(path.to_string_lossy().into_owned());
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(bristlebit::level_source::FsLevelSource));
         sim.set_view_size((40.0, 20.0));

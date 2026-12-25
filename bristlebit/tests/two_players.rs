@@ -75,11 +75,11 @@ fn project(tag: &str, scripts: &[(&str, &str)], player_script: &str, ai_turns: u
     for (name, text) in scripts {
         std::fs::write(dir.join(name), text).unwrap();
     }
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.tiles.clear();
     data.seed = 7;
     data.path = dir.join("level.level").to_string_lossy().into_owned();
-    data.player.script = Some(player_script.to_string());
+    data.player_mut().unwrap().script = Some(player_script.to_string());
     load(data, ai_turns)
 }
 
@@ -232,14 +232,24 @@ fn a_level_tile_can_be_player_ones_commander() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("cmd.rhai"), PAINTED).unwrap();
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.tiles.clear();
     data.path = dir.join("level.level").to_string_lossy().into_owned();
-    data.player.script = Some("cmd.rhai".to_string());
-    let mut blue = TileRecord::new(9, 5, 1, 'B', Color::Blue, Color::Reset, false, false, "blue");
+    data.player_mut().unwrap().script = Some("cmd.rhai".to_string());
+    let mut blue = ObjectRecord::from(TileRecord::new(
+        9,
+        5,
+        1,
+        'B',
+        Color::Blue,
+        Color::Reset,
+        false,
+        false,
+        "blue",
+    ));
     blue.script = Some("cmd.rhai".to_string());
     blue.actor = Some(ActorRecord { player: Some(1), ..ActorRecord::default() });
-    data.tiles.push(blue);
+    data.objects.push(blue);
 
     // The field survives a save of the level file, and an older level
     // without it still reads as the computer's.

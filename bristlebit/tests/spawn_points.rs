@@ -38,8 +38,8 @@ impl LevelSource for Town {
 /// The town: the player normally starts at (2, 2); the inn's door is at
 /// (15, 7).
 fn town() -> LevelData {
-    let mut data = LevelData::empty(20, 10);
-    data.set_player_spawn((2.0, 2.0));
+    let mut data = LevelData::with_player(20, 10);
+    data.move_player((2.0, 2.0));
     data.add_spawn("inn_door", (15.0, 7.0));
     data
 }
@@ -48,8 +48,8 @@ fn town() -> LevelData {
 fn scripted_level(tag: &str, body: &str) -> LevelData {
     let path = common::test_temp_dir().join(format!("spawn_points_{tag}.rhai"));
     std::fs::write(&path, format!("fn on_update(id, ctx) {{ {body} }}")).unwrap();
-    let mut data = LevelData::empty(20, 10);
-    data.player.script = Some(path.to_string_lossy().into_owned());
+    let mut data = LevelData::with_player(20, 10);
+    data.player_mut().unwrap().script = Some(path.to_string_lossy().into_owned());
     data
 }
 
@@ -112,11 +112,21 @@ fn an_unknown_spawn_name_warns_and_falls_back_to_the_player_spawn() {
 #[test]
 fn an_exit_tile_can_name_the_spawn_it_leads_to() {
     // The player starts standing on an exit to "town.level#inn_door".
-    let mut data = LevelData::empty(10, 10);
-    let mut exit = TileRecord::new(5, 5, 1, '>', Color::Cyan, Color::Reset, false, true, "door");
+    let mut data = LevelData::with_player(10, 10);
+    let mut exit = ObjectRecord::from(TileRecord::new(
+        5,
+        5,
+        1,
+        '>',
+        Color::Cyan,
+        Color::Reset,
+        false,
+        true,
+        "door",
+    ));
     exit.next_level = Some("town.level#inn_door".to_string());
-    data.tiles.push(exit);
-    data.set_player_spawn((5.0, 5.0));
+    data.objects.push(exit);
+    data.move_player((5.0, 5.0));
 
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(Town(town())));
@@ -126,6 +136,37 @@ fn an_exit_tile_can_name_the_spawn_it_leads_to() {
     assert_eq!(enter(next).0, Vec2::new(15.0, 7.0));
 }
 
+/// Until level format 10 the player's start was a spawn called "player". Exits
+/// and scripts still go there by that name, into old levels and new ones.
+#[test]
+fn player_still_names_the_place_where_the_player_starts() {
+    let old = "(version: 10, name: \"Town\", width: 20, height: 10, tiles: [], \
+               spawns: { \"player\": (2.5, 30.0), \"inn_door\": (15.0, 7.0) })";
+    let old = LevelData::from_ron("town.level", old).unwrap();
+    // Not in a whole cell, and outside the level: it starts exactly there.
+    for (town, at) in [(old, Vec2::new(2.5, 30.0)), (town(), Vec2::new(2.0, 2.0))] {
+        let arrive = |mut from: LevelData, body: Option<&str>| {
+            if let Some(body) = body {
+                from = scripted_level("to_player", body);
+            }
+            let mut sim = Simulation::new(from);
+            sim.set_level_source(Box::new(Town(town.clone())));
+            sim.on_start();
+            let next = step(&mut sim).pending_level.expect("the town loads");
+            assert_eq!(next.entry_spawn.as_deref(), Some("player"));
+            let (place, logs) = enter(next);
+            assert!(logs.iter().all(|l| l.level != LogLevel::Warning), "{logs:?}");
+            place
+        };
+        let mut door = LevelData::with_player(5, 5);
+        let mut exit = ObjectRecord::new(1.0, 1.0, 1);
+        (exit.trigger, exit.next_level) = (true, Some("town.level#player".into()));
+        door.objects.push(exit);
+        assert_eq!(arrive(door.clone(), None), at, "through an exit");
+        assert_eq!(arrive(door, Some(r#"ctx.load_level("town.level", "player");"#)), at);
+    }
+}
+
 #[test]
 fn get_spawn_point_sees_every_spawn_including_the_players() {
     let mut level = scripted_level(
@@ -133,7 +174,7 @@ fn get_spawn_point_sees_every_spawn_including_the_players() {
         r#"let d = ctx.get_spawn_point("inn_door"); let p = ctx.get_spawn_point("player");
            ctx.set_global("dx", d[0]); ctx.set_global("px", p[0]);"#,
     );
-    level.set_player_spawn((3.0, 4.0));
+    level.move_player((3.0, 4.0));
     level.add_spawn("inn_door", (15.0, 7.0));
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(FsLevelSource));

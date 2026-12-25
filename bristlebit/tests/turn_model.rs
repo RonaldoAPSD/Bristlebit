@@ -30,16 +30,36 @@ use bristlebit_sim::simulation::{Simulation, TickInput};
 mod common;
 
 fn two_ai_actors_level(speed_a: u32, speed_b: u32, player_script: &str) -> LevelData {
-    let mut data = LevelData::empty(20, 20);
-    data.player.script = Some(player_script.to_string());
+    let mut data = LevelData::with_player(20, 20);
+    data.player_mut().unwrap().script = Some(player_script.to_string());
 
-    let mut a = TileRecord::new(2, 2, 1, 'a', Color::White, Color::Reset, false, true, "a");
+    let mut a = ObjectRecord::from(TileRecord::new(
+        2,
+        2,
+        1,
+        'a',
+        Color::White,
+        Color::Reset,
+        false,
+        true,
+        "a",
+    ));
     a.actor = Some(ActorRecord { speed: speed_a, ..Default::default() });
-    data.tiles.push(a);
+    data.objects.push(a);
 
-    let mut b = TileRecord::new(4, 4, 1, 'b', Color::White, Color::Reset, false, true, "b");
+    let mut b = ObjectRecord::from(TileRecord::new(
+        4,
+        4,
+        1,
+        'b',
+        Color::White,
+        Color::Reset,
+        false,
+        true,
+        "b",
+    ));
     b.actor = Some(ActorRecord { speed: speed_b, ..Default::default() });
-    data.tiles.push(b);
+    data.objects.push(b);
 
     data
 }

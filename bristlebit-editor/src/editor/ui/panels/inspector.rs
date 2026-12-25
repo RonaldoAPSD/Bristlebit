@@ -14,7 +14,8 @@
 
 use bristlebit::kit::{Hsv, Icon, Id, Item, Picture, Ui};
 use bristlebit::renderer::color::Color;
-use bristlebit_sim::level::{ActorRecord, PlayerRecord, TileRecord};
+use bristlebit_sim::level::old::{PlayerRecord, TileRecord};
+use bristlebit_sim::level::ActorRecord;
 use bristlebit_sim::math::Rect;
 use bristlebit_sim::scripting::color_to_name;
 use bristlebit_sim::tileset::SpriteRef;

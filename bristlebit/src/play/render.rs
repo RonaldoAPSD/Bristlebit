@@ -196,7 +196,13 @@ impl<'w> DrawList<'w> {
             let h = c.size.map(|s| s.y).unwrap_or(1.0);
             ((c.world_pos.y + h) * 64.0).round() as i64
         };
-        commands.sort_by_key(|c| (c.space, c.z, y_key(c), texture_sort_key(c.source), c.id));
+        // Step 1-19: where that is equal the ground comes first, so that an
+        // object is never hidden by the tile it stands on. Before, it depended
+        // on which of the two pictures' files came first in the alphabet.
+        let is_object = |c: &DrawCommand| !world.tilemaps.contains_key(&c.id);
+        commands.sort_by_key(|c| {
+            (c.space, c.z, y_key(c), is_object(c), texture_sort_key(c.source), c.id)
+        });
         DrawList { commands }
     }
 }
@@ -521,6 +527,33 @@ mod sprite_tests {
             Some(Rect::new(0.0, 32.0, 64.0, -32.0)),
             "a whole image flips too"
         );
+    }
+
+    /// Step 1-19: an object can stand on the ground of its own layer.
+    #[test]
+    fn an_object_is_drawn_over_the_ground_of_its_layer_whatever_the_pictures_are_called() {
+        use bristlebit_sim::level::{LevelData, ObjectRecord, TileRecord};
+        let mut level = LevelData::empty(4, 4);
+        let ground = |x, trigger, picture: &str| {
+            let mut t =
+                TileRecord::new(x, 1, 1, '.', Color::White, Color::Reset, false, trigger, "ground");
+            t.texture = Some(picture.into());
+            t
+        };
+        level.tiles = vec![ground(1, false, "z.png"), ground(2, true, "z.png")];
+        for x in [1.0, 2.0] {
+            let mut object = ObjectRecord::new(x, 1.0, 1);
+            object.texture = Some("a.png".into());
+            level.objects.push(object);
+        }
+        let mut sim = bristlebit_sim::simulation::Simulation::new(level);
+        sim.on_start();
+        let list = DrawList::from_world(&sim.state.world);
+        for x in [1.0, 2.0] {
+            let here = list.commands.iter().filter(|c| c.world_pos.x == x);
+            let pictures: Vec<_> = here.map(|c| texture_sort_key(c.source).unwrap()).collect();
+            assert_eq!(pictures, ["z.png", "a.png"], "the ground first, in column {x}");
+        }
     }
 
     #[test]

@@ -14,7 +14,7 @@
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
 use bristlebit_sim::components::SpriteSource;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::{ObjectRecord, TileRecord};
 use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel, TimerState};
@@ -66,23 +66,34 @@ fn game(files: &[(&str, &str)]) -> Game {
     store.put("project.ron", "");
     store.put("assets/tilesets/hero.ron", TILESET);
     store.put("assets/clips/walk.ron", CLIP);
-    let mut level = LevelData::empty(20, 10);
+    let mut level = LevelData::with_player(20, 10);
     level.path = "game/level.level".into();
-    level.player.script = Some("player.rhai".into());
+    level.player_mut().unwrap().script = Some("player.rhai".into());
     store.put("player.rhai", "");
     for (name, text) in files {
         store.put(name, text);
         let tag = name.trim_end_matches(".rhai");
         if tag != "player" && !tag.contains('/') {
-            level.tiles.push(object(tag, name, level.tiles.len()));
+            // The player is made last.
+            let nth = level.objects.len() - 1;
+            level.objects.insert(nth, object(tag, name, nth));
         }
     }
     start(level, store)
 }
 
-fn object(tag: &str, script: &str, nth: usize) -> TileRecord {
-    let mut tile =
-        TileRecord::new(3 + nth as i32, 5, 0, 'o', Color::White, Color::Reset, false, true, tag);
+fn object(tag: &str, script: &str, nth: usize) -> ObjectRecord {
+    let mut tile = ObjectRecord::from(TileRecord::new(
+        3 + nth as i32,
+        5,
+        0,
+        'o',
+        Color::White,
+        Color::Reset,
+        false,
+        true,
+        tag,
+    ));
     tile.script = Some(script.into());
     tile
 }
@@ -297,11 +308,11 @@ fn one_fails() -> Game {
     let store = Files::default();
     store.put("project.ron", "");
     store.put("both.rhai", ONE_FAILS);
-    let mut level = LevelData::empty(20, 10);
+    let mut level = LevelData::with_player(20, 10);
     level.path = "game/level.level".into();
-    level.tiles.push(object("bad", "both.rhai", 0));
-    level.tiles.push(object("good", "both.rhai", 1));
-    level.tiles.push(object("bad", "both.rhai", 2));
+    level.objects.push(object("bad", "both.rhai", 0));
+    level.objects.push(object("good", "both.rhai", 1));
+    level.objects.push(object("bad", "both.rhai", 2));
     start(level, store)
 }
 
@@ -346,10 +357,10 @@ fn r137_an_object_given_another_script_runs_again() {
 fn r137_a_script_that_never_ends_stops_for_everyone() {
     let store = Files::default();
     store.put("loop.rhai", "fn on_update(id, ctx) { loop {} }");
-    let mut level = LevelData::empty(20, 10);
+    let mut level = LevelData::with_player(20, 10);
     level.path = "game/level.level".into();
     for n in 0..100 {
-        level.tiles.push(object("stuck", "loop.rhai", n % 15));
+        level.objects.push(object("stuck", "loop.rhai", n % 15));
     }
     let mut g = start(level, store);
     g.steps(3);

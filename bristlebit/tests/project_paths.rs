@@ -39,7 +39,7 @@ fn r115_a_copied_project_runs_its_own_scripts_and_finds_its_own_audio() {
 
     let level_path = copy.join("floor1.level").to_string_lossy().into_owned();
     let data = LevelData::load(&level_path).expect("the copy's level loads");
-    assert_eq!(data.player.script.as_deref(), Some("scripts/player.rhai"));
+    assert_eq!(data.player().unwrap().script.as_deref(), Some("scripts/player.rhai"));
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
     let logs = sim.on_start();

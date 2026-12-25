@@ -21,7 +21,7 @@ use bristlebit_editor::editor::shortcuts::{Chord, SHORTCUTS};
 use bristlebit_editor::editor::ui::{menu_entries, MenuKind, Page, ToolbarAction, WidgetId, MENUS};
 use bristlebit_editor::editor::{EditorMode, EditorState, HierarchySelection, PaletteField};
 use bristlebit_sim::graph::{NodeGraph, NodeKind};
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 use common::{
     canvas_pixel_for_grid, click_menu_item, click_page, middle_of, open_menu, press, EditorHarness,
 };
@@ -163,7 +163,7 @@ fn everything(h: &EditorHarness, dir: &Path) -> BTreeMap<String, String> {
     files(dir, &mut all);
     // The graphs are a part of the level, but only their own page may change them.
     let mut level = s.grid().to_level_data();
-    let graphs: Vec<_> = level.tiles.iter_mut().map(|t| t.graph.take()).collect();
+    let graphs: Vec<_> = level.objects.iter_mut().map(|t| t.graph.take()).collect();
     let graphs = format!("{:?}", graphs.iter().flatten().collect::<Vec<_>>());
     let palette: Vec<_> = (0..s.palette_tile_count()).map(|n| s.palette_tile(n)).collect();
     let import = s.tileset().map(|t| format!("{:?}", t.content));

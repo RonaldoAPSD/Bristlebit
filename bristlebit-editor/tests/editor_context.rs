@@ -104,7 +104,7 @@ fn the_ground_has_a_menu_of_its_own() {
     right_click_cell(&mut h, 3, 8);
     choose(&mut h, "Play From Here");
     let Some(Transition::ToPlay(level)) = h.state.take_transition() else { panic!("it plays") };
-    assert_eq!(level.player_spawn(), (3.0, 8.0));
+    assert_eq!(level.player().map(|p| p.cell()), Some((3, 8)));
     assert_eq!(h.state.grid().spawn_point, (7.0, 6.0), "the level itself is not changed");
 }
 

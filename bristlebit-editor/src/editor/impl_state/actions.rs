@@ -13,7 +13,7 @@ use super::super::questions::{AfterSave, QuestionKind};
 use super::super::ui::{InspectorField, ToolKind, ToolbarAction};
 use super::super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 
 /// How an action was asked for. Some keys are about the cell the mouse is on,
 /// which means nothing when a menu was clicked.

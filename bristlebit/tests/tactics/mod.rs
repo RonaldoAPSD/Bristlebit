@@ -8,7 +8,7 @@
 use bristlebit::level_source::FsLevelSource;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{Command, GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use bristlebit_sim::level::{ActorRecord, TileRecord};
+use bristlebit_sim::level::{ActorRecord, ObjectRecord, TileRecord};
 use bristlebit_sim::save::SaveState;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, TickInput};
@@ -53,7 +53,7 @@ pub fn project(tag: &str, fog: bool) -> std::path::PathBuf {
 /// `b`/`r` owned cities, `P`/`Q` factories, `H`/`K` HQs) and units.
 pub fn board(dir: &std::path::Path, rows: &[&str], units: &[(i32, i32, &str)]) -> LevelData {
     let (w, h) = (rows[0].len(), rows.len());
-    let mut data = LevelData::empty(w, h);
+    let mut data = LevelData::with_player(w, h);
     data.tiles.clear();
     for (y, row) in rows.iter().enumerate() {
         for (x, c) in row.chars().enumerate() {
@@ -93,10 +93,20 @@ pub fn board(dir: &std::path::Path, rows: &[&str], units: &[(i32, i32, &str)]) -
         t.sprite = Some(SpriteRef::new("battle", tag));
         data.tiles.push(t);
     }
-    let mut d = TileRecord::new(0, 0, 2, ' ', Color::White, Color::Reset, false, false, "director");
+    let mut d = ObjectRecord::from(TileRecord::new(
+        0,
+        0,
+        2,
+        ' ',
+        Color::White,
+        Color::Reset,
+        false,
+        false,
+        "director",
+    ));
     d.script = Some("scripts/game.rhai".into());
-    data.tiles.push(d);
-    let mut r = TileRecord::new(
+    data.objects.push(d);
+    let mut r = ObjectRecord::from(TileRecord::new(
         w as i32 - 1,
         0,
         2,
@@ -106,13 +116,13 @@ pub fn board(dir: &std::path::Path, rows: &[&str], units: &[(i32, i32, &str)]) -
         false,
         false,
         "red_cmd",
-    );
+    ));
     r.script = Some("scripts/commander.rhai".into());
     r.actor = Some(ActorRecord { player: Some(1), physics: false, ..ActorRecord::default() });
-    data.tiles.push(r);
-    data.player.script = Some("scripts/commander.rhai".into());
-    data.player.tag = "player".into();
-    data.spawns.insert("player".into(), (0.0, h as f32 - 1.0));
+    data.objects.push(r);
+    data.player_mut().unwrap().script = Some("scripts/commander.rhai".into());
+    data.player_mut().unwrap().tag = "player".into();
+    data.move_player((0.0, h as f32 - 1.0));
     data.path = dir.join("board.level").to_string_lossy().into_owned();
     data
 }

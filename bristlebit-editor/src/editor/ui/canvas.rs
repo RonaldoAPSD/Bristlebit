@@ -4,7 +4,7 @@ use super::rect::UiRect;
 use crate::editor::grid::LevelGrid;
 use crate::editor::sprites::SpriteAssets;
 use bristlebit::renderer::{color::Color, DrawSurface};
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 
 /// Width/height of one character cell in pixels, re-exported from
 /// `bristlebit::renderer` (Phase 7 Part 1e, docs/bristlebit-phase7-plan.md, E2).

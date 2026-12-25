@@ -65,11 +65,11 @@ fn project_with(tag: &str, src: &str, files: &[(&str, &str)]) -> H {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, contents).unwrap();
     }
-    let mut data = LevelData::empty(7, 3);
+    let mut data = LevelData::with_player(7, 3);
     data.tiles.clear();
     data.seed = 3;
     data.path = dir.join("level.level").to_string_lossy().into_owned();
-    data.player.script = Some("player.rhai".to_string());
+    data.player_mut().unwrap().script = Some("player.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
     let logs = sim.on_start();

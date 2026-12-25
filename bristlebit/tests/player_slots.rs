@@ -150,11 +150,11 @@ fn level(tag: &str, script: &str) -> LevelData {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("commander.rhai"), script).unwrap();
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.tiles.clear();
     data.seed = 7;
     data.path = dir.join("level.level").to_string_lossy().into_owned();
-    data.player.script = Some("commander.rhai".into());
+    data.player_mut().unwrap().script = Some("commander.rhai".into());
     data
 }
 

@@ -21,7 +21,7 @@ pub use ops::*;
 
 pub type NodeId = u32;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum NodeKind {
     OnStart,
     OnUpdate,
@@ -493,7 +493,7 @@ pub fn ports_for(kind: &NodeKind) -> Vec<PortSpec> {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Node {
     pub id: NodeId,
     pub kind: NodeKind,
@@ -511,7 +511,7 @@ pub struct Edge {
     pub to_port: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct NodeGraph {
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,

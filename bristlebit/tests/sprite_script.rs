@@ -38,9 +38,9 @@ fn project(tag: &str, script: &str) -> H {
     std::fs::write(dir.join("assets/tilesets/hero.ron"), TILESET).unwrap();
     std::fs::write(dir.join("assets/clips/walk.ron"), CLIP).unwrap();
     std::fs::write(dir.join("player.rhai"), script).unwrap();
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.path = dir.join("level.level").to_string_lossy().into_owned();
-    data.player.script = Some("player.rhai".to_string());
+    data.player_mut().unwrap().script = Some("player.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
     let logs = sim.on_start();

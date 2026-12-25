@@ -11,7 +11,7 @@ use bristlebit::renderer::draw_log::DrawOp;
 use bristlebit_editor::editor::grid::LevelGrid;
 use bristlebit_editor::editor::ui::{HierarchySelection, InspectorField, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState};
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 use common::{canvas_pixel_for_grid, middle_of, press, EditorHarness};
 use std::path::PathBuf;
 

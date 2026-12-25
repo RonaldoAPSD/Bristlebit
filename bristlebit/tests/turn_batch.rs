@@ -38,10 +38,10 @@ fn project(tag: &str, ai_turns: u32) -> H {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("player.rhai"), PLAYER).unwrap();
     std::fs::write(dir.join("mon.rhai"), MONSTER).unwrap();
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.tiles.clear();
     data.path = dir.join("level.level").to_string_lossy().into_owned();
-    data.player.script = Some("player.rhai".to_string());
+    data.player_mut().unwrap().script = Some("player.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
     sim.set_gameplay_loop(GameplayLoop::TurnBased);

@@ -40,7 +40,7 @@ fn project(tag: &str, script: &str, painted: &[(i32, i32)]) -> H {
     std::fs::create_dir_all(dir.join("assets/tilesets")).unwrap();
     std::fs::write(dir.join("assets/tilesets/dun.ron"), TILESET).unwrap();
     std::fs::write(dir.join("player.rhai"), script).unwrap();
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.tiles.clear();
     for &(x, y) in painted {
         data.tiles.push(TileRecord::new(
@@ -58,8 +58,8 @@ fn project(tag: &str, script: &str, painted: &[(i32, i32)]) -> H {
     data.bake_tilemap();
     data.seed = 0x5EED; // `empty` picks a random seed; the tests need one
     data.path = dir.join("level.level").to_string_lossy().into_owned();
-    data.player.script = Some("player.rhai".to_string());
-    data.set_player_spawn((10.0, 5.0));
+    data.player_mut().unwrap().script = Some("player.rhai".to_string());
+    data.move_player((10.0, 5.0));
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
     let logs = sim.on_start();

@@ -6,7 +6,7 @@
 use super::*;
 use crate::color::Color;
 use crate::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
-use crate::level::{LevelData, TileRecord};
+use crate::level::{LevelData, ObjectRecord, TileRecord};
 use crate::level_source::LevelSource;
 use crate::simulation::{Simulation, TickInput};
 use rhai::Dynamic;
@@ -75,12 +75,22 @@ fn number(d: &Dynamic) -> Option<f64> {
 /// engine's own "script(s) compiled" line, so a clean graph with no Log node
 /// logs nothing.
 fn play_with(graph: NodeGraph, steps: usize, script: Option<&'static str>) -> Played {
-    let mut level = LevelData::empty(10, 10);
+    let mut level = LevelData::with_player(10, 10);
     level.seed = 7;
-    let mut tile = TileRecord::new(2, 2, 0, 'n', Color::White, Color::Reset, false, true, "npc");
+    let mut tile = ObjectRecord::from(TileRecord::new(
+        2,
+        2,
+        0,
+        'n',
+        Color::White,
+        Color::Reset,
+        false,
+        true,
+        "npc",
+    ));
     tile.graph = Some(graph);
     tile.script = script.map(|_| "own.rhai".into());
-    level.tiles.push(tile);
+    level.objects.insert(0, tile);
     let mut sim = Simulation::new(level);
     sim.set_level_source(Box::new(OneScript(script.unwrap_or_default())));
     let mut logs = sim.on_start();
@@ -427,12 +437,21 @@ fn r178_two_objects_can_add_to_one_global_in_the_same_step() {
     let log = log_of(&mut g, get, "Value");
     wire(&mut g, keep, "Out", log, "In");
 
-    let mut level = LevelData::empty(10, 10);
+    let mut level = LevelData::with_player(10, 10);
     for x in [2, 4] {
-        let mut tile =
-            TileRecord::new(x, 2, 0, 'n', Color::White, Color::Reset, false, true, "npc");
+        let mut tile = ObjectRecord::from(TileRecord::new(
+            x,
+            2,
+            0,
+            'n',
+            Color::White,
+            Color::Reset,
+            false,
+            true,
+            "npc",
+        ));
         tile.graph = Some(g.clone());
-        level.tiles.push(tile);
+        level.objects.insert(0, tile);
     }
     let text = ron::to_string(&level).unwrap();
     let mut sim = Simulation::new(LevelData::from_ron("saved.level", &text).unwrap());

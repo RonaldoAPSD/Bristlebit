@@ -160,7 +160,7 @@ impl EditorState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bristlebit_sim::level::TileRecord;
+    use bristlebit_sim::level::old::TileRecord;
 
     fn put(editor: &mut EditorState, x: i32, change: impl FnOnce(&mut TileRecord)) {
         let mut tile =

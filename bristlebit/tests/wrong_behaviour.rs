@@ -28,11 +28,11 @@ impl Game {
         let file = dir.join("level.rhai");
         std::fs::write(&file, script).unwrap();
         // Somewhere for `load_level` to go.
-        LevelData::empty(7, 7).save(&dir.join("next.level").to_string_lossy()).unwrap();
+        LevelData::with_player(7, 7).save(&dir.join("next.level").to_string_lossy()).unwrap();
 
-        let mut data = LevelData::empty(40, 20);
+        let mut data = LevelData::with_player(40, 20);
         data.path = dir.join("start.level").to_string_lossy().into_owned();
-        data.player.script = Some(file.to_string_lossy().into_owned());
+        data.player_mut().unwrap().script = Some(file.to_string_lossy().into_owned());
         let mut sim = Simulation::new(data);
         sim.set_level_source(Box::new(FsLevelSource));
         let logs = sim.on_start();

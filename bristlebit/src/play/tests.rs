@@ -121,7 +121,7 @@ use crate::gamepad::GamepadState;
 use crate::input::InputManager;
 use crate::mouse::MouseState;
 use crate::sim::Devices;
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::{ObjectRecord, TileRecord};
 
 /// Build a level with one exit tile (tagged "exit") pointing at a small
 /// level this function writes to the temp directory itself — a real file,
@@ -137,13 +137,24 @@ use bristlebit_sim::level::TileRecord;
 fn level_with_exit(name: &str) -> (LevelData, std::path::PathBuf) {
     let mut target_path = test_temp_dir();
     target_path.push(format!("bristlebit_test_exit_target_{}.level", name));
-    LevelData::empty(4, 4).save(target_path.to_str().unwrap()).expect("write hermetic exit target");
+    LevelData::with_player(4, 4)
+        .save(target_path.to_str().unwrap())
+        .expect("write hermetic exit target");
 
-    let mut data = LevelData::empty(20, 10);
-    let mut exit_tile =
-        TileRecord::new(3, 3, 1, '>', Color::White, Color::Reset, false, true, "exit");
+    let mut data = LevelData::with_player(20, 10);
+    let mut exit_tile = ObjectRecord::from(TileRecord::new(
+        3,
+        3,
+        1,
+        '>',
+        Color::White,
+        Color::Reset,
+        false,
+        true,
+        "exit",
+    ));
     exit_tile.next_level = Some(target_path.to_string_lossy().to_string());
-    data.tiles.push(exit_tile);
+    data.objects.push(exit_tile);
     (data, target_path)
 }
 
@@ -236,14 +247,13 @@ fn setting_the_collider_layer_to_the_string_locked_no_longer_blocks_the_exit() {
 
 // ── Tests: Phase 4 de-hardcoding (bristlebit-refactor-plan.md §7 Phase 4) ─────────
 // z_for_tag removed — a tile's z is now just its authored `layer * 10`, with
-// no per-tag sub-ordering. Player collider size is now a PlayerRecord field
-// instead of a hardcoded Collider::new(0.75, 0.75).
+// no per-tag sub-ordering. The player's body has the size its object says.
 
 #[test]
 fn tile_z_uses_only_the_authored_layer_not_a_tag_based_offset() {
     use bristlebit_sim::level::TileRecord;
 
-    let mut data = LevelData::empty(10, 10);
+    let mut data = LevelData::with_player(10, 10);
     // Three different tags that z_for_tag used to bucket differently
     // (floor=0, item=1, wall=2), all on the same editor layer — must all
     // land at the exact same z now.
@@ -258,7 +268,8 @@ fn tile_z_uses_only_the_authored_layer_not_a_tag_based_offset() {
         false,
         "floor",
     ));
-    data.tiles.push(TileRecord::new(2, 1, 1, '*', Color::White, Color::Reset, false, true, "item"));
+    let item = TileRecord::new(2, 1, 1, '*', Color::White, Color::Reset, false, true, "item");
+    data.objects.push(item.into());
     data.tiles.push(TileRecord::new(3, 1, 1, '#', Color::White, Color::Reset, true, false, "wall"));
     // One tile per remaining layer, to confirm the Background < Main <
     // Player < Foreground tiering still holds using the layer alone.
@@ -273,21 +284,11 @@ fn tile_z_uses_only_the_authored_layer_not_a_tag_based_offset() {
         false,
         "water",
     ));
-    data.tiles.push(TileRecord::new(
-        5,
-        1,
-        2,
-        '^',
-        Color::White,
-        Color::Reset,
-        false,
-        true,
-        "danger",
-    ));
+    let danger = TileRecord::new(5, 1, 2, '^', Color::White, Color::Reset, false, true, "danger");
+    data.objects.push(danger.into());
 
-    // Step 4g: the player's z is PlayerRecord.layer now, not a hardcoded
-    // Z_PLAYER constant — capture it before `data` moves into from_level.
-    let player_layer = data.player.layer;
+    // Taken before `data` moves into from_level.
+    let player_layer = data.player().unwrap().order();
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();
@@ -330,7 +331,7 @@ fn tile_z_uses_only_the_authored_layer_not_a_tag_based_offset() {
 
 #[test]
 fn player_collider_size_defaults_to_the_legacy_hardcoded_value() {
-    let data = LevelData::empty(10, 10);
+    let data = LevelData::with_player(10, 10);
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();
     play.on_start(&mut events, 20, 10);
@@ -346,9 +347,8 @@ fn player_collider_size_defaults_to_the_legacy_hardcoded_value() {
 
 #[test]
 fn player_collider_size_is_configurable_per_level() {
-    let mut data = LevelData::empty(10, 10);
-    data.player.collider_w = 2.0;
-    data.player.collider_h = 1.5;
+    let mut data = LevelData::with_player(10, 10);
+    data.player_mut().unwrap().size = (2.0, 1.5);
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();
     play.on_start(&mut events, 20, 10);
@@ -359,12 +359,11 @@ fn player_collider_size_is_configurable_per_level() {
 }
 
 // ── Tests: Step 4g player draw order (bristlebit-refactor-plan.md §7 Phase 4) ─────
-// PlayerRecord.layer replaces the hardcoded Z_PLAYER constant, mirroring
-// Step 4a's collider_w/collider_h treatment above.
+// `ObjectRecord::draw_order` says it, for the player as for any object.
 
 #[test]
 fn player_layer_defaults_to_the_legacy_hardcoded_z_player_value() {
-    let data = LevelData::empty(10, 10);
+    let data = LevelData::with_player(10, 10);
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();
     play.on_start(&mut events, 20, 10);
@@ -379,8 +378,8 @@ fn player_layer_defaults_to_the_legacy_hardcoded_z_player_value() {
 
 #[test]
 fn player_layer_is_configurable_per_level() {
-    let mut data = LevelData::empty(10, 10);
-    data.player.layer = 42;
+    let mut data = LevelData::with_player(10, 10);
+    data.player_mut().unwrap().draw_order = Some(42);
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();
     play.on_start(&mut events, 20, 10);
@@ -397,9 +396,9 @@ fn player_layer_is_configurable_per_level() {
 
 #[test]
 fn playstate_rng_is_deterministic_for_the_same_level_seed() {
-    let mut data_a = LevelData::empty(10, 10);
+    let mut data_a = LevelData::with_player(10, 10);
     data_a.seed = 777;
-    let mut data_b = LevelData::empty(10, 10);
+    let mut data_b = LevelData::with_player(10, 10);
     data_b.seed = 777;
 
     let mut play_a = PlayState::from_level(data_a, BTreeMap::new());
@@ -415,9 +414,9 @@ fn playstate_rng_is_deterministic_for_the_same_level_seed() {
 
 #[test]
 fn playstate_rng_differs_across_level_seeds() {
-    let mut data_a = LevelData::empty(10, 10);
+    let mut data_a = LevelData::with_player(10, 10);
     data_a.seed = 1;
-    let mut data_b = LevelData::empty(10, 10);
+    let mut data_b = LevelData::with_player(10, 10);
     data_b.seed = 2;
 
     let mut play_a = PlayState::from_level(data_a, BTreeMap::new());
@@ -437,7 +436,7 @@ fn playstate_rng_differs_across_level_seeds() {
 /// digit, all the way through a glide.
 #[test]
 fn the_drawn_camera_and_the_games_are_one_in_a_real_time_game() {
-    let mut play = PlayState::from_level(LevelData::empty(200, 100), BTreeMap::new());
+    let mut play = PlayState::from_level(LevelData::with_player(200, 100), BTreeMap::new());
     play.on_start(&mut EventBus::new(), 0, 0);
     tick(&mut play, (80, 24));
     let player = play.state().world.find_by_tag("player").unwrap();
@@ -455,7 +454,7 @@ fn the_drawn_camera_and_the_games_are_one_in_a_real_time_game() {
 /// the cell beside the one it was on.
 #[test]
 fn the_mouse_points_at_the_cell_under_it_when_the_view_ends_in_half_a_row() {
-    let mut play = PlayState::from_level(LevelData::empty(80, 43), BTreeMap::new());
+    let mut play = PlayState::from_level(LevelData::with_player(80, 43), BTreeMap::new());
     play.set_view((640, 360));
     play.camera.position = Vec2::new(40.0, 43.0 - 11.25); // the very bottom of the level
     let mut mouse = MouseState::new();
@@ -513,9 +512,9 @@ fn render_time_shake_jitter_never_touches_the_deterministic_rng_stream() {
     // stream `apply_output`'s particle spawning does — calling it a
     // different number of times (i.e. rendering at a different real frame
     // rate) would desync two otherwise-identical sessions' particle draws.
-    let mut data_a = LevelData::empty(10, 10);
+    let mut data_a = LevelData::with_player(10, 10);
     data_a.seed = 555;
-    let mut data_b = LevelData::empty(10, 10);
+    let mut data_b = LevelData::with_player(10, 10);
     data_b.seed = 555;
 
     let mut a = PlayState::from_level(data_a, BTreeMap::new());
@@ -547,11 +546,20 @@ fn get_elapsed_derives_from_step_count_not_the_wall_clock() {
     )
     .expect("write temp script");
 
-    let mut data = LevelData::empty(10, 10);
-    let mut tile =
-        TileRecord::new(2, 2, 1, 'x', Color::White, Color::Reset, false, false, "watcher");
+    let mut data = LevelData::with_player(10, 10);
+    let mut tile = ObjectRecord::from(TileRecord::new(
+        2,
+        2,
+        1,
+        'x',
+        Color::White,
+        Color::Reset,
+        false,
+        false,
+        "watcher",
+    ));
     tile.script = Some(script_path.to_string_lossy().to_string());
-    data.tiles.push(tile);
+    data.objects.push(tile);
 
     let mut play = PlayState::from_level(data, BTreeMap::new());
     let mut events = EventBus::new();

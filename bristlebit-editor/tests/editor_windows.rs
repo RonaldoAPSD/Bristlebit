@@ -13,7 +13,7 @@ use bristlebit_editor::editor::pages::PageId;
 use bristlebit_editor::editor::panel::PanelId;
 use bristlebit_editor::editor::ui::{MenuKind, ToolKind, ToolbarAction, WidgetId};
 use bristlebit_editor::editor::{EditorMode, EditorState, TextInputPurpose};
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 use common::{canvas_pixel_for_grid, click_menu_item, open_menu, press, EditorHarness};
 use std::path::PathBuf;
 

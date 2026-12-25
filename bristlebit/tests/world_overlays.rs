@@ -17,10 +17,10 @@ fn sim_with(tag: &str, src: &str) -> Simulation {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("p.rhai"), src).unwrap();
-    let mut data = LevelData::empty(20, 10);
+    let mut data = LevelData::with_player(20, 10);
     data.tiles.clear();
     data.path = dir.join("level.level").to_string_lossy().into_owned();
-    data.player.script = Some("p.rhai".to_string());
+    data.player_mut().unwrap().script = Some("p.rhai".to_string());
     let mut sim = Simulation::new(data);
     sim.set_level_source(Box::new(FsLevelSource));
     let logs = sim.on_start();

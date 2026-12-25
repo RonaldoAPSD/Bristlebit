@@ -36,19 +36,19 @@ impl LevelSource for Scripts {
 /// from top to bottom, and an object of the same shape fills column 9. Both are
 /// solid. `player` and `object` are what those two hit.
 fn corridor(player: CollisionMask, object: CollisionMask) -> LevelData {
-    let mut level = LevelData::empty(40, 10);
-    level.set_player_spawn((1.0, 5.0));
-    level.player.script = Some("walk.rhai".into());
-    level.player.collider_mask = player;
+    let mut level = LevelData::with_player(40, 10);
+    level.move_player((1.0, 5.0));
+    level.player_mut().unwrap().script = Some("walk.rhai".into());
+    level.player_mut().unwrap().collider_mask = player;
     for y in 0..10 {
         let tile =
             |x, tag| TileRecord::new(x, y, 1, '#', Color::White, Color::Reset, true, false, tag);
         level.tiles.push(tile(5, "wall"));
         // Its script makes it an object of its own and not a part of the map.
-        let mut door = tile(9, "door");
+        let mut door = ObjectRecord::from(tile(9, "door"));
         door.script = Some("idle.rhai".into());
         door.collider_mask = object.clone();
-        level.tiles.push(door);
+        level.objects.push(door);
     }
     level
 }
@@ -100,7 +100,7 @@ fn r210_what_hits_nothing_goes_through_walls_and_objects() {
     let free = reached(only(&[]), Everything);
     assert!(free > 15.0, "through both: {free}");
     // It takes two: an object that hits nothing is not hit either.
-    for t in &mut level.tiles {
+    for t in level.objects.iter_mut().filter(|o| o.driven_by().is_none()) {
         t.collider_mask = only(&[]);
     }
     let free = walk(&mut begin(Simulation::new(level), ""));
@@ -114,16 +114,16 @@ fn r210_a_level_remembers_what_hits_nothing() {
     let text = level.to_ron().unwrap();
     assert!(text.contains(r#"collider_mask: "nothing""#), "{text}");
     let mut back = LevelData::from_ron("x.level", &text).unwrap();
-    assert_eq!(back.player.collider_mask, only(&[]));
-    assert!(back.tiles.iter().all(|t| t.collider_mask == only(&[])));
+    assert_eq!(back.player().unwrap().collider_mask, only(&[]));
+    assert!(back.objects.iter().all(|t| t.collider_mask == only(&[])));
     assert_eq!(back.to_ron().unwrap(), text);
     assert!(walk(&mut begin(Simulation::new(back.clone()), "")) > 15.0);
 
     // The other two kinds, too. A list of every layer stays a list.
     for mask in [CollisionMask::Everything, only(&["solid"]), only(&["a", "b"])] {
-        back.player.collider_mask = mask.clone();
+        back.player_mut().unwrap().collider_mask = mask.clone();
         let again = LevelData::from_ron("x.level", &back.to_ron().unwrap()).unwrap();
-        assert_eq!(again.player.collider_mask, mask);
+        assert_eq!(again.player().unwrap().collider_mask, mask);
     }
 }
 
@@ -143,17 +143,23 @@ fn r210_a_saved_game_remembers_what_hits_nothing() {
 /// An empty list becomes everything, and any other list only what it names.
 #[test]
 fn r210_a_level_and_a_save_from_before_open_unchanged() {
-    let level = LevelData::load(&format!("{OLD}/masks.level")).unwrap();
-    assert_eq!(level.version, 9, "this test is about an older level");
-    let masks: Vec<_> = level.tiles.iter().map(|t| t.collider_mask.clone()).collect();
+    let file = format!("{OLD}/masks.level");
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("version: 9,"), "this test is about an older level");
+    let level = LevelData::load(&file).unwrap();
+    // The last object is the player.
+    let masks: Vec<_> = level.objects.iter().take(3).map(|t| t.collider_mask.clone()).collect();
     let expected = [CollisionMask::Everything, only(&["pickup"]), only(&["solid"])];
     assert_eq!(masks, expected);
-    assert_eq!(level.player.collider_mask, only(&["solid", "enemy"]));
+    assert_eq!(level.player().unwrap().collider_mask, only(&["solid", "enemy"]));
     let again = LevelData::from_ron("x.level", &level.to_ron().unwrap()).unwrap();
-    assert_eq!(again.player.collider_mask, level.player.collider_mask);
+    assert_eq!(
+        again.player().unwrap().collider_mask,
+        level.player().unwrap().collider_mask.clone()
+    );
     let empty = r#"(name: "x", width: 4, height: 4, tiles: [], player: (collider_mask: []))"#;
     let empty = LevelData::from_ron("x.level", empty).unwrap();
-    assert_eq!(empty.player.collider_mask, CollisionMask::Everything);
+    assert_eq!(empty.player().unwrap().collider_mask, CollisionMask::Everything);
 
     let save = SaveState::load(&format!("{OLD}/save.ron")).unwrap();
     assert_eq!(save.version, 3, "and about an older save");
@@ -172,7 +178,7 @@ fn r210_a_level_with_another_word_is_an_error() {
         let text = format!(
             "(name: \"x\", width: 4, height: 4, tiles: [], player: (collider_mask: {mask}))"
         );
-        LevelData::from_ron("x.level", &text).map(|l| l.player.collider_mask)
+        LevelData::from_ron("x.level", &text).map(|l| l.player().unwrap().collider_mask.clone())
     };
     assert_eq!(level(r#""everything""#), Ok(CollisionMask::Everything));
     assert_eq!(level(r#""nothing""#), Ok(only(&[])));

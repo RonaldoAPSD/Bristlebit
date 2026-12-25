@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use bristlebit::files::{read_text, OnDisk};
-use bristlebit_sim::level::{LevelData, TileRecord};
+use bristlebit_sim::level::old::TileRecord;
+use bristlebit_sim::level::LevelData;
 
 use super::super::commands::Command;
 use super::super::grid::LevelGrid;

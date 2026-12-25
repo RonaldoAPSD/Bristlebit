@@ -17,7 +17,7 @@
 use std::collections::BTreeSet;
 
 use bristlebit_sim::graph::{Edge, Node, NodeGraph, NodeId, NodeKind};
-use bristlebit_sim::level::TileRecord;
+use bristlebit_sim::level::old::TileRecord;
 use bristlebit_sim::math::Rect;
 
 use super::commands::Command;

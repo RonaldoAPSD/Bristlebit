@@ -40,7 +40,8 @@
 
 use std::collections::BTreeMap;
 
-use bristlebit_sim::level::{LevelData, PlayerRecord, TileRecord};
+use bristlebit_sim::level::old::{PlayerRecord, TileRecord};
+use bristlebit_sim::level::{LevelData, ObjectRecord, PLAYER_SPAWN};
 
 /// The editor's working representation of a level.
 ///
@@ -230,21 +231,28 @@ impl LevelGrid {
     pub fn to_level_data(&self) -> LevelData {
         let mut tiles: Vec<TileRecord> = self.tiles.values().cloned().collect();
         tiles.sort_by_key(|t| (t.layer, t.y, t.x));
-        // `LevelData::empty` rather than a struct literal: since Step 9-4 it
-        // has private fields (the pre-v7 spawn fields `load` migrates).
         let mut data = LevelData::empty(self.width, self.height);
         data.name = self.name.clone();
-        data.tiles = tiles;
-        data.player = self.player.clone();
         data.seed = self.seed;
         data.collision_layers = self.collision_layers.clone();
-        // Step 9-4: the player spawn under "player", then each named one in
-        // list order — `add_spawn` renames a duplicate ("door" twice, or a
-        // spawn literally named "player") to "door_2" rather than dropping it.
-        data.set_player_spawn(self.spawn_point);
+        // Until the editor has objects of its own (1-19, part 4): what does
+        // something is one, and the player is the last.
+        for t in tiles {
+            if t.is_ground() {
+                data.tiles.push(ground_of(&t));
+            } else {
+                data.objects.push(t.into());
+            }
+        }
+        let mut player = ObjectRecord::from(self.player.clone());
+        (player.x, player.y) = self.spawn_point;
+        data.objects.push(player);
+        // A duplicate name, or a spawn literally named "player", gets a number.
+        data.spawns.insert(PLAYER_SPAWN.into(), self.spawn_point);
         for (name, x, y) in &self.extra_spawns {
             data.add_spawn(name, (*x, *y));
         }
+        data.spawns.remove(PLAYER_SPAWN);
         data.bake_tilemap();
         data
     }
@@ -260,25 +268,76 @@ impl LevelGrid {
     pub fn from_level_data(data: &LevelData) -> Self {
         let mut grid = LevelGrid::new(data.width, data.height);
         grid.name = data.name.clone();
-        // Step 9-4: `spawns` back into the editor's two fields — every
-        // entry except "player" becomes a named spawn, in name order.
-        grid.spawn_point = data.player_spawn();
-        grid.extra_spawns = data
-            .spawns
-            .iter()
-            .filter(|(name, _)| name.as_str() != bristlebit_sim::level::PLAYER_SPAWN)
-            .map(|(name, &(x, y))| (name.clone(), x, y))
-            .collect();
-        grid.player = data.player.clone();
+        grid.extra_spawns =
+            data.spawns.iter().map(|(name, &(x, y))| (name.clone(), x, y)).collect();
         grid.seed = data.seed;
         grid.collision_layers = data.collision_layers.clone();
-
         for tile in data.all_tiles() {
+            // As an object it would say that it is on "solid".
+            let collider_layer = tile.collider_layer.clone();
+            let tile = TileRecord { collider_layer, ..tile_of(tile.into()) };
             grid.tiles.insert((tile.x, tile.y, tile.layer), tile);
+        }
+        let player = data.player().map(|p| p as *const _);
+        for object in &data.objects {
+            if player == Some(object as *const _) {
+                grid.spawn_point = (object.x, object.y);
+                grid.player = player_of(object.clone());
+            } else {
+                let tile = tile_of(object.clone());
+                grid.tiles.insert((tile.x, tile.y, tile.layer), tile);
+            }
         }
 
         grid
     }
+}
+
+/// A tile as the editor knows it, until it knows ground and objects.
+fn tile_of(o: ObjectRecord) -> TileRecord {
+    let (x, y) = o.cell();
+    let mut t = TileRecord::new(x, y, o.layer, o.glyph, o.fg, o.bg, o.solid, o.trigger, o.tag);
+    t.collider_layer = o.collider_layer;
+    t.collider_mask = o.collider_mask;
+    t.camera_follow = o.camera_follow;
+    t.script = o.script;
+    t.graph = o.graph;
+    t.next_level = o.next_level;
+    t.texture = o.texture;
+    t.sprite = o.sprite;
+    t.clip = o.clip;
+    t.actor = o.actor;
+    t
+}
+
+fn player_of(o: ObjectRecord) -> PlayerRecord {
+    PlayerRecord {
+        layer: o.order(),
+        glyph: o.glyph,
+        fg: o.fg,
+        bg: o.bg,
+        tag: o.tag,
+        camera_follow: o.camera_follow,
+        script: o.script,
+        collider_layer: o.collider_layer,
+        collider_mask: o.collider_mask,
+        texture: o.texture,
+        collider_w: o.size.0,
+        collider_h: o.size.1,
+        ..PlayerRecord::default()
+    }
+}
+
+fn ground_of(t: &TileRecord) -> bristlebit_sim::level::TileRecord {
+    let tag = t.tag.clone();
+    let mut g = bristlebit_sim::level::TileRecord::new(
+        t.x, t.y, t.layer, t.glyph, t.fg, t.bg, t.solid, t.trigger, tag,
+    );
+    g.collider_layer = t.collider_layer.clone();
+    g.texture = t.texture.clone();
+    g.sprite = t.sprite.clone();
+    g.clip = t.clip.clone();
+    g
 }
 
 #[cfg(test)]
@@ -383,8 +442,8 @@ mod tests {
         grid.extra_spawns =
             vec![("door".into(), 1.0, 1.0), ("door".into(), 4.0, 4.0), ("player".into(), 9.0, 9.0)];
         let data = grid.to_level_data();
-        assert_eq!(data.player_spawn(), (2.0, 3.0));
-        assert_eq!(data.spawns.len(), 4);
+        assert_eq!(data.player().map(|p| (p.x, p.y)), Some((2.0, 3.0)));
+        assert_eq!(data.spawns.len(), 3);
         let back = LevelGrid::from_level_data(&data);
         assert_eq!(back.spawn_point, (2.0, 3.0));
         let names: Vec<&str> = back.extra_spawns.iter().map(|(n, _, _)| n.as_str()).collect();

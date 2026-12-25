@@ -9,7 +9,7 @@
 // a list has room for the biggest variant in every one of its places (R90).
 
 use super::grid::LevelGrid;
-use bristlebit_sim::level::{PlayerRecord, TileRecord};
+use bristlebit_sim::level::old::{PlayerRecord, TileRecord};
 
 /// One cell of a change: x, y, layer, what was there and what is there now.
 /// `None` is an empty cell.

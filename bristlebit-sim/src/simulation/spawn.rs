@@ -1,34 +1,29 @@
-// simulation/spawn.rs — Simulation::do_on_start: spawns the level's static
-// tiles as one Tilemap entity (Step 8-1), every other tile plus the player
-// as entities, compiles every script, and runs every on_start.
+// simulation/spawn.rs — how a game begins: `Simulation::on_start`.
 //
-// Split into its own file rather than left in simulation.rs — Phase 6 Step 7
-// (docs/bristlebit-phase6-plan.md) pushed simulation.rs past the project's
-// 600-line hard limit (CLAUDE.md), and `do_on_start` (moved near-verbatim
-// from `bristlebit::play::spawn::do_on_start` back when this type was created)
-// is the single largest, most self-contained method in the file — spawning
-// is its own concern, cleanly separable from the step/turn/collision
-// machinery the rest of `simulation.rs` owns. Same second-`impl
-// Simulation`-in-a-sibling-file pattern `apply.rs`/`api_spatial.rs` already
-// established for `ScriptEngine`/`ScriptCtx` in Phase 6 Steps 2 and 7 —
-// except here the sibling is a genuine CHILD module (`simulation::spawn`,
-// declared via `mod spawn;` in simulation.rs, resolving to this file
-// because `simulation.rs` and `simulation/` coexist — Rust 2018+'s
-// non-`mod.rs` layout), not a module-tree sibling: that's what lets this
-// file read `Simulation`'s private fields with no visibility bump at all.
-// `on_start`, its one caller, moved here too in step 1-3, for the same
-// reason: simulation.rs was full.
+// A new game makes the level (`do_on_start`): the baked ground as one entity,
+// then the tiles of the ground that need one each, then the objects, in the
+// order of the level. That order is part of how a game plays, because it gives
+// every entity its number. Then all scripts are compiled and run `on_start`.
+//
+// No player is made here. A player is an object like the others (step 1-19), and
+// a level without one, such as a title screen, starts the same way.
+//
+// A saved game only gets back what a save does not hold (`resume_save`).
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use crate::components::{Actor, Collider, Script, Sprite, Tag, Transform};
-use crate::level::LevelData;
+use crate::components::{
+    Actor, Animator, Collider, Script, Sprite, SpriteSource, Tag, Tilemap, Transform,
+};
+use crate::level::{layer_order, LevelData, ObjectRecord, SOLID};
 use crate::math::Vec2;
 use crate::scripting::{LogEntry, PassArgs, ScriptUpdateResult};
 use crate::state::GraphScript;
+use crate::world::EntityId;
 
 use super::graph_scripts::graph_key;
+use super::tilesets::TilesetResolver;
 use super::{drain_diagnostics_into, resolve_exit_path, Simulation, TickOutput};
 
 impl Simulation {
@@ -82,239 +77,46 @@ impl Simulation {
         self.early_output = out;
     }
 
-    /// Spawns every tile plus the player, compiles every script, and runs
-    /// `on_start` for all of them. Moved near-verbatim from
-    /// `bristlebit::play::spawn::do_on_start`.
+    /// Makes the level, compiles every script and runs every `on_start`.
     fn do_on_start(&mut self, logs: &mut Vec<LogEntry>) {
-        let mut scripts_ok = 0u32;
-        let mut scripts_fail = 0u32;
+        if let Err(name) = self.level.enter() {
+            logs.push(LogEntry::warn(format!(
+                "Level '{}' has no spawn point named '{name}'; starting where the player stands",
+                self.level.name
+            )));
+        }
 
-        // Step 8-1 (docs/bristlebit-master-plan.md §5.7): every static tile —
-        // from a v4 file's baked `tilemap` section or a v3 file's plain
-        // `tiles` list alike — goes into ONE `Tilemap`, on one entity,
-        // spawned first. `entity_tiles` is everything else, in level order;
-        // the loop below spawns those exactly as every tile used to be.
-        let (tilemap, entity_tiles) = self.level.split_static();
+        let (tilemap, ground) = self.level.split_static();
+        let objects = self.level.objects.clone();
         // Step 8-2: one resolver for the whole load, so each tileset file is
         // read once however many tiles (cells or entities) use it. Cloned
         // path so the resolver's borrow of it doesn't pin `self`.
         let level_path = self.level.path.clone();
         let source = Rc::clone(&self.level_source);
-        let mut sprites = super::tilesets::TilesetResolver::new(&level_path, &*source);
-        if let Some(mut map) = tilemap {
-            // A level file stores a texture path relative to itself; the
-            // renderer needs it resolved — the same `resolve_exit_path` an
-            // entity tile's own texture goes through below.
-            for def in &mut map.palette {
-                if let Some(ref path) = def.texture {
-                    def.texture = Some(resolve_exit_path(path, &self.level.path, &|p| {
-                        self.level_source_exists(p)
-                    }));
-                }
+        let mut making = Making {
+            sprites: TilesetResolver::new(&level_path, &*source),
+            scripts_ok: 0,
+            scripts_fail: 0,
+        };
+        if let Some(map) = tilemap {
+            self.make_tilemap(map, &mut making, logs);
+        }
+        for tile in ground {
+            // Just under the objects that stand in the same place.
+            let order = layer_order(tile.layer) - 1;
+            let on_solid = tile.solid && tile.collider_layer.is_empty();
+            let mut tile = ObjectRecord::from(tile);
+            tile.draw_order = Some(order);
+            if on_solid {
+                tile.collider_layer = SOLID.into();
             }
-            // Step 8-2: a def drawn from a tileset region gets the sheet's
-            // image + the region's rect — overriding any whole-image
-            // `texture` resolved just above. A broken reference leaves the
-            // def as a plain glyph (and warns once).
-            for def in &mut map.palette {
-                if let Some(ref sprite) = def.sprite {
-                    if let Some((image, rect)) = sprites.resolve_or_warn(sprite, logs) {
-                        def.texture = Some(image);
-                        def.src = Some(rect);
-                    }
-                }
-            }
-            map.refresh(&self.layers);
-            let id = self.state.world.spawn();
-            // The tilemap entity's `Transform` sits at the grid's origin so
-            // `entity_exists`/`get_x`/`get_y` answer sensibly for the id a
-            // spatial query returns on a cell hit. It's informational only:
-            // cell geometry is `Tilemap::origin`, fixed at load — moving
-            // the entity does not move the walls (documented on
-            // `is_tilemap`, docs/bristlebit-scripting-api.md).
-            self.state
-                .world
-                .add_transform(id, Transform::new(map.origin.0 as f32, map.origin.1 as f32));
-            self.state.world.add_tilemap(id, map);
+            self.make_object(&tile, &mut making, logs);
+        }
+        for object in &objects {
+            self.make_object(object, &mut making, logs);
         }
 
-        for tile in &entity_tiles {
-            let id = self.state.world.spawn();
-            // R7/R93: recorded against the id `spawn()` just returned, on
-            // `World` itself — see `World.exits`' own doc comment for why
-            // this replaced `index_exits`' "id = tile index + 1" rebuild.
-            if let Some(ref path) = tile.next_level {
-                self.state.world.add_exit(id, path.clone());
-            }
-            self.state.world.add_transform(id, Transform::new(tile.x as f32, tile.y as f32));
-
-            let z = tile.layer as i32 * 10;
-            let mut sprite = Sprite::new(tile.glyph, tile.fg, tile.bg, z);
-            if let Some(ref path) = tile.texture {
-                let full =
-                    resolve_exit_path(path, &self.level.path, &|p| self.level_source_exists(p));
-                sprite = sprite.with_texture(full);
-            }
-            // Step 8-2: a tileset-region sprite replaces the glyph (and any
-            // whole-image texture), drawn at exactly one cell — the same
-            // footprint the glyph had — not at the sheet's natural size.
-            if let Some(ref sref) = tile.sprite {
-                if let Some((image, rect)) = sprites.resolve_or_warn(sref, logs) {
-                    sprite.source =
-                        crate::components::SpriteSource::Texture { path: image, src: Some(rect) };
-                    sprite.size = Some(Vec2::new(1.0, 1.0));
-                }
-            }
-            // Step 8-3: an animated tile plays its project clip on loop —
-            // the clip goes into this simulation's clip table (what
-            // `SpriteSource::Clip` names resolve through, the same table a
-            // script's `register_clip` writes), and the tile gets the same
-            // `Clip` source + `Animator` a script's `play_clip` would give
-            // it. One cell, like a sprite tile. A broken clip leaves the
-            // tile as whatever it was above (sprite or glyph) and warns once.
-            if let Some(ref clip_name) = tile.clip {
-                if let Some(clip) = sprites.resolve_clip_or_warn(clip_name, logs) {
-                    self.state.clips.insert(clip_name.clone(), clip);
-                    sprite.source =
-                        crate::components::SpriteSource::Clip { name: clip_name.clone() };
-                    sprite.size = Some(Vec2::new(1.0, 1.0));
-                    self.state
-                        .world
-                        .add_animator(id, crate::components::Animator::new(clip_name.clone()));
-                }
-            }
-            self.state.world.add_sprite(id, sprite);
-
-            if tile.solid {
-                let mut col = Collider::unit();
-                let layer = if tile.collider_layer.is_empty() {
-                    "solid".to_string()
-                } else {
-                    tile.collider_layer.clone()
-                };
-                col.set_layer(&self.layers, layer);
-                col.set_mask(&self.layers, tile.collider_mask.clone());
-                self.state.world.add_collider(id, col);
-            } else if tile.trigger {
-                let mut col = Collider::trigger(1.0, 1.0);
-                col.set_layer(&self.layers, tile.collider_layer.clone());
-                col.set_mask(&self.layers, tile.collider_mask.clone());
-                self.state.world.add_collider(id, col);
-            }
-
-            if !tile.tag.is_empty() {
-                self.state.world.add_tag(id, Tag::new(&tile.tag));
-            }
-            if let Some(ref ar) = tile.actor {
-                let mut actor = Actor::ai(ar.speed);
-                // Step 7.5-4: the authored stats/tint pair live on
-                // `ActorRecord` (level data); copy them onto the runtime
-                // `Actor` here, same as `speed` above but not foldable into
-                // `Actor::ai`'s own constructor without dragging `level`'s
-                // `ActorRecord` type into `components` for no reason.
-                actor.stats = ar.stats.clone();
-                actor.tint_aware = ar.tint_aware;
-                actor.tint_asleep = ar.tint_asleep;
-                // Step 7.5-6: same copy-not-fold reasoning as the three
-                // fields above.
-                actor.physics = ar.physics;
-                // Step 9.6-1: a tile actor a player drives (a second
-                // side's commander). Slots past the last are the computer's.
-                if let Some(n) = ar.player.filter(|&n| n < crate::orders::MAX_PLAYERS) {
-                    actor.controller = crate::components::Controller::Player(n);
-                }
-                self.state.world.add_actor(id, actor);
-            }
-
-            // A node graph becomes a script here, joined with the object's own
-            // script file if it has one (`graph_scripts.rs`).
-            let graph = tile.graph.as_ref().and_then(|graph| {
-                let g = crate::graph::generate_graph(graph);
-                for w in &g.warnings {
-                    logs.push(LogEntry::warn(format!(
-                        "Tile ({}, {}) layer {}: {}",
-                        tile.x, tile.y, tile.layer, w
-                    )));
-                }
-                let file = tile.script.as_deref().map(|path| {
-                    resolve_exit_path(path, &self.level.path, &|p| self.level_source_exists(p))
-                });
-                let defined_fns = g.defined_fns.iter().map(|f| f.to_string()).collect();
-                (!g.source.is_empty()).then_some(GraphScript {
-                    source: g.source,
-                    defined_fns,
-                    file,
-                })
-            });
-            if let Some(graph) = graph {
-                let object = format!("Tile ({}, {}) layer {}", tile.x, tile.y, tile.layer);
-                if self.compile_graph_script(id, &object, &graph, logs) {
-                    scripts_ok += 1;
-                    let key = graph_key(id);
-                    self.state.world.add_script(id, Script::new(&key));
-                    self.state.graph_scripts.insert(key, graph);
-                } else {
-                    scripts_fail += 1;
-                }
-            } else if let Some(script_path) = &tile.script {
-                let full = resolve_exit_path(script_path, &self.level.path, &|p| {
-                    self.level_source_exists(p)
-                });
-                self.state.world.add_script(id, Script::new(&full));
-                if self.script_engine.compile(&full, logs) {
-                    scripts_ok += 1;
-                } else {
-                    scripts_fail += 1;
-                }
-            }
-
-            if tile.camera_follow && self.state.camera_entity.is_none() {
-                self.state.camera_entity = Some(id);
-            }
-        }
-
-        // Step 9-4: the spawn the transition into this level named
-        // (`LevelData::entry_spawn`), else the level's `"player"` spawn.
-        let ((sx, sy), found) = self.level.entry_point();
-        if !found {
-            logs.push(LogEntry::warn(format!(
-                "Level '{}' has no spawn point named '{}'; starting at the player spawn",
-                self.level.name,
-                self.level.entry_spawn.as_deref().unwrap_or_default()
-            )));
-        }
-        let player = self.state.world.spawn();
-        self.state.world.add_transform(player, Transform::new(sx, sy));
-
-        let pr = &self.level.player;
-        let mut p_sprite = Sprite::new(pr.glyph, pr.fg, pr.bg, pr.layer);
-        if let Some(ref path) = pr.texture {
-            let full = resolve_exit_path(path, &self.level.path, &|p| self.level_source_exists(p));
-            p_sprite = p_sprite.with_texture(full);
-        }
-        self.state.world.add_sprite(player, p_sprite);
-        let mut p_col = Collider::new(pr.collider_w, pr.collider_h);
-        p_col.set_layer(&self.layers, pr.collider_layer.clone());
-        p_col.set_mask(&self.layers, pr.collider_mask.clone());
-        self.state.world.add_collider(player, p_col);
-        self.state.world.add_tag(player, Tag::new(&pr.tag));
-        self.state.world.add_actor(player, Actor::player(0));
-
-        if let Some(ref script_path) = pr.script.clone() {
-            let full =
-                resolve_exit_path(script_path, &self.level.path, &|p| self.level_source_exists(p));
-            self.state.world.add_script(player, Script::new(&full));
-            if self.script_engine.compile(&full, logs) {
-                scripts_ok += 1;
-            } else {
-                scripts_fail += 1;
-            }
-        }
-
-        if pr.camera_follow && self.state.camera_entity.is_none() {
-            self.state.camera_entity = Some(player);
-        }
-
+        let Making { scripts_ok, scripts_fail, .. } = making;
         if scripts_ok + scripts_fail > 0 {
             let msg = format!("{} script(s) compiled, {} failed", scripts_ok, scripts_fail);
             if scripts_fail > 0 {
@@ -328,6 +130,156 @@ impl Simulation {
         let args = start_args(&self.level, 0.0, self.camera_top_left(), view);
         let res = self.script_engine.run_on_start_all(&mut self.state, logs, args);
         self.keep_start_output(res, logs);
+    }
+
+    /// The full path of a file the level names.
+    fn in_level(&self, path: &str) -> String {
+        resolve_exit_path(path, &self.level.path, &|p| self.level_source_exists(p))
+    }
+
+    /// The baked ground, as one entity (step 8-1).
+    fn make_tilemap(&mut self, mut map: Tilemap, making: &mut Making, logs: &mut Vec<LogEntry>) {
+        for def in &mut map.palette {
+            if let Some(ref path) = def.texture {
+                def.texture = Some(self.in_level(path));
+            }
+            // Step 8-2: a picture of a tileset, in place of a whole one. When it
+            // is missing the glyph is drawn, and the Console says so once.
+            if let Some(ref sprite) = def.sprite {
+                if let Some((image, rect)) = making.sprites.resolve_or_warn(sprite, logs) {
+                    def.texture = Some(image);
+                    def.src = Some(rect);
+                }
+            }
+        }
+        map.refresh(&self.layers);
+        let id = self.state.world.spawn();
+        // At the corner of the grid, so that `get_x` and `get_y` of the id a
+        // query finds make sense. Moving the entity does not move the walls
+        // (`is_tilemap` in docs/bristlebit-scripting-api.md).
+        self.state
+            .world
+            .add_transform(id, Transform::new(map.origin.0 as f32, map.origin.1 as f32));
+        self.state.world.add_tilemap(id, map);
+    }
+
+    /// One object, or one tile that needs to be an entity.
+    fn make_object(&mut self, o: &ObjectRecord, making: &mut Making, logs: &mut Vec<LogEntry>) {
+        let id = self.state.world.spawn();
+        if let Some(ref path) = o.next_level {
+            self.state.world.add_exit(id, path.clone());
+        }
+        self.state.world.add_transform(id, Transform::new(o.x, o.y));
+        self.give_look(id, o, making, logs);
+
+        if o.solid || o.trigger {
+            let (w, h) = o.size;
+            let mut col = if o.solid { Collider::new(w, h) } else { Collider::trigger(w, h) };
+            col.set_layer(&self.layers, o.collider_layer.clone());
+            col.set_mask(&self.layers, o.collider_mask.clone());
+            self.state.world.add_collider(id, col);
+        }
+        if !o.tag.is_empty() {
+            self.state.world.add_tag(id, Tag::new(&o.tag));
+        }
+        if let Some(ref ar) = o.actor {
+            let mut actor = Actor::ai(ar.speed);
+            actor.stats = ar.stats.clone();
+            actor.tint_aware = ar.tint_aware;
+            actor.tint_asleep = ar.tint_asleep;
+            actor.physics = ar.physics;
+            // A number past the last player is the computer's.
+            if let Some(n) = ar.player.filter(|&n| n < crate::orders::MAX_PLAYERS) {
+                actor.controller = crate::components::Controller::Player(n);
+            }
+            self.state.world.add_actor(id, actor);
+        }
+        match self.give_script(id, o, logs) {
+            Some(true) => making.scripts_ok += 1,
+            Some(false) => making.scripts_fail += 1,
+            None => {}
+        }
+        if o.camera_follow && self.state.camera_entity.is_none() {
+            self.state.camera_entity = Some(id);
+        }
+    }
+
+    fn give_look(
+        &mut self,
+        id: EntityId,
+        o: &ObjectRecord,
+        making: &mut Making,
+        logs: &mut Vec<LogEntry>,
+    ) {
+        let mut sprite = Sprite::new(o.glyph, o.fg, o.bg, o.order());
+        if let Some(ref path) = o.texture {
+            sprite = sprite.with_texture(self.in_level(path));
+        }
+        // Step 8-2: a picture of a tileset fills exactly one cell, as the glyph
+        // did, and not the size it has in the sheet.
+        if let Some(ref sref) = o.sprite {
+            if let Some((image, rect)) = making.sprites.resolve_or_warn(sref, logs) {
+                sprite.source = SpriteSource::Texture { path: image, src: Some(rect) };
+                sprite.size = Some(Vec2::new(1.0, 1.0));
+            }
+        }
+        // Step 8-3: the clip goes into the game's table, where a script's
+        // `register_clip` puts one too, and plays as if by `play_clip`. When it
+        // is missing the object stays what it was above.
+        if let Some(ref clip_name) = o.clip {
+            if let Some(clip) = making.sprites.resolve_clip_or_warn(clip_name, logs) {
+                self.state.clips.insert(clip_name.clone(), clip);
+                sprite.source = SpriteSource::Clip { name: clip_name.clone() };
+                sprite.size = Some(Vec2::new(1.0, 1.0));
+                self.state.world.add_animator(id, Animator::new(clip_name.clone()));
+            }
+        }
+        self.state.world.add_sprite(id, sprite);
+    }
+
+    /// Its script, its node graph, or the two joined (`graph_scripts.rs`).
+    /// Returns whether that compiled, or `None` if it has neither.
+    fn give_script(
+        &mut self,
+        id: EntityId,
+        o: &ObjectRecord,
+        logs: &mut Vec<LogEntry>,
+    ) -> Option<bool> {
+        let graph = o.graph.as_ref().and_then(|graph| {
+            let g = crate::graph::generate_graph(graph);
+            logs.extend(g.warnings.iter().map(|w| LogEntry::warn(format!("{}: {w}", called(o)))));
+            let defined_fns = g.defined_fns.iter().map(|f| f.to_string()).collect();
+            let file = o.script.as_deref().map(|path| self.in_level(path));
+            (!g.source.is_empty()).then_some(GraphScript { source: g.source, defined_fns, file })
+        });
+        if let Some(graph) = graph {
+            let is_ok = self.compile_graph_script(id, &called(o), &graph, logs);
+            if is_ok {
+                let key = graph_key(id);
+                self.state.world.add_script(id, Script::new(&key));
+                self.state.graph_scripts.insert(key, graph);
+            }
+            return Some(is_ok);
+        }
+        let full = self.in_level(o.script.as_deref()?);
+        self.state.world.add_script(id, Script::new(&full));
+        Some(self.script_engine.compile(&full, logs))
+    }
+}
+
+/// What is needed while a level is being made, and the counts for the log.
+struct Making<'a> {
+    sprites: TilesetResolver<'a>,
+    scripts_ok: u32,
+    scripts_fail: u32,
+}
+
+/// An object in a message: its name, if it has one, and where it is.
+fn called(o: &ObjectRecord) -> String {
+    let (x, y) = o.cell();
+    match o.name.as_str() {
+        "" => format!("Object ({x}, {y}) layer {}", o.layer),
+        name => format!("{name} ({x}, {y})"),
     }
 }
 

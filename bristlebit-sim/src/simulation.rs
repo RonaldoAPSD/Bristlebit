@@ -310,7 +310,8 @@ pub struct Simulation {
 }
 
 impl Simulation {
-    pub fn new(level: LevelData) -> Self {
+    pub fn new(mut level: LevelData) -> Self {
+        level.name_players_start();
         let state = SimState::new(level.seed);
         let layers = LayerRegistry::new(&level.collision_layers);
         let mut script_engine = ScriptEngine::new(layers.clone());
@@ -529,32 +530,17 @@ impl Simulation {
         }
     }
 
-    /// Rebuilds `World.exits` for a save written before Step 8-1 — the
-    /// only kind of `World` that can be loaded without them (`World.exits` is
-    /// `#[serde(default)]`). Such a save's world was spawned by the pre-8-1 `do_on_start`, which gave every
-    /// tile an entity, in order, starting at id 1 — so "exit id = tile
-    /// index plus one" (R7's original `index_exits`, 7A-3) is still
-    /// exactly right for it. Which tile list: `level.tiles` if the level file is still a
-    /// v3 one; `all_tiles()` (sorted (layer, y, x), the order every
-    /// generator and the editor always wrote) if it has since been
-    /// re-baked to v4, whose own `tiles` no longer lists the walls.
-    /// Skipped when the world already carries exits, or has a tilemap
-    /// (then it's a post-8-1 save, and its exits — if it has none — really
-    /// are none).
+    /// Finds the exits again in a game that was saved before they were part of a
+    /// save (step 8-1). Its world has no tilemap either: every tile was an entity
+    /// then, so the level knows which one each exit was. A later save without
+    /// exits really has none.
     fn restore_legacy_exits(&mut self) {
         let world = &mut self.state.world;
         if !world.exits.is_empty() || !world.tilemaps.is_empty() {
             return;
         }
-        let tiles = if self.level.tilemap.is_some() {
-            self.level.all_tiles()
-        } else {
-            self.level.tiles.clone()
-        };
-        for (i, tile) in tiles.iter().enumerate() {
-            if let Some(ref path) = tile.next_level {
-                world.add_exit(i as EntityId + 1, path.clone());
-            }
+        for (id, path) in self.level.old_exits() {
+            world.add_exit(id, path);
         }
     }
 
