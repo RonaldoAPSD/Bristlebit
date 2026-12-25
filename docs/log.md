@@ -46,6 +46,9 @@ When this file passes 20 entries, move the oldest into
 - **Part 2, decided without asking:** `get_spawn_point("player")` is where the player's object stands, also in an old level that had no such spawn,
   where it was `[]`. At equal draw order the ground is drawn before objects; it went by the names of the picture files. Triggers and
   animated tiles that the brush painted are drawn one below the objects of their layer.
+- **Part 3, done:** `bristlebit/tests/no_player.rs` plays levels without a player as F5 does, in real time and in turns: keys and mouse in
+  `on_update`, menus, dialogue, the pause menu, a camera moved by a script, saving and loading, and going to a level with a player and back.
+  Nothing had to change for it after part 2, and nothing is logged as a problem.
 
 ### 1-17 Every other screen, 2026-12-24, done
 
