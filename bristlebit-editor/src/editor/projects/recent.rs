@@ -155,6 +155,18 @@ impl RecentStore {
         }
     }
 
+    /// A project was opened without the start screen, by the path of a level. The
+    /// demos are not listed: the start screen only makes copies of them.
+    pub fn note_project(&mut self, folder: &str, demos: Option<&Path>) -> Result<(), String> {
+        let whole = full(folder);
+        let is_demo = demos.is_some_and(|dir| key(&whole).starts_with(&(key(&slashes(dir)) + "/")));
+        if is_demo || !ProjectData::exists_in(&whole) {
+            return Ok(());
+        }
+        let name = ProjectData::name_for(&whole);
+        self.change(|list| list.opened(&whole, &name, seconds(SystemTime::now())))
+    }
+
     /// Changes the list and keeps it. `Err` says why it could not be kept.
     pub fn change(&mut self, change: impl FnOnce(&mut RecentList)) -> Result<(), String> {
         let path = match self {
@@ -227,6 +239,24 @@ mod tests {
         assert_eq!(folders(&list), ["Game 3", "Other"]);
         list.remove(&at(dir.join("game")));
         assert_eq!(folders(&list), ["Other"]);
+    }
+
+    #[test]
+    fn a_project_opened_by_a_path_is_listed_and_a_demo_is_not() {
+        let dir = test_folder("by_path");
+        for name in ["demos/rpg", "game", "loose"] {
+            std::fs::create_dir_all(dir.join(name)).unwrap();
+            if name != "loose" {
+                let folder = dir.join(name).to_string_lossy().into_owned();
+                ProjectData::new(name, GameplayLoop::RealTime).save(&folder).unwrap();
+            }
+        }
+        let mut store = RecentStore::default();
+        for name in ["demos/rpg", "game", "loose", "game"] {
+            let folder = dir.join(name).to_string_lossy().into_owned();
+            store.note_project(&folder, Some(&dir.join("demos"))).unwrap();
+        }
+        assert_eq!(folders(&store.load()), ["game"], "and a single level is no project");
     }
 
     #[test]

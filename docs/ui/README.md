@@ -22,8 +22,8 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 | 2 | [Events](02-events.png) | 3-5 |
 | 3 | [Node graph](03-node-graph.png) | 1-17 the look, 5-4 the rebuild |
 | 4 | [UI kit](04-ui-kit.png) | 1-11 |
-| 5 | [Start screen](05-start-screen.png) | 1-18; unsaved work in 5-9, updates in 7-6 |
-| 6 | [New project](06-new-project.png) | 1-18 the page, 2-1 adds the look choice, 5-3 the templates |
+| 5 | [Start screen](05-start-screen.png) | 1-18; `look` in 2-1, "Events in 10 minutes" in 3-7, unsaved work and `made with` in 5-9, updates in 7-6 |
+| 6 | [New project](06-new-project.png) | 1-18 the page, 2-1 adds the look choice, 5-3 the templates and `My templates` |
 | 7 | [Script editor](07-script.png) | 1-17; Replace, All files, suggestions, F12, Fix and Insert in 5-12; the kinds of the inputs, Example and Also in 3-1; Watch in 5-10 |
 | 8 | [Database](08-data.png) | 3-2; terrain costs in 4-2 |
 | 9 | [Every menu, with new items in green](09-menus.png) | 1-16; each new item arrives with its own step |
@@ -59,4 +59,6 @@ settings, View > Scripter became the Script tab, Help is new, and a few shortcut
 - **Objects (01, 09, 10)**, since 1-19: the Inspector of an object starts with its `name`, and Look has `draw order`. The ground has only
   Look, Body and Tag, and a line that says how it becomes an object. The Level menu starts with `Add Object` and `Add Player` in place of
   `Set Player Start`, and right-click menus have both, and `Make Object`. Pichu asked for these in 1-19; the pictures are older.
+- **The start screen and New Project (05, 06)** differ from their pictures in the ways the log lists under 1-18: what waits for a later step,
+  `Remove from list` as a button, four samples and not three, copies of the demos in place of templates, and `View` in place of `Window`.
 - **Shortcuts (18)** are in the editor since 1-16, chosen by Pichu. Changing them comes in 5-11.

@@ -56,6 +56,11 @@ When this file passes 20 entries, move the oldest into
   - A tile of 16 x 16 also sets `one unit` to 16 pixels of art, so a picture as big as a tile covers one cell.
   - `made with` in picture 05 waits for 5-9, because projects do not record their version yet.
 
+- **Part 3, done:** what the program does with its command line is one function (`asked_for` in `main.rs`). `--editor` without a file opens the start screen (R168), and
+  `--editor` with a path that cannot be opened shows it too, with the reason (R155). A project opened by a path is put in the list of recent projects.
+- **Part 3, decided without asking:** a demo that is opened by its path, as developers do, is not listed, because the start screen would refuse to open it.
+  The first level of a project is called what the project is called, as before.
+
 ### 1-19 Objects, and the player is one of them, 2026-12-24, done
 
 - **The plan** was agreed with Pichu, in 8 parts with one commit each: 1 recordings; 2 level format 11, old levels, the game; 3 levels

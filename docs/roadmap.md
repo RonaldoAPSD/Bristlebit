@@ -88,20 +88,10 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-17** | Every other screen that exists today, on the UI kit: Script tab, node graph, tilesets, animation clips, tile and colour editor, project settings, dialogs and text boxes. The big dialogs become tabs, and values are typed in place. The node graph gets the new look here; its rebuild stays in 5-4 | Each matches its agreed picture, and nothing in the editor is drawn the old way |
 | `[x]` **1-19** | Objects, and the player is one of them. The brush paints ground and walls. Objects are created, dragged, named, copied and deleted, and one can stand on the ground of its own cell and layer without changing it. `Add Object` and `Add Player` are in the Level menu and on a right-click; pictures, clips, scripts and Palette tiles are dragged onto the map. `PlayerRecord` goes: a player is an object whose actor a player drives, and `Set Player Start` and its key P go with it. A new level is empty, and a game without a player object, such as an RTS or a title screen, is normal. The level format goes up by one, and older levels and saved games still open | A new level has nothing in it. Objects and a player are made from the menu and by dragging, then moved, deleted and brought back with undo, and the ground is unchanged. A level without a player works with keys, mouse and menus. Every old demo level, opened in its old format, plays the same as before for a recorded run. No code creates a player by itself |
 | `[~]` **1-18** | The start screen and New Project rebuilt on the UI kit in the editor's own look: recent projects and samples; one New Project page with name and folder. Until 5-3 adds templates it offers an empty project and copies of the demos. An empty project starts with an empty level: no ground, no objects, no player. The user adds the player with `Add Player` (1-19). The look choice comes with 2-1, unsaved-work notices with 5-9 and update notices with 7-6 (R80, R105, R154 to R156, R168) | The last project opens in one click, and a new one is made without leaving the page |
-| `[ ]` **1-12** | A separate game player, so exported games leave the editor out | An exported roguelike plays, and its program is about 30% smaller than the editor |
+| `[ ]` **1-12** | A separate game player, so exported games leave the editor out. The editor is then a program of its own: **the folders `demos` and `docs/tutorials/img` have to be beside it**, or the start screen has no samples and the guides no pictures (`Places`). A game never gets them | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). On Linux, CI also starts the engine on a virtual screen with the Vulkan drivers hidden and confirms it is still running after a few seconds. That is R163's test. **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
 
 Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. The rows from 1-11 on are in the order they are done, which is not the order of their numbers: the pictures come first, and 1-13 to 1-19 all need 1-11. Each step is its own commit, and the engine runs after every one.
-
-**Notes for 1-18,** from 1-19:
-
-- Nothing in New Project makes a player, asks about one or warns that there is none. F5 plays an empty level. A copy of a demo keeps the player it has.
-- The template `Basic Room` (a floor with walls, nobody in it) is not in the list above, so it goes: `StartTemplate` in `bristlebit/src/project.rs`, `new_from_result` in
-  `bristlebit-editor/src/editor/mod.rs`, `apply_basic_room` in `helpers.rs`. Say so in the plan for the step.
-- The first tutorial starts from Basic Room. It then needs a step that paints the floor and the walls before `Add Player`, and new pictures `first/01` and `first/02`. The other four
-  tutorials name the old steps of New Project too, and so do sections 3 and 11 of the checklist.
-- A demo is copied, never opened in its own folder, and without the saved games in it. Its levels are in format 11 already.
-- The pictures are 05 and 06 in `docs/ui`. Their looks, genre templates, unsaved work and updates wait for 2-1, 5-3, 5-9 and 7-6.
 
 Tabs, menu items and fields for features that do not exist yet stay out until the step that adds the feature adds them too.
 
@@ -113,7 +103,7 @@ A look decides how things are drawn, never how they behave. The same platformer 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **2-1** | A project look: ASCII, Sprites or Mixed, chosen in New Project and changeable later. In Project settings (14): `look`, `Players can switch the look`, `scaling`, and the box about switching | Switching the look redraws a level and changes nothing else |
+| `[ ]` **2-1** | A project look: ASCII, Sprites or Mixed, chosen in New Project ("How it looks" in 06), shown on the start screen (05), and changeable later. In Project settings (14): `look`, `Players can switch the look`, `scaling`, and the box about switching | Switching the look redraws a level and changes nothing else |
 | `[ ]` **2-2** | Named controls such as "jump", bound to keyboard, mouse and gamepad, and rebindable by players. Controls in Project settings (14) | Every demo works on a gamepad, menus included |
 | `[ ]` **2-3** | Rotation and transparency for sprites and glyphs | Both can be set from scripts and the inspector |
 | `[ ]` **2-4** | A movement body: gravity, floor, wall and ceiling contact, one-way platforms, slopes | A script can ask "am I on the floor?" |
@@ -135,7 +125,7 @@ This is how people will make games without programming. An event is a list of pl
 | `[ ]` **3-4** | The event runner, inside `SimState` | Saving halfway through a conversation resumes on the same line |
 | `[ ]` **3-5** | The event editor: pages, conditions, triggers and a command list. Every line a player reads gets an ID, so it can be translated later. An event must be able to point at an object, such as "move the guard", with the identity of 3-3. | An NPC with a yes/no choice takes no typing beyond its lines |
 | `[ ]` **3-6** | Shared events and cutscenes: move routes, camera moves, waits | A short scene with two characters plays through |
-| `[ ]` **3-7** | Emberfall's town rebuilt with events, and a "no code" tutorial | `npc.rhai` (183 lines) is deleted and nothing is lost |
+| `[ ]` **3-7** | Emberfall's town rebuilt with events, and a "no code" tutorial, "Events in 10 minutes" under Learn on the start screen (05) | `npc.rhai` (183 lines) is deleted and nothing is lost |
 | `[ ]` **3-8** | First outside test: someone who does not program makes a small scene with events while you watch and say nothing | What confused them is written down and goes into Phase 5 |
 
 Events are not only for RPGs. Triggers include entering an area, a timer, a stat such as health reaching zero and a named signal, so a platformer checkpoint or a boss door is an event too.
@@ -156,12 +146,12 @@ Phase 9.6 already built a full tactics game, Ember Front (`demos/tactics`): two 
 
 | Step | Change | Done when |
 | --- | --- | --- |
-| `[ ]` **5-3** | Templates per genre and look. `start as` in New Level (19) | New Project gives something playable at once |
+| `[ ]` **5-3** | Templates per genre and look in New Project, and `My templates` for the user's own (06). `start as` in New Level (19) | New Project gives something playable at once |
 | `[ ]` **5-4** | The node graph rebuilt on the action catalogue, with typed wires and errors on the node. Of picture 03: parts of a graph that fold and have names, `As events`, `As script`, the small map at the upper right, and the outputs and help of a node in the Inspector | It can do everything scripts can call |
 | `[ ]` **5-5** | Autotiling | Walls and grass edges draw themselves |
 | `[ ]` **5-6** | Messages, tooltips, command search, and the leftover editor defects | The defect register has no open editor rows |
 | `[ ]` **5-7** | A test with someone who has never used it | They finish the first tutorial without help |
-| `[ ]` **5-9** | A safety net: autosave, crash recovery, an error log, and projects that record their engine version and are backed up before an upgrade. The start screen shows unsaved work | Ending the program mid-edit loses at most a minute of work |
+| `[ ]` **5-9** | A safety net: autosave, crash recovery, an error log, and projects that record their engine version and are backed up before an upgrade. The start screen shows unsaved work, and `made with` (05) | Ending the program mid-edit loses at most a minute of work |
 | `[ ]` **5-10** | Better testing inside the editor: pause, step, speed, a watch panel, and play from any spot | A stuck event can be found without reading a script |
 | `[ ]` **5-11** | Files and editor settings: sound import and preview, art credits, ASCII animation clips, themes and changeable shortcuts. **Where Is It Used,** for every kind of file, and with it **rename and update everywhere**: today renaming a picture or a tileset only warns. For clips (12): a sound or a signal on a frame, `Used by`, and `Use on the selected object`. `Swap for...` when something that is used is deleted (19). Sound in Project settings (14) | A sound goes from the desktop to an event without leaving the editor |
 | `[ ]` **5-12** | Script editor tools, as in picture 07: Replace, search in all files, suggestions while typing (Ctrl+Space), go to a function (F12), Fix for a name that is nearly right, and `Insert` in the help. Needs 3-1, which knows every function | A misspelt function is found, corrected and jumped to without leaving the Script tab |
@@ -187,7 +177,7 @@ The developer chooses how players connect, for each game. If Phase 6 has to shri
 | `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder (R185), `made by`, `version`, `icon`, Saves and Export in Project settings (14), licence notices included, and an optional "Made with Bristlebit" screen that is on by default | It runs on a computer without Bristlebit |
 | `[ ]` **7-3** | Help inside the editor, plus the five sample games | Every action has a help entry |
 | `[ ]` **7-4** | README, website or store page, licences for bundled art and sound | A stranger can download and start |
-| `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |
+| `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, with `demos` and `docs/tutorials/img` beside the program (see 1-12), then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |
 | `[ ]` **7-6** | An updater for people who download directly. It is a separate small program, shows a notice on the start screen, asks first, and is never part of an exported game | An older version updates itself in one click, and a failed update leaves the old one working |
 | `[ ]` **7-7** | Cleanup: dead code, stale comments, a final speed check. Try the engine on a real old computer without Vulkan | The ASCII demo holds 60 frames a second on a 2-core computer, and a release candidate is tagged |
 | `[ ]` **7-8** | Public test: the release candidate goes on itch.io, and what people report gets fixed | Two weeks pass with no open S1 or S2 defect, then 1.0 is tagged |

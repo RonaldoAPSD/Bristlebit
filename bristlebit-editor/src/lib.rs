@@ -15,6 +15,7 @@ pub mod editor;
 /// `bristlebit` itself without a dependency cycle).
 pub mod prelude {
     pub use crate::editor::prefs::PrefsStore;
+    pub use crate::editor::projects::places::Places;
     pub use crate::editor::projects::recent::RecentStore;
     pub use crate::editor::start_screen::{Setup, StartScreen};
     pub use crate::editor::EditorState;

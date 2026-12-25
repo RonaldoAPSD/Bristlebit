@@ -48,6 +48,7 @@ fn an_empty_project_has_its_settings_and_a_level_with_nothing_in_it() {
     assert_eq!(project.view, (320, 180));
     assert_eq!(project.start_level.as_deref(), Some("main.level"));
     let level = LevelData::load(&made.level_path).unwrap();
+    assert_eq!(level.name, "Lantern Run", "until it gets one of its own");
     assert!(level.objects.is_empty() && level.all_tiles().is_empty() && level.player().is_none());
 }
 

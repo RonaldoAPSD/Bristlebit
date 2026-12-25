@@ -1,7 +1,7 @@
 # Bristlebit — Editor Theming Reference
 
 **Written against:** `claude` branch, v0.5.7-b, `bristlebit/src/theme.rs` (7D-1), `bristlebit-editor/src/editor/theme_loader.rs` (7D-2/7D-4), `bristlebit/examples/gen_bristle_clean_theme.rs`, `bristlebit/src/renderer/{ui_space,ui_painter}.rs` (7D-3, all 7 checkpoints landed).
-**Status:** built and in use. Since step 1-17 everything in the editor but the start screen is made of the UI kit (`bristlebit/src/kit/`), or drawn in its units. The kit takes its COLOURS and fonts from the theme, and its sizes from `kit/style.rs`. The start screen follows in step 1-18. The size of the interface is a preference of the user and not of a theme (§6).
+**Status:** built and in use. Since step 1-17 everything in the editor is made of the UI kit (`bristlebit/src/kit/`), or drawn in its units. The kit takes its COLOURS and fonts from the theme, and its sizes from `kit/style.rs`. The start screen followed in step 1-18. The size of the interface is a preference of the user and not of a theme (§6).
 
 ---
 
@@ -88,7 +88,7 @@ A UI scale much larger than the window can comfortably fit will overlap chrome T
 
 ## 7. What still ignores UI scale
 
-The map and play mode stay on the engine's own cells of 8 by 16 pixels, or the project's world cell, on purpose: they are the game's own picture. The start screen (`start_screen/`) does too, until step 1-18 (R80). Everything else has the size the user chose.
+The map and play mode stay on the engine's own cells of 8 by 16 pixels, or the project's world cell, on purpose: they are the game's own picture. Everything else, the start screen included, has the size the user chose.
 
 ## 8. Switching themes at runtime
 

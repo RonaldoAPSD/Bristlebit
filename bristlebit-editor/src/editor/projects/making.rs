@@ -130,7 +130,7 @@ impl Making {
             Some(level) => level,
             None => {
                 let mut grid = LevelGrid::new(DEFAULT_LEVEL_W, DEFAULT_LEVEL_H);
-                grid.name = FIRST_LEVEL.trim_end_matches(".level").to_string();
+                grid.name = project.name.clone();
                 let text = LevelData::to_ron(&grid.to_level_data())?;
                 self.file(&folder.join(FIRST_LEVEL), text.as_bytes())?;
                 FIRST_LEVEL.to_string()

@@ -15,7 +15,7 @@
 // the theme they name.
 
 use super::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
-use super::projects::{recent::RecentStore, slashes};
+use super::projects::recent::{full, RecentStore};
 use super::EditorState;
 use bristlebit::renderer::{
     glyph_atlas_side_for, AssetManager, BitmapFont, DisplayScale, Font, TtfFont,
@@ -192,7 +192,7 @@ impl EditorState {
             return;
         }
         self.level_noted = path.to_string();
-        let (path, folder) = (slashes(path), slashes(folder));
+        let (path, folder) = (full(path), full(folder));
         let inside = path.strip_prefix(&folder).and_then(|rest| rest.strip_prefix('/'));
         let Some(level) = inside else { return };
         if let Err(why) = self.recent.change(|list| list.is_on_level(&folder, level)) {

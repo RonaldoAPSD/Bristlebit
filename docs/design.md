@@ -245,7 +245,7 @@ Three design rules make events dependable:
 
 The engine has its own small set of UI parts, `bristlebit::kit`, shared by the editor and by games (step 1-11). It adds no new libraries: it builds on `UiPainter`, which draws text, images and framed panels in the `bristlebit` crate.
 
-One call places a control, draws it and reports what the user did. The whole main screen of the editor is made of it since 1-16. So is every page since 1-17. The start screen still has three pieces of code in different files for that, until 1-18. The text of a script and the nodes of a graph are drawn by themselves, with the kit's sizes and colours. `ScriptLayout` and `graph_layout.rs` tell drawing and clicking alike where everything is. What a menu, tab, button or key asks for is carried out in the step after the frame (`run_action`), because some of it opens a window of the system. `can_do` says which lines of the menus work now. The others are grey, and choosing them does nothing: whatever changes the level needs the map on the screen (R221). `cargo run --example ui_kit` shows every part, and its first page is picture 04.
+One call places a control, draws it and reports what the user did. The whole main screen of the editor is made of it since 1-16. So is every page since 1-17, and the start screen since 1-18. The text of a script and the nodes of a graph are drawn by themselves, with the kit's sizes and colours. `ScriptLayout` and `graph_layout.rs` tell drawing and clicking alike where everything is. What a menu, tab, button or key asks for is carried out in the step after the frame (`run_action`), because some of it opens a window of the system. `can_do` says which lines of the menus work now. The others are grey, and choosing them does nothing: whatever changes the level needs the map on the screen (R221). `cargo run --example ui_kit` shows every part, and its first page is picture 04.
 
 **How it is used.** The host keeps one `KitState`. Every update step it hands over what was pressed (`waiting.gather`). While drawing it calls `begin`, then the parts, then `finish`, which draws lists and windows over everything else. An answer comes while drawing, so a host that keeps an undo history takes the answers in the next update step, as the Inspector does with `Answers`.
 
@@ -339,6 +339,19 @@ Everything open in the editor that has a file is a document (`bristlebit-editor/
 - **Names other files use.** Tiles, palette entries, clips and scripts name a picture as `tileset:picture`, so a new name or none leaves them without it. `uses_of_picture` (`editor/uses.rs`) looks in open files as they are on the screen and in the others on the disk, and the question lists what it finds. A script can put a name together itself, which no search finds; the question says so. A tileset or a clip that has a file cannot be renamed yet, and undo does not bring back a name from before its first save (`Watched::rewrite`). All of it waits for "rename and update everywhere" in 5-11.
 - **A frame of a clip is a name** of a picture that is saved in a tileset, and all frames of a clip are from one. When the picture is gone, the frame stays in its place and says so, because leaving it out would change the clip. The game does not play a clip with a missing picture.
 - **Which one Undo means:** the document on the screen. With the map that is the one clicked in last, the map or the palette. When the palette has nothing left to undo, it is the map.
+
+## Projects and the start screen
+
+The start screen (`editor/start_screen/`) has two pages, the projects and New Project. It never opens an editor or a game itself: it ends with a `Transition`, and `bristlebit-app` does that. While a game that was started there runs (`Launch::StartScreen`), it waits underneath, as the editor does during F5. What it knows about projects is in `editor/projects/`, which draws nothing but their pictures.
+
+- **It only reads, with two exceptions:** Create on New Project, and a yes to "make a project here?". Both go through `projects/making.rs`.
+- **Making a project works completely or leaves nothing.** Every file and folder it makes is noted, and exactly those go away again when something fails. It never writes over a file, and never removes a folder that has something in it. `project.ron` comes last, so half a project does not look like one.
+- **The page shows the folder before it is made.** If that name gets used in between, Create shows the new one first.
+- **The list of recent projects is a file of its own** (`recent_projects.ron`, beside the editor's settings). Every change reads the file, changes it and writes it, so two open editors do not undo each other. The editor notes in it which level is open.
+- **A project opens on the level that was open last, else the one the game starts on, else the first.** One that cannot be read is passed over, and the editor says so. Play never does that: another level would not be the game.
+- **Demos are only copied**, without saved games, and their `preview.png` stays behind. They are looked for beside the program, and in the repository while it is being developed (`Places`).
+- **A save outside the project's folder belongs to one project** (R230): to the one its level is in, and never to a project that is younger than it.
+- **Tests bring their own folders.** `Setup` holds everything that comes from outside: Documents, the demos, the list, the settings, and what is asked of the system. Only `bristlebit-app` asks for the user's own.
 
 ## Online play
 

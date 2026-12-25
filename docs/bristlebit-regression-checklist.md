@@ -35,10 +35,11 @@ CLAUDE.md's "Workspace layout") — every item below still applies unchanged
 place to notice if it doesn't.
 
 - [✓] `cargo run` opens the start screen
-- [✓] `cargo run -- --editor` opens the editor
+- [ ] Step 1-18: `cargo run -- --editor` opens the start screen, as `cargo run` does (R168)
 - [✓] `cargo run -- --editor path/to.level` opens that level
 - [✓] `cargo run -- path/to.level` plays directly
 - [✓] Bad path prints an error and exits without panicking
+- [ ] Step 1-18: `--editor` with a path that cannot be opened shows the start screen, which says why (R155)
 - [✓] No args + unrecognised args print usage
 - [✓] `project.ron`'s `world_cell`/`pixels_per_unit` are applied on
       launch (the RPG: square 16x16 cells). The old `visual_style` key is
@@ -72,25 +73,37 @@ place to notice if it doesn't.
 
 ## 3. Start screen and projects
 
-- [✓] Create project: name and gameplay loop selectable, four steps
-      (Name, Gameplay Loop, Location, Template — no visual style step)
-      (9.5 gate, 2026-10-01)
 - [✓] A plain build started with no arguments opens the start screen; an
       exported game (Export Game's folder, `.standalone` marker) plays its
       start level instead, from any working directory (R120; 9.5 gate,
       2026-10-01)
-- [✓] `project.ron` written with all four fields (8 gate, 2026-10-01)
 - [ ] `bristlebit main.level`, typed inside a project's folder, plays with
       that project's settings: a turn-based game stays turn-based (R138)
-- [ ] `BasicRoom` template generates walls and floor, and nobody in it (since 1-19)
-- [✓] Empty template gives a blank grid (8 gate, 2026-10-01)
-- [✓] Open project lists folders with `project.ron` or any `.level` (8 gate, 2026-10-01)
 - [ ] Project name falls back to folder name when `project.ron` is missing
 - [✓] `project.palette.ron` loads if present (8 gate, 2026-10-01)
-- [✓] Escape exits cleanly — Esc backs out of every wizard/browser screen; the main menu itself has no Esc (its Quit item exits cleanly) (8 gate, 2026-10-01)
-- [ ] New Project with a name in use says so and asks for another; a free name
-      then carries on in the same folder (R152)
-- [ ] Opening a project whose levels are in subfolders lists them, and its
+
+Step 1-18, the start screen:
+
+- [ ] The last project is marked. One click on Open opens it, or Enter, or a double click
+- [ ] It opens on the level that was open last, also after a crash
+- [ ] Find narrows the list. N, O, P and Del typed in it are letters. Escape never quits
+- [ ] The arrows work with the mouse resting on the list (R105), and after a click beside everything
+- [ ] Play runs the saved game. Quit in the game comes back here; the window's X closes the program
+- [ ] Show folder opens the file manager, and the three lines under Learn a page in the browser
+- [ ] Del and Remove from list take a project off the list. Its folder is still there
+- [ ] A folder that was renamed says "folder not found". A level with a letter missing shows "?" and why
+- [ ] Open a folder on a folder with photos asks first. Cancel leaves it as it was
+- [ ] Projects from the old `Projects` folder are listed at the first start
+- [ ] In every UI scale from 1x to 3x, and in a small window, everything can be reached
+
+Step 1-18, New Project:
+
+- [ ] The folder shows while the name is typed. A used name gets `_2`. `CON`, `...`, `!!!` and `Café` work
+- [ ] Empty: an empty level, saved, and nothing else. F5 plays it
+- [ ] A copy of each demo plays, has the typed name, and Continue finds no game from another copy (R230)
+- [ ] Fast typing right after N keeps every letter and capital, and the N is not one of them (R156)
+- [ ] Time, tile and view are in Project Settings afterwards. A tile of 16 x 16 has `one unit` 16
+- [ ] Opening a project whose levels are in subfolders opens one, and its
       `project.ron` is unchanged (R153)
 
 ## 4. Editor — painting and tools
@@ -481,6 +494,7 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 
 ### Phase 9.5 — the first-project tutorial (`docs/tutorials/first-project.md`, Step 9.5-6)
 
+- [ ] Step 1-18: followed from New Project on: the room is painted with Fill and Rect before Add Player
 - [✓] Followed in a fresh project: the wizard with Basic Room, a Coin
       palette entry ([+ New], [ Edit ], trigger, tag, colour), coins on
       Foreground, a wall on Main, the script typed in the script editor

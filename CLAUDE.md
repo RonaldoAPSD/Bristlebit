@@ -45,8 +45,8 @@ cargo test --workspace
 | `bristlebit-editor/` | The editor | `bristlebit-sim`, `bristlebit` |
 | `bristlebit-app/` | `main.rs`, and switching between editor and play | `bristlebit`, `bristlebit-editor` |
 
-- `demos/` and `docs/` sit at the repository root. `Projects/` is created there
-  for local projects and is not in git.
+- `demos/` and `docs/` sit at the repository root. New projects go in the user's
+  Documents since 1-18; an old `Projects/` in the root is still listed, and is not in git.
 - Integration tests run from their own crate's folder. Build level paths with
   `concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/...")`, or load them through
   `TurnHarness`.
@@ -136,7 +136,9 @@ cargo test --workspace
 | Editor input | bristlebit-editor/src/editor/input/ |
 | Node graph (data + codegen) | bristlebit-sim/src/graph/; running one, new or from a save: bristlebit-sim/src/simulation/graph_scripts.rs |
 | The page of the graph: whose it is, every change to it and its undo (`graph_page.rs`), how big a node is and where wires run (`graph_layout.rs`), the kinds of node (`graph_nodes.rs`) | bristlebit-editor/src/editor/, drawn by impl_render/graph_page.rs and graph_lists.rs; input/graph.rs; tests: bristlebit-editor/tests/editor_graph_page.rs, editor_graph.rs |
-| Start screen | bristlebit-editor/src/editor/start_screen/ |
+| Start screen and New Project | bristlebit-editor/src/editor/start_screen/ (`Setup` is all that comes from outside); tests: bristlebit-editor/tests/editor_start.rs, editor_new_project.rs |
+| Projects as the start screen sees them: the recent ones, folders, names, which level opens, their pictures, and the ONE place that makes one (`making.rs`) | bristlebit-editor/src/editor/projects/ |
+| Tutorials and script reference as pages in the browser | bristlebit-editor/src/editor/guides.rs |
 | Level serialization | bristlebit-sim/src/level.rs |
 | Project settings | bristlebit/src/project.rs |
 | Math utilities | bristlebit-sim/src/math.rs |
@@ -180,6 +182,7 @@ cargo test --workspace
 
 - Clicks on menus and panels must never reach the canvas.
 - Panels must never draw over open menus.
+- The start screen writes nothing before Create, or a yes to its question. Projects are made only through `projects/making.rs`.
 - Anything that destroys work asks first. Files of a project are saved, renamed, replaced and
   deleted only through `documents/` (`saving.rs`, `naming.rs`), and a change to a level is noted with `self.level.record` or `change`.
 
