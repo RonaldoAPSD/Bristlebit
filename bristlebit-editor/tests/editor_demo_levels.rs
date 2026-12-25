@@ -50,6 +50,30 @@ fn every_demo_level_round_trips_through_the_editor_unchanged() {
     assert!(checked >= 11, "every demo's levels were checked ({checked})");
 }
 
+/// Step 1-19: the demos are in the newest format on the disk, their objects have
+/// names, and only the levels that somebody plays have a player.
+#[test]
+fn every_demo_level_is_in_the_newest_format_and_titles_have_no_player() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos");
+    let mut checked = 0;
+    for demo in ["rpg", "roguelike", "shooter", "tactics"] {
+        for file in std::fs::read_dir(format!("{root}/{demo}")).unwrap().flatten() {
+            let path = file.path().to_string_lossy().into_owned();
+            if !path.ends_with(".level") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).unwrap();
+            let version = format!("version: {},", bristlebit_sim::level::LEVEL_FORMAT_VERSION);
+            assert!(text.contains(&version), "{path}");
+            let level = LevelData::load(&path).unwrap();
+            assert!(level.objects.iter().all(|o| !o.name.is_empty()), "{path}");
+            assert_eq!(level.player().is_none(), path.contains("title.level"), "{path}");
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 11);
+}
+
 /// Step 1-19: opened in the editor and saved again, a level from before objects is
 /// the level that the game reads from the old file, in the same order. Only the
 /// names of its objects are new.

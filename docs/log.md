@@ -72,6 +72,16 @@ When this file passes 20 entries, move the oldest into
   layer in use. A Palette tile is not dropped on an object, since that could mean its look or its settings. A picture replaces a clip, and
   the character stays for when the picture is missing. A script in Files still opens with one click, now when the button comes up. A
   second click on what is selected goes on to what is behind it when the button comes up, because the press may begin a drag.
+- **Part 7, done:** all 11 demo levels are saved in format 11 by the editor, with names. The recorded input was then played in the frozen
+  demos and in today's side by side. After every tick only what is listed here differs, also in the saved games from before:
+  - The three title screens have no player. Their script is on an object called Title, and the lines that hid the player are gone.
+  - Emberfall: the hero has the clip `hero_walk` and the draw order of Main as an object, where its script had to set both, so the map
+    shows the hero. It is on the layer "player", which its three levels know now. Depths of Ember: the same layer.
+  - Ember Front: the two commanders are called that. The blue one was a solid body in the corner of the board, only because the player
+    always was one, and has none now. Neither has to hide itself, because an object without a picture is not drawn.
+  - Ember Assault only has the new format.
+- **Part 7, found on the way:** the game tints a picture with the object's colour, and the map in the editor did not show it. It does now, and
+  the first picture an object gets makes its colour white, so a green @ does not become a green hero.
 
 ### 1-17 Every other screen, 2026-12-24, done
 

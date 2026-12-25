@@ -58,6 +58,9 @@ fn project(tag: &str) -> EditorHarness {
     });
     grid.add_object(object("Guard", 6.0, 3.0, 1));
     grid.add_object(object("Bird", 3.0, 6.0, 2));
+    if tag == "look" {
+        grid.add_object(ObjectRecord { fg: Color::Green, ..object("Frog", 6.0, 6.0, 1) });
+    }
     grid.spawns.push(("gate".into(), 9.0, 3.0));
     let path = dir.join("m.level").to_string_lossy().into_owned();
     grid.to_level_data().save(&path).unwrap();
@@ -294,9 +297,14 @@ fn a_picture_or_a_clip_changes_only_the_look_of_an_object() {
     let now = named(&h, "Guard");
     assert_eq!(now.sprite, Some(SpriteRef::new("hero", "hero")));
     assert_eq!(ObjectRecord { sprite: None, ..now }, before, "and nothing else");
+    // A green letter does not make a green picture: the game would tint it.
+    drop_file(&mut h, &[], "hero.png", (6, 6));
+    assert_eq!(named(&h, "Frog").fg, Color::White);
+    h.ctrl(Key::Z);
+    assert_eq!(named(&h, "Frog").fg, Color::Green);
     drop_file(&mut h, &["assets", "clips"], "pulse.ron", (6, 3));
     assert_eq!(named(&h, "Guard").clip.as_deref(), Some("pulse"));
-    assert_eq!((places(&h), h.state.undo_len()), (START.to_vec(), 2));
+    assert_eq!((&places(&h)[..3], h.state.undo_len()), (&START[..], 2));
     // On what the user sees there, also when another layer is in use.
     let up = file(&mut h, &[], "[UP]");
     h.click(up.0, up.1);

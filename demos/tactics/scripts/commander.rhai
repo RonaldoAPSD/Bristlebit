@@ -1,8 +1,9 @@
 // scripts/commander.rhai — one army's commander: the cursor, the menus,
 // and the orders they turn into.
 //
-// Two of these run: the Player (blue, player 0) and the red_cmd tile (red,
-// player 1, "driven by player 1" in the Inspector). They take turns under
+// Two of these run, on two objects without a picture: the blue commander,
+// which player 1 plays (player 0 in scripts), and the red one, which player 2
+// plays ("played by" in the Inspector). They take turns under
 // the project's Alternating turn order: an order doesn't end the turn
 // (move one unit, then another); "End turn" does (`act`).
 //
@@ -119,12 +120,6 @@ fn forecast(ctx, att, att_hp, ax, ay, def, def_hp) {
         back = bb * shown(left) * (100 - s2 * shown(att_hp)) / 1000;
     }
     [hit, back]
-}
-
-// ── Setup ────────────────────────────────────────────────────────────────
-
-fn on_start(id, ctx) {
-    ctx.set_visible(id, false);
 }
 
 // ── Input: this screen only ──────────────────────────────────────────────

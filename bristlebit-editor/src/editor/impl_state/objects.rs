@@ -5,6 +5,7 @@
 // An object and the ground under it are apart. Nothing here that is about the
 // one changes the other, except `make_object`, which is asked for by its name.
 
+use bristlebit::renderer::color::Color;
 use bristlebit_sim::level::{ObjectRecord, TileRecord};
 use bristlebit_sim::orders::MAX_PLAYERS;
 
@@ -115,6 +116,12 @@ impl EditorState {
         change(&mut after);
         if after == before || !self.may_change(before.layer) {
             return;
+        }
+        // The game tints a picture with the object's colour. The first picture an
+        // object gets comes in its own colours, not in those of the letter before.
+        let has_picture = |o: &ObjectRecord| o.sprite.is_some() || o.clip.is_some();
+        if has_picture(&after) && !has_picture(&before) && after.fg == before.fg {
+            after.fg = Color::White;
         }
         // A wall that nobody put on a layer is on "solid". An object says so, and
         // it can be taken off again (level/object.rs in bristlebit-sim).

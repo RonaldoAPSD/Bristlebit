@@ -33,7 +33,6 @@ fn open_menu(id, ctx) {
 }
 
 fn on_start(id, ctx) {
-    ctx.set_visible(id, false);
     open_menu(id, ctx);
 }
 

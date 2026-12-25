@@ -12,9 +12,10 @@ fn step_time() { 0.14 }        // seconds per tile while an arrow is held
 fn encounter_odds() { 7 }      // 1 in this many steps on tall grass
 
 fn on_start(id, ctx) {
-    ctx.play_project_clip(id, "hero_walk");
-    ctx.set_layer_order(id, 10);   // the same layer as trees, houses and NPCs...
-    ctx.set_y_sort(true);          // ...so whoever is lower on screen is in front
+    // The hero is drawn at the order of Main, like trees, houses and NPCs, so
+    // whoever is lower on the screen is in front. (The walking clip and the
+    // draw order are the object's own, in the Inspector.)
+    ctx.set_y_sort(true);
     ctx.set_var(id, "fx", 0);
     ctx.set_var(id, "fy", 1);
     ctx.set_var(id, "wait", 0.0);

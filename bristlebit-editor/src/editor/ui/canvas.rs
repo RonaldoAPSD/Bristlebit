@@ -138,8 +138,9 @@ impl<'a> From<&'a ObjectRecord> for Looks<'a> {
 }
 
 /// Draws a tile or an object in a cell, as play mode does: the frame of its clip,
-/// or else its picture, filling the cell, or else its glyph. One whose picture is
-/// missing shows its glyph, so that a broken name is seen and not blank.
+/// or else its picture, filling the cell, or else its glyph. A picture is tinted
+/// with its colour, as in the game. One whose picture is missing shows its glyph, so
+/// that a broken name is seen and not blank.
 pub fn draw_looks(
     renderer: &mut dyn DrawSurface,
     (gx, gy): (i32, i32),
@@ -162,7 +163,7 @@ pub fn draw_looks(
         && dest.y + dest.h > vp.y
         && dest.y < vp.y + vp.h;
     if is_seen {
-        renderer.draw_texture_px(dest, tex, Some(src), Color::White);
+        renderer.draw_texture_px(dest, tex, Some(src), looks.fg);
     }
 }
 

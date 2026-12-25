@@ -36,9 +36,6 @@ fn open_menu(id, ctx, selected) {
 }
 
 fn on_start(id, ctx) {
-    ctx.set_visible(id, false);
-    // Nobody plays on the title: the level's Player stays out of sight.
-    ctx.set_visible(ctx.find_by_tag("player"), false);
     let saved = ctx.load_data("ember_front_options.sav");
     if type_of(saved) != "map" { saved = #{}; }
     ctx.set_global("fog", if saved.contains("fog") { saved.fog } else { true });

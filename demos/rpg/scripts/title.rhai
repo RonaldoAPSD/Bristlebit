@@ -1,6 +1,7 @@
 // demos/rpg/scripts/title.rhai — the title screen (the project's start
-// level, `title.level`). The level is just scenery; this script hides the
-// player, draws the title and offers New Game / Continue / Quit.
+// level, `title.level`). The level is just scenery and has no player.
+// This script is on an object without a picture. It draws the title and offers
+// New Game / Continue / Quit.
 //
 // New Game sets up the party, gold and potions (`party.rhai`). Continue loads
 // `emberfall.sav`, which the pause menu's Save writes; with no save yet it says
@@ -13,7 +14,6 @@ fn open_menu(id, ctx) {
 }
 
 fn on_start(id, ctx) {
-    ctx.set_visible(id, false);
     open_menu(id, ctx);
 }
 

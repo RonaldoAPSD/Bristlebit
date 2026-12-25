@@ -3,7 +3,7 @@
 // the wave HUD, victory — and, on the stress level, a flood of enemies and
 // bullets to measure the engine with.
 //
-// It lives on one tile of the arena (the top-left corner, under the wall),
+// It lives on one object of the arena (the top-left corner, under the wall),
 // so its `on_update` runs every step. Tagged "stress" (stress.level), it
 // runs the stress test instead of the waves.
 //

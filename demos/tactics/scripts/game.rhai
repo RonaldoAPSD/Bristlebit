@@ -139,7 +139,7 @@ fn on_start(id, ctx) {
         }
     }
 
-    // The commanders: the Player is blue (player 0), the red_cmd tile red.
+    // The commanders: the object tagged "player" is blue, "red_cmd" is red.
     // The title's mode hands one or both to the computer: "cpu" (red),
     // "watch" (both — and no fog, so the whole match shows).
     let blue = ctx.find_by_tag("player");
