@@ -16,7 +16,7 @@ use bristlebit_sim::math::Rect;
 use super::super::panel::PanelId;
 use super::super::project_settings::{
     fits_every_screen, set_project_field, turn_model_name, view_fits, ProjectField, SettingsBox,
-    TIMES, TURN_MODELS,
+    SCALINGS, TIMES, TURN_MODELS,
 };
 use super::super::ui::{UiRect, WidgetId};
 use super::super::{EditorState, Typed};
@@ -215,12 +215,23 @@ impl Form<'_> {
             self.number(ui, part, ProjectField::ViewW);
             ui.label(" x ");
             self.number(ui, part, ProjectField::ViewH);
-            let said = format!("   {}", view_fits(self.data.view));
-            if fits_every_screen(self.data.view) {
+            let said = format!("   {}", view_fits(self.data.view, self.data.scaling));
+            if fits_every_screen(self.data.view, self.data.scaling) {
                 ui.label(&said);
             } else {
                 ui.note(&said);
             }
+        });
+        ui.space(GAP);
+        ui.line("scaling", |ui| {
+            self.before(ui, part, ProjectField::Scaling, "scaling");
+            let items = SCALINGS.map(|(_, name)| Item::new(name));
+            let at = SCALINGS.iter().position(|(what, _)| *what == self.data.scaling);
+            let shown = at.map_or("", |n| SCALINGS[n].1);
+            if let Some(n) = ui.dropdown("scaling", shown, 20, &items, at) {
+                self.data.scaling = SCALINGS[n].0;
+            }
+            self.after(ui, ProjectField::Scaling);
         });
         ui.space(GAP);
         ui.line("tile", |ui| {

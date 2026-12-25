@@ -66,8 +66,10 @@ script can have an `on_turn` that runs when its turn comes round.
 Press **Ctrl+S** to save the settings.
 
 Leave **view** at `640` x `360`. That is how much of the dungeon a player
-sees, in any window: a bigger one shows it bigger. In play, **F11** fills the
-screen.
+sees, in any window: a bigger one shows it bigger. **scaling** says how:
+**Fill the screen** makes the picture as big as fits, and **Whole numbers only**
+makes every pixel exactly two, three or more pixels big, with wider bars around
+the game. In play, **F11** fills the screen.
 
 ## 2. The dungeon level
 

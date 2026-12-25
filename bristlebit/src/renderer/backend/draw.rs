@@ -12,8 +12,9 @@
 // pipeline once" and "draw with it every frame" were already two distinct
 // halves of the type's own API.
 
-use super::vertex::SpriteInstance;
-use super::{default_bg_clear_color, WgpuBackend};
+use super::shrink::whole_view;
+use super::vertex::{Batch, SpriteInstance};
+use super::{default_bg_clear_color, GlobalsUniform, WgpuBackend};
 use crate::renderer::color::{Color, DEFAULT_BG, DEFAULT_FG};
 use crate::renderer::font::glyphs;
 use crate::renderer::texture::Texture;
@@ -33,6 +34,33 @@ impl WgpuBackend {
         self.instances.clear();
         self.batches.clear();
         self.current_scissor = None;
+        self.text_from = None;
+        self.soft_letters = false;
+    }
+
+    /// What is drawn from here on goes straight on the window, over the world. `soft` if
+    /// that is not a whole number of times bigger than the view: a letter of the
+    /// engine's own font then has soft edges, or some of its lines would be thicker than
+    /// others.
+    pub fn begin_text(&mut self, soft: bool) {
+        if self.text_from.is_none() {
+            self.text_from = Some(self.batches.len());
+            self.soft_letters = soft;
+        }
+    }
+
+    /// Whether the world is done.
+    pub fn draws_text(&self) -> bool {
+        self.text_from.is_some()
+    }
+
+    /// How the shader draws a letter.
+    fn letter_mode(&self) -> u32 {
+        if self.soft_letters {
+            2
+        } else {
+            0
+        }
     }
 
     pub fn draw_char(&mut self, x: usize, y: usize, ch: char, fg: Color, bg: Color) {
@@ -49,7 +77,7 @@ impl WgpuBackend {
             uv_size,
             color_fg: fg_rgba,
             color_bg: bg_rgba,
-            mode: 0,
+            mode: self.letter_mode(),
             rotation: 0.0,
         });
     }
@@ -102,7 +130,7 @@ impl WgpuBackend {
             uv_size,
             color_fg: fg_rgba,
             color_bg: bg_rgba,
-            mode: 0,
+            mode: self.letter_mode(),
             rotation: 0.0,
         });
     }
@@ -162,35 +190,28 @@ impl WgpuBackend {
         self.current_scissor = rect;
     }
 
-    /// `surface_width`/`surface_height` are the *actual* physical pixel size
-    /// of the render target (`Renderer`'s `wgpu::SurfaceConfiguration`) —
-    /// the backend needs these to clamp scissor rects; see the comment at
-    /// their one use site for why a recomputed value isn't safe to trust.
-    /// `viewport_origin`/`viewport_size` (7B-2, docs/bristlebit-master-plan.md
-    /// §5.2, R21) are the letterboxed drawable rect within that surface —
-    /// `cells * CELL * scale` physical pixels, centered — everything
-    /// outside it stays the clear color instead of every cell stretching
-    /// to fill whatever's left over (R21's actual bug).
+    /// Draws the frame on `target`, which has `target_size` pixels: the *actual* size of
+    /// the window's picture, because wgpu ends the program when a scissor rect reaches
+    /// out of it. Where the picture goes in it, `set_render_scale` has said. Everything
+    /// outside keeps the background colour, instead of every cell stretching to fill
+    /// what is left over (R21).
+    ///
+    /// With `detail` the world is drawn that many times bigger in a picture of its own
+    /// first, and shrunk from there (shrink.rs).
     pub fn render(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-        view: &wgpu::TextureView,
-        surface_width: u32,
-        surface_height: u32,
-        viewport_origin: (f32, f32),
-        viewport_size: (f32, f32),
+        target: &wgpu::TextureView,
+        target_size: (u32, u32),
+        detail: Option<u32>,
     ) {
-        self.update_globals(queue);
-
-        if self.instances.is_empty() {
-            return;
-        }
-
         // Finalize last batch range
         if let Some(last) = self.batches.last_mut() {
             last.instance_range.end = self.instances.len() as u32;
         }
+        let shrunk = self.instances.len() as u32;
+        self.instances.push(whole_view(self.width, self.height));
 
         // Dynamically resize instance buffer if needed
         if self.instances.len() > self.instance_buffer_capacity {
@@ -203,123 +224,93 @@ impl WgpuBackend {
                 mapped_at_creation: false,
             });
         }
-
         queue.write_buffer(&self.instance_buffer, 0, bytemuck::cast_slice(&self.instances));
 
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("WgpuBackend Encoder"),
         });
-        {
-            let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("WgpuBackend Render Pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    // New in wgpu 30, for indexing a single slice of a 3D
-                    // texture view — `view` here is always a plain 2D
-                    // surface texture view, so `None` (not applicable).
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        // 7B-3 (docs/bristlebit-master-plan.md §5.2): was
-                        // wgpu::Color::BLACK — PlayState::render used to
-                        // paint over this every frame with an explicit
-                        // width*height blank-glyph fill just to get the
-                        // real default background (DEFAULT_BG, 0x111111,
-                        // not pure black) instead. Clearing to the real
-                        // default here let that redundant fill be deleted
-                        // outright, rather than papering over the color
-                        // mismatch it was hiding.
-                        load: wgpu::LoadOp::Clear(
-                            self.border.unwrap_or_else(default_bg_clear_color),
-                        ),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                // Multiview layer mask (wgpu 30) — this pass never renders
-                // to a multiview target.
-                multiview_mask: None,
-            });
+        let (width, height) = (self.width as f32, self.height as f32);
+        let world = self.text_from.unwrap_or(self.batches.len());
 
-            rp.set_pipeline(&self.pipeline);
-            rp.set_bind_group(1, &self.globals_bind_group, &[]);
-            rp.set_vertex_buffer(0, self.vertex_buffer.slice(..));
-            rp.set_vertex_buffer(1, self.instance_buffer.slice(..));
-            rp.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
-
-            // 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): restricts
-            // drawing to the letterboxed drawable rect — everything
-            // outside stays this pass's own Clear color instead of every
-            // cell stretching to fill the leftover surface (R21's actual
-            // bug). Clamped to the real surface bounds: `viewport_size`
-            // comes from `cells * CELL * scale`, which floor-division
-            // (`compute_layout`, renderer/mod.rs) guarantees never exceeds
-            // the physical surface — this clamp only matters if the window
-            // shrank below the `.max(20)`/`.max(6)` minimum grid floor,
-            // where the requested viewport can be wider than the surface
-            // itself; wgpu rejects — and panics on — a viewport not fully
-            // contained in the render target.
-            let vp_w = viewport_size.0.min(surface_width as f32);
-            let vp_h = viewport_size.1.min(surface_height as f32);
-            rp.set_viewport(viewport_origin.0, viewport_origin.1, vp_w, vp_h, 0.0, 1.0);
-
-            for batch in &self.batches {
-                if let Some(bind_group) = self.texture_cache.get(&batch.texture_id) {
-                    let (raw_x, raw_y, raw_w, raw_h) = if let Some(r) = batch.scissor {
-                        // Scissor rects are always relative to the render
-                        // target itself, independent of whatever viewport
-                        // is set — panels specify these in logical pixels
-                        // (`f32`, 7D-3, docs/bristlebit-master-plan.md §5.4 —
-                        // was `u32`, which threw away sub-logical-pixel
-                        // precision before this ever reached the ONE
-                        // rounding step that actually matters, to a whole
-                        // PHYSICAL pixel, right here), so both the per-axis
-                        // scale AND the letterbox origin
-                        // (`render_scale`/`render_origin`, set once a frame
-                        // from `Renderer::screen_mapping()`) are needed to
-                        // land on the same physical pixels the viewport
-                        // above just placed the actual content at.
-                        (
-                            (self.render_origin.0 + r.x * self.render_scale.0).round() as u32,
-                            (self.render_origin.1 + r.y * self.render_scale.1).round() as u32,
-                            (r.w * self.render_scale.0).round() as u32,
-                            (r.h * self.render_scale.1).round() as u32,
-                        )
-                    } else {
-                        // "No explicit scissor" means "no clipping" — the
-                        // viewport above already confines actual drawing to
-                        // the letterboxed rect, so resetting to the full
-                        // surface here (not the smaller drawable rect) is
-                        // still correct, not a stretch: scissor and
-                        // viewport clip independently, and wgpu validates
-                        // scissor rects against the render target, not the
-                        // current viewport.
-                        (0, 0, surface_width, surface_height)
-                    };
-                    // Defensive clamp for both branches: an editor panel's
-                    // scissor could in principle also land outside the
-                    // surface after some other resize edge case, and the
-                    // failure mode (a hard panic, not a validation warning)
-                    // is bad enough to guard unconditionally rather than
-                    // trust either source to always stay in bounds.
-                    let sx = raw_x.min(surface_width.saturating_sub(1));
-                    let sy = raw_y.min(surface_height.saturating_sub(1));
-                    let sw = raw_w.min(surface_width.saturating_sub(sx)).max(1);
-                    let sh = raw_h.min(surface_height.saturating_sub(sy)).max(1);
-                    rp.set_scissor_rect(sx, sy, sw, sh);
-                    rp.set_bind_group(0, bind_group, &[]);
-                    rp.draw_indexed(0..6, 0, batch.instance_range.clone());
-                }
+        // The world, at a whole number of times its own size.
+        if let Some(times) = detail {
+            let size = (self.width as u32 * times, self.height as u32 * times);
+            self.shrink.globals.show(queue, [0.0, 0.0, width, height]);
+            self.shrink.make(device, &self.texture_bind_group_layout, size);
+            let on = Pass {
+                globals: &self.shrink.globals,
+                size,
+                area: [0, 0, size.0, size.1],
+                origin: (0.0, 0.0),
+                scale: (times as f32, times as f32),
+            };
+            let picture = self.shrink.picture.as_ref().map(|p| &p.view);
+            if let Some(view) = picture {
+                let mut rp = begin(&mut encoder, view);
+                self.draw_batches(&mut rp, &self.batches[..world], &on);
             }
+        } else {
+            self.shrink.rest();
+        }
+
+        // The window. The edges of what it shows of our pixels go beyond the picture
+        // when there are bars.
+        let (origin, scale) = (self.render_origin, self.render_scale);
+        self.globals.show(
+            queue,
+            [
+                -origin.0 / scale.0,
+                -origin.1 / scale.1,
+                (target_size.0 as f32 - origin.0) / scale.0,
+                (target_size.1 as f32 - origin.1) / scale.1,
+            ],
+        );
+        let edge = |origin: f32, size: f32, most: u32| (origin + size).ceil().min(most as f32);
+        let on = Pass {
+            globals: &self.globals,
+            size: target_size,
+            area: [
+                origin.0 as u32,
+                origin.1 as u32,
+                edge(origin.0, width * scale.0, target_size.0) as u32,
+                edge(origin.1, height * scale.1, target_size.1) as u32,
+            ],
+            origin,
+            scale,
+        };
+        {
+            let mut rp = begin(&mut encoder, target);
+            let mut batches = &self.batches[..];
+            if let Some(picture) = detail.and(self.shrink.picture.as_ref()) {
+                self.prepare(&mut rp, &self.shrink.pipeline, &on);
+                on.cut(&mut rp, None);
+                rp.set_bind_group(0, &picture.bind_group, &[]);
+                rp.draw_indexed(0..6, 0, shrunk..shrunk + 1);
+                batches = &self.batches[world..];
+            }
+            self.draw_batches(&mut rp, batches, &on);
         }
         queue.submit(std::iter::once(encoder.finish()));
+        self.instances.pop();
     }
 
-    /// What to paint outside the picture: `None` for the background's colour.
-    pub fn set_border(&mut self, border: Option<wgpu::Color>) {
-        self.border = border;
+    fn prepare(&self, rp: &mut wgpu::RenderPass, pipeline: &wgpu::RenderPipeline, on: &Pass) {
+        rp.set_pipeline(pipeline);
+        rp.set_bind_group(1, &on.globals.bind_group, &[]);
+        rp.set_vertex_buffer(0, self.vertex_buffer.slice(..));
+        rp.set_vertex_buffer(1, self.instance_buffer.slice(..));
+        rp.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint16);
+    }
+
+    fn draw_batches(&self, rp: &mut wgpu::RenderPass, batches: &[Batch], on: &Pass) {
+        self.prepare(rp, &self.pipeline, on);
+        for batch in batches {
+            if let Some(bind_group) = self.texture_cache.get(&batch.texture_id) {
+                on.cut(rp, batch.scissor);
+                rp.set_bind_group(0, bind_group, &[]);
+                rp.draw_indexed(0..6, 0, batch.instance_range.clone());
+            }
+        }
     }
 
     /// In logical pixels.
@@ -384,4 +375,73 @@ impl WgpuBackend {
         self.render_scale = (scale_x, scale_y);
         self.render_origin = origin_px;
     }
+}
+
+/// What is drawn on, and which part of it.
+struct Pass<'a> {
+    globals: &'a GlobalsUniform,
+    size: (u32, u32),
+    /// Left, top, right and bottom of the picture in it, in its pixels.
+    area: [u32; 4],
+    origin: (f32, f32),
+    scale: (f32, f32),
+}
+
+impl Pass<'_> {
+    /// Draws nothing outside `scissor`, which is in logical pixels, and never outside
+    /// the picture.
+    ///
+    /// Panels give a scissor in `f32` (7D-3, docs/bristlebit-master-plan.md §5.4 — was
+    /// `u32`, which threw away sub-logical-pixel precision before this ever reached the
+    /// ONE rounding step that actually matters, to a whole PHYSICAL pixel, right here).
+    fn cut(&self, rp: &mut wgpu::RenderPass, scissor: Option<Rect>) {
+        let [mut left, mut top, mut right, mut bottom] = self.area;
+        if let Some(r) = scissor {
+            let x = (self.origin.0 + r.x * self.scale.0).round() as u32;
+            let y = (self.origin.1 + r.y * self.scale.1).round() as u32;
+            let (w, h) = (r.w * self.scale.0, r.h * self.scale.1);
+            (left, top) = (left.max(x), top.max(y));
+            right = right.min(x.saturating_add(w.round() as u32));
+            bottom = bottom.min(y.saturating_add(h.round() as u32));
+        }
+        // An empty one, or one outside, would end the program (a hard panic, not a
+        // validation warning), so there is always a pixel left.
+        let left = left.min(self.size.0.saturating_sub(1));
+        let top = top.min(self.size.1.saturating_sub(1));
+        let w = right.min(self.size.0).saturating_sub(left).max(1);
+        let h = bottom.min(self.size.1).saturating_sub(top).max(1);
+        rp.set_scissor_rect(left, top, w, h);
+    }
+}
+
+/// Starts drawing on `view`, which gets the background colour first.
+///
+/// 7B-3 (docs/bristlebit-master-plan.md §5.2): that was black, and PlayState::render
+/// painted over it every frame with an explicit width*height blank-glyph fill just to
+/// get the real default background (DEFAULT_BG, 0x111111, not pure black) instead.
+fn begin<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    view: &wgpu::TextureView,
+) -> wgpu::RenderPass<'e> {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("WgpuBackend Render Pass"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            // New in wgpu 30, for indexing a single slice of a 3D
+            // texture view — `view` here is always a plain 2D one, so
+            // `None` (not applicable).
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(default_bg_clear_color()),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        // Multiview layer mask (wgpu 30) — this pass never renders
+        // to a multiview target.
+        multiview_mask: None,
+    })
 }

@@ -45,6 +45,9 @@ use std::fs;
 /// is defined in the simulation.
 pub use bristlebit_sim::scheduler::GameplayLoop;
 
+/// How a game fills the window.
+pub use crate::renderer::Scaling;
+
 /// Metadata stored in a project's `project.ron` file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectData {
@@ -90,13 +93,18 @@ pub struct ProjectData {
     pub world_cell: (u32, u32),
 
     /// Step 1-8: how many pixels of the game a player sees, (width, height).
-    /// It is drawn as many whole times bigger as the window has room for, so
+    /// It is drawn as big as the window has room for (`scaling`), so
     /// a bigger screen shows a bigger picture and never more of the world.
     /// New projects have 640×360, which fills 720p, 1080p, 1440p and 4K
     /// screens exactly. A project without the setting has 640×384, what its
     /// window opened with before.
     #[serde(default = "default_view")]
     pub view: (u32, u32),
+
+    /// Step 1-21: whether that fills the screen, or is only ever a whole number of
+    /// times bigger. A project without the setting fills it.
+    #[serde(default)]
+    pub scaling: Scaling,
 
     /// Step 9.5-3: how many turns one simulation step may resolve while
     /// the next actor due is an AI one (`Simulation::
@@ -121,7 +129,8 @@ pub struct PlaySettings {
     pub pixels_per_unit: f32,
     pub turn_model: bristlebit_sim::scheduler::TurnModel,
     pub world_cell: (u32, u32),
-    pub view: (u32, u32),       // Step 1-8
+    pub view: (u32, u32), // Step 1-8
+    pub scaling: Scaling,
     pub ai_turns_per_step: u32, // Step 9.5-3
 }
 
@@ -133,6 +142,7 @@ impl Default for PlaySettings {
             turn_model: Default::default(),
             world_cell: default_world_cell(),
             view: default_view(),
+            scaling: Scaling::default(),
             ai_turns_per_step: default_ai_turns_per_step(),
         }
     }
@@ -234,6 +244,7 @@ impl ProjectData {
             turn_model: bristlebit_sim::scheduler::TurnModel::default(),
             world_cell: default_world_cell(),
             view: NEW_PROJECT_VIEW,
+            scaling: Scaling::default(),
             // A new turn-based game answers the player's move with every
             // monster at once (Step 9.5-3); a `project.ron` without the key
             // keeps 1, one actor per step, as it always ran.
@@ -252,6 +263,7 @@ impl ProjectData {
             turn_model: self.turn_model,
             world_cell: self.world_cell,
             view: self.view,
+            scaling: self.scaling,
             ai_turns_per_step: self.ai_turns_per_step,
         }
     }
@@ -504,6 +516,19 @@ mod tests {
             let s = PlaySettings { view, ..Default::default() };
             assert_eq!(s.view_size(), (640, 384), "{view:?}");
         }
+    }
+
+    /// Step 1-21: every project from before fills the screen, and the other choice is
+    /// kept in the file.
+    #[test]
+    fn a_project_without_the_scaling_setting_fills_the_screen() {
+        let old: ProjectData = ron::de::from_str("(name: \"Old\", view: (640, 360))").unwrap();
+        assert_eq!(old.play_settings().scaling, Scaling::Fill);
+        let mut new = ProjectData::new("New", GameplayLoop::RealTime);
+        assert_eq!(new.scaling, Scaling::Fill);
+        new.scaling = Scaling::WholeNumbers;
+        let read = ProjectData::from_ron(&new.to_ron().unwrap()).unwrap();
+        assert_eq!(read.play_settings().scaling, Scaling::WholeNumbers);
     }
 
     #[test]

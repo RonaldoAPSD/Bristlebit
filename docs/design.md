@@ -84,7 +84,14 @@ flowchart TD
 - **Looks have their own speed.** The drawn camera, shake, particles and animations move with the screen in
   turn-based games, and with the ticks in real time.
 - **The rules never see the screen** (step 1-8). A project has a view size, such as 640×360. The window
-  draws it a whole number of times bigger, and the simulation is not told how big the window is.
+  draws it as big as fits, and the simulation is not told how big the window is.
+- **The picture fills the screen and keeps its shape** (step 1-21). `Scaling` in a project's settings: "Fill the
+  screen", which is also what a project without the setting does, or "Whole numbers only". Nobody ever sees more
+  or less of the level. When a whole number of times fits, to within a pixel or two, the picture is exactly that.
+  Otherwise the world is drawn at the next whole number in a picture of its own, and each pixel of the window
+  gets the average of what it covers (`renderer/backend/shrink.rs`). So every pixel of the art is as big as every
+  other, and nothing shimmers when the camera moves. HUD, menus and dialogue come after `Renderer::begin_text`:
+  they are drawn on the window itself, at its own pixels. What is left over has the background colour.
 - **The game has its own camera,** moved once a tick (`simulation/camera.rs`). Scripts read that one. What
   `on_input` asks of the camera is kept beside it, and moves only that player's screen while it is asked.
 
@@ -506,6 +513,10 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 - Every function takes `1` and `1.0` alike. `Functions::add` (`scripting/numbers.rs`) is the only way to register one, and `numbers_tests.rs` calls all of them with both.
 - A script can never crash, hang or close the editor.
 - Setting something on a missing entity does nothing; reading returns the documented default.
+
+### The screen of a game belongs to the game
+
+The engine draws nothing on it that the game didn't ask for, except while testing. So an exported game shows no message, panel or name of the engine's own, and no key opens one. In F5, Play on the start screen and a level started by its name, the engine's short lines and F3 are there for whoever makes the game.
 
 ### Looks and genres are never special cases
 

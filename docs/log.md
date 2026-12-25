@@ -22,6 +22,17 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### 1-21 How a game looks on the screen, 2026-12-25, in progress
+
+- **The parts,** one commit each: 1 scaling; 2 testing tools; 3 starting the programs; 4 characters without a background, and closing the step.
+- **Part 1, done:** a game fills the screen (`Scaling::Fill`), also one whose `project.ron` says nothing about it. **scaling** in Project Settings > Screen has "Whole numbers only" as the other choice. When no whole number fits, the world is drawn at the next
+  one up in a picture of its own and shrunk from there (`renderer/backend/shrink.rs`), and what is to be read is drawn on the window itself (`Renderer::begin_text`). The letters of menus and dialogue are made as big as the window shows them; before, they were made
+  13 pixels high and blown up. The bars have the background colour.
+- **Part 1, the other way that was tried:** drawing straight at 2.25 times. Then some lines of the art are two pixels wide and others three, and which ones changes as the camera moves.
+- **Part 1, seen without a window:** `Renderer::for_picture` draws into a picture. `tests/screen_fill.rs` looks at the pixels of 13 sizes up to 5120x1440: the same squares everywhere, the mouse on the one it points at, every pixel of the art equally strong.
+  `cargo run --example picture -- <level> out.png 1366x768 30 Enter` makes a screenshot of a level at any size.
+- **Part 1, speed** (drawing Emberfall's town, the card included, a debug build, median of 300 frames, three rounds with a game running beside it): the same where a whole number fits. About 0.2 ms more at 1366x768, 1440x900 and 1920x1009, and 1 ms more at 3840x2050 (0.9 to 1.9 ms).
+
 ### 1-20 accepted, and step 1-21 planned, 2026-12-25, done
 
 - **Changed:** only documents. Step 1-21, "How a game looks on the screen", is in the roadmap after 1-20, and is the next step. `scaling` moved there from 2-1, and "no console window" from 7-2. Closing Phase 1 comes after it.

@@ -19,11 +19,47 @@ use bristlebit_sim::math::{Rect, Vec2};
 use bristlebit_sim::ui::{Dialogue, Menu, Players, UiModel, DIALOGUE_LINES};
 
 use crate::renderer::color::Color;
-use crate::renderer::{DrawSurface, Font, CELL_H, CELL_W};
+use crate::renderer::{glyph_atlas_side_for, DrawSurface, Font, TextRun, TtfFont, CELL_H, CELL_W};
 
 /// Text size in logical pixels: Cascadia Mono advances 0.6 em, so 13 px is
 /// 7.8 px per character — inside one 8 px cell.
 pub(super) const UI_TEXT_PX: f32 = 13.0;
+
+/// The font of menus and dialogue, with its letters as big as the window shows them.
+pub(super) struct UiFont {
+    font: TtfFont,
+    /// The size its letters were made for, in pixels of the window.
+    made_for: f32,
+}
+
+/// The size of text in the window's own pixels. The font keeps letters in steps of half
+/// a pixel.
+fn letter_px(scale: f32) -> f32 {
+    ((UI_TEXT_PX * scale * 2.0).round() / 2.0).max(1.0)
+}
+
+impl UiFont {
+    pub fn new() -> Result<Self, String> {
+        Ok(UiFont { font: crate::renderer::font::bundled_ui_font()?, made_for: 0.0 })
+    }
+
+    /// The font for a game drawn `scale` times bigger. Until step 1-21 its letters were
+    /// always made 13 pixels high and then blown up, pixel by pixel.
+    pub fn at(&mut self, scale: f32) -> &mut dyn Font {
+        let px = letter_px(scale);
+        if self.made_for != px {
+            self.made_for = px;
+            // Letters of the size before would only fill the texture up.
+            let side = glyph_atlas_side_for(px);
+            self.font.reset_atlas(side, side);
+            // All at once: every new letter sends the whole texture to the card (R75).
+            for letter in ' '..='~' {
+                self.font.glyph(letter, px);
+            }
+        }
+        &mut self.font
+    }
+}
 
 const PANEL_BG: Color = Color::Rgb(24, 28, 35);
 const BORDER: Color = Color::Rgb(232, 163, 61);
@@ -76,9 +112,15 @@ fn px(r: CellRect) -> Rect {
     )
 }
 
-fn frame(surface: &mut dyn DrawSurface, r: Rect) {
+/// The box, with a line around it: one of our pixels wide, in whole pixels of the
+/// window, so that it is as wide on every side.
+fn frame(surface: &mut dyn DrawSurface, r: Rect, scale: f32) {
     surface.fill_rect_px(r, PANEL_BG);
-    let t = 1.0;
+    let t = scale.round().max(1.0) / scale;
+    // Its edges are put on pixels of the window first, for the same reason.
+    let on = |v: f32| (v * scale).round() / scale;
+    let (x, y) = (on(r.x), on(r.y));
+    let r = Rect::new(x, y, on(r.x + r.w) - x, on(r.y + r.h) - y);
     surface.fill_rect_px(Rect::new(r.x, r.y, r.w, t), BORDER);
     surface.fill_rect_px(Rect::new(r.x, r.y + r.h - t, r.w, t), BORDER);
     surface.fill_rect_px(Rect::new(r.x, r.y, t, r.h), BORDER);
@@ -86,16 +128,21 @@ fn frame(surface: &mut dyn DrawSurface, r: Rect) {
 }
 
 /// Text on cell row `row`, starting at cell column `col`.
+#[allow(clippy::too_many_arguments)]
 fn text(
     surface: &mut dyn DrawSurface,
     font: &mut dyn Font,
     s: &str,
     col: usize,
     row: usize,
-    c: Color,
+    color: Color,
+    scale: f32,
 ) {
     let baseline = (row * CELL_H) as f32 + CELL_H as f32 * 0.75;
-    surface.draw_text_px(font, s, Vec2::new((col * CELL_W) as f32, baseline), UI_TEXT_PX, c);
+    let origin = Vec2::new((col * CELL_W) as f32, baseline);
+    let (raster_px, texel_scale) = (letter_px(scale), 1.0 / scale);
+    let run = TextRun { text: s, origin, raster_px, texel_scale, pitch: None, color };
+    surface.draw_text_run(font, &run);
 }
 
 fn draw_menu(
@@ -103,14 +150,14 @@ fn draw_menu(
     font: &mut dyn Font,
     m: &Menu,
     active: bool,
-    vw: usize,
-    vh: usize,
+    (vw, vh): (usize, usize),
+    scale: f32,
 ) {
     let r = menu_rect(m, vw, vh);
-    frame(surface, px(r));
+    frame(surface, px(r), scale);
     let mut row = r.y + 1;
     if !m.title.is_empty() {
-        text(surface, font, &m.title, r.x + 2, row, BORDER);
+        text(surface, font, &m.title, r.x + 2, row, BORDER, scale);
         row += 2;
     }
     for (i, item) in m.items.iter().enumerate() {
@@ -120,7 +167,8 @@ fn draw_menu(
             surface.fill_rect_px(px(band), if active { SEL_BG } else { DIM });
         }
         let label = format!("{}{}", if selected { "> " } else { "  " }, item);
-        text(surface, font, &label, r.x + 1, row, if selected { SEL_FG } else { TEXT });
+        let color = if selected { SEL_FG } else { TEXT };
+        text(surface, font, &label, r.x + 1, row, color, scale);
         row += 1;
     }
 }
@@ -129,44 +177,45 @@ fn draw_dialogue(
     surface: &mut dyn DrawSurface,
     font: &mut dyn Font,
     d: &Dialogue,
-    vw: usize,
-    vh: usize,
+    (vw, vh): (usize, usize),
+    scale: f32,
 ) {
     let r = dialogue_rect(d, vw, vh);
-    frame(surface, px(r));
+    frame(surface, px(r), scale);
     let mut row = r.y + 1;
     if !d.speaker.is_empty() {
-        text(surface, font, &d.speaker, r.x + 2, row, BORDER);
+        text(surface, font, &d.speaker, r.x + 2, row, BORDER, scale);
         row += 1;
     }
     if let Some(page) = d.pages.get(d.page) {
         for line in page {
-            text(surface, font, line, r.x + 2, row, TEXT);
+            text(surface, font, line, r.x + 2, row, TEXT, scale);
             row += 1;
         }
     }
     // More to read, or the last page.
     let marker = if d.page + 1 < d.pages.len() { "v" } else { "*" };
-    text(surface, font, marker, r.x + r.w.saturating_sub(3), r.y + r.h - 2, DIM);
+    text(surface, font, marker, r.x + r.w.saturating_sub(3), r.y + r.h - 2, DIM, scale);
 }
 
 /// Draws the open menus (oldest first) and the dialogue box of `players`, the
-/// ones at this computer. Nobody sees another player's menus (R147).
+/// ones at this computer. Nobody sees another player's menus (R147). `view` is in cells,
+/// and `scale` is how many pixels of the window one of ours is.
 pub(super) fn draw_ui(
     surface: &mut dyn DrawSurface,
     font: &mut dyn Font,
     ui: &UiModel,
     players: &Players,
-    vw: usize,
-    vh: usize,
+    view: (usize, usize),
+    scale: f32,
 ) {
     let active = ui.active_menu(players).map(|(id, _)| id);
     let dialogue = ui.open_dialogue(players);
     for (id, m) in ui.open_menus(players) {
-        draw_menu(surface, font, m, dialogue.is_none() && Some(id) == active, vw, vh);
+        draw_menu(surface, font, m, dialogue.is_none() && Some(id) == active, view, scale);
     }
     if let Some(d) = dialogue {
-        draw_dialogue(surface, font, d, vw, vh);
+        draw_dialogue(surface, font, d, view, scale);
     }
 }
 
@@ -239,7 +288,7 @@ mod tests {
         use crate::renderer::NullRenderer;
         use bristlebit_sim::ui::UiOp;
 
-        let mut font = crate::renderer::font::bundled_ui_font().expect("bundled font parses");
+        let mut font = UiFont::new().expect("bundled font parses");
         let mut ui = UiModel::default();
         let dialogue = Dialogue {
             id: 1,
@@ -257,13 +306,14 @@ mod tests {
         ]);
         let mut r = NullRenderer::new(80 * CELL_W, 24 * CELL_H);
         r.start_recording();
-        draw_ui(&mut r, &mut font, &ui, &Players::from([0]), 80, 24);
+        draw_ui(&mut r, font.at(2.25), &ui, &Players::from([0]), (80, 24), 2.25);
         let texts: Vec<String> = r
             .ops()
             .iter()
             .filter_map(|op| match op {
-                DrawOp::Text { text, raster_px, .. } => {
-                    assert_eq!(*raster_px, UI_TEXT_PX);
+                DrawOp::Text { text, raster_px, texel_scale, .. } => {
+                    // As big as the window shows it, and not blown up from 13 pixels.
+                    assert_eq!((*raster_px, *texel_scale), (29.5, 1.0 / 2.25));
                     Some(text.clone())
                 }
                 _ => None,

@@ -19,6 +19,7 @@ use crate::input::Key;
 use crate::level_source::{ProjectFiles, UnsavedFiles};
 use crate::play::{PlayState, ScriptWatch};
 use crate::project::{PlaySettings, ProjectData};
+use crate::renderer::View;
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
 use bristlebit_sim::level_source::LevelSource;
@@ -225,7 +226,7 @@ impl GameState for PlaySession {
         self.play.render(ctx);
     }
 
-    fn view(&self) -> Option<(u32, u32)> {
+    fn view(&self) -> Option<View> {
         self.play.view()
     }
 

@@ -58,9 +58,13 @@ CLAUDE.md's "Workspace"). Since step 1-12 there is a second program,
       editor's window, or maximise it, close the program and start it: it is where it was (R252)
 - [ ] Step 1-20: the window has the game's name during F5, in Play on the start screen and in an exported game
 - [ ] Step 1-20: start `bristlebit` from another folder than its own: colours and letters are the same (R170)
-- [ ] Step 1-8: resize the window while a game runs. It always shows the same part
-      of the world, a whole number of times bigger, in the middle of a black
-      border. In a window smaller than the view, all of it is still there
+- [ ] Step 1-8, changed in 1-21: resize the window while a game runs. It always shows the same part
+      of the world, as big as fits and never stretched, with bars at two sides in the background
+      colour. In a window smaller than the view, all of it is still there
+- [ ] Step 1-21: Project Settings > Screen > scaling. With **Whole numbers only** the bars are on all four
+      sides, and the picture grows in jumps. It works at the next F5, before saving
+- [ ] Step 1-21: in a maximised window, walk through a level: nothing shimmers, lines stay as thick as they
+      are, and menus, dialogue and the HUD are sharp. The mouse hits what it points at, at the edges too
 - [ ] Step 1-8: F11 in a game fills the screen, and again brings the window back.
       Through a level change it stays filled. From an F5 preview, going back to the
       editor also brings the window back. In the editor itself F11 does nothing
@@ -193,7 +197,7 @@ editor's is checked in §8.)*
 - [ ] Step 1-11: `cargo run --example ui_kit`: F1 beside docs/ui/04-ui-kit.png, then F2, F3.
       Also with a gamepad: cross and shoulder buttons move, South presses, East leaves
 - [ ] Step 1-17: Project Settings, **view**: 5 x 5 becomes the smallest there is, and a size that does not
-      fill every screen says "black edges on some screens". It shows at the next F5
+      fill every screen says "bars on some screens". It shows at the next F5
 - [✓] Step 9-6: File > New Scene writes `scenes/<name>.rhai` and opens it;
       New Script `scripts/x` creates the folder (9-6, 2026-10-01)
 - [✓] Step 9-6: a copy of a demo, run from another working directory,

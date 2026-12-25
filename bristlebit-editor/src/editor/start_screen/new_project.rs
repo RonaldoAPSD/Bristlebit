@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use bristlebit::input::{InputManager, Key};
 use bristlebit::kit::style::{BAR, GAP, INDENT, PAD, ROW};
 use bristlebit::kit::{Item, Look, Style, Ui};
-use bristlebit::project::{GameplayLoop, ProjectData, NEW_PROJECT_VIEW};
+use bristlebit::project::{GameplayLoop, ProjectData, Scaling, NEW_PROJECT_VIEW};
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
@@ -449,7 +449,7 @@ impl Form<'_> {
                 if is_demo {
                     ui.note("Set by the sample.");
                 } else {
-                    let words = view_fits(view);
+                    let words = view_fits(view, Scaling::default());
                     ui.note(&format!("The view {}.", words.replace("black", "has black")));
                 }
             });

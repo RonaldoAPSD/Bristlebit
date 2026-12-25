@@ -65,7 +65,7 @@ impl Renderer {
         alpha: f32,
     ) {
         let white = self.white_texture.clone();
-        self.backend.upload_texture(&self.device, &self.queue, &white);
+        self.backend.upload_texture(&self.gpu.device, &self.gpu.queue, &white);
         let (px, py) = screen_cell_to_pixel(camera.world_to_screen(world_pos));
         let s = camera.cells_per_unit();
         self.backend.draw_texture(px as f32, py as f32, &white, [s.x, s.y], 0.0, color, None);

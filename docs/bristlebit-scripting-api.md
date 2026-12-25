@@ -837,9 +837,11 @@ which is what cutscenes need:
 - `set_camera_speed(s)` sets how quickly the camera catches up with its
   target, per second (default 5); `0` jumps straight there.
 - **View size** (step 1-8): a project's `project.ron` says how much of the game
-  a player sees, as `view: (w, h)` in pixels. It is drawn as many whole times
-  bigger as the window has room for, with a black border around it. A bigger
-  window shows a bigger picture and never more of the world.
+  a player sees, as `view: (w, h)` in pixels. It is drawn as big as
+  the window has room for, and what is left over at two sides has the background
+  colour. With `scaling: WholeNumbers` it is only ever a whole number of times
+  bigger (step 1-21). A bigger window shows a bigger picture and never more of
+  the world, and a small one never less.
   `get_viewport_width/height` give the view in whole text cells of 8 by 16
   pixels, and never depend on the window: 80 and 22 for the 640 by 360 of new
   projects. That leaves half a row at the bottom, so give a panel that should

@@ -56,6 +56,9 @@ use texture_budget::TextureBudget;
 // own `mod` declarations, but `draw` is `backend`-only, so it resolves at
 // the normal child-module location, backend/draw.rs.
 mod draw;
+// Step 1-21: the world in a picture of its own, and that shrunk into the window.
+mod shrink;
+use shrink::Shrink;
 
 // ────────────────────────── WgpuBackend ──────────────────────────────────────
 
@@ -64,8 +67,12 @@ pub struct WgpuBackend {
     /// whole number of text cells (step 1-8).
     width: usize,
     height: usize,
-    /// The colour around the picture, if it is not the background's.
-    border: Option<wgpu::Color>,
+    /// How many batches of this frame are the world's. What comes after them is to be
+    /// read, and is drawn on the window itself (`begin_text`).
+    text_from: Option<usize>,
+    /// Whether the letters after that do not have a whole number of pixels of the window
+    /// for each of their own.
+    soft_letters: bool,
     /// 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): physical pixels per
     /// logical pixel, per axis (was one scalar) — set each frame from
     /// `Renderer::screen_mapping()` via `set_render_scale`.
@@ -76,6 +83,8 @@ pub struct WgpuBackend {
     pub render_origin: (f32, f32),
 
     pipeline: wgpu::RenderPipeline,
+    /// For a game that is not a whole number of times bigger (shrink.rs).
+    shrink: Shrink,
     vertex_buffer: wgpu::Buffer,
     index_buffer: wgpu::Buffer,
     instance_buffer: wgpu::Buffer,
@@ -97,8 +106,52 @@ pub struct WgpuBackend {
     sampler: wgpu::Sampler,
     texture_bind_group_layout: wgpu::BindGroupLayout,
 
-    globals_buffer: wgpu::Buffer,
-    globals_bind_group: wgpu::BindGroup,
+    /// Where things are in the window.
+    globals: GlobalsUniform,
+}
+
+/// A part of the picture and where it is shown, for the shader.
+struct GlobalsUniform {
+    buffer: wgpu::Buffer,
+    bind_group: wgpu::BindGroup,
+}
+
+impl GlobalsUniform {
+    fn new(device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> Self {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Globals Buffer"),
+            size: std::mem::size_of::<Globals>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Globals Bind Group"),
+            layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+        });
+        GlobalsUniform { buffer, bind_group }
+    }
+
+    /// `left`, `top`, `right` and `bottom` of our own pixels are the edges of what is
+    /// drawn on.
+    fn show(&self, queue: &wgpu::Queue, [left, top, right, bottom]: [f32; 4]) {
+        // 7B-1 (docs/bristlebit-master-plan.md §5.2): glam 0.33 deprecated the
+        // flat `Mat4::orthographic_lh` free function in favor of this
+        // module path — same six args, same left-handed DirectX-style
+        // convention (`top`/`bottom` swapped from a math-convention ortho,
+        // which is what flips our screen-space Y-down into clip space).
+        let (cw, ch) = (CELL_W as f32, CELL_H as f32);
+        let projection = glam::camera::lh::proj::directx::orthographic(
+            left / cw,
+            right / cw,
+            bottom / ch,
+            top / ch,
+            -1.0,
+            1.0,
+        );
+        let globals = Globals { projection: projection.to_cols_array_2d() };
+        queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&[globals]));
+    }
 }
 
 impl WgpuBackend {
@@ -221,13 +274,6 @@ impl WgpuBackend {
         texture_cache.insert(font_texture_id, font_bind_group);
 
         // ── Globals Uniform ───────────────────────────────────────────────
-        let globals_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Globals Buffer"),
-            size: std::mem::size_of::<Globals>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
         let globals_bind_group_layout =
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
                 label: Some("Globals Bind Group Layout"),
@@ -242,15 +288,7 @@ impl WgpuBackend {
                     count: None,
                 }],
             });
-
-        let globals_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Globals Bind Group"),
-            layout: &globals_bind_group_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: globals_buffer.as_entire_binding(),
-            }],
-        });
+        let globals = GlobalsUniform::new(device, &globals_bind_group_layout);
 
         // 7B-1 (docs/bristlebit-master-plan.md §5.2): wgpu 30 wraps each bind
         // group layout entry in `Option` (a `None` gap means "unbound" —
@@ -267,38 +305,43 @@ impl WgpuBackend {
             immediate_size: 0,
         });
 
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("Render Pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                buffers: &[Some(Vertex::desc()), Some(SpriteInstance::desc())],
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-            }),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleList,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            // `multiview` renamed `multiview_mask` (wgpu 30); this pipeline
-            // never used multiview rendering either way. `cache` is new —
-            // an optional `PipelineCache` for faster recompiles, not needed
-            // here.
-            multiview_mask: None,
-            cache: None,
-        });
+        let pipeline_for = |fragment: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(fragment),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    buffers: &[Some(Vertex::desc()), Some(SpriteInstance::desc())],
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(fragment),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                // `multiview` renamed `multiview_mask` (wgpu 30); this pipeline
+                // never used multiview rendering either way. `cache` is new —
+                // an optional `PipelineCache` for faster recompiles, not needed
+                // here.
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let pipeline = pipeline_for("fs_main");
+        let world = GlobalsUniform::new(device, &globals_bind_group_layout);
+        let shrink = Shrink::new(device, pipeline_for("fs_shrink"), world, format);
 
         let vertices = [
             Vertex { position: [0.0, 0.0], uv: [0.0, 0.0] },
@@ -331,10 +374,12 @@ impl WgpuBackend {
         WgpuBackend {
             width,
             height,
-            border: None,
+            text_from: None,
+            soft_letters: false,
             render_scale: (1.0, 1.0),
             render_origin: (0.0, 0.0),
             pipeline,
+            shrink,
             vertex_buffer,
             index_buffer,
             instance_buffer,
@@ -347,32 +392,16 @@ impl WgpuBackend {
             texture_budget: TextureBudget::new(DEFAULT_TEXTURE_BUDGET_BYTES),
             sampler,
             texture_bind_group_layout,
-            globals_buffer,
-            globals_bind_group,
+            globals,
         }
     }
 
-    fn update_globals(&self, queue: &wgpu::Queue) {
-        // 7B-1 (docs/bristlebit-master-plan.md §5.2): glam 0.33 deprecated the
-        // flat `Mat4::orthographic_lh` free function in favor of this
-        // module path — same six args, same left-handed DirectX-style
-        // convention (`top`/`bottom` swapped from a math-convention ortho,
-        // which is what flips our screen-space Y-down into clip space).
-        let projection = glam::camera::lh::proj::directx::orthographic(
-            0.0,
-            self.width as f32 / CELL_W as f32,
-            self.height as f32 / CELL_H as f32,
-            0.0,
-            -1.0,
-            1.0,
-        );
-        let globals = Globals { projection: projection.to_cols_array_2d() };
-        queue.write_buffer(&self.globals_buffer, 0, bytemuck::cast_slice(&[globals]));
-    }
-
     fn ensure_batch(&mut self, texture_id: u64) {
+        // The first letter never goes in a batch with the world.
+        let first_of_text = self.text_from == Some(self.batches.len());
         if let Some(last) = self.batches.last_mut() {
-            if last.texture_id == texture_id && last.scissor == self.current_scissor {
+            let same = last.texture_id == texture_id && last.scissor == self.current_scissor;
+            if same && !first_of_text {
                 return;
             }
             last.instance_range.end = self.instances.len() as u32;

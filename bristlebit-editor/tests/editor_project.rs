@@ -9,7 +9,7 @@ mod common;
 use bristlebit::engine::GameState;
 use bristlebit::files::OnDisk;
 use bristlebit::input::Key;
-use bristlebit::project::{GameplayLoop, ProjectData};
+use bristlebit::project::{GameplayLoop, ProjectData, Scaling};
 use bristlebit_editor::editor::pages::PageId;
 use bristlebit_editor::editor::project_settings::{ProjectField, SettingsBox};
 use bristlebit_editor::editor::ui::{MenuKind, Page, ToolbarAction, WidgetId};
@@ -72,6 +72,30 @@ fn project_settings_are_edited_undone_and_saved() {
         h.key(Key::Escape);
     }
     assert!(matches!(h.state.mode(), EditorMode::Paint(_)));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Step 1-21: "Fill the screen" is what a project starts with, and the other choice is
+/// saved, and played by F5 before that.
+#[test]
+fn how_a_game_fills_the_screen_is_a_setting() {
+    let (mut h, dir) = project("scaling");
+    open_settings(&mut h);
+    assert_eq!(h.state.settings().unwrap().scaling, Scaling::Fill);
+    field(&mut h, ProjectField::Scaling);
+    h.key(Key::Down);
+    h.key(Key::Enter);
+    h.frame();
+    assert_eq!(h.state.settings().unwrap().scaling, Scaling::WholeNumbers);
+    assert_eq!(saved(&dir).scaling, Scaling::Fill, "not saved until asked");
+    let unsaved = h.state.unsaved_files();
+    let text = unsaved.text(&ProjectData::path_in(&dir.to_string_lossy())).unwrap().to_string();
+    let played = ProjectData::from_ron(&text).unwrap().play_settings();
+    assert_eq!(played.scaling, Scaling::WholeNumbers, "F5 plays what is on the page");
+    h.ctrl(Key::S);
+    assert_eq!(saved(&dir).scaling, Scaling::WholeNumbers);
+    h.ctrl(Key::Z);
+    assert_eq!(h.state.settings().unwrap().scaling, Scaling::Fill);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

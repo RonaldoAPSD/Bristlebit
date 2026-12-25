@@ -7,7 +7,7 @@
 // (`files_to_play`). The page that shows them is
 // impl_render/project_settings.rs.
 
-use bristlebit::project::{GameplayLoop, ProjectData, NEW_PROJECT_VIEW};
+use bristlebit::project::{GameplayLoop, ProjectData, Scaling, NEW_PROJECT_VIEW};
 use bristlebit_sim::scheduler::TurnModel;
 use bristlebit_sim::scripting::LogEntry;
 
@@ -22,6 +22,8 @@ pub enum ProjectField {
     /// Step 1-8: `view`, how much of the game a player sees.
     ViewW,
     ViewH,
+    /// Step 1-21: `scaling`, how that fills the screen.
+    Scaling,
     /// `world_cell`: how big a tile is on the screen.
     CellW,
     CellH,
@@ -79,7 +81,9 @@ impl SettingsBox {
     fn words(self) -> &'static [&'static str] {
         match self {
             SettingsBox::Game => &["name", "starts on level"],
-            SettingsBox::Screen => &["view size", "tile size", "one unit pixels of art"],
+            SettingsBox::Screen => {
+                &["view size", "scaling fill whole numbers", "tile size", "one unit pixels of art"]
+            }
             SettingsBox::Turns => &["time real time turn-based", "order energy", "enemies"],
         }
     }
@@ -111,13 +115,17 @@ pub fn size_name((w, h): (u32, u32)) -> String {
 }
 
 /// What Project Settings and New Project say behind a view.
-pub fn view_fits(view: (u32, u32)) -> &'static str {
-    if fits_every_screen(view) {
+pub fn view_fits(view: (u32, u32), scaling: Scaling) -> &'static str {
+    if fits_every_screen(view, scaling) {
         "fits every screen"
     } else {
-        "black edges on some screens"
+        "bars on some screens"
     }
 }
+
+/// The two ways to fill a screen, in words.
+pub const SCALINGS: [(Scaling, &str); 2] =
+    [(Scaling::Fill, "Fill the screen"), (Scaling::WholeNumbers, "Whole numbers only")];
 
 pub const TURN_MODELS: [TurnModel; 3] =
     [TurnModel::Alternating, TurnModel::Energy, TurnModel::ActionCost];
@@ -131,11 +139,16 @@ pub fn turn_model_name(model: TurnModel) -> &'static str {
     }
 }
 
-/// Whether a view fills the usual screens exactly. A game is drawn as many whole
-/// times bigger as the screen has room for, and what is left stays black.
-pub fn fits_every_screen((w, h): (u32, u32)) -> bool {
+/// Whether a view fills the usual screens to their edges. All of them are 16 by 9, so a
+/// game that is made as big as fits only needs that shape. One that is drawn a whole
+/// number of times bigger has to go into each of them exactly.
+pub fn fits_every_screen((w, h): (u32, u32), scaling: Scaling) -> bool {
     const SCREENS: [(u32, u32); 4] = [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
-    w > 0 && h > 0 && SCREENS.iter().all(|(sw, sh)| sw % w == 0 && sh % h == 0 && sw / w == sh / h)
+    let fits = |(sw, sh): (u32, u32)| match scaling {
+        Scaling::Fill => sw * h == sh * w,
+        Scaling::WholeNumbers => sw % w == 0 && sh % h == 0 && sw / w == sh / h,
+    };
+    w > 0 && h > 0 && SCREENS.into_iter().all(fits)
 }
 
 /// Puts typed text in a field. A number outside its limits is moved inside them,
@@ -312,11 +325,18 @@ mod tests {
 
     #[test]
     fn the_view_of_new_projects_fits_every_screen_and_the_old_one_does_not() {
-        assert!(fits_every_screen(bristlebit::project::NEW_PROJECT_VIEW));
-        assert!(fits_every_screen((320, 180)));
-        assert!(!fits_every_screen((640, 384)));
-        assert!(!fits_every_screen((1280, 720)), "one and a half times on a 1080p screen");
-        assert!(!fits_every_screen((0, 0)));
+        use Scaling::{Fill, WholeNumbers};
+        for scaling in [Fill, WholeNumbers] {
+            assert!(fits_every_screen(bristlebit::project::NEW_PROJECT_VIEW, scaling));
+            assert!(fits_every_screen((320, 180), scaling));
+            assert!(!fits_every_screen((640, 384), scaling));
+            assert!(!fits_every_screen((0, 0), scaling));
+        }
+        assert!(!fits_every_screen((1280, 720), WholeNumbers), "1.5 times on a 1080p screen");
+        assert!(fits_every_screen((1280, 720), Fill));
+        for view in VIEWS {
+            assert_eq!(view_fits(view, Fill), "fits every screen", "what New Project offers");
+        }
     }
 
     /// New Project offers nothing that Project Settings would not take.
@@ -345,6 +365,7 @@ mod tests {
         };
         assert_eq!(found(""), ["Game", "Screen", "Turns"]);
         assert_eq!(found("View"), ["Screen"]);
+        assert_eq!(found("scaling"), ["Screen"]);
         assert_eq!(found("enem"), ["Turns"]);
         assert!(found("gravity").is_empty());
     }

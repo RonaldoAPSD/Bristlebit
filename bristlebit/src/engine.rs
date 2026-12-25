@@ -16,7 +16,7 @@ use crate::input::InputManager;
 use crate::level_source::UnsavedFiles;
 use crate::mouse::MouseState;
 use crate::project::StartResult;
-use crate::renderer::{AssetManager, Renderer};
+use crate::renderer::{AssetManager, Renderer, View};
 use crate::sim::{self, Devices, StepClock};
 use bristlebit_sim::event::EventBus;
 use bristlebit_sim::level::LevelData;
@@ -143,10 +143,10 @@ pub trait GameState {
     fn is_still(&self) -> bool {
         false
     }
-    /// The size in pixels of what this state shows, if that is always the same.
+    /// What this state shows, if that is always equally much.
     /// It is then drawn as big as it fits in the window. `None` is a screen
     /// that uses whatever room there is, such as the editor.
-    fn view(&self) -> Option<(u32, u32)> {
+    fn view(&self) -> Option<View> {
         None
     }
     /// Whether the states BENEATH this one should still be drawn each frame

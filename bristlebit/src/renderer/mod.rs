@@ -16,7 +16,7 @@ pub mod texture;
 mod geometry;
 pub use geometry::ScreenMapping;
 use geometry::{
-    compute_layout, compute_view_layout, pixel_size_to_cells, screen_cell_to_pixel,
+    compute_layout, compute_view_layout, detail_for, pixel_size_to_cells, screen_cell_to_pixel,
     snap_rect_to_scale, uv_rect_for,
 };
 
@@ -35,11 +35,13 @@ pub mod ui_space;
 // headless test needs it to verify physical-pixel snapping without a GPU.
 pub mod draw_log;
 
+mod output;
 mod overlay; // Step 9.6-3: fill_world_cell
 #[path = "text.rs"]
 mod text;
 mod view;
 
+use output::{Gpu, Output};
 use std::io;
 use std::sync::Arc;
 use winit::window::Window;
@@ -54,6 +56,7 @@ pub use font::{
 pub use texture::{Texture, TextureId};
 pub use ui_painter::UiPainter;
 pub use ui_space::UiSpace;
+pub use view::{Scaling, View};
 
 // `pub` since Phase 7 Part 1e (docs/bristlebit-phase7-plan.md, E2) — the
 // editor previously re-derived this exact pixel size as duplicated local
@@ -87,19 +90,7 @@ pub(crate) const INITIAL_SCALE_GUESS: f32 = 2.0;
 /// than "whatever this floor computes" — is 7D-3 (Phase 7D), not this.
 pub(crate) const MIN_UI_SCALE: f32 = 2.0;
 
-/// R29 (7B-1, docs/bristlebit-master-plan.md §5.2): shows a native error
-/// dialog then exits — the two `Renderer::new` call sites that used to be
-/// bare `.expect()` panics on unsupported hardware. A panic's message goes
-/// to stderr, which a user launching the built exe directly (no attached
-/// console — the common case) never sees; this makes the failure visible
-/// before the process disappears.
-fn fatal_gpu_error(message: &str) -> ! {
-    crate::message::show_error("Bristlebit — Graphics Error", message);
-    std::process::exit(1);
-}
-
 pub struct Renderer {
-    window: Arc<Window>,
     pub width: usize,
     pub height: usize,
     pub pixel_width: usize,
@@ -133,13 +124,14 @@ pub struct Renderer {
     /// for the editor and the start screen, which show more in a bigger one.
     /// While it is set, `width` and `height` are the whole text cells in it,
     /// and `pixel_width` and `pixel_height` are exactly this.
-    view: Option<(u32, u32)>,
+    view: Option<View>,
+    /// How many times bigger the world is drawn before it is shrunk to `scale`
+    /// (view.rs). `None` if it is drawn as it is.
+    detail: Option<u32>,
 
-    // WGPU core objects
-    surface: wgpu::Surface<'static>,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
+    /// The window, or a picture without one.
+    output: Output,
+    gpu: Gpu,
 
     backend: WgpuBackend,
 
@@ -198,99 +190,33 @@ impl Renderer {
     /// its own copies rather than the `width`/`height` it originally
     /// passed to `WindowInit`.
     pub fn new(window: Arc<Window>) -> io::Result<Self> {
-        // ── WGPU Initialization ───────────────────────────────────────────
+        let (gpu, output) = Output::window(window)?;
+        Ok(Self::on(gpu, output))
+    }
 
-        // The display is only used by OpenGL on Linux, which is what a
-        // computer without a Vulkan driver falls back to. Without it, that
-        // fallback cannot draw to our window and the engine never starts (R163).
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::all(),
-            ..wgpu::InstanceDescriptor::new_with_display_handle(Box::new(Arc::clone(&window)))
-        });
+    /// Draws into a picture of this many pixels and needs no window. For tests and
+    /// screenshots; `take_picture` gives it out.
+    pub fn for_picture(width: u32, height: u32) -> Result<Self, String> {
+        let (gpu, output) = Output::picture(width, height)?;
+        Ok(Self::on(gpu, output))
+    }
 
-        // wgpu 0.19+ accepts Arc<Window> as SurfaceTarget
-        let surface = instance
-            .create_surface(Arc::clone(&window))
-            .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
-
-        // R29 (7B-1): both `.expect()`s below used to panic with no
-        // user-facing message on unsupported hardware — nothing a user
-        // launching the exe directly (no attached console) would ever see.
-        // `fatal_gpu_error` shows a native dialog first.
-        let adapter =
-            match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::LowPower,
-                compatible_surface: Some(&surface),
-                force_fallback_adapter: false,
-                // Limit-bucketing mitigates GPU fingerprinting for untrusted
-                // content (e.g. a browser embedding wgpu) — not applicable to
-                // a native desktop app that owns its own process.
-                apply_limit_buckets: false,
-            })) {
-                Ok(a) => a,
-                Err(e) => {
-                    fatal_gpu_error(&format!("No compatible graphics adapter was found.\n\n{e}"))
-                }
-            };
-
-        let (device, queue) =
-            match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-                label: None,
-                required_features: wgpu::Features::empty(),
-                // Ask for what the engine uses, not for a modern card: one
-                // small uniform, one texture and no compute work, which any
-                // OpenGL ES 3.0 driver has (R163). Texture size is the
-                // exception, since big sprite sheets are common: that is
-                // whatever this card can do.
-                required_limits:
-                    wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
-                experimental_features: wgpu::ExperimentalFeatures::disabled(),
-                memory_hints: wgpu::MemoryHints::default(),
-                trace: wgpu::Trace::Off,
-            })) {
-                Ok(dq) => dq,
-                Err(e) => fatal_gpu_error(&format!("Failed to create a graphics device.\n\n{e}")),
-            };
-
-        let surface_caps = surface.get_capabilities(&adapter);
-        let surface_format = surface_caps
-            .formats
-            .iter()
-            .copied()
-            .find(|f| !f.is_srgb()) // Prefer non-SRGB for linear behavior
-            .unwrap_or(surface_caps.formats[0]);
-
-        let size = window.inner_size();
-        let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            format: surface_format,
-            // New in wgpu 30 — `Auto` matches this project's pre-30
-            // behavior (whatever color space the surface's own format
-            // implies) exactly, so this is not a visible change.
-            color_space: wgpu::SurfaceColorSpace::Auto,
-            width: size.width,
-            height: size.height,
-            present_mode: wgpu::PresentMode::Fifo,
-            alpha_mode: surface_caps.alpha_modes[0],
-            view_formats: vec![],
-            desired_maximum_frame_latency: 2,
-        };
-        surface.configure(&device, &config);
-
+    fn on(gpu: Gpu, output: Output) -> Self {
         // 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): scale/width/height/
         // mapping are all derived from the real window here, not trusted
         // from a caller — see this function's own doc comment. Floors at
         // `MIN_UI_SCALE`, not `1.0` — see that constant's own doc comment.
-        let os_scale_factor = window.scale_factor() as f32;
+        let size = output.size();
+        let os_scale_factor = output.os_scale_factor();
         let scale = os_scale_factor.round().max(MIN_UI_SCALE);
         let ((pixel_width, pixel_height), (width, height), mapping) =
-            compute_layout(size.width, size.height, scale);
+            compute_layout(size.0, size.1, scale);
 
-        let backend = WgpuBackend::new(pixel_width, pixel_height, &device, &queue, surface_format);
+        let backend =
+            WgpuBackend::new(pixel_width, pixel_height, &gpu.device, &gpu.queue, gpu.format);
         let (ui_font, ui_font_px, ui_font_kind) = ui_font_from_env();
 
-        Ok(Renderer {
-            window,
+        Renderer {
             width,
             height,
             pixel_width,
@@ -299,17 +225,16 @@ impl Renderer {
             os_scale_factor,
             mapping,
             view: None,
-            surface,
-            device,
-            queue,
-            config,
+            detail: None,
+            output,
+            gpu,
             backend,
             white_texture: Texture::solid(0xFFFFFFFF),
             ui_font,
             ui_font_px,
             ui_font_kind,
             ui_assets: AssetManager::new(),
-        })
+        }
     }
 
     pub fn backend_name(&self) -> &str {
@@ -367,7 +292,7 @@ impl Renderer {
     }
 
     pub fn upload_texture(&mut self, texture: &Texture) {
-        self.backend.upload_texture(&self.device, &self.queue, texture);
+        self.backend.upload_texture(&self.gpu.device, &self.gpu.queue, texture);
     }
 
     /// R27 (7B-3, docs/bristlebit-master-plan.md §5.2): whether `id` is
@@ -391,7 +316,7 @@ impl Renderer {
     }
 
     pub fn draw_texture(&mut self, px: i32, py: i32, texture: &Texture, scale: f32) {
-        self.backend.upload_texture(&self.device, &self.queue, texture);
+        self.backend.upload_texture(&self.gpu.device, &self.gpu.queue, texture);
         // Preserves the exact size/rotation/tint this always had before the
         // backend gained real per-axis size, rotation, and tint (Step 2c).
         let size = [
@@ -439,7 +364,7 @@ impl Renderer {
         tint: Color,
         src: Option<bristlebit_sim::math::Rect>,
     ) {
-        self.backend.upload_texture(&self.device, &self.queue, texture);
+        self.backend.upload_texture(&self.gpu.device, &self.gpu.queue, texture);
         let (px, py) = screen_cell_to_pixel(camera.world_to_screen(world_pos));
         // Step 9-5: world units -> glyph cells, per axis.
         let s = camera.cells_per_unit();
@@ -493,8 +418,8 @@ impl Renderer {
         src: Option<bristlebit_sim::math::Rect>,
         tint: Color,
     ) {
-        self.backend.upload_texture(&self.device, &self.queue, texture);
-        let dest = snap_rect_to_scale(dest, self.scale);
+        self.backend.upload_texture(&self.gpu.device, &self.gpu.queue, texture);
+        let dest = snap_rect_to_scale(dest, self.grid());
         let size = pixel_size_to_cells(dest.w, dest.h);
         let uv_rect = src.map(|r| uv_rect_for(texture.width, texture.height, r));
         self.backend.draw_texture(dest.x, dest.y, texture, size, 0.0, tint, uv_rect);
@@ -538,21 +463,39 @@ impl Renderer {
         // "skip this frame, try again later" case Outdated/Lost's
         // reconfigure branch already isn't (those need `configure()`
         // first; these don't, the surface itself is still fine).
-        let output = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(&self.device, &self.config);
+        let frame = match &self.output {
+            Output::Picture { texture } => {
+                let texture = texture.clone();
+                self.draw_on(&texture);
                 return Ok(());
             }
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(());
-            }
-            wgpu::CurrentSurfaceTexture::Validation => {
-                return Err(io::Error::new(io::ErrorKind::Other, "wgpu surface validation error"));
-            }
+            Output::Window { surface, config, .. } => match surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(frame) => frame,
+                wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                    surface.configure(&self.gpu.device, config);
+                    return Ok(());
+                }
+                wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                    return Ok(());
+                }
+                wgpu::CurrentSurfaceTexture::Validation => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::Other,
+                        "wgpu surface validation error",
+                    ));
+                }
+            },
         };
+        self.draw_on(&frame.texture);
+        // 7B-1: SurfaceTexture::present() replaced by Queue::present() in
+        // wgpu 30.
+        self.gpu.queue.present(frame);
+        Ok(())
+    }
 
+    /// Draws the frame on `target`: the window's, or a picture.
+    fn draw_on(&mut self, target: &wgpu::Texture) {
         // 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): per-axis now (was a
         // single scalar from the old scale_factor()) — scissor rects still
         // arrive from panels in logical pixels and need both the scale
@@ -561,37 +504,33 @@ impl Renderer {
         let scale_y = self.mapping.cell_px.1 / CELL_H as f32;
         self.backend.set_render_scale(scale_x, scale_y, self.mapping.origin_px);
 
-        // The actual swapchain texture's own size — the authoritative
+        // The target's own size — the authoritative
         // render-target dimensions wgpu will validate scissor rects against,
-        // not `self.config`'s (which could in principle be one resize event
+        // not one we remember (which could in principle be one resize event
         // stale) or a value re-derived from cell counts (see the backend's
         // render() for why that rounds past the real surface and panics).
-        let surface_size = output.texture.size();
-        let view = output.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let surface_size = target.size();
+        let view = target.create_view(&wgpu::TextureViewDescriptor::default());
 
-        // 7B-2: the drawable viewport — its logical pixels times the scale, in physical
-        // pixels, offset by the letterbox origin — is what actually
-        // constrains drawing now, not "whatever the full surface happens
-        // to be" (R21's stretching bug). `backend.render` clamps this to
-        // the real surface size defensively, same reasoning as its
-        // existing scissor clamp.
-        let viewport_size = (self.pixel_width as f32 * scale_x, self.pixel_height as f32 * scale_y);
-
+        // 7B-2 (R21): only the picture is drawn on, and the rest keeps the background
+        // colour. `backend.render` cuts this to the target's real size.
         self.backend.render(
-            &self.device,
-            &self.queue,
+            &self.gpu.device,
+            &self.gpu.queue,
             &view,
-            surface_size.width,
-            surface_size.height,
-            self.mapping.origin_px,
-            viewport_size,
+            (surface_size.width, surface_size.height),
+            self.detail,
         );
+    }
 
-        // 7B-1: SurfaceTexture::present() replaced by Queue::present() in
-        // wgpu 30.
-        self.queue.present(output);
+    /// Waits until the graphics card has drawn everything, to measure how long that takes.
+    pub fn finish(&self) {
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+    }
 
-        Ok(())
+    /// What `present` has drawn, for a renderer without a window.
+    pub fn take_picture(&self) -> Option<Texture> {
+        self.output.read(&self.gpu)
     }
 
     /// 7B-2 (docs/bristlebit-master-plan.md §5.2, R21): shared by
@@ -604,17 +543,20 @@ impl Renderer {
     /// grid itself changing, which callers that only care about the grid
     /// (e.g. `Engine::width`/`height`) don't need to react to.
     fn recompute_layout(&mut self) -> bool {
-        let size = self.window.inner_size();
-        self.os_scale_factor = self.window.scale_factor() as f32;
+        let size = self.output.size();
+        self.os_scale_factor = self.output.os_scale_factor();
         let (new_w, new_h);
         if let Some(view) = self.view {
-            (self.scale, self.mapping) = compute_view_layout(size.width, size.height, view);
-            (self.pixel_width, self.pixel_height) = (view.0 as usize, view.1 as usize);
+            (self.scale, self.mapping) = compute_view_layout(size.0, size.1, view);
+            let most = self.gpu.device.limits().max_texture_dimension_2d;
+            self.detail = detail_for(self.scale, view.size, most);
+            (self.pixel_width, self.pixel_height) = (view.size.0 as usize, view.size.1 as usize);
             (new_w, new_h) = (self.pixel_width / CELL_W, self.pixel_height / CELL_H);
         } else {
+            self.detail = None;
             self.scale = self.os_scale_factor.round().max(MIN_UI_SCALE);
             ((self.pixel_width, self.pixel_height), (new_w, new_h), self.mapping) =
-                compute_layout(size.width, size.height, self.scale);
+                compute_layout(size.0, size.1, self.scale);
         }
         self.backend.resize(self.pixel_width, self.pixel_height);
         let changed = (new_w, new_h) != (self.width, self.height);
@@ -622,12 +564,18 @@ impl Renderer {
         changed
     }
 
+    /// Gives a renderer without a window another size.
+    pub fn resize_picture(&mut self, width: u32, height: u32) {
+        if matches!(self.output, Output::Picture { .. }) {
+            self.output.resize(&self.gpu, (width.max(1), height.max(1)));
+            self.recompute_layout();
+        }
+    }
+
     pub fn try_handle_resize(&mut self) -> bool {
-        let size = self.window.inner_size();
-        if size.width > 0 && size.height > 0 {
-            self.config.width = size.width;
-            self.config.height = size.height;
-            self.surface.configure(&self.device, &self.config);
+        let size = self.output.size();
+        if size.0 > 0 && size.1 > 0 {
+            self.output.resize(&self.gpu, size);
             return self.recompute_layout();
         }
         false

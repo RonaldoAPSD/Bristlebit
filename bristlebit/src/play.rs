@@ -24,6 +24,7 @@ use crate::camera::Camera;
 use crate::engine::{GameState, RenderContext, Transition, UpdateContext};
 use crate::input::Key;
 use crate::renderer::color::Color;
+use crate::renderer::{Scaling, View};
 use animation::{PlayingAnimation, RenderOverrides};
 use bristlebit_sim::command::MouseSnapshot;
 use bristlebit_sim::components::{AnimationClip, SpriteSource};
@@ -113,8 +114,8 @@ pub struct PlayState {
     /// False until the first tick has run, and with it the scripts that say
     /// where the camera should start.
     camera_placed: bool,
-    /// The project's view size in pixels (`set_view`).
-    view: (u32, u32),
+    /// How much of the game is seen (`set_view`), and how that fills the window.
+    view: View,
     pub particles: Vec<Particle>,
     /// The animations being shown (`ctx.animate_move` and so on). Only how far
     /// each has got on screen: how long a turn waits for one is counted by the
@@ -140,7 +141,7 @@ pub struct PlayState {
     /// Mono that script menus and dialogue draw with — loaded on the first
     /// frame that has one open. `None` if it failed to parse (they then
     /// don't draw; the simulation still runs them).
-    ui_font: Option<crate::renderer::TtfFont>,
+    ui_font: Option<ui_draw::UiFont>,
     ui_font_tried: bool,
 }
 
@@ -173,7 +174,7 @@ impl PlayState {
             shake_timer: 0.0,
             camera: Camera::new(view_w, view_h),
             camera_placed: false,
-            view,
+            view: View { size: view, scaling: Scaling::default() },
             particles: Vec::new(),
             animations: Vec::new(),
             rng: SmallRng::seed_from_u64(seed.wrapping_add(PLAYSTATE_RNG_SEED_OFFSET)),
@@ -274,6 +275,7 @@ impl PlayState {
         self.set_turn_model(settings.turn_model);
         self.sim.set_ai_turns_per_step(settings.ai_turns_per_step); // Step 9.5-3
         self.set_view(settings.view_size());
+        self.view.scaling = settings.scaling;
         self.set_world_cell(settings);
     }
 
@@ -323,7 +325,7 @@ impl GameState for PlayState {
     // `advance_frame`, is left alone in all three. A game that could see it
     // would be another game in another window.
 
-    fn view(&self) -> Option<(u32, u32)> {
+    fn view(&self) -> Option<View> {
         Some(self.view)
     }
 
@@ -538,6 +540,7 @@ impl GameState for PlayState {
             }
         }
 
+        renderer.begin_text();
         // Step 4g: engine chrome is an F3-toggled debug overlay, not
         // permanent always-on bars — the world gets the full viewport, and
         // gameplay HUD (health, gold, controls hint, etc.) is drawn by
@@ -561,14 +564,15 @@ impl GameState for PlayState {
         if ui.open_dialogue(here).is_some() || ui.active_menu(here).is_some() {
             if !self.ui_font_tried {
                 self.ui_font_tried = true;
-                match crate::renderer::font::bundled_ui_font() {
+                match ui_draw::UiFont::new() {
                     Ok(f) => self.ui_font = Some(f),
                     Err(e) => self.script_log.push(LogEntry::error(format!("UI font: {e}"))),
                 }
             }
             if let Some(font) = self.ui_font.as_mut() {
                 let (vw, vh) = (renderer.width, renderer.height);
-                ui_draw::draw_ui(renderer, font, ui, here, vw, vh);
+                let scale = renderer.picture_scale();
+                ui_draw::draw_ui(renderer, font.at(scale), ui, here, (vw, vh), scale);
             }
         }
         self.notices.draw(renderer);

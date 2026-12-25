@@ -49,7 +49,7 @@ impl PlayState {
     /// The project's view size in pixels (step 1-8): how much of the world a
     /// player sees, in any window.
     pub fn set_view(&mut self, pixels: (u32, u32)) {
-        self.view = pixels;
+        self.view.size = pixels;
         let cells = view_in_cells(pixels);
         self.sim.set_view_size(cells);
         (self.camera.viewport_width, self.camera.viewport_height) = cells;
