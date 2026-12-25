@@ -332,7 +332,7 @@ filtering entirely; `false` by default.
 - `is_solid_at(x,y)` → bool: whether something solid is there, a tile or an object.
 - `find_entities_in_rect(x,y,w,h)` → list of ids, the lowest first, of everything with a collider that touches the rectangle.
 - `get_distance(a,b)` → number: cells between two entities, or `0.0` when one is gone.
-- `get_angle_to(from,to)` → number: radians, or `0.0` when one is gone.
+- `get_angle_to(from,to)` → radians: the direction from one entity to the other, or `0.0` when one is gone.
 
 These, `raycast`, `get_path` and `reachable_within` all use positions on
 the map. An entity attached to another with `set_parent` is found where it
