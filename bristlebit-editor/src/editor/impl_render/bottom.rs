@@ -8,7 +8,7 @@ use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 use bristlebit_sim::scripting::LogLevel;
 
-use super::super::assets;
+use super::super::assets::{self, AssetRef};
 use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::ui::{ToolbarAction, UiRect, WidgetId};
@@ -147,7 +147,9 @@ impl EditorState {
                         let r = ui
                             .named(n.to_le_bytes(), |ui| ui.card(icon, &card.name, card.kind, on));
                         if r.pressed {
-                            pressed = Some((n, asset.clone(), r.double));
+                            // A script opens with one click, as a level does.
+                            let is_script = matches!(asset, Some(AssetRef::Script(_)));
+                            pressed = Some((n, asset.clone(), r.double || is_script));
                         }
                         // By the press, and not when the button comes up: a
                         // folder has other cards in the same places by then.
@@ -176,13 +178,13 @@ impl EditorState {
             self.ui_frame.push(WidgetId::FileBrowserRow(n), self.to_ui_rect(rect));
         }
         self.ui_frame.clip(None);
-        if let Some((n, asset, double)) = pressed {
+        if let Some((n, asset, opens)) = pressed {
             self.file_browser_cursor = n;
             // Step 8-4: a picture, a tileset or a clip may be dragged onto the
             // palette or the map (`impl_state/asset_drop.rs`).
             if let (Some(asset), Some(at)) = (asset, self.kit.mouse()) {
                 let unit = self.kit_unit();
-                self.begin_asset_drag(asset, at.0 * unit, at.1 * unit, double);
+                self.begin_asset_drag(asset, at.0 * unit, at.1 * unit, opens);
             }
         }
         if let Some(n) = opened {

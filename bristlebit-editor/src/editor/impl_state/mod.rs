@@ -248,7 +248,9 @@ mod export;
 mod actions;
 mod area;
 mod create;
+mod map_drag;
 pub use create::NewObject;
+pub(super) use map_drag::MapDrag;
 mod objects;
 pub(super) use actions::By;
 pub(super) use area::Clipboard;
@@ -270,6 +272,7 @@ mod clip_edit;
 // Step 8-4: the File Browser's listing (moved out of this file, which 8-4
 // would have pushed to the 750-line limit) and asset drag-and-drop.
 mod asset_drop;
+pub(super) use asset_drop::DropPlan;
 mod project_files;
 
 #[cfg(test)]

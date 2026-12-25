@@ -251,6 +251,7 @@ impl EditorState {
             || self.level.scroll != self.level.target_scroll
             || matches!(self.mode, EditorMode::ClipEditor) && self.clip.is_playing()
             || self.asset_drag.is_some()
+            || self.map_drag.is_some()
             || self.kit.wakes_in().is_some()
             || script_check_due
             || self.sprites.has_moved(self.anim_time)

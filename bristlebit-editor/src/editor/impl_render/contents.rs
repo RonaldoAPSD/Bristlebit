@@ -5,7 +5,7 @@ use bristlebit::renderer::{color::Color, UiPainter};
 
 use super::super::pages::PageId;
 use super::super::panel::PanelId;
-use super::super::ui::{self, UiRect};
+use super::super::ui::{self, HierarchySelection, UiRect};
 use super::super::{EditorMode, EditorState};
 
 /// Behind the map: a little lighter than what is outside the level.
@@ -39,6 +39,16 @@ impl EditorState {
         ui::draw_void(renderer, &self.level.grid, &view);
         ui::draw_level_boundary(renderer, &self.level.grid, &view);
         ui::draw_grid(renderer, &self.level.grid, &self.sprites, self.anim_time, hidden, &view);
+
+        // What is dragged is shown where it would land.
+        if let (Some(HierarchySelection::Object(id)), Some(cell)) =
+            (self.dragged_on_map(), grid_cursor)
+        {
+            if let Some(object) = self.level.grid.objects.get(&id) {
+                let assets = (&self.sprites, self.anim_time);
+                ui::draw_looks(renderer, cell, object.into(), assets, &view);
+            }
+        }
 
         // ── Mode overlays ─────────────────────────────────────────────
         let sel_anchor =

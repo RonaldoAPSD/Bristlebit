@@ -122,8 +122,15 @@ impl EditorState {
         let inspecting = matches!(self.mode, EditorMode::Inspect);
         if inspecting && click && on_canvas {
             if let Some(cell) = self.inspected_pos {
-                self.pick_at(cell);
+                self.press_on_map(cell);
             }
+        }
+        if self.map_drag.is_some() {
+            let over = self.mouse_to_grid(mouse.pixel_x, mouse.pixel_y);
+            self.update_map_drag(over, mouse.left_held());
+            return;
+        }
+        if inspecting && click && on_canvas {
             return;
         }
 

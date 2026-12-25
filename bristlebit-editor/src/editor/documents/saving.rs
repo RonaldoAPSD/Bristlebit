@@ -403,6 +403,7 @@ impl EditorState {
         self.selected_pos = None;
         self.inspected_pos = None;
         self.hierarchy_sel = None;
+        self.map_drag = None;
         self.typing = None;
     }
 

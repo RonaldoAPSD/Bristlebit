@@ -35,6 +35,8 @@ impl TreeRow<'_> {
 pub struct TreeAnswer {
     /// A leaf, by the mouse or the arrow keys.
     pub picked: Option<usize>,
+    /// The same, but only when the mouse was pressed on it: a drag may begin.
+    pub pressed: Option<usize>,
     /// A branch that has to fold, or open.
     pub toggled: Option<usize>,
     /// A leaf that was double clicked, or Enter pressed on.
@@ -88,6 +90,7 @@ impl Ui<'_, '_> {
                 key_at = Some(n);
                 if leaf {
                     answer.picked = Some(n);
+                    answer.pressed = Some(n);
                     answer.opened = r.double.then_some(n);
                 } else {
                     answer.toggled = Some(n);

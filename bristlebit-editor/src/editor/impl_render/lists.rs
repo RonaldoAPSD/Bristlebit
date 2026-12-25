@@ -8,6 +8,7 @@ use bristlebit::renderer::color::Color;
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
+use super::super::assets::AssetRef;
 use super::super::pages::PageId;
 use super::super::palette::{PaletteRow, TileDefinition};
 use super::super::panel::PanelId;
@@ -175,6 +176,7 @@ impl EditorState {
         let list = Rect::new(rest.x, rest.y, rest.w, (rest.h - foot).max(0.0));
         let (mut picked, mut toggled) = (None, None);
         let mut shown = Vec::new();
+        let mut pressed = None;
         if pictures {
             ui.scrolled_by("pictures", list, area, |ui| {
                 let across = (((area.w - 2.0 * PAD) / PICTURE_ROW) as usize).max(1);
@@ -198,6 +200,7 @@ impl EditorState {
                             let id = ui.id(format!("tile {n}"));
                             let r = ui.touch(id, cell, false);
                             if r.pressed {
+                                pressed = Some(n);
                                 picked = Some(n);
                             }
                             if at == Some(n) || r.hover {
@@ -224,6 +227,7 @@ impl EditorState {
         } else {
             let answer = ui.tree("tiles", list, area, &rows, at);
             (picked, toggled, shown) = (answer.picked, answer.toggled, answer.shown);
+            pressed = answer.pressed;
         }
         let buttons = Rect::new(rest.x + PAD, rest.y + rest.h - BAR - GAP, rest.w - 2.0 * PAD, BAR);
         let (mut new, mut edit, mut group) = (false, false, false);
@@ -273,6 +277,14 @@ impl EditorState {
         }
         if let Some(tile) = picked {
             self.palette.select(tile);
+        }
+        // It may be dragged onto the map (`impl_state/asset_drop.rs`).
+        if let (Some(PaletteRow::Item(n)), Some(at)) =
+            (pressed.filter(|_| !is_page).map(|n| &layout[n]), self.kit.mouse())
+        {
+            let entry = AssetRef::Entry(*n, self.palette.tiles[*n].name.clone());
+            let unit = self.kit_unit();
+            self.begin_asset_drag(entry, at.0 * unit, at.1 * unit, false);
         }
         if new {
             self.add_palette_tile();

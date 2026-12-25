@@ -42,15 +42,22 @@ impl EditorState {
     /// Whether the ground and the objects of a layer may be changed. Says why, if
     /// not.
     pub(super) fn may_change(&mut self, layer: u8) -> bool {
+        let why = self.why_not_layer(layer);
+        let is_free = why.is_none();
+        why.into_iter().for_each(|why| self.say(why));
+        is_free
+    }
+
+    /// Why a layer may not be changed, if it is locked or hidden.
+    pub(super) fn why_not_layer(&self, layer: u8) -> Option<String> {
         let why = if self.is_layer_locked(layer) {
             "locked"
         } else if self.is_layer_hidden(layer) {
             "hidden"
         } else {
-            return true;
+            return None;
         };
-        self.say(format!("{} is {why}, so it was not changed.", layer_name(layer)));
-        false
+        Some(format!("{} is {why}, so it was not changed.", layer_name(layer)))
     }
 
     /// Shows a layer or hides it.

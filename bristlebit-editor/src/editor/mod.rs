@@ -182,6 +182,8 @@ pub struct EditorState {
     /// tileset, a clip) — `Some` from the press until the release, when it
     /// drops onto the palette or a canvas tile (`impl_state/asset_drop.rs`).
     pub(super) asset_drag: Option<assets::AssetDrag>,
+    /// What the Select tool is pressing on the map (`impl_state/map_drag.rs`).
+    pub(super) map_drag: Option<impl_state::MapDrag>,
     /// Step 8-4: the File Browser's image thumbnails for the folder it's
     /// showing, by project-relative path — loaded by `refresh_project_files`
     /// (so drawing never touches the disk), replaced on every refresh.
@@ -358,6 +360,7 @@ impl EditorState {
             clip: Open::new(clip_editor::ClipEditor::new("", None)),
             clip_find: String::new(),
             asset_drag: None,
+            map_drag: None,
             file_thumbs: std::collections::BTreeMap::new(),
             save_message: None,
             save_message_timer: 0,

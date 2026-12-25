@@ -8,6 +8,7 @@ use bristlebit::kit::{Style, Ui};
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
+use super::super::impl_state::DropPlan;
 use super::super::ui::{CanvasView, HierarchySelection, ToolKind, UiRect};
 use super::super::{EditorMode, EditorState};
 
@@ -29,6 +30,10 @@ enum MarkKind {
     Unseen,
     Spawn,
     Selected,
+    /// Where what is dragged would land, and whether it can.
+    Landing {
+        ok: bool,
+    },
 }
 
 impl EditorState {
@@ -52,7 +57,8 @@ impl EditorState {
             Rect::new(a, b, c - a, d - b)
         };
         let (width, height) = (self.level.grid.width as i32, self.level.grid.height as i32);
-        let marks = self.map_marks();
+        let mut marks = self.map_marks();
+        marks.extend(self.landing_mark(cursor));
         let tool = self.tool_cells(cursor);
 
         let mut painter = UiPainter::new(painter.surface(), space);
@@ -88,7 +94,8 @@ impl EditorState {
             let color = match mark.kind {
                 MarkKind::Unseen => style.dim,
                 MarkKind::Spawn => style.start,
-                MarkKind::Selected => style.accent,
+                MarkKind::Selected | MarkKind::Landing { ok: true } => style.accent,
+                MarkKind::Landing { ok: false } => style.danger,
             };
             ui.outline(cell, color);
             if mark.name.is_empty() {
@@ -155,6 +162,21 @@ impl EditorState {
             marks.push(Mark { cell, name, kind: MarkKind::Selected });
         }
         marks
+    }
+
+    /// The cell that something is being dragged over.
+    fn landing_mark(&self, cursor: Option<(i32, i32)>) -> Option<Mark> {
+        let cell = cursor?;
+        if let Some(what) = self.dragged_on_map() {
+            let ok = self.why_not_there(what, cell).is_none();
+            return Some(Mark { cell, name: String::new(), kind: MarkKind::Landing { ok } });
+        }
+        let drag = self.asset_drag.as_ref().filter(|drag| drag.active)?;
+        let ok = match self.level.grid.in_bounds(cell.0, cell.1) {
+            true => !matches!(self.plan_drop(&drag.asset, cell), DropPlan::No(_)),
+            false => return None,
+        };
+        Some(Mark { cell, name: String::new(), kind: MarkKind::Landing { ok } })
     }
 
     /// The cells the tool in use would change here, from corner to corner, and

@@ -3,7 +3,7 @@
 // holds a three-region tileset "fx", a clip "pulse" playing it, and two
 // loose images under `art/`; the File Browser lists and thumbnails them,
 // previews the selected one, and each kind is dragged onto the palette and
-// onto a canvas tile. Plus R101: painting one sprite entry over another
+// onto the map. What a drop on the map does to objects is in editor_dragging.rs. Plus R101: painting one sprite entry over another
 // that shares its fallback glyph.
 
 mod common;
@@ -137,6 +137,11 @@ fn drag_row_to(h: &mut EditorHarness, needle: &str, to: (f32, f32)) {
     h.frame();
 }
 
+fn object_at(h: &EditorHarness, x: i32, y: i32) -> Option<bristlebit_sim::level::ObjectRecord> {
+    let id = h.state.grid().object_at((x, y), 1)?;
+    h.state.grid().objects.get(&id).cloned()
+}
+
 fn palette_has(
     h: &EditorHarness,
     f: impl Fn(&bristlebit_editor::editor::palette::TileDefinition) -> bool,
@@ -205,7 +210,7 @@ fn the_file_browser_lists_thumbnails_and_previews_project_assets() {
 }
 
 #[test]
-fn dropping_a_clip_on_a_tile_paints_it_and_on_the_palette_adds_it_once() {
+fn dropping_a_clip_on_the_map_makes_an_object_and_on_the_palette_adds_it_once() {
     let dir = project("assets_clip");
     let mut h = harness_in(&dir);
     show_palette(&mut h);
@@ -213,9 +218,9 @@ fn dropping_a_clip_on_a_tile_paints_it_and_on_the_palette_adds_it_once() {
 
     let cell = canvas_pixel_for_grid(&h, 5, 3);
     drag_row_to(&mut h, "pulse.ron", cell);
-    let layer = 1; // the editor's default active layer (Main)
-    let tile = h.state.grid().get(5, 3, layer).expect("the drop painted a tile").clone();
-    assert_eq!(tile.clip.as_deref(), Some("pulse"));
+    let object = object_at(&h, 5, 3).expect("the drop made an object");
+    assert_eq!((object.clip.as_deref(), object.name.as_str()), (Some("pulse"), "pulse"));
+    assert!(h.state.grid().tiles.is_empty(), "and no ground");
     assert_eq!(palette_has(&h, |t| t.clip.as_deref() == Some("pulse")), 1);
 
     // Dropping it on the palette again adds nothing new.
@@ -228,14 +233,14 @@ fn dropping_a_clip_on_a_tile_paints_it_and_on_the_palette_adds_it_once() {
     h.ctrl(Key::Z);
     h.frame();
     assert_eq!(palette_has(&h, |t| t.clip.as_deref() == Some("pulse")), 0);
-    assert!(h.state.grid().get(5, 3, layer).is_some(), "the map has an undo of its own");
+    assert!(object_at(&h, 5, 3).is_some(), "the map has an undo of its own");
     h.ctrl(Key::Z);
     h.frame();
-    assert!(h.state.grid().get(5, 3, layer).is_none(), "undo removes the dropped tile");
+    assert!(object_at(&h, 5, 3).is_none(), "undo removes the dropped object");
 }
 
 #[test]
-fn a_multi_region_tileset_fills_the_palette_but_paints_nothing() {
+fn a_multi_region_tileset_fills_the_palette_but_makes_no_object() {
     let dir = project("assets_tileset");
     let mut h = harness_in(&dir);
     show_palette(&mut h);
@@ -243,7 +248,7 @@ fn a_multi_region_tileset_fills_the_palette_but_paints_nothing() {
 
     let cell = canvas_pixel_for_grid(&h, 2, 2);
     drag_row_to(&mut h, "fx.ron", cell);
-    assert!(h.state.grid().get(2, 2, 1).is_none(), "ambiguous: which region?");
+    assert!(object_at(&h, 2, 2).is_none(), "ambiguous: which region?");
     assert_eq!(palette_has(&h, |t| t.sprite.as_ref().is_some_and(|s| s.tileset == "fx")), 3);
 
     // The sheet image drags as its tileset — no second import.
@@ -254,7 +259,7 @@ fn a_multi_region_tileset_fills_the_palette_but_paints_nothing() {
 }
 
 #[test]
-fn a_loose_image_dropped_on_a_tile_becomes_a_one_sprite_tileset_and_paints() {
+fn a_loose_image_dropped_on_the_map_becomes_a_one_sprite_tileset_and_an_object() {
     let dir = project("assets_image");
     let mut h = harness_in(&dir);
     show_palette(&mut h);
@@ -262,27 +267,24 @@ fn a_loose_image_dropped_on_a_tile_becomes_a_one_sprite_tileset_and_paints() {
 
     let cell = canvas_pixel_for_grid(&h, 4, 4);
     drag_row_to(&mut h, "hero.png", cell);
-    let tile = h.state.grid().get(4, 4, 1).expect("painted").clone();
-    assert_eq!(tile.sprite, Some(SpriteRef::new("hero", "hero")));
+    let object = object_at(&h, 4, 4).expect("made");
+    assert_eq!(object.sprite, Some(SpriteRef::new("hero", "hero")));
     let written: TilesetData =
         ron::de::from_str(&std::fs::read_to_string(dir.join("assets/tilesets/hero.ron")).unwrap())
             .unwrap();
     assert_eq!((written.cell_w, written.cell_h, written.regions.len()), (16, 16, 1));
     assert!(dir.join("assets/tilesets/hero.png").exists());
 
-    // The same picture dropped again paints from that tileset.
+    // The same picture dropped again is from that tileset.
     let cell = canvas_pixel_for_grid(&h, 6, 4);
     drag_row_to(&mut h, "hero.png", cell);
-    assert_eq!(
-        h.state.grid().get(6, 4, 1).and_then(|t| t.sprite.clone()),
-        Some(SpriteRef::new("hero", "hero"))
-    );
+    assert_eq!(object_at(&h, 6, 4).and_then(|o| o.sprite), Some(SpriteRef::new("hero", "hero")));
     assert_eq!(palette_has(&h, |t| t.sprite == Some(SpriteRef::new("hero", "hero"))), 1);
 
     // A file name that can't be a tileset name is refused, nothing written.
     let cell = canvas_pixel_for_grid(&h, 8, 4);
     drag_row_to(&mut h, "bad name.png", cell);
-    assert!(h.state.grid().get(8, 4, 1).is_none());
+    assert!(object_at(&h, 8, 4).is_none());
     assert!(!dir.join("assets/tilesets/bad name.ron").exists());
     assert!(h.state.console_log().iter().any(|e| e.text.contains("can't name a tileset")));
 
@@ -308,7 +310,7 @@ fn a_drag_dropped_nowhere_or_cancelled_changes_nothing() {
     // Released over the File Browser itself — not a drop target.
     drag_row_to(&mut h, "pulse.ron", (from.0 + 40.0, from.1));
 
-    // Escape mid-drag, then released over a canvas tile: cancelled.
+    // Escape mid-drag, then released over the map: cancelled.
     h.press_left_at(from.0, from.1);
     h.move_held(cell.0, cell.1);
     assert!(h.state.asset_drag().is_some_and(|d| d.active), "moving past the threshold drags");
@@ -319,7 +321,7 @@ fn a_drag_dropped_nowhere_or_cancelled_changes_nothing() {
 
     assert_eq!(h.state.palette_tile_count(), palette_before);
     assert_eq!(h.state.undo_len(), undo_before);
-    assert!(h.state.grid().get(3, 3, 1).is_none(), "nothing painted");
+    assert!(object_at(&h, 3, 3).is_none(), "nothing was made");
 }
 
 #[test]
@@ -364,15 +366,17 @@ fn r101_painting_a_sprite_over_another_with_the_same_glyph_replaces_it() {
     let mut h = harness_in(&dir);
     show_palette(&mut h);
     open_folder(&mut h, &["art"]);
-    // Two drops import brick and barrel; each drop selects its entry.
+    // Two drops import brick and barrel; each drop selects its entry, which the
+    // brush then paints in the same cell.
     let a = canvas_pixel_for_grid(&h, 1, 1);
-    drag_row_to(&mut h, "brick.png", a);
-    let b = canvas_pixel_for_grid(&h, 9, 9);
-    drag_row_to(&mut h, "barrel.png", b);
-    assert_eq!(h.state.grid().get(1, 1, 1).map(|t| t.glyph), Some('b'));
-    // The paint tool, barrel selected, over the brick tile.
-    h.click(a.0, a.1);
-    h.frame();
+    for (file, x) in [("brick.png", 7), ("barrel.png", 9)] {
+        let to = canvas_pixel_for_grid(&h, x, 9);
+        drag_row_to(&mut h, file, to);
+        h.key(Key::B);
+        h.click(a.0, a.1);
+        h.frame();
+        assert_eq!(h.state.grid().get(1, 1, 1).map(|t| t.glyph), Some('b'));
+    }
     let region = h.state.grid().get(1, 1, 1).and_then(|t| t.sprite.clone()).map(|s| s.region);
     assert_eq!(region.as_deref(), Some("barrel"), "the paint replaced brick with barrel");
 }

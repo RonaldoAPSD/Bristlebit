@@ -2,11 +2,12 @@
 // dragged out of the Files panel (Step 8-4).
 
 use bristlebit::kit::style::{PAD, ROW};
-use bristlebit::kit::{Picture, Style, Ui};
+use bristlebit::kit::{Icon, Picture, Style, Ui};
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
 
-use super::super::assets;
+use super::super::assets::{self, AssetRef};
+use super::super::impl_state::DropPlan;
 use super::super::panel::PanelId;
 use super::super::EditorState;
 
@@ -24,22 +25,38 @@ impl EditorState {
     ) {
         let Some(drag) = self.asset_drag.as_ref().filter(|d| d.active) else { return };
         let target = self.asset_drop_target(mouse);
-        let multi_region = match &drag.asset {
-            assets::AssetRef::Tileset(n) => {
-                self.sprites.tilesets.get(n).is_some_and(|t| t.data.regions.len() != 1)
-            }
-            _ => false,
-        };
         let hint = match target {
             Some(None) => "release: add to the palette".to_string(),
-            Some(Some(_)) if multi_region => "release: add its regions to the palette".to_string(),
-            Some(Some((x, y))) => format!("release: paint tile ({x},{y})"),
-            None => "drop on the palette or a canvas tile".to_string(),
+            Some(Some((x, y))) => match self.plan_drop(&drag.asset, (x, y)) {
+                DropPlan::New => format!("release: a new object at ({x},{y})"),
+                DropPlan::Look(id) => format!("release: the look of {}", self.object_name(id)),
+                DropPlan::Attach { id, asks: false } => {
+                    format!("release: the script of {}", self.object_name(id))
+                }
+                DropPlan::Attach { id, .. } => {
+                    format!("release: another script for {}?", self.object_name(id))
+                }
+                DropPlan::ToPalette => "release: add its pictures to the palette".to_string(),
+                DropPlan::No(why) => why,
+            },
+            None => match drag.asset {
+                AssetRef::Script(_) | AssetRef::Entry(..) => "drop on the map".to_string(),
+                _ => "drop on the palette or the map".to_string(),
+            },
         };
         let palette =
             (target == Some(None)).then(|| self.kit_rect(self.panels.get(PanelId::Palette).rect));
-        let picture =
-            assets::thumbnail(&drag.asset, &self.sprites, &self.file_thumbs, self.anim_time);
+        let entry = match drag.asset {
+            AssetRef::Entry(n, _) => self.palette.tiles.get(n),
+            _ => None,
+        };
+        let time = self.anim_time;
+        let picture = match entry {
+            Some(e) => (e.clip.as_ref().and_then(|c| self.sprites.clip_frame(c, time)))
+                .or_else(|| e.sprite.as_ref().and_then(|s| self.sprites.resolve(s))),
+            None => assets::thumbnail(&drag.asset, &self.sprites, &self.file_thumbs, time),
+        };
+        let letter = entry.map(|e| (e.glyph, e.fg));
         let name = drag.asset.label();
         let (x, y) = self.kit_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
 
@@ -72,6 +89,9 @@ impl EditorState {
         if let Some((texture, src)) = picture {
             let place = Rect::new(body.x + PAD, body.y + PAD, side, side);
             ui.picture_in(place, &Picture { texture, src });
+        } else if let Some((glyph, color)) = letter {
+            let place = Rect::new(body.x + PAD, body.y + PAD, side, side);
+            ui.icon_at(place, Icon::Letter(glyph, color));
         }
         let line =
             |n: f32| Rect::new(body.x + side + 2.0 * PAD, body.y + PAD + ROW * n, wide + 1.0, ROW);

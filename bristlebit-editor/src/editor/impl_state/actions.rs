@@ -294,7 +294,7 @@ impl EditorState {
 
     /// Escape: closes the "?" page, or else drops what is half done.
     fn cancel(&mut self) {
-        if std::mem::take(&mut self.show_help) {
+        if std::mem::take(&mut self.show_help) || self.cancel_map_drag() {
             return;
         }
         let busy = self.rect_anchor.is_some()

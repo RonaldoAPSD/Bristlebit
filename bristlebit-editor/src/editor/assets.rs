@@ -9,7 +9,8 @@
 // `assets/tilesets/` and `assets/clips/` were invisible in it, and nothing
 // could be dragged anywhere. 8-4 lists them with a thumbnail (a clip's
 // thumbnail plays), previews the selected one, and lets one be dragged onto
-// the palette (adds palette entries) or onto a canvas tile (paints it).
+// the palette (adds palette entries) or onto the map, where it makes an object
+// (step 1-19). A script can be dragged too, and so can a tile of the palette.
 //
 // Kept apart from the drawing (`impl_render/bottom.rs`) and from the drop
 // actions (`impl_state/asset_drop.rs`): this file is the pure part — which
@@ -34,12 +35,14 @@ use super::sprites::SpriteAssets;
 pub const IMAGE_PREFIX: &str = "<> ";
 pub const TILESET_PREFIX: &str = "## ";
 pub const CLIP_PREFIX: &str = "~~ ";
+/// And that of a script.
+const SCRIPT_PREFIX: &str = "{} ";
 
 /// The image formats the File Browser lists and thumbnails — the same set
 /// File > Import Tileset... offers in its OS picker.
 pub const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "bmp", "gif"];
 
-/// One draggable asset.
+/// What can be dragged.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AssetRef {
     /// An image file, by its path relative to the project root (forward
@@ -49,6 +52,10 @@ pub enum AssetRef {
     Tileset(String),
     /// An animation clip, by name (`assets/clips/<name>.ron`).
     Clip(String),
+    /// A script file, by its path relative to the project root.
+    Script(String),
+    /// A tile of the palette, by its place and its name.
+    Entry(usize, String),
 }
 
 impl AssetRef {
@@ -60,11 +67,15 @@ impl AssetRef {
             }
             AssetRef::Tileset(name) => format!("tileset {name}"),
             AssetRef::Clip(name) => format!("clip {name}"),
+            AssetRef::Script(rel) => {
+                Path::new(rel).file_name().and_then(|n| n.to_str()).unwrap_or(rel).to_string()
+            }
+            AssetRef::Entry(_, name) => name.clone(),
         }
     }
 }
 
-/// A drag that started on a File Browser asset row. It only becomes a real
+/// A drag that started on a row of the Files panel or of the palette. It only becomes a real
 /// drag (`active`) once the mouse moves `DRAG_THRESHOLD_PT` away from where
 /// it was pressed, so a plain click on an asset row just selects it.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,9 +84,9 @@ pub struct AssetDrag {
     /// Where the press happened, in points.
     pub start_pt: (f32, f32),
     pub active: bool,
-    /// It was the second press of a double click. Let go without a drag, it opens
-    /// the file.
-    pub double: bool,
+    /// Let go without a drag, it opens the file: the second press of a double
+    /// click, or any press on a script.
+    pub opens: bool,
 }
 
 /// How far (points) the mouse must travel before a press becomes a drag.
@@ -129,6 +140,7 @@ pub fn classify(folder: &str, raw: &str) -> Option<AssetRef> {
         IMAGE_PREFIX => Some(AssetRef::Image(rel)),
         TILESET_PREFIX => Some(AssetRef::Tileset(stem)),
         CLIP_PREFIX => Some(AssetRef::Clip(stem)),
+        SCRIPT_PREFIX => Some(AssetRef::Script(rel)),
         _ => None,
     }
 }
@@ -158,6 +170,8 @@ pub fn thumbnail<'a>(
         AssetRef::Image(rel) => images.get(rel).map(whole),
         AssetRef::Tileset(name) => sprites.tilesets.get(name)?.texture.as_ref().map(whole),
         AssetRef::Clip(name) => sprites.clip_frame(name, t),
+        // A tile of the palette is drawn by its own look (`draw_asset_drag`).
+        AssetRef::Script(_) | AssetRef::Entry(..) => None,
     }
 }
 
@@ -200,6 +214,8 @@ pub fn describe(
             ),
             None => "not loaded - see the console".to_string(),
         },
+        AssetRef::Script(_) => "script".to_string(),
+        AssetRef::Entry(_, name) => name.clone(),
     }
 }
 

@@ -13,8 +13,9 @@
 
 use super::clip_editor::ClipField;
 use super::documents::{short_name, DocId, Pending};
+use super::grid::ObjectId;
 use super::tileset_doc::NewName;
-use super::ui::ToolbarAction;
+use super::ui::{HierarchySelection, ToolbarAction};
 use super::{EditorMode, EditorState, TextInputPurpose};
 use bristlebit::engine::Transition;
 
@@ -79,6 +80,13 @@ pub enum Outside {
 
 #[derive(Debug)]
 pub enum QuestionKind {
+    /// A script was dropped on an object that runs another one.
+    ReplaceScript {
+        object: String,
+        old: String,
+        new: String,
+        id: ObjectId,
+    },
     Save {
         docs: Vec<DocTick>,
         then: AfterSave,
@@ -146,6 +154,7 @@ impl Question {
             }
             QuestionKind::ChangedOutside { .. } => "Changed by another program".into(),
             QuestionKind::Delete { path, .. } => format!("Delete {}?", file_name(path)),
+            QuestionKind::ReplaceScript { .. } => "Another script?".into(),
             QuestionKind::PictureInUse { picture, rename: Some(_), .. } => {
                 format!("Rename {picture}?")
             }
@@ -176,6 +185,11 @@ impl Question {
                 "since it was opened here. You have changes too.".to_string(),
             ],
             QuestionKind::Delete { .. } => vec!["This cannot be undone.".to_string()],
+            QuestionKind::ReplaceScript { object, old, new, .. } => vec![
+                format!("{object} runs {}. An object", file_name(old)),
+                format!("has one script. Run {}", file_name(new)),
+                "instead? The file stays.".to_string(),
+            ],
             QuestionKind::PictureInUse { uses, .. } => {
                 let s = if uses.len() == 1 { "" } else { "s" };
                 let mut lines = vec![format!("It is used in {} place{s}:", uses.len())];
@@ -207,6 +221,7 @@ impl Question {
             }
             QuestionKind::ChangedOutside { label, .. } => Some(label),
             QuestionKind::Save { .. }
+            | QuestionKind::ReplaceScript { .. }
             | QuestionKind::Delete { .. }
             | QuestionKind::PictureInUse { .. } => None,
         }
@@ -245,6 +260,9 @@ impl Question {
                 ("Keep mine".to_string(), Danger),
                 ("Take theirs".to_string(), Danger),
             ],
+            QuestionKind::ReplaceScript { old, .. } => {
+                vec![(format!("Keep {}", file_name(old)), Plain), ("Replace".to_string(), Danger)]
+            }
             QuestionKind::Delete { .. } | QuestionKind::PictureInUse { rename: None, .. } => {
                 vec![("Keep".to_string(), Plain), ("Delete".to_string(), Danger)]
             }
@@ -359,6 +377,12 @@ impl EditorState {
                 }
             }
             (QuestionKind::ChangedOutside { .. }, _) => {} // Cancel
+            (QuestionKind::ReplaceScript { id, new, .. }, 1) => {
+                self.edit_object(id, |object| object.script = Some(new));
+                self.mode = EditorMode::Inspect;
+                self.select(HierarchySelection::Object(id));
+            }
+            (QuestionKind::ReplaceScript { .. }, _) => {} // Keep
             (QuestionKind::Delete { path, .. }, 1) => self.delete_file(&path),
             (QuestionKind::Delete { .. }, _) => {} // Keep
             (QuestionKind::PictureInUse { rename: Some(new), .. }, 1) => {

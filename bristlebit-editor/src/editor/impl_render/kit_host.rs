@@ -92,7 +92,8 @@ impl EditorState {
 
     pub(super) fn begin_kit(&mut self, mouse: &MouseState) {
         let (px, py) = self.ui_space.logical_to_pt(mouse.pixel_x, mouse.pixel_y);
-        let free = self.kit_is_live() && self.asset_drag.is_none() && !self.panels.is_moving();
+        let dragging = self.asset_drag.is_some() || self.map_drag.is_some();
+        let free = self.kit_is_live() && !dragging && !self.panels.is_moving();
         let window = PageId::of(&self.mode).is_none();
         let on_bars = self.is_on_bars(mouse);
         self.kit_mouse_on_bars = free && on_bars && !window;

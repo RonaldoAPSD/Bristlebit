@@ -64,6 +64,14 @@ When this file passes 20 entries, move the oldest into
 - **Part 5, decided without asking:** a new object goes on the layer in use, like everything else that is put on the map. From the Level menu
   it goes in the selected cell, or in the middle of the view, or in the nearest free cell beside it. A plain new object has no picture.
   With all 8 players taken, Add Player makes nothing and says so.
+- **Part 6, done:** with Select, an object or a spawn that is pressed and pulled goes along (`impl_state/map_drag.rs`). It is shown in the cell
+  where it would land, in a red frame where it cannot. Pictures, clips and scripts from Files, and tiles from the Palette, are dropped on the
+  map (`impl_state/asset_drop.rs`): `plan_drop` says what would happen, for the words beside the mouse and for the drop itself. Another
+  script for an object that has one is a question. Tests: `tests/editor_dragging.rs`.
+- **Part 6, decided without asking:** a file dropped on an object is for the object the user sees there, on whatever layer; a new one goes on the
+  layer in use. A Palette tile is not dropped on an object, since that could mean its look or its settings. A picture replaces a clip, and
+  the character stays for when the picture is missing. A script in Files still opens with one click, now when the button comes up. A
+  second click on what is selected goes on to what is behind it when the button comes up, because the press may begin a drag.
 
 ### 1-17 Every other screen, 2026-12-24, done
 
