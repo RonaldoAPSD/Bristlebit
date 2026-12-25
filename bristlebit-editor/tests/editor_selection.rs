@@ -551,3 +551,30 @@ fn a_ground_tile_becomes_an_object_with_the_same_look_and_undo_puts_it_back() {
     let id = common::make_object(&mut h, 6, 5);
     assert_eq!(h.state.grid().objects[&id].collider_layer, "solid");
 }
+
+/// R227: the cell of a deleted spawn stayed selected, so a second Del took the
+/// ground away that the spawn was on.
+#[test]
+fn r227_a_second_del_after_a_spawn_leaves_the_ground_alone() {
+    let mut h = level("r227", |g| {
+        put(g, tile(4, 4, false, "floor"));
+        put(g, tile(6, 4, false, "floor"));
+        g.spawns = vec![("gate".into(), 4.0, 4.0), ("well".into(), 6.0, 4.0)];
+    });
+    h.key(Key::Q);
+    // Selected on the map, and selected in the Hierarchy.
+    click_cell(&mut h, 4, 4);
+    h.key(Key::Delete);
+    assert_eq!(spawns(&h), [("well", 6.0, 4.0)]);
+    h.key(Key::Delete);
+    assert_eq!(tiles(&h), [(4, 4), (6, 4)], "nothing is selected any more");
+    pick(&mut h, HierarchySelection::Spawn(0));
+    h.key(Key::Delete);
+    h.key(Key::Delete);
+    assert!(spawns(&h).is_empty());
+    assert_eq!(tiles(&h), [(4, 4), (6, 4)]);
+    assert_eq!(h.state.undo_len(), 2, "the second Del was no step");
+    h.ctrl(Key::Z);
+    h.ctrl(Key::Z);
+    assert_eq!(spawns(&h), [("gate", 4.0, 4.0), ("well", 6.0, 4.0)]);
+}

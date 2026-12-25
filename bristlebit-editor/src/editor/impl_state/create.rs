@@ -96,9 +96,11 @@ impl EditorState {
         news.into_iter().for_each(|news| self.say(news));
     }
 
-    /// The next free player. The camera follows the first one, and stays with it.
+    /// The next free player. The camera follows player 1, unless another object has
+    /// it already (R229).
     fn new_player(&self, at: (f32, f32), layer: u8) -> Option<ObjectRecord> {
-        let there = |n: u8| self.level.grid.objects.values().any(|o| o.driven_by() == Some(n));
+        let objects = || self.level.grid.objects.values();
+        let there = |n: u8| objects().any(|o| o.driven_by() == Some(n));
         let number = (0..MAX_PLAYERS).find(|n| !there(*n))?;
         let player = ObjectRecord::player(at.0, at.1, number);
         // As far in front of the other objects as on the layer it is made for.
@@ -107,7 +109,7 @@ impl EditorState {
             name: "Player".into(),
             layer,
             draw_order: player.draw_order.map(|order| order + by),
-            camera_follow: number == 0,
+            camera_follow: number == 0 && !objects().any(|o| o.camera_follow),
             ..player
         })
     }

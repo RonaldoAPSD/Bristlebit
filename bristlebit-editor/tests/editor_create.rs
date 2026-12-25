@@ -158,6 +158,26 @@ fn more_players_are_the_next_ones_until_there_are_eight() {
     assert_eq!(saved(&h), before);
 }
 
+/// R229: a new player had the camera too when another object had it already.
+#[test]
+fn r229_a_new_player_leaves_the_camera_to_an_object_that_has_it() {
+    let (mut h, _) = level("camera", |g| {
+        let mut drone = ObjectRecord { name: "Drone".into(), ..ObjectRecord::new(3.0, 3.0, 1) };
+        drone.camera_follow = true;
+        g.add_object(drone);
+    });
+    from_map(&mut h, 6, 4, "Add Player");
+    let cameras =
+        |h: &EditorHarness| -> Vec<bool> { objects(h).iter().map(|o| o.camera_follow).collect() };
+    assert_eq!(objects(&h)[1].driven_by(), Some(0), "it is player 1");
+    assert_eq!(cameras(&h), [true, false]);
+    // From the Level menu too.
+    h.key(Key::Escape);
+    h.ctrl(Key::Z);
+    from_menu(&mut h, "Add Player");
+    assert_eq!(cameras(&h), [true, false]);
+}
+
 #[test]
 fn without_room_for_a_collision_layer_the_player_is_on_none_and_it_says_so() {
     let (mut h, _) = level("layers_full", |g| {

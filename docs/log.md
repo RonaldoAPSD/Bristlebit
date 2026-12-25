@@ -90,9 +90,27 @@ When this file passes 20 entries, move the oldest into
 - **Not done, on purpose:** the Inspector cannot move an object to another map layer; cutting and pasting it does. Scripts cannot ask for an
   object's name (Pichu's decision). The Hierarchy sorts by place, so an object can change its line when it is dragged.
 - **Checked:** 1237 tests passed, 0 failed, 1 ignored, and `check.ps1`, on Windows, in a build without debug information; three replays the same. The levels
-  of four tutorials, with their own scripts, were played in the program. Linux waits for the end of Phase 1.
+  of four tutorials were played in the program. **Linux was not tested** in any part of 1-19, nor for the fixes below; that waits for the end of Phase 1.
 - **Try by hand:** 23 to 28 of the list for Phase 1, under 1-17. The checklist has more, by "Step 1-19".
-- **Next chat should know:** 1-18 is next. `LevelData::empty` really is empty; a test that needs a player uses `with_player`. A recording that fails means the
+- **Accepted by Pichu on 2026-12-24,** with everything decided without asking. Three bugs from a review of it were fixed after that:
+  - R227: Del on a selected spawn left its cell selected, so a second Del erased the ground there. Nothing is selected now, as after an object.
+  - R228: tiles and objects outside the level were lost when it was made bigger, so that they were inside, and that was undone. The undo cut the level to its old
+    size; now it only puts back the size and what the change took away.
+  - R229: Add Player gave the new player the camera when another object had it.
+- **Tests that lost their name in 1-19,** fourteen, and what has the same in it now:
+  - Same checks, about objects: `a_loose_image_dropped_on_a_tile_…` is `…_on_the_map_…_and_an_object`; `a_multi_region_tileset_…_paints_nothing` is `…_makes_no_object`;
+    `dropping_a_clip_on_a_tile_…` is `…_on_the_map_…`; `a_tiles_turns_and_stats_…` is `an_objects_turns_and_stats_…`; `the_graph_tab_…_selected_tile` is `…_selected_object`;
+    `an_object_is_duplicated_and_deleted_from_its_menu` is `a_tile_and_an_object_are_…_from_their_menus`; `layer_names_are_taken_apart_…` is `r226_layer_names_…`.
+  - `the_entry_point_follows_entry_spawn_and_falls_back_to_player`: `a_level_is_entered_at_the_named_spawn_or_where_the_player_stands`.
+  - `a_pre_v7_level_migrates_its_spawn_point_…`: `a_pre_v7_level_keeps_every_named_spawn`. `spawns_convert_to_the_v7_map_…`: `spawns_go_into_the_file_and_back_…`, and
+    `player_is_the_name_of_where_the_player_starts` for a spawn that is called "player".
+  - `r160_every_object_is_listed_in_its_group`: `r160_…_and_no_wall`, and `objects_of_an_old_level_get_the_names_the_hierarchy_showed` for the names.
+  - `r210_a_tile_that_hits_nothing_…`: `r210_an_old_tile_that_hits_nothing_is_an_object_…`, and the tests in `hits_nothing.rs` for the running game.
+  - `the_player_has_a_size_and_no_exit`: `a_player_and_any_other_object_have_the_same_fields`. That a player has no exit is not true any more, on purpose.
+  - `a_v7_level_writes_spawns_and_no_legacy_fields`: nothing checked the second half. New: `a_level_is_written_without_the_fields_of_older_formats`.
+- **Checked after the fixes:** 1242 tests passed, 0 failed, 1 ignored, and `check.ps1`, on Windows; three replays the same. The nine recordings pass and
+  nothing in them has changed since part 1.
+- **Next chat should know:** 1-18 is next, with its own notes under the table of Phase 1 in the roadmap. `LevelData::empty` really is empty; a test that needs a player uses `with_player`. A recording that fails means the
   engine changed: find out why before touching anything in `tests/fixtures/level_format_10`.
 
 ### 1-17 Every other screen, 2026-12-24, done

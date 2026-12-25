@@ -261,6 +261,28 @@ mod tests {
         assert!(err.contains("saved by a newer engine (format version 99"), "{err}");
     }
 
+    /// What only `old.rs` reads is never written again, also not for a level that
+    /// was read from such a file.
+    #[test]
+    fn a_level_is_written_without_the_fields_of_older_formats() {
+        let old = "(version: 6, name: \"x\", width: 4, height: 4, spawn_point: (2.0, 3.0), \
+                   extra_spawns: [(\"door\", 1.0, 1.0)], tiles: [])";
+        let level = LevelData::from_ron("x.level", old).unwrap();
+        let text = level.to_ron().unwrap();
+        // The fields of the level itself are the lines that are four spaces in.
+        let fields: Vec<&str> = text
+            .lines()
+            .filter(|l| l.starts_with("    ") && !l.starts_with("     "))
+            .filter_map(|l| l.trim().split_once(':').map(|(name, _)| name))
+            .collect();
+        let today = ["version", "name", "width", "height", "spawns", "tiles", "objects", "seed"];
+        assert_eq!(fields[..8], today, "{text}");
+        assert_eq!(fields[8..], ["collision_layers"], "{text}");
+        let back = LevelData::from_ron("x.level", &text).unwrap();
+        assert_eq!((back.version, back.spawns), (LEVEL_FORMAT_VERSION, level.spawns));
+        assert_eq!(back.objects.len(), 1, "the player, which is an object now");
+    }
+
     #[test]
     fn a_new_level_has_nothing_in_it() {
         let level = LevelData::empty(9, 9);

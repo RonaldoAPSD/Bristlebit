@@ -134,7 +134,9 @@ impl Command {
             }
             Command::Steps(steps) => steps.iter().rev().for_each(|step| step.reverse(grid)),
             Command::ResizeLevel(r) => {
-                grid.resize(r.before.0, r.before.1);
+                // Only the size, and what `apply` took away. `LevelGrid::resize` would
+                // cut off what was outside before, as in some old levels (R228).
+                (grid.width, grid.height) = r.before;
                 for t in &r.tiles {
                     grid.place(t.x, t.y, t.layer, t.clone());
                 }
@@ -164,6 +166,7 @@ fn set_object(grid: &mut LevelGrid, id: ObjectId, object: &Option<ObjectRecord>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bristlebit::renderer::color::Color;
     use std::mem::size_of;
 
     /// R90: the palette's undo step held two whole palettes inside the enum, and
@@ -189,6 +192,34 @@ mod tests {
         assert_eq!(xs(&grid), [0.0, 2.0]);
         gone.reverse(&mut grid);
         assert_eq!(xs(&grid), [0.0, 1.0, 2.0]);
+    }
+
+    /// R228: tiles, objects and spawns that are outside before, after or both.
+    #[test]
+    fn r228_a_resize_and_its_undo_lose_nothing() {
+        let everything = |g: &LevelGrid| {
+            (g.width, g.height, g.tiles.clone(), g.objects.clone(), g.spawns.clone())
+        };
+        for after in [(20, 20), (5, 5), (20, 5), (5, 20), (11, 10)] {
+            let mut grid = LevelGrid::new(10, 10);
+            for (x, y) in [(1, 1), (8, 8), (1, 8), (8, 1), (14, 1), (1, 14), (14, 14), (-3, 2)] {
+                let tile =
+                    TileRecord::new(x, y, 1, '.', Color::White, Color::Reset, false, false, "");
+                grid.place(x, y, 1, tile);
+                grid.add_object(ObjectRecord::new(x as f32, y as f32, 1));
+                grid.spawns.push((format!("{x} {y}"), x as f32, y as f32));
+            }
+            let before = everything(&grid);
+            let resize = Command::resize(&grid, after);
+            resize.apply(&mut grid);
+            let resized = everything(&grid);
+            for _ in 0..2 {
+                resize.reverse(&mut grid);
+                assert_eq!(everything(&grid), before, "undo of {after:?}");
+                resize.apply(&mut grid);
+                assert_eq!(everything(&grid), resized, "redo of {after:?}");
+            }
+        }
     }
 
     #[test]

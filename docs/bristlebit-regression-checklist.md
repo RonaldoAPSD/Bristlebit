@@ -173,6 +173,7 @@ editor's is checked in §8.)*
       a script. The Level menu does the same. A second Add Player is player 2, without the camera
 - [ ] Step 1-19: put an object on painted ground. Drag it away, copy it, cut and paste it, delete it, and Ctrl+Z each time.
       The ground under it never changes, and each is one step of undo
+- [ ] Select a spawn that is on painted ground and press Del twice: the ground stays (R227)
 - [ ] Step 1-19: while dragging, the object shows where it would land. Escape puts it back. It never lands on
       another object of its layer, outside the level or on a locked layer: the frame is red there
 - [ ] Step 1-19: drag onto the map: a picture, a clip and a script from Files, and a tile from the Palette. On the ground

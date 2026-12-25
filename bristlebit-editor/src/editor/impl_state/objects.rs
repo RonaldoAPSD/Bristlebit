@@ -276,7 +276,9 @@ impl EditorState {
                     let mut after = before.clone();
                     after.remove(n);
                     self.level.change(Command::UpdateSpawns { before, after });
+                    // Not the ground there either (R227).
                     self.hierarchy_sel = None;
+                    self.selected_pos = None;
                 }
             }
             HierarchySelection::Ground { x, y, layer } => {

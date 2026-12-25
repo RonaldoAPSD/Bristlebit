@@ -231,6 +231,41 @@ fn r132_undoing_a_level_resize_restores_every_spawn() {
     assert_eq!(spawns(&h), small, "redo resizes again");
 }
 
+/// R228: what was outside of a level, as in some old ones, was lost when the level
+/// was made bigger, so that it was inside, and that was undone.
+#[test]
+fn r228_undoing_a_bigger_level_keeps_what_was_outside_before() {
+    use bristlebit_editor::editor::{grid::LevelGrid, EditorState};
+    use bristlebit_sim::level::ObjectRecord;
+    ensure_workspace_root_cwd();
+    let mut grid = LevelGrid::new(10, 8);
+    for (name, x) in [("near", 3.0), ("outside", 14.0), ("far away", 90.0)] {
+        grid.add_object(ObjectRecord { name: name.into(), ..ObjectRecord::new(x, 2.0, 1) });
+        grid.spawns.push((name.into(), x, 2.0));
+    }
+    let path = std::env::temp_dir().join(format!("bristlebit-r228-{}.level", std::process::id()));
+    let path = path.to_string_lossy().into_owned();
+    grid.to_level_data().save(&path).unwrap();
+    let mut h = EditorHarness::with_state(EditorState::load(&path).unwrap());
+    h.frame();
+    let level = |h: &EditorHarness| h.state.grid().to_level_data().to_ron().unwrap();
+    let before = level(&h);
+
+    open_menu(&mut h, MenuKind::Level);
+    click_menu_item(&mut h, MenuKind::Level, |a| matches!(a, ToolbarAction::ResizeLevel));
+    h.type_text("20");
+    h.key(Key::Enter);
+    let bigger = level(&h);
+    assert_eq!((h.state.grid().width, h.state.grid().objects.len()), (20, 3));
+    for _ in 0..2 {
+        h.ctrl(Key::Z);
+        assert_eq!(level(&h), before, "exactly what was there");
+        h.ctrl(Key::Y);
+        assert_eq!(level(&h), bigger, "and redo makes it bigger again");
+    }
+    let _ = std::fs::remove_file(&path);
+}
+
 #[test]
 fn adding_a_palette_item_via_the_new_button_is_undoable() {
     // 7C-6 (master plan §5.3, D18): palette edits had no undo support at
