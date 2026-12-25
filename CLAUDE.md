@@ -36,6 +36,15 @@ cargo test --workspace
 `cargo test` does not rebuild the program. Run `cargo build --workspace --bins
 --examples` before testing the built executable by hand.
 
+There are two programs: `bristlebit`, the editor, and `bristlebit-player`, which Export puts in every
+game. A build of the whole workspace leaves the player out, on purpose (`bristlebit-player/Cargo.toml`).
+This builds both, which is what a download needs, and what Export needs to work:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1         # a release; -Dev while developing
+bash scripts/build.sh                                              # the same on Linux; --dev
+```
+
 ## Workspace
 
 | Crate | Contains | Depends on |
@@ -43,7 +52,8 @@ cargo test --workspace
 | `bristlebit-sim/` | World, components, levels, saves, scripting, scheduler, node graphs. No window, GPU or input device. | serde, ron, rhai, rand only |
 | `bristlebit/` | Main loop, renderer, input, audio, camera, `PlaySession` and `PlayState`, files, projects | `bristlebit-sim` |
 | `bristlebit-editor/` | The editor | `bristlebit-sim`, `bristlebit` |
-| `bristlebit-app/` | `main.rs`, and switching between editor and play | `bristlebit`, `bristlebit-editor` |
+| `bristlebit-app/` | The editor's program: `main.rs`, and switching between editor and play | `bristlebit`, `bristlebit-editor` |
+| `bristlebit-player/` | The program inside every exported game. Never depends on the editor (`check.ps1` looks) | `bristlebit`, `bristlebit-sim` |
 
 - `demos/` and `docs/` sit at the repository root. New projects go in the user's
   Documents since 1-18; an old `Projects/` in the root is still listed, and is not in git.
@@ -132,7 +142,7 @@ cargo test --workspace
 | What the questions say: "Save before closing?", "That name is taken", "Changed by another program", "Delete?" | bristlebit-editor/src/editor/questions.rs; tests: editor_lost_work.rs |
 | Files on disk: `write_file`, `LevelData::load`/`save` (`OnDisk`) | bristlebit/src/files.rs |
 | The files of a running game (`LevelSource`, `ProjectFiles`), what F5 plays unsaved (`UnsavedFiles`), where saves go | bristlebit-sim/src/level_source.rs, bristlebit/src/level_source.rs |
-| One run of a game, level after level (`PlaySession`, `Launch`) | bristlebit/src/session.rs, bristlebit/tests/play_session.rs; changed scripts: bristlebit/src/play/script_watch.rs |
+| One run of a game, level after level (`PlaySession`, `Launch`, `run_game`) | bristlebit/src/session.rs, bristlebit/tests/play_session.rs; changed scripts: bristlebit/src/play/script_watch.rs |
 | Editor input | bristlebit-editor/src/editor/input/ |
 | Node graph (data + codegen) | bristlebit-sim/src/graph/; running one, new or from a save: bristlebit-sim/src/simulation/graph_scripts.rs |
 | The page of the graph: whose it is, every change to it and its undo (`graph_page.rs`), how big a node is and where wires run (`graph_layout.rs`), the kinds of node (`graph_nodes.rs`) | bristlebit-editor/src/editor/, drawn by impl_render/graph_page.rs and graph_lists.rs; input/graph.rs; tests: bristlebit-editor/tests/editor_graph_page.rs, editor_graph.rs |
@@ -143,7 +153,10 @@ cargo test --workspace
 | Project settings | bristlebit/src/project.rs |
 | Math utilities | bristlebit-sim/src/math.rs |
 | Top-level Editor↔Play orchestration | bristlebit-app/src/app.rs |
-| Exported-game launch (R120) | bristlebit-app/src/standalone.rs |
+| The game player (R120, step 1-12): finding the game beside it, and what it says when it can't | bristlebit-player/src/lib.rs; the window for that: bristlebit/src/message.rs |
+| Export: `find_player` (which player may be used, and what is said), then what is copied | bristlebit-editor/src/editor/impl_state/find_player.rs, export.rs; tests: export_tests.rs. The stamp by which a player is known: bristlebit/src/player_program.rs |
+| Which level a game starts on, for Play on the start screen, the player and Export | bristlebit/src/start_level.rs |
+| The kinds of picture that can be used (`IMAGE_EXTENSIONS`), the same everywhere | bristlebit/src/renderer/texture.rs; `image` in bristlebit/Cargo.toml names the same ones |
 | RPG demo + its tests | demos/rpg/, bristlebit/tests/rpg_demo.rs, bristlebit-editor/tests/editor_demo_levels.rs |
 | Shooter demo + its tests | demos/shooter/, bristlebit/tests/shooter_siege.rs; the classic 80x24 arena: bristlebit/tests/fixtures/classic_shooter/ |
 | Roguelike demo (generated floors, Step 9.5-3) + its tests | demos/roguelike/ (dungeon.rhai builds each floor), bristlebit/tests/roguelike_dungeon.rs; the classic floors: bristlebit/tests/fixtures/classic_roguelike/ |

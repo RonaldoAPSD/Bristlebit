@@ -2,7 +2,7 @@
 
 Only open bugs live here. When one is fixed, add a test named after it, delete
 its row, and name the number in the commit message. The next free
-number is **R234**. Rows R123 to R142 come from the December 2026 review
+number is **R235**. Rows R123 to R142 come from the December 2026 review
 of `842701f`. R166 and R167 were found and fixed in step 1-2; R169 and R170 were found in step 1-3. R171 to
 R176 were found and fixed in step 1-4, and R177 and R178 were found there. R179 to R182 were found in steps 1-5 to 1-7 and fixed in 1-10. R183 was found in step 1-7, and R184 in step 1-8.
 R185 was found in step 1-9, where R186 to R189 were found and fixed. Step 1-10 fixed
@@ -52,7 +52,8 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R78 | S4 | No Page Up, Page Down or drag-select in the script editor | `input/script_editor.rs` | 5-6 |
 | R224 | S4 | While a window or a question is open, no tool is lit on the strip above the map | `impl_render/map_strips.rs`, `draw_map_strips` | 5-6 |
 | R225 | S4 | A Sequence node with fewer outputs keeps the wires of those that are gone. They are not drawn and do nothing, and come back when it gets more | `graph_page.rs`, `set_node_value`; `sim/graph/mod.rs` | 5-4 |
-| R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
+| R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta. The theme names its font as `bristlebit/assets/fonts/CascadiaMono.ttf` from there too: without that file the letters are the blocky ones, although the font is in the program | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
+| R234 | S3 | Play on the start screen plays a project whose `project.ron` is damaged, from the first level by name and with the default rules, although the page says that the file cannot be read. An exported game refuses (`exported_level`) | `start_screen/actions.rs`, `play` | 5-6 |
 
 ## Exported games
 

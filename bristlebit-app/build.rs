@@ -2,8 +2,8 @@
 // inside `bristlebit.exe`, where Windows Explorer and shortcuts look for it.
 // The picture on the open window is separate: see `WINDOW_ICONS` in main.rs.
 //
-// Export Game copies this whole program, so an exported game's `.exe` shows
-// the hedgehog too, until step 1-12 gives games a player of their own.
+// An exported game does not show the hedgehog: it holds another program,
+// `bristlebit-player`, which has no icon until step 7-2.
 
 fn main() {
     // Without these lines Cargo would re-run this on every change to the crate.

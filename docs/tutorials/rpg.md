@@ -554,9 +554,14 @@ In **File > Project Settings...**, choose `title` beside **starts on** and press
 
 ## 12. Ship it
 
-**File > Export Game...** writes a folder holding the game, your levels
-and every folder of the project (not hidden ones or save files), ready to
-zip and share.
+**File > Export Game...** writes a folder holding a program that only plays
+your game, your levels and every folder of the project (not hidden ones or save
+files), ready to zip and share. If you built Bristlebit yourself, build the player
+too: [Your first project](first-project.md) says how, at its end.
+
+Exporting again to the same place writes over the old files. The Console names
+what is left there from before, such as a level you renamed or a game you saved
+while trying it. Nothing is deleted for you.
 
 ---
 

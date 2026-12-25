@@ -231,6 +231,8 @@ pub struct EditorState {
     /// The search and the list of files on the page of the scripts.
     pub(super) script_page: script_page::ScriptPage,
     pub project_folder: Option<String>,
+    /// The program this runs in. Export looks for the game player beside it.
+    pub program: std::path::PathBuf,
     pub project_name: Option<String>,
     pub(super) console_log: Vec<LogEntry>,
     pub(super) console_filter: ConsoleFilter,
@@ -390,6 +392,7 @@ impl EditorState {
             script_clipboard: String::new(),
             script_page: Default::default(),
             project_folder: None,
+            program: std::env::current_exe().unwrap_or_default(),
             project_name: None,
             console_log: Vec::new(),
             console_filter: ConsoleFilter::default(),

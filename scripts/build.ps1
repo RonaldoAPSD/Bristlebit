@@ -34,7 +34,7 @@ try {
     (Get-Item $player).LastWriteTime = Get-Date
     foreach ($name in @("bristlebit.exe", "bristlebit-player.exe")) {
         $file = Get-Item (Join-Path $target "$kind/$name")
-        Write-Host ("{0}  {1:N1} MB" -f $file.FullName, ($file.Length / 1MB))
+        Write-Host ("{0}  {1:N1} MB" -f $file.FullName, ($file.Length / 1e6))
     }
 } finally {
     Pop-Location

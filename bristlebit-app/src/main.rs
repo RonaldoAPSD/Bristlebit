@@ -2,10 +2,8 @@
 
 use std::env;
 use std::io;
-use std::path::PathBuf;
 
 mod app;
-mod standalone;
 use app::{load_project, run_editor_app, run_play_from_start};
 
 use bristlebit::prelude::*;
@@ -29,29 +27,14 @@ fn main() -> io::Result<()> {
     let args: Vec<String> = env::args().collect();
     let mut engine = Engine::new(80, 24, "Bristlebit")?;
 
-    // An exported game is a copy of this program, but its window belongs to
-    // the game, so it goes without the engine's logo.
-    let exported_level = env::current_exe().ok().and_then(|exe| standalone::standalone_game(&exe));
-    if exported_level.is_none() {
-        if let Err(e) = engine.set_window_icon(&WINDOW_ICONS) {
-            eprintln!("Couldn't set the window icon: {e}");
-        }
+    if let Err(e) = engine.set_window_icon(&WINDOW_ICONS) {
+        eprintln!("Couldn't set the window icon: {e}");
     }
 
-    match asked_for(&args[1..], exported_level) {
+    match asked_for(&args[1..]) {
         Asked::StartScreen => run_start_screen(&mut engine, None)?,
         Asked::Edit(path) => edit_level(&mut engine, &path)?,
-        Asked::Play(path) => play_level(&mut engine, &path, Launch::LevelFile)?,
-        Asked::PlayExported(level) => {
-            // R120: an exported game (Export Game's `.standalone` marker beside
-            // the executable) plays instead of opening the editor. Its folder
-            // becomes the working directory, so that it runs the same wherever it
-            // was launched from.
-            if let Some(dir) = level.parent() {
-                let _ = env::set_current_dir(dir);
-            }
-            play_level(&mut engine, &level.to_string_lossy(), Launch::ExportedGame)?;
-        }
+        Asked::Play(path) => play_level(&mut engine, &path)?,
         Asked::Usage => print_usage(),
     }
     Ok(())
@@ -65,16 +48,14 @@ enum Asked {
     Edit(String),
     /// `path/to.level`
     Play(String),
-    PlayExported(PathBuf),
     /// Something it does not know.
     Usage,
 }
 
-/// Reads the command line, without the program's own name. `exported` is the first
-/// level of an exported game, if the program is one. Whatever is typed wins from it.
-fn asked_for(args: &[String], exported: Option<PathBuf>) -> Asked {
+/// Reads the command line, without the program's own name.
+fn asked_for(args: &[String]) -> Asked {
     if args.is_empty() {
-        return exported.map_or(Asked::StartScreen, Asked::PlayExported);
+        return Asked::StartScreen;
     }
     let path = args.iter().rfind(|arg| !arg.starts_with("--")).filter(|path| !path.is_empty());
     let edit = args.iter().any(|arg| arg == "--editor");
@@ -119,8 +100,9 @@ fn edit_level(engine: &mut Engine, path: &str) -> io::Result<()> {
 }
 
 /// `bristlebit path/to.level`: play that level with its project's settings
-/// (`ProjectData::folder_of`). Also how an exported game starts (R120).
-fn play_level(engine: &mut Engine, path: &str, launch: Launch) -> io::Result<()> {
+/// (`ProjectData::folder_of`). An exported game has a program of its own
+/// (`bristlebit-player`).
+fn play_level(engine: &mut Engine, path: &str) -> io::Result<()> {
     let data = match LevelData::load(path) {
         Ok(d) => d,
         Err(e) => {
@@ -128,7 +110,7 @@ fn play_level(engine: &mut Engine, path: &str, launch: Launch) -> io::Result<()>
             std::process::exit(1);
         }
     };
-    run_game(engine, data, launch)
+    run_game(engine, data, Launch::LevelFile)
 }
 
 /// The start screen, then whatever it opens, round and round until the user
@@ -223,9 +205,8 @@ mod tests {
 
     #[test]
     fn r168_the_editor_without_a_file_opens_the_start_screen() {
-        let ask = |args: &[&str]| {
-            asked_for(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), None)
-        };
+        let ask =
+            |args: &[&str]| asked_for(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>());
         assert_eq!(ask(&["--editor"]), Asked::StartScreen);
         assert_eq!(ask(&["--editor", ""]), Asked::StartScreen);
         assert_eq!(ask(&[]), Asked::StartScreen);
@@ -233,12 +214,8 @@ mod tests {
         let level = "a.level".to_string();
         assert_eq!(ask(&["--editor", "a.level"]), Asked::Edit(level.clone()));
         assert_eq!(ask(&["a.level", "--editor"]), Asked::Edit(level.clone()));
-        assert_eq!(ask(&["a.level"]), Asked::Play(level.clone()));
+        assert_eq!(ask(&["a.level"]), Asked::Play(level));
         assert_eq!(ask(&["--help"]), Asked::Usage);
-        // An exported game plays, unless something else is asked of it.
-        let game = Some(PathBuf::from("title.level"));
-        assert_eq!(asked_for(&[], game.clone()), Asked::PlayExported("title.level".into()));
-        assert_eq!(asked_for(&[level.clone()], game), Asked::Play(level));
     }
 
     #[test]

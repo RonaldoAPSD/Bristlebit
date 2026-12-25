@@ -88,40 +88,13 @@ This phase adds almost nothing a player would notice. It makes everything after 
 | `[x]` **1-17** | Every other screen that exists today, on the UI kit: Script tab, node graph, tilesets, animation clips, tile and colour editor, project settings, dialogs and text boxes. The big dialogs become tabs, and values are typed in place. The node graph gets the new look here; its rebuild stays in 5-4 | Each matches its agreed picture, and nothing in the editor is drawn the old way |
 | `[x]` **1-19** | Objects, and the player is one of them. The brush paints ground and walls. Objects are created, dragged, named, copied and deleted, and one can stand on the ground of its own cell and layer without changing it. `Add Object` and `Add Player` are in the Level menu and on a right-click; pictures, clips, scripts and Palette tiles are dragged onto the map. `PlayerRecord` goes: a player is an object whose actor a player drives, and `Set Player Start` and its key P go with it. A new level is empty, and a game without a player object, such as an RTS or a title screen, is normal. The level format goes up by one, and older levels and saved games still open | A new level has nothing in it. Objects and a player are made from the menu and by dragging, then moved, deleted and brought back with undo, and the ground is unchanged. A level without a player works with keys, mouse and menus. Every old demo level, opened in its old format, plays the same as before for a recorded run. No code creates a player by itself |
 | `[x]` **1-18** | The start screen and New Project rebuilt on the UI kit in the editor's own look: recent projects and samples; one New Project page with name and folder. Until 5-3 adds templates it offers an empty project and copies of the demos. An empty project starts with an empty level: no ground, no objects, no player. The user adds the player with `Add Player` (1-19). The look choice comes with 2-1, unsaved-work notices with 5-9 and update notices with 7-6 (R80, R105, R154 to R156, R168) | The last project opens in one click, and a new one is made without leaving the page |
-| `[ ]` **1-12** | A separate game player, so exported games leave the editor out. The editor is then a program of its own: **the folders `demos` and `docs/tutorials/img` have to be beside it**, or the start screen has no samples and the guides no pictures (`Places`). A game never gets them | An exported roguelike plays, and its program is about 30% smaller than the editor |
+| `[ ]` **1-12** | A separate game player, `bristlebit-player`, so exported games leave the editor out. **The folders `demos` and `docs/tutorials/img` have to be beside the editor**, or the start screen has no samples and the guides no pictures (`Places`). A game never gets them | An exported roguelike plays, and its program is about 30% smaller than the editor |
 | `[ ]` **1-14** | Turn CI back on: Linux packages, automatic runs on push (R150). On Linux, CI also starts the engine on a virtual screen with the Vulkan drivers hidden and confirms it is still running after a few seconds. That is R163's test. **Waits for the GitHub billing lock: new chats skip this step until Pichu says billing is fixed** | CI passes on Windows and Linux |
 
 Step 1-0 goes first and 1-1 second, because the rename changes how code is formatted. Steps 1-2 to 1-4 are independent. Steps 1-5 to 1-7 must go in order, and 1-12 needs 1-9. The rows from 1-11 on are in the order they are done, which is not the order of their numbers: the pictures come first, and 1-13 to 1-19 all need 1-11. Each step is its own commit, and the engine runs after every one.
 
-**Notes for 1-12,** checked against the code when 1-18 was closed:
-
-- **Today** Export (`export_to` in `bristlebit-editor/src/editor/impl_state/export.rs`) copies the program that is running, gives it the name of the project's folder,
-  copies the project beside it (`copy_project_files`) and writes the marker `.standalone`. With that marker beside it, `bristlebit-app/src/main.rs` plays the start level
-  (`standalone.rs`, R120) instead of opening the start screen.
-- **What the player program must have:** a program of its own that depends on `bristlebit` and `bristlebit-sim` and never on `bristlebit-editor`. It finds the start level as
-  `standalone_game` does, makes its own folder the working directory, reads `project.ron` for the settings, fits the window to `view`, and runs
-  `PlaySession` with `Launch::ExportedGame`. All of that exists: `play_level`, `run_play_app` and `load_project` in `bristlebit-app`. What both programs use belongs in
-  `bristlebit`. The font, the pause menu, sound, gamepads, F11 and saves are in those two crates already. A game needs no `themes` folder.
-- **What it must leave out:** the crate `bristlebit-editor` with all it brings (the start screen, the guides and tutorials in the program, the logo, `dirs`, `chrono`,
-  `arboard`), command lines such as `--editor`, and the hedgehog as window icon and as icon of the file (`WINDOW_ICONS`, `build.rs`). Beside it: no `demos`, no
-  `docs/tutorials/img`, no `themes`. Export copies only the project, so they do not get there today either. Make a test of that. `rfd` stays: it shows why the graphics could not start.
-- **What Export has to change:** copy the player program and not `current_exe()`. It is looked for beside the editor, and during development in the same `target` folder. When it is not
-  there, Export says so before it writes anything, and never falls back to copying the editor. The rest stays as it is and has tests (R113, R133): every folder of the project,
-  no `.sav`, nothing hidden, what was left out is named, and SUCCESS only if all of it worked. The warning about a debug build is then about the player program.
-- **The marker:** games that were exported before must go on working, and they hold their own old program, so nothing has to be done for them. The player program needs no
-  marker to know what it is. Export still has to write one, because `game_files` knows an exported game inside a project by it. The editor can then forget
-  `Asked::PlayExported`; `bristlebit path/to.level` stays.
-- **If the player cannot start** (no level, a damaged one), somebody who plays sees no text output. It needs a message in a window, as `rfd` already shows for the graphics.
-- **The size:** leaving the editor out alone saves about 11% (design.md, "Exported games"). The 30% needs a build that is optimised for size as well, and fewer picture formats.
-  Measure on Windows first. Debug information is not counted.
-- **Ask Pichu:** the size in design.md was measured with only PNG and JPEG, but the editor also takes BMP and GIF (`IMAGE_EXTENSIONS` in `assets.rs`). Either games read those too, or the
-  editor stops taking them, or turns them into PNG. Also ask what the program is called.
-- **Building:** `cargo build --workspace --bins` makes both. The tutorial, CLAUDE.md (workspace table, "Exported-game launch"), design.md, the checklist (sections 1, 3 and 11) and 7-5 have to
-  say that there are two programs, and that a download holds both.
-- **Not in this step:** the game's own name, icon and window title, no console window, saves in the player's own folder and R185 (7-2), and R184.
-- **Done when:** the roguelike is exported, played, saved, closed and continued, on a path that has no Bristlebit beside it.
-
-Tabs, menu items and fields for features that do not exist yet stay out until the step that adds the feature adds them too.
+**After 1-12** there are two programs, and a download holds both side by side: `bristlebit`, the editor, and `bristlebit-player`, which Export copies into every game. `scripts/build.ps1` (Windows) and
+`scripts/build.sh` (Linux) build them, each by itself, so that nothing of the editor gets into the player. Sizes and speed are in design.md, "Exported games".
 
 Step 1-14 can be done at any time once billing is fixed. It does not block the end of Phase 1, but it must be done before the 1.0 release.
 
@@ -202,10 +175,10 @@ The developer chooses how players connect, for each game. If Phase 6 has to shri
 | Step | Change | Done when |
 | --- | --- | --- |
 | `[ ]` **7-1** | Freeze project, level, save and script formats, with upgrades for older files | A 0.8 project opens in 1.0 |
-| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder (R185), `made by`, `version`, `icon`, Saves and Export in Project settings (14), licence notices included, and an optional "Made with Bristlebit" screen that is on by default | It runs on a computer without Bristlebit |
+| `[ ]` **7-2** | Export with the game's own name, icon and window title, no console window, saves in the player's own folder (R185), `made by`, `version`, `icon`, Saves and Export in Project settings (14), licence notices included, and an optional "Made with Bristlebit" screen that is on by default. The program to change is `bristlebit-player` (1-12): it has no icon, its window is still called "Bristlebit" (`main.rs`), and it opens a console window. Export gives a finished file its name and icon, so both have to be written into the copy, on Windows and Linux. Without a console the messages in a window (`message.rs`) are the only ones a player sees. The save of a game holds full paths (R185): a game must also go on after its folder was moved | It runs on a computer without Bristlebit |
 | `[ ]` **7-3** | Help inside the editor, plus the five sample games | Every action has a help entry |
 | `[ ]` **7-4** | README, website or store page, licences for bundled art and sound | A stranger can download and start |
-| `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, with `demos` and `docs/tutorials/img` beside the program (see 1-12), then posts them to GitHub and itch.io | A test release reaches both places with no manual steps |
+| `[ ]` **7-5** | Automatic releases: one version tag builds and signs the Windows and Linux downloads, with `bristlebit`, `bristlebit-player`, `demos`, `docs/tutorials/img` and `themes` side by side (`themes` names the font as `bristlebit/assets/fonts/CascadiaMono.ttf`, so that has to be there as well until R170 is fixed), then posts them to GitHub and itch.io. It builds with `scripts/build.ps1` and `build.sh`, never both programs in one command. Try Export from the finished download: it refuses a player that does not fit | A test release reaches both places with no manual steps |
 | `[ ]` **7-6** | An updater for people who download directly. It is a separate small program, shows a notice on the start screen, asks first, and is never part of an exported game | An older version updates itself in one click, and a failed update leaves the old one working |
 | `[ ]` **7-7** | Cleanup: dead code, stale comments, a final speed check. Try the engine on a real old computer without Vulkan | The ASCII demo holds 60 frames a second on a 2-core computer, and a release candidate is tagged |
 | `[ ]` **7-8** | Public test: the release candidate goes on itch.io, and what people report gets fixed | Two weeks pass with no open S1 or S2 defect, then 1.0 is tagged |
@@ -250,7 +223,7 @@ name a step such as `7A-5` or a section such as `§5.4` refer to it.
 
 A phase is finished when all of these are true:
 
-1. `cargo build --workspace --bins --examples` and `cargo test --workspace` pass.
+1. `cargo build --workspace --bins --examples` and `cargo test --workspace` pass, and `scripts/build.ps1` makes both programs.
 2. `cargo clippy --workspace --all-targets` shows no new warnings since the last gate.
 3. `scripts/check.ps1` (Windows) and `scripts/check.sh` (Linux) pass. While CI is off (until 1-14), Linux is tested by hand once, when the phase is done, and not after each step.
 4. `cargo test --test replay` passes three times, each in a fresh process.

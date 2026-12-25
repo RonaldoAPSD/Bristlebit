@@ -32,6 +32,9 @@ When this file passes 20 entries, move the oldest into
 - **Part 2, done:** `bristlebit-player`, with its messages for people who only play (`lib.rs`), `scripts/build.ps1` and `build.sh`, and two checks in `check.ps1` and `check.sh`: what the player depends on, and that a
   build of the workspace leaves it out. It is 15.4 MB against 23.7 MB, and as fast or a little faster; the numbers are in design.md. The editor is built in the same way, so a release takes minutes now.
 - **Kept, although it costs space:** catching a crash. Rhai's `sort` needs it for a comparison that contradicts itself, or a mistake in a script would close the game.
+- **Part 3, done:** Export looks for the player first, before it asks or writes anything (`find_player.rs`), and refuses one that is missing, is no player, or has another version, level format, save format or script API. In
+  `target` it also says when the player is older than the editor. Files in the export folder that are not the project's are named and kept. The editor's program no longer plays an exported game: `standalone.rs` is gone.
+- **Fixed on the way:** a project called `game 1.5` was exported as `game 1.exe`. And Export said SUCCESS for a game without a level, or with a damaged start level or `project.ron`. It says now that the game can't start.
 
 ### 1-18 The start screen and New Project, 2026-12-24, done
 
@@ -357,6 +360,12 @@ When this file passes 20 entries, move the oldest into
   35. Both screens at 1x and at 3x, and in a window as small as it gets.
   36. No black squares (R231): Emberfall's title beside the well, and the corners of both Ember Front maps with Fog off, which is a choice on its title screen.
   37. Open a folder on `scripts` of one of your projects: it offers that project. New Project with a place inside a project, and inside `demos`: it says why not (R232).
+  38. Exported games (1-12): `powershell -ExecutionPolicy Bypass -File scripts/build.ps1`, start `target/release/bristlebit.exe`, and export Depths of Ember to a USB stick or another drive. Play it there, save and quit,
+      close it, start it again and Continue. If you can, on a computer that never had Bristlebit.
+  39. Export one of your own games, then rename a level and export to the same place again: the Console names the old level, and it is still there.
+  40. Rename `bristlebit-player.exe` and choose Export Game: it says what is missing and how to build it, and asks for no folder. Name it back.
+  41. Take the levels out of an exported game, and cut one short in Notepad in another: would you understand the message if you had only downloaded the game?
+  42. A game you exported before today still plays.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the

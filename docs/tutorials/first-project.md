@@ -266,11 +266,19 @@ runs the level directly, without the editor. **Play** on the start screen does t
 same from the level the project starts on, and comes back when you quit. **File > Project
 Settings...** sets which level the project starts on (`main.level` now).
 **File > Export Game...** asks for a folder and makes
-`coingrab_Export` in it: a copy of the engine named after the game, plus
+`coingrab_Export` in it: the game player, named after the game, plus
 the project's levels, scripts and folders. The Console says SUCCESS when
 everything was copied, and names any file it left out. Run that program and the game
-starts, with no editor. Export from a release build
-(`cargo build --release`) for a game that runs at full speed.
+starts. The editor is not in it. Give the whole folder away, not only the program.
+
+If you built Bristlebit yourself, the player is a program of its own, and Export says how to
+build it if it is missing. This makes both, for games that run at full speed:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts/build.ps1
+```
+
+On Linux it is `bash scripts/build.sh`. Then start `target/release/bristlebit` and export from there.
 
 ---
 

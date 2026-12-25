@@ -599,10 +599,18 @@ fn a_new_level_leaves_the_open_one_as_it_is() {
 /// The game is copied from the files.
 #[test]
 fn exporting_asks_about_unsaved_files_first() {
-    let (mut h, _dir) = project("export");
+    let (mut h, dir) = project("export");
+    // It looks for the player first, and for nothing in it but the stamp.
+    let programs = dir.join(".programs");
+    std::fs::create_dir_all(&programs).unwrap();
+    h.state.program = programs.join("bristlebit");
+    let player = programs.join(bristlebit::player_program::player_file_name());
     click_file(&mut h, "a.rhai");
     h.type_text("x");
     h.key(Key::Escape);
+    pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::Export));
+    assert!(question(&h).is_none(), "nothing to ask when it can't be exported");
+    std::fs::write(player, bristlebit::player_program::STAMP).unwrap();
     pick(&mut h, MenuKind::File, |a| matches!(a, ToolbarAction::Export));
     assert_eq!(question(&h).expect("it asks").0, "Save before exporting?");
     h.key(Key::Escape);

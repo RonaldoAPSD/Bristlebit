@@ -264,9 +264,10 @@ impl EditorState {
             DuplicateClip { open, name } => self.duplicate_clip(open, &name),
             // Step 9-6 — see project_settings.rs.
             ProjectSettings => self.open_project_settings(),
-            // The game is copied from the files, so they are saved first.
+            // The game is copied from the files, so they are saved first. That is only
+            // worth asking if there is a player to export with.
             Export => {
-                if !self.ask_to_save(AfterSave::Export) {
+                if self.player_to_export().is_some() && !self.ask_to_save(AfterSave::Export) {
                     self.export_game();
                 }
             }

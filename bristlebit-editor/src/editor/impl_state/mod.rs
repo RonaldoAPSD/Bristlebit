@@ -243,6 +243,7 @@ impl EditorState {
 // `export.rs`'s own header comment for why (Phase 7 Part 1f, this file's
 // 600-line budget).
 mod export;
+mod find_player;
 pub(super) use export::game_files;
 
 /// Carrying out what a menu, a tab or a key asks for.

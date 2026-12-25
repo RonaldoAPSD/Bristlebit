@@ -30,9 +30,11 @@ Legend: `[ ]` untested · `[✓]` passes · `[✗]` already broken (see §14)
 
 **Phase 5 Step 5i** (docs/bristlebit-phase5-plan.md) split this into a Cargo
 workspace (`bristlebit-sim`/`bristlebit`/`bristlebit-editor`/`bristlebit-app` — see
-CLAUDE.md's "Workspace layout") — every item below still applies unchanged
-(one bin target, so plain `cargo run` still resolves it), this is just the
-place to notice if it doesn't.
+CLAUDE.md's "Workspace"). Since step 1-12 there is a second program,
+`bristlebit-player`, and plain `cargo run` still starts the editor.
+
+- [ ] Step 1-12: `powershell -ExecutionPolicy Bypass -File scripts/build.ps1` makes both programs
+      in `target/release`, and with `-Dev` in `target/debug`
 
 - [✓] `cargo run` opens the start screen
 - [ ] Step 1-18: `cargo run -- --editor` opens the start screen, as `cargo run` does (R168)
@@ -73,10 +75,10 @@ place to notice if it doesn't.
 
 ## 3. Start screen and projects
 
-- [✓] A plain build started with no arguments opens the start screen; an
-      exported game (Export Game's folder, `.standalone` marker) plays its
-      start level instead, from any working directory (R120; 9.5 gate,
-      2026-10-01)
+- [✓] A build started with no arguments opens the start screen
+- [ ] Step 1-12: an exported game plays its start level, also one in a subfolder, from any working
+      directory and from a folder with spaces, `&` and `é` in its name (R120). A game that was
+      exported before 1-12 still plays
 - [ ] `bristlebit main.level`, typed inside a project's folder, plays with
       that project's settings: a turn-based game stays turn-based (R138)
 - [ ] Project name falls back to folder name when `project.ron` is missing
@@ -515,6 +517,15 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 
 - [ ] Export a project with levels in a subfolder and a `notes.txt`. The
       Console says SUCCESS and names `notes.txt`; the game plays (R133)
+- [ ] Step 1-12: export a demo from `target/release` to a folder on another drive or a USB stick. In it
+      are the program, the project and `.standalone`, and nothing of the editor
+- [ ] Step 1-12: rename `bristlebit-player.exe`. Export says that it is missing and how to build it,
+      and asks for no folder. With a copy of `bristlebit.exe` under that name it says it is no player
+- [ ] Step 1-12: rename a level and export again to the same place: the old level and your saved
+      games are named, and still there
+- [ ] Step 1-12: take the levels out of an exported game, or cut one in half in Notepad: a window says
+      what to do, in words for somebody who only plays
+- [ ] Step 1-12: a PNG, JPEG, BMP and GIF as a tileset: the same in the editor, with F5 and exported
 - [ ] In Emberfall's shop or inn, Escape closes the menu and nothing else;
       a second Escape opens the pause menu (R131)
 - [ ] Resize a level smaller than its objects and spawns: it says how many are
