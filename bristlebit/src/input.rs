@@ -284,6 +284,9 @@ pub struct InputManager {
     /// The user went to another window. `left_window` says so in one step.
     leaving: bool,
     left: bool,
+    /// And back again.
+    coming_back: bool,
+    came_back: bool,
 
     /// Set to true when the window is closed or a quit signal is received.
     pub quit_requested: bool,
@@ -301,6 +304,8 @@ impl InputManager {
             text_capture_requested: false,
             leaving: false,
             left: false,
+            coming_back: false,
+            came_back: false,
             quit_requested: false,
         }
     }
@@ -311,6 +316,7 @@ impl InputManager {
     /// Call once per simulation step, before running game/script update code.
     pub fn consume_step(&mut self) {
         self.left = std::mem::take(&mut self.leaving);
+        self.came_back = std::mem::take(&mut self.coming_back);
         self.buffer.consume_step(self.is_typing, None);
         self.texts_now.clear();
         while self.texts.front().is_some_and(|(at, _)| *at <= self.buffer.taken()) {
@@ -334,6 +340,16 @@ impl InputManager {
     /// Which of the presses of this step it was, from 0.
     pub fn place_of(&self, key: Key) -> Option<usize> {
         self.buffer.place_of(key)
+    }
+
+    /// The window has the keyboard again.
+    pub fn handle_coming_back(&mut self) {
+        self.coming_back = true;
+    }
+    /// Whether that happened since the last step. Other programs may have changed
+    /// files meanwhile.
+    pub fn came_back(&self) -> bool {
+        self.came_back
     }
 
     /// The window lost the keyboard. The system lets go of every key then, so

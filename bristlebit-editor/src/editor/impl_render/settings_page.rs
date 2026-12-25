@@ -7,7 +7,7 @@
 // These are the user's own settings, for every project (`prefs.rs`). A change
 // shows at once and is saved at once.
 
-use bristlebit::kit::style::{GAP, PAD};
+use bristlebit::kit::style::{GAP, PAD, ROW};
 use bristlebit::kit::{Item, Style, Ui};
 use bristlebit::renderer::UiPainter;
 use bristlebit_sim::math::Rect;
@@ -27,7 +27,12 @@ impl EditorState {
     pub(super) fn draw_editor_settings(&mut self, painter: &mut UiPainter) {
         let page = self.kit_rect(self.panels.viewport().content_rect());
         let style = Style::from_theme(&self.theme);
-        let look = Rect::new(page.x, page.y, LOOK.0.min(page.w), LOOK.1);
+        // A size without room here is grey, and a line says what it needs (R248).
+        let needs = self.sizes_need;
+        let (first, all) = (needs.iter().position(Option::is_some), UiScaleChoice::ALL);
+        let why = first.and_then(|n| Some((all[n].label(), needs[n]?)));
+        let high = LOOK.1 + if why.is_some() { ROW } else { 0.0 };
+        let look = Rect::new(page.x, page.y, LOOK.0.min(page.w), high);
         let themes = self.available_themes.clone();
         let at = themes.iter().position(|t| *t == self.theme.name);
         let (now, name) = (self.prefs.ui_scale, self.theme.name.clone());
@@ -63,13 +68,21 @@ impl EditorState {
                 ui.line("size", |ui| {
                     let letter = ui.letters(1);
                     for (n, choice) in UiScaleChoice::ALL.into_iter().enumerate() {
-                        if ui.radio(&choice.label(), choice == now) {
+                        let is_now = choice == now.sanitized();
+                        let clicked =
+                            ui.enabled(needs[n].is_none(), |ui| ui.radio(&choice.label(), is_now));
+                        if clicked {
                             asked = Some(ToolbarAction::SetUiScale(choice));
                         }
                         places.push((WidgetId::SettingsSize(n), ui.last()));
                         ui.space(letter);
                     }
                 });
+                if let Some((size, (w, h))) = why {
+                    ui.line("", |ui| {
+                        ui.note(&format!("{size} needs a window of {w} x {h} pixels or more."));
+                    });
+                }
                 ui.name_letters(None);
             });
         });

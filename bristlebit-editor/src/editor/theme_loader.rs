@@ -15,10 +15,12 @@
 // the theme they name.
 
 use super::prefs::{EditorPrefs, PrefsStore, UiScaleChoice};
+use super::projects::places::with_the_program;
 use super::projects::recent::{full, RecentStore};
 use super::EditorState;
+use bristlebit::renderer::font::BUNDLED_FONT;
 use bristlebit::renderer::{
-    glyph_atlas_side_for, AssetManager, BitmapFont, DisplayScale, Font, TtfFont,
+    glyph_atlas_side_for, AssetManager, BitmapFont, DrawSurface, Font, TtfFont,
 };
 use bristlebit::theme::{FontChoice, FontSizes, Theme};
 
@@ -46,13 +48,7 @@ const ASCII_PREWARM: std::ops::RangeInclusive<u8> = 0x20..=0x7E;
 fn build_font(choice: &FontChoice, ui_scale: f32, sizes: &FontSizes) -> Box<dyn Font> {
     match choice {
         FontChoice::Bitmap => Box::new(BitmapFont::new()),
-        FontChoice::Ttf { path } => std::fs::read(path)
-            .ok()
-            .and_then(|bytes| {
-                let max_pt = sizes.small.max(sizes.body).max(sizes.heading);
-                let side = glyph_atlas_side_for(max_pt * ui_scale);
-                TtfFont::with_atlas_size(&bytes, 0, side, side).ok()
-            })
+        FontChoice::Ttf { path } => ttf_font(path, ui_scale, sizes)
             .map(|mut font| {
                 for &pt in &[sizes.small, sizes.body, sizes.heading] {
                     let raster_px = pt * ui_scale;
@@ -64,6 +60,17 @@ fn build_font(choice: &FontChoice, ui_scale: f32, sizes: &FontSizes) -> Box<dyn 
             })
             .unwrap_or_else(|| Box::new(BitmapFont::new())),
     }
+}
+
+/// The font a theme names, by a path from where the themes are (`with_the_program`).
+/// When it is not there, or is no font, it is the one that is built into the program:
+/// the letters are never the blocky ones of a game only because a file is missing
+/// (R170).
+fn ttf_font(path: &str, ui_scale: f32, sizes: &FontSizes) -> Option<TtfFont> {
+    let side = glyph_atlas_side_for(sizes.small.max(sizes.body).max(sizes.heading) * ui_scale);
+    let make = |bytes: &[u8]| TtfFont::with_atlas_size(bytes, 0, side, side).ok();
+    let own = with_the_program(path).and_then(|path| std::fs::read(path).ok());
+    own.and_then(|bytes| make(&bytes)).or_else(|| make(BUNDLED_FONT))
 }
 
 /// `(font, code_font)` for `theme`, both built at `ui_scale` — `code_font`
@@ -93,7 +100,9 @@ pub(super) fn load_editor_theme_named(
     name: &str,
     ui_scale: f32,
 ) -> (Theme, Box<dyn Font>, Box<dyn Font>) {
-    let theme = Theme::load(&mut AssetManager::new(), &format!("themes/{name}"));
+    let folder = format!("themes/{name}");
+    let folder = with_the_program(&folder).unwrap_or(folder.into());
+    let theme = Theme::load(&mut AssetManager::new(), &folder.to_string_lossy());
     let (font, code_font) = load_theme_fonts(&theme, ui_scale);
     (theme, font, code_font)
 }
@@ -108,7 +117,8 @@ pub(super) fn load_editor_theme_named(
 /// selectable entry rather than silently disappearing.
 pub(super) fn list_available_themes() -> Vec<String> {
     let mut names = Vec::new();
-    if let Ok(read_dir) = std::fs::read_dir("themes") {
+    let folder = with_the_program("themes").unwrap_or("themes".into());
+    if let Ok(read_dir) = std::fs::read_dir(folder) {
         for entry in read_dir.flatten() {
             if entry.path().join("theme.ron").is_file() {
                 if let Ok(name) = entry.file_name().into_string() {
@@ -230,8 +240,8 @@ impl EditorState {
     /// `self.prefs.ui_scale` directly, and could be migrated one file at a
     /// time without ui_scale/render_scale ever actually diverging under
     /// them. Now reads the real preference.
-    pub(super) fn effective_ui_scale(&self, display: DisplayScale) -> f32 {
-        self.prefs.ui_scale.resolve(display.os_scale_factor)
+    pub(super) fn effective_ui_scale(&self, surface: &dyn DrawSurface) -> f32 {
+        self.prefs.ui_scale.on_screen(surface)
     }
 
     /// Rebuilds `font`/`code_font` at `ui_scale` if it differs from what

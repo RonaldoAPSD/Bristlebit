@@ -132,6 +132,19 @@ fn documents() -> Option<PathBuf> {
     other.flatten().map(PathBuf::from).or_else(dirs::document_dir)
 }
 
+/// Where something that comes with the program is, such as `themes/bristle-clean`:
+/// beside it or in the repository, or else in the folder it was started from, which was
+/// the only place once (R170).
+pub fn with_the_program(inside: &str) -> Option<PathBuf> {
+    let exe = std::env::current_exe().unwrap_or_default();
+    find_near(&exe, inside)
+}
+fn find_near(exe: &Path, inside: &str) -> Option<PathBuf> {
+    let mut near = near_program(exe);
+    near.push(PathBuf::new());
+    near.into_iter().map(|dir| dir.join(inside)).find(|path| path.exists())
+}
+
 /// The folder of the program, and while it is being developed also that of the
 /// repository, which has `target/debug/bristlebit.exe` in it.
 fn near_program(exe: &Path) -> Vec<PathBuf> {
@@ -163,6 +176,22 @@ mod tests {
             assert_eq!(name, demo.name);
         }
         assert!(Places::default().found_demos().is_empty());
+    }
+
+    /// R170: wherever the program is started from.
+    #[test]
+    fn r170_what_comes_with_the_program_is_found_beside_it_and_in_the_repository() {
+        let base = test_folder("with_program");
+        for dir in ["download/themes/a", "repo/themes/a", "repo/target/debug"] {
+            std::fs::create_dir_all(base.join(dir)).unwrap();
+        }
+        let find = |exe: &str, inside: &str| find_near(&base.join(exe), inside);
+        assert_eq!(find("download/bristlebit", "themes/a"), Some(base.join("download/themes/a")));
+        assert_eq!(
+            find("repo/target/debug/bristlebit", "themes/a"),
+            Some(base.join("repo/themes/a"))
+        );
+        assert_eq!(find("download/bristlebit", "themes/none"), None);
     }
 
     #[test]

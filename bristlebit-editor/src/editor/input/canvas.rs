@@ -1,6 +1,7 @@
 // editor/input/canvas.rs — Canvas interaction, painting, tools, and scrolling.
 
 use super::super::impl_render::zone_name;
+use super::super::impl_state::{LARGEST_ZOOM, SMALLEST_ZOOM};
 use super::super::panel::PanelId;
 use super::super::ui::ToolKind;
 use super::super::{EditorMode, EditorState};
@@ -49,6 +50,7 @@ impl EditorState {
             ));
         }
         if mouse.middle_held() {
+            self.level.is_moved = true;
             if let Some((ax, ay, sx, sy)) = self.pan_anchor {
                 let dx = (mouse.cell_x as i32 - ax as i32) as f32 / self.level.zoom;
                 let dy = (mouse.cell_y as i32 - ay as i32) as f32 / self.level.zoom;
@@ -148,6 +150,7 @@ impl EditorState {
         let do_scroll = self.scroll_repeat == 1
             || (self.scroll_repeat > 12 && self.scroll_repeat.is_multiple_of(2));
         if do_scroll {
+            self.level.is_moved = true;
             let scroll_speed = if shift { 5.0f32 } else { 1.0f32 };
             if input.is_held(Key::Left) {
                 self.level.target_scroll.0 -= scroll_speed;
@@ -166,6 +169,7 @@ impl EditorState {
 
         // Mouse wheel — zoom canvas (ctrl+wheel for faster zoom).
         if on_canvas && mouse.wheel_y != 0.0 {
+            self.level.is_moved = true;
             let ctrl = input.is_held(Key::LeftCtrl) || input.is_held(Key::RightCtrl);
 
             // 1. Capture grid position under mouse before zoom — 7C-3
@@ -187,7 +191,7 @@ impl EditorState {
             // touchpad sends many small ones (R242).
             let factor = if ctrl { 1.5f32 } else { 1.1f32 };
             self.level.zoom *= factor.powf(mouse.wheel_y.clamp(-10.0, 10.0));
-            self.level.zoom = self.level.zoom.clamp(0.25, 4.0);
+            self.level.zoom = self.level.zoom.clamp(SMALLEST_ZOOM, LARGEST_ZOOM);
 
             // 3. Adjust scroll to keep the same grid point under the mouse
             self.level.target_scroll.0 = gx_before - mx / self.level.zoom;
@@ -196,6 +200,7 @@ impl EditorState {
             self.clamp_scroll();
         }
         if mouse.wheel_x != 0.0 {
+            self.level.is_moved = true;
             self.level.target_scroll.0 += 3.0 * mouse.wheel_x;
             self.clamp_scroll();
         }

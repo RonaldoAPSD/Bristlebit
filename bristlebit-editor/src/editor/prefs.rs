@@ -14,24 +14,17 @@
 
 use super::panel::SavedLayout;
 use bristlebit::engine::WindowPlace;
+use bristlebit::renderer::{DrawSurface, UiSpace};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 /// The editor's UI-scale preference (7D-3, docs/bristlebit-master-plan.md
 /// §5.4) — `Auto` follows the display's own DPI reading (`resolve`),
-/// `Fixed(n)` pins it to a whole step regardless of DPI, `OnePointFive` a
-/// single dedicated half-step between `Fixed(1)` and `Fixed(2)` (7D-4
-/// follow-up, master plan §5.4 — added live-reported "hovering at 1x looks
-/// completely off" feedback also surfaced R88, and a request for something
-/// between 1x and 2x). A DEDICATED variant, not a generalized fractional
-/// `Fixed`: the menu only ever offers this one half-step, so there was no
-/// user-facing need to let `Fixed` itself hold anything but whole steps —
-/// keeping it a `u8` means every existing `Fixed(n)`-shaped prefs file and
-/// test literal stays exactly as valid as before. Physical pixels per UI
-/// point, matching `bristlebit::renderer::UiSpace`'s own `ui_scale` (which
-/// IS `f32` — `resolve`'s return type is what actually carries `1.5`
-/// through; this enum's own variants stay simple, `Eq`-derivable values).
+/// `Fixed(n)` pins it to a whole step regardless of DPI. Physical pixels per UI
+/// point, matching `bristlebit::renderer::UiSpace`'s own `ui_scale`. What is offered
+/// is in `ALL`; `OnePointFive` and `Fixed(1)` are only in files of settings from
+/// before step 1-20.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UiScaleChoice {
     #[default]
@@ -40,30 +33,55 @@ pub enum UiScaleChoice {
     OnePointFive,
 }
 
+/// The scale of the agreed pictures, where one unit of the UI kit is one pixel.
+const SMALLEST: f32 = 2.0;
+/// What the bars at the top and the panels need, in the kit's units.
+const ROOM: (f32, f32) = (840.0, 480.0);
+
+fn fits(scale: f32, surface: &dyn DrawSurface) -> bool {
+    let (w, h) = UiSpace::from_surface(surface, scale / SMALLEST).screen_pt();
+    w >= ROOM.0 && h >= ROOM.1
+}
+
 impl UiScaleChoice {
-    /// Every choice the `Theme` menu's UI Scale entries list, in display
-    /// order (7D-3's own last checkpoint wires these to a live menu;
-    /// `OnePointFive` inserted between `Fixed(1)` and `Fixed(2)`, 7D-4
-    /// follow-up, master plan §5.4).
-    pub const ALL: [UiScaleChoice; 6] = [
+    /// Every size that is offered, in the order of the page. Those below 2x were on it
+    /// until step 1-20 and did nothing: the letters are never smaller than at 2x, or
+    /// they could not be read (R248). Settings that have one still mean 2x.
+    pub const ALL: [UiScaleChoice; 4] = [
         UiScaleChoice::Auto,
-        UiScaleChoice::Fixed(1),
-        UiScaleChoice::OnePointFive,
         UiScaleChoice::Fixed(2),
         UiScaleChoice::Fixed(3),
         UiScaleChoice::Fixed(4),
     ];
 
-    /// Clamps a `Fixed` value to `1..=4` — the range the `Theme` menu ever
-    /// offers — so a hand-edited or corrupt prefs file can never persist
-    /// (or resolve to) an out-of-range scale. `Auto`/`OnePointFive` are
-    /// always already valid (a single fixed point each), nothing to clamp.
+    /// The one of `ALL` that it means, whatever a file of settings says.
     pub fn sanitized(self) -> Self {
         match self {
             UiScaleChoice::Auto => UiScaleChoice::Auto,
-            UiScaleChoice::Fixed(n) => UiScaleChoice::Fixed(n.clamp(1, 4)),
-            UiScaleChoice::OnePointFive => UiScaleChoice::OnePointFive,
+            UiScaleChoice::Fixed(n) => UiScaleChoice::Fixed(n.clamp(2, 4)),
+            UiScaleChoice::OnePointFive => UiScaleChoice::Fixed(2),
         }
+    }
+
+    /// The scale for what is drawn on `surface`: the size that was chosen, or the
+    /// largest below it with which everything can still be reached (R248). At 4x on a
+    /// small screen the buttons Map, Graph and Script had no room.
+    pub fn on_screen(self, surface: &dyn DrawSurface) -> f32 {
+        let wanted = self.resolve(surface.display_scale().os_scale_factor);
+        let mut scale = wanted;
+        while scale > SMALLEST && !fits(scale, surface) {
+            scale -= 1.0;
+        }
+        scale.max(SMALLEST)
+    }
+
+    /// Whether there is room for this size, and else how large a window it needs, in
+    /// pixels of the screen.
+    pub fn needs(self, surface: &dyn DrawSurface) -> Option<(u32, u32)> {
+        let scale = self.resolve(surface.display_scale().os_scale_factor);
+        let is_fine = scale <= SMALLEST || fits(scale, surface);
+        let side = |units: f32| (units * scale / SMALLEST).ceil() as u32;
+        (!is_fine).then(|| (side(ROOM.0), side(ROOM.1)))
     }
 
     /// The real UI scale to use this frame, given the display's raw OS
@@ -83,9 +101,9 @@ impl UiScaleChoice {
     /// anyway, so widening the CARRIER type was the whole fix.
     pub fn resolve(self, os_scale_factor: f32) -> f32 {
         match self {
-            UiScaleChoice::Auto => (((os_scale_factor * 2.0).round()) as i32).clamp(1, 8) as f32,
-            UiScaleChoice::Fixed(n) => n.clamp(1, 4) as f32,
-            UiScaleChoice::OnePointFive => 1.5,
+            UiScaleChoice::Auto => (((os_scale_factor * 2.0).round()) as i32).clamp(2, 8) as f32,
+            UiScaleChoice::Fixed(n) => n.clamp(2, 4) as f32,
+            UiScaleChoice::OnePointFive => 2.0,
         }
     }
 
@@ -360,12 +378,13 @@ mod tests {
     }
 
     #[test]
-    fn fixed_ui_scale_is_clamped_to_1_through_4() {
-        assert_eq!(UiScaleChoice::Fixed(0).sanitized(), UiScaleChoice::Fixed(1));
+    fn a_size_from_a_file_is_always_one_of_those_on_offer() {
+        assert_eq!(UiScaleChoice::Fixed(0).sanitized(), UiScaleChoice::Fixed(2));
+        assert_eq!(UiScaleChoice::Fixed(1).sanitized(), UiScaleChoice::Fixed(2));
         assert_eq!(UiScaleChoice::Fixed(9).sanitized(), UiScaleChoice::Fixed(4));
         assert_eq!(UiScaleChoice::Fixed(2).sanitized(), UiScaleChoice::Fixed(2));
         assert_eq!(UiScaleChoice::Auto.sanitized(), UiScaleChoice::Auto);
-        assert_eq!(UiScaleChoice::OnePointFive.sanitized(), UiScaleChoice::OnePointFive);
+        assert_eq!(UiScaleChoice::OnePointFive.sanitized(), UiScaleChoice::Fixed(2));
     }
 
     #[test]
@@ -374,30 +393,5 @@ mod tests {
         assert_eq!(UiScaleChoice::Auto.resolve(1.25), 3.0);
         assert_eq!(UiScaleChoice::Auto.resolve(1.5), 3.0);
         assert_eq!(UiScaleChoice::Auto.resolve(2.0), 4.0);
-    }
-
-    /// 7D-4 follow-up (master plan §5.4): `OnePointFive` ignores the
-    /// display's own scale factor entirely, same as `Fixed` — it's a pin,
-    /// not a second `Auto` rule.
-    #[test]
-    fn one_point_five_resolves_to_1_5_regardless_of_os_scale_factor() {
-        assert_eq!(UiScaleChoice::OnePointFive.resolve(1.0), 1.5);
-        assert_eq!(UiScaleChoice::OnePointFive.resolve(2.0), 1.5);
-    }
-
-    #[test]
-    fn one_point_five_is_in_the_menus_own_list_between_1x_and_2x() {
-        assert_eq!(
-            UiScaleChoice::ALL,
-            [
-                UiScaleChoice::Auto,
-                UiScaleChoice::Fixed(1),
-                UiScaleChoice::OnePointFive,
-                UiScaleChoice::Fixed(2),
-                UiScaleChoice::Fixed(3),
-                UiScaleChoice::Fixed(4),
-            ]
-        );
-        assert_eq!(UiScaleChoice::OnePointFive.label(), "1.5x");
     }
 }

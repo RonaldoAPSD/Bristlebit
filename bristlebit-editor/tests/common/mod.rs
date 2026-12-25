@@ -389,6 +389,12 @@ impl EditorHarness {
         self.end_frame();
     }
 
+    /// And comes back.
+    pub fn come_back(&mut self) {
+        self.input.handle_coming_back();
+        self.end_frame();
+    }
+
     /// A tap of `key`: press (one frame), release (one frame) — see
     /// `click`'s own doc comment for why press and release are separate
     /// frames.

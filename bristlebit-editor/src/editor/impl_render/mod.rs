@@ -9,6 +9,7 @@ use bristlebit::renderer::{DrawSurface, UiPainter, UiSpace};
 use bristlebit_sim::math::Rect;
 
 use super::panel::PanelId;
+use super::prefs::UiScaleChoice;
 use super::ui::TOP_BARS;
 use super::EditorState;
 
@@ -78,8 +79,8 @@ impl EditorState {
         // `UiSpace`/`UiPainter` yet (later checkpoints of this same step)
         // — this only keeps the value itself correct and current so those
         // checkpoints have nothing left to wire up here.
-        let display = renderer.display_scale();
-        let ui_scale = self.effective_ui_scale(display);
+        let ui_scale = self.effective_ui_scale(renderer);
+        self.sizes_need = UiScaleChoice::ALL.map(|size| size.needs(renderer));
         self.rebuild_fonts_if_scale_changed(ui_scale);
         self.ui_space = UiSpace::from_surface(renderer, ui_scale);
         self.fit_kit(renderer, ui_scale);
@@ -93,6 +94,7 @@ impl EditorState {
         for panels in self.other_panels.values_mut() {
             panels.apply_layout(screen_w, screen_h, unit);
         }
+        self.show_whole_level(renderer.display_scale().render_scale);
 
         renderer.draw_rect_filled(
             0,

@@ -129,6 +129,9 @@ pub struct EditorState {
     /// `with_prefs` runs), `PrefsStore::File` only after `with_prefs` is
     /// called with a real path (`bristlebit-app/src/app.rs`, the only caller).
     pub(super) prefs_store: PrefsStore,
+    /// For each of the sizes on offer, how large a window it needs if this one is too
+    /// small for it.
+    pub(super) sizes_need: [Option<(u32, u32)>; prefs::UiScaleChoice::ALL.len()],
     /// The user's list of projects, to note which level is open (`remember_level`).
     /// Nowhere until `with_recent`, as for `prefs_store`.
     pub(super) recent: RecentStore,
@@ -347,6 +350,7 @@ impl EditorState {
             code_font: theme_code_font,
             prefs: EditorPrefs::default(),
             prefs_store: PrefsStore::InMemory(EditorPrefs::default()),
+            sizes_need: Default::default(),
             recent: RecentStore::default(),
             level_noted: String::new(),
             ui_space: UiSpace::identity((0.0, 0.0)),
@@ -572,6 +576,9 @@ impl EditorState {
 
 impl GameState for EditorState {
     fn update(&mut self, ctx: UpdateContext) {
+        if ctx.input.came_back() {
+            self.look_outside();
+        }
         self.handle_update(ctx);
         self.name_objects();
         self.check_graph();

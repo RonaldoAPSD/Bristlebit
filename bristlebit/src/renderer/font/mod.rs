@@ -51,20 +51,20 @@ pub enum UiFontKind {
 /// parallel test execution) — `ui_font_from_env` below is the real
 /// entry point every non-test caller uses.
 /// The bundled Cascadia Mono, embedded in the binary.
-const CASCADIA_MONO: &[u8] = include_bytes!("../../../assets/fonts/CascadiaMono.ttf");
+pub const BUNDLED_FONT: &[u8] = include_bytes!("../../../assets/fonts/CascadiaMono.ttf");
 
 /// Step 9-3 (docs/bristlebit-master-plan.md §5.8): the bundled Cascadia Mono
 /// as a `TtfFont` — what play mode draws script menus and dialogue with.
 /// Embedded, so a game never depends on an editor theme folder.
 pub fn bundled_ui_font() -> Result<TtfFont, String> {
-    TtfFont::from_bytes(CASCADIA_MONO, 0)
+    TtfFont::from_bytes(BUNDLED_FONT, 0)
 }
 
 fn ui_font_for(value: Option<&str>) -> (Box<dyn Font>, f32, UiFontKind) {
     const TTF_PX: f32 = 16.0;
 
     if value == Some("ttf") {
-        match TtfFont::from_bytes(CASCADIA_MONO, 0) {
+        match TtfFont::from_bytes(BUNDLED_FONT, 0) {
             Ok(font) => return (Box::new(font), TTF_PX, UiFontKind::Ttf),
             Err(e) => eprintln!(
                 "EMBER_UI_FONT=ttf requested but the bundled font failed to parse ({e}) — falling back to BitmapFont"

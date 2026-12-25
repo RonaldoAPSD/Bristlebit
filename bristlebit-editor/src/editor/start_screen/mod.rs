@@ -306,7 +306,7 @@ impl StartScreen {
     }
 
     fn effective_scale(&self, surface: &dyn DrawSurface) -> f32 {
-        let scale = self.prefs.ui_scale.resolve(surface.display_scale().os_scale_factor);
+        let scale = self.prefs.ui_scale.on_screen(surface);
         // As in the editor (`EditorState::fit_kit`): never smaller than in the pictures.
         (scale / 2.0).max(1.0)
     }

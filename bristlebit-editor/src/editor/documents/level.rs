@@ -29,6 +29,9 @@ pub struct LevelDoc {
     pub scroll: (f32, f32),
     pub target_scroll: (f32, f32),
     pub zoom: f32,
+    /// Whether the user has moved the map or changed its size. Until then all of it is
+    /// shown, however large the window is (`show_whole_level`).
+    pub is_moved: bool,
     /// Hidden and locked layers. Not in the file, like the view.
     pub layers: LayerLocks,
     /// How often it was read again from its file since it was opened.
@@ -46,6 +49,7 @@ impl LevelDoc {
             scroll: (0.0, 0.0),
             target_scroll: (0.0, 0.0),
             zoom: 1.0,
+            is_moved: false,
             layers: LayerLocks::default(),
             reads: 0,
         }

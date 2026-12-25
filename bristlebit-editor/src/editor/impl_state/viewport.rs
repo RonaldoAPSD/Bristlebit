@@ -16,6 +16,10 @@ use super::super::pages::PageId;
 use super::super::panel::PanelId;
 use super::super::EditorState;
 
+/// How far the map can be zoomed out and in.
+pub(in crate::editor) const SMALLEST_ZOOM: f32 = 0.25;
+pub(in crate::editor) const LARGEST_ZOOM: f32 = 4.0;
+
 impl EditorState {
     /// 7C-3 (master plan §5.3, E4): takes the mouse's true pixel position
     /// now, not `mouse.cell_x`/`cell_y` — reads the Viewport panel's own
@@ -88,7 +92,33 @@ impl EditorState {
         (viewport.w / self.world_cell.0, viewport.h / self.world_cell.1)
     }
 
+    /// A level that was opened is shown whole, if its cells stay large enough to be
+    /// read. If not, or if it is small, it is shown at its own size. That goes on while
+    /// the window and the panels change, until the user moves the map or makes it larger
+    /// or smaller. From then on the view is theirs.
+    pub(in crate::editor) fn show_whole_level(&mut self, render_scale: u32) {
+        /// The least a cell can be, in pixels of the screen.
+        const READABLE: (f32, f32) = (8.0, 12.0);
+        let (across, down) = self.viewport_tiles();
+        let is_shown = self.page == PageId::Map && across > 1.0 && down > 1.0;
+        if self.level.is_moved || self.level.front().is_none() || !is_shown {
+            return;
+        }
+        let grid = &self.level.grid;
+        let whole = (across / grid.width as f32).min(down / grid.height as f32).min(1.0);
+        // Cells of whole pixels: all of them the same size, and the pictures sharp.
+        let whole = (self.world_cell.0 * whole).floor() / self.world_cell.0;
+        let pixels = |cell: f32| cell * whole * render_scale as f32;
+        let is_readable = pixels(self.world_cell.0) >= READABLE.0
+            && pixels(self.world_cell.1) >= READABLE.1
+            && whole >= SMALLEST_ZOOM;
+        self.level.zoom = if is_readable { whole } else { 1.0 };
+        self.level.scroll = (0.0, 0.0);
+        self.level.target_scroll = (0.0, 0.0);
+    }
+
     pub(in crate::editor) fn center_on(&mut self, gx: i32, gy: i32) {
+        self.level.is_moved = true;
         let (canvas_w, canvas_h) = self.viewport_tiles();
         self.level.target_scroll.0 = (gx as f32 - canvas_w / 2.0 / self.level.zoom).max(0.0);
         self.level.target_scroll.1 = (gy as f32 - canvas_h / 2.0 / self.level.zoom).max(0.0);

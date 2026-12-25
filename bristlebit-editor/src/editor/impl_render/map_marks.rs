@@ -36,6 +36,28 @@ enum MarkKind {
     },
 }
 
+/// Shows where the level ends: what is outside has the colour of the gaps between the
+/// panels, and a line runs around the level. An empty level was a black panel, and
+/// nobody saw its edge.
+fn show_edge(ui: &mut Ui, area: Rect, level: Rect, style: Style) {
+    let (right, bottom) = (level.x + level.w, level.y + level.h);
+    let (area_right, area_bottom) = (area.x + area.w, area.y + area.h);
+    let (top, low) = (level.y.max(area.y), bottom.min(area_bottom));
+    for outside in [
+        Rect::new(area.x, area.y, area.w, level.y - area.y),
+        Rect::new(area.x, bottom, area.w, area_bottom - bottom),
+        Rect::new(area.x, top, level.x - area.x, low - top),
+        Rect::new(right, top, area_right - right, low - top),
+    ] {
+        if outside.w > 0.0 && outside.h > 0.0 {
+            ui.fill(outside, style.back);
+        }
+    }
+    let line =
+        Rect::new(level.x - LINE, level.y - LINE, level.w + 2.0 * LINE, level.h + 2.0 * LINE);
+    ui.outline(line, style.dim);
+}
+
 impl EditorState {
     /// `area` is the map in points, `cursor` the cell the mouse is on.
     pub(super) fn draw_map_marks(
@@ -63,9 +85,12 @@ impl EditorState {
 
         let mut painter = UiPainter::new(painter.surface(), space);
         let mut ui = Ui::new(&mut painter, self.font.as_mut(), style, &mut self.kit, "marks", area);
+        let (first, last) = (place(0, 0), place(width - 1, height - 1));
+        let level =
+            Rect::new(first.x, first.y, last.x + last.w - first.x, last.y + last.h - first.y);
+        show_edge(&mut ui, area, level, style);
         if self.show_grid && place(0, 0).w >= SMALLEST_CELL {
-            let (first, last) = (place(0, 0), place(width - 1, height - 1));
-            let (right, bottom) = (last.x + last.w, last.y + last.h);
+            let (right, bottom) = (level.x + level.w, level.y + level.h);
             let (top, left) = (first.y.max(area.y), first.x.max(area.x));
             let (high, wide) =
                 (bottom.min(area.y + area.h) - top, right.min(area.x + area.w) - left);

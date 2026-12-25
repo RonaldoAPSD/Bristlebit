@@ -568,8 +568,8 @@ impl Form<'_> {
         room: usize,
     ) -> Option<Option<String>> {
         if all.is_empty() && now.is_none() {
-            // Nothing to choose from in this project.
-            ui.note(NONE);
+            // Said, because nothing opens when it is clicked (R261).
+            ui.note("none in this project");
             self.here(ui, field);
             return None;
         }

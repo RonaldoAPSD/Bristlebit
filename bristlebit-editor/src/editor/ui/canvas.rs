@@ -3,6 +3,7 @@
 use super::rect::UiRect;
 use crate::editor::grid::LevelGrid;
 use crate::editor::impl_state::Clipboard;
+use crate::editor::palette::TileDefinition;
 use crate::editor::sprites::SpriteAssets;
 use bristlebit::renderer::{color::Color, DrawSurface};
 use bristlebit_sim::level::{layer_order, ObjectRecord, TileRecord};
@@ -48,13 +49,6 @@ impl CanvasView {
         (self.cell.0 * self.zoom, self.cell.1 * self.zoom)
     }
 
-    /// The per-axis glyph scale that fills one grid cell — `(zoom, zoom)`
-    /// for an 8×16 cell, `(2·zoom, zoom)` for 16×16.
-    pub fn glyph_size(&self) -> [f32; 2] {
-        let (w, h) = self.cell_px();
-        [w / CELL_W, h / CELL_H]
-    }
-
     /// `gx`/`gy` are grid (tile) coordinates; the return value is the pixel
     /// position of that tile's top-left corner.
     pub fn grid_to_pixel(&self, gx: i32, gy: i32) -> (i32, i32) {
@@ -65,6 +59,15 @@ impl CanvasView {
         let px = whole((gx as f32 - self.scroll.0) * cw);
         let py = whole((gy as f32 - self.scroll.1) * ch);
         (px + self.viewport.x.round() as i32, py + self.viewport.y.round() as i32)
+    }
+
+    /// Where a cell is, up to where the next one begins. So there is never a line
+    /// between two of them, at whatever zoom: a cell of 8.25 pixels is sometimes 8 wide
+    /// and sometimes 9.
+    pub fn cell_rect(&self, gx: i32, gy: i32) -> bristlebit_sim::math::Rect {
+        let ((x, y), (nx, ny)) = (self.grid_to_pixel(gx, gy), self.grid_to_pixel(gx + 1, gy + 1));
+        let side = |a: i32, b: i32| (b - a) as f32;
+        bristlebit_sim::math::Rect::new(x as f32, y as f32, side(x, nx), side(y, ny))
     }
 
     /// The grid cell under a logical pixel position — `grid_to_pixel`'s
@@ -111,7 +114,9 @@ pub fn draw_scaled_tile(
         return;
     }
 
-    renderer.draw_char_sized_pixels(px, py, glyph, fg, bg, view.glyph_size());
+    let cell = view.cell_rect(gx, gy);
+    let size = [cell.w / CELL_W, cell.h / CELL_H];
+    renderer.draw_char_sized_pixels(px, py, glyph, fg, bg, size);
 }
 
 /// What a tile or an object looks like, wherever it is.
@@ -126,6 +131,12 @@ pub struct Looks<'a> {
 
 impl<'a> From<&'a TileRecord> for Looks<'a> {
     fn from(t: &'a TileRecord) -> Self {
+        let (sprite, clip) = (t.sprite.as_ref(), t.clip.as_ref());
+        Looks { glyph: t.glyph, fg: t.fg, bg: t.bg, sprite, clip }
+    }
+}
+impl<'a> From<&'a TileDefinition> for Looks<'a> {
+    fn from(t: &'a TileDefinition) -> Self {
         let (sprite, clip) = (t.sprite.as_ref(), t.clip.as_ref());
         Looks { glyph: t.glyph, fg: t.fg, bg: t.bg, sprite, clip }
     }
@@ -153,9 +164,7 @@ pub fn draw_looks(
     let Some((tex, src)) = image else {
         return draw_scaled_tile(renderer, gx, gy, looks.glyph, looks.fg, looks.bg, view);
     };
-    let (px, py) = view.grid_to_pixel(gx, gy);
-    let (cw, ch) = view.cell_px();
-    let dest = bristlebit_sim::math::Rect::new(px as f32, py as f32, cw, ch);
+    let dest = view.cell_rect(gx, gy);
     // Off-screen skip, same rule `draw_scaled_tile` applies.
     let vp = view.viewport;
     let is_seen = dest.x + dest.w > vp.x
@@ -224,61 +233,28 @@ fn dim_color(c: Color) -> Color {
     }
 }
 
-pub fn draw_void(renderer: &mut dyn DrawSurface, grid: &LevelGrid, view: &CanvasView) {
-    let (cw_grid, ch_grid) = view.visible_cells();
-
-    let start_gx = view.scroll.0.floor() as i32;
-    let start_gy = view.scroll.1.floor() as i32;
-
-    for gy in start_gy..(start_gy + ch_grid + 1) {
-        for gx in start_gx..(start_gx + cw_grid + 1) {
-            if !grid.in_bounds(gx, gy) {
-                draw_scaled_tile(renderer, gx, gy, ' ', Color::Reset, Color::Black, view);
-            }
-        }
-    }
-}
-
-pub fn draw_level_boundary(renderer: &mut dyn DrawSurface, grid: &LevelGrid, view: &CanvasView) {
-    let gw = grid.width as i32;
-    let gh = grid.height as i32;
-    for gy in 0..gh {
-        draw_scaled_tile(renderer, gw, gy, '|', Color::DarkGrey, Color::Reset, view);
-    }
-    for gx in 0..gw {
-        draw_scaled_tile(renderer, gx, gh, '-', Color::DarkGrey, Color::Reset, view);
-    }
-    draw_scaled_tile(renderer, gw, gh, '+', Color::DarkGrey, Color::Reset, view);
-}
-
-pub fn draw_rect_preview(
+/// What a tool would put on the map, drawn as it will be, with a tint over it that says
+/// that it is not there yet. A tile with a picture shows its picture (R260).
+pub fn draw_not_yet(
     renderer: &mut dyn DrawSurface,
-    anchor: (i32, i32),
-    current: (i32, i32),
-    glyph: char,
+    cells: impl IntoIterator<Item = (i32, i32)>,
+    looks: Looks,
+    assets: (&SpriteAssets, f32),
     view: &CanvasView,
 ) {
-    let x0 = anchor.0.min(current.0);
-    let y0 = anchor.1.min(current.1);
-    let x1 = anchor.0.max(current.0);
-    let y1 = anchor.1.max(current.1);
-    for gy in y0..=y1 {
-        for gx in x0..=x1 {
-            draw_scaled_tile(renderer, gx, gy, glyph, Color::Black, Color::White, view);
-        }
+    for cell in cells {
+        draw_looks(renderer, cell, looks, assets, view);
+        renderer.fill_rect_faint_px(view.cell_rect(cell.0, cell.1), Color::Yellow, TINT);
     }
 }
 
-pub fn draw_line_preview(
-    renderer: &mut dyn DrawSurface,
-    anchor: (i32, i32),
-    current: (i32, i32),
-    glyph: char,
-    view: &CanvasView,
-) {
-    for (gx, gy) in bresenham(anchor, current) {
-        draw_scaled_tile(renderer, gx, gy, glyph, Color::Black, Color::Cyan, view);
-    }
+/// How strong the tint is.
+const TINT: f32 = 0.3;
+
+/// Every cell of a rectangle between two corners.
+pub fn cells_between(a: (i32, i32), b: (i32, i32)) -> impl Iterator<Item = (i32, i32)> {
+    let (xs, ys) = (a.0.min(b.0)..=a.0.max(b.0), a.1.min(b.1)..=a.1.max(b.1));
+    ys.flat_map(move |y| xs.clone().map(move |x| (x, y)))
 }
 
 pub fn draw_selection_preview(
@@ -319,30 +295,20 @@ pub fn draw_selection_preview(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// The copied area where it would be pasted, turned and mirrored as it will be.
 pub fn draw_paste_preview(
     renderer: &mut dyn DrawSurface,
     clipboard: &Clipboard,
     cursor: (i32, i32),
-    flip_x: bool,
-    flip_y: bool,
-    rotate: i32,
+    turned: impl Fn(i32, i32) -> (i32, i32),
+    assets: (&SpriteAssets, f32),
     view: &CanvasView,
 ) {
-    let (max_dx, max_dy) = clipboard.reach();
-    let tiles = clipboard.tiles.iter().map(|(x, y, t)| (*x, *y, t.glyph));
-    let objects = clipboard.objects.iter().map(|(x, y, o)| (*x, *y, o.glyph));
-    for (dx, dy, glyph) in tiles.chain(objects) {
-        let (tdx, tdy) = transform_offset(dx, dy, max_dx, max_dy, flip_x, flip_y, rotate);
-        draw_scaled_tile(
-            renderer,
-            cursor.0 + tdx,
-            cursor.1 + tdy,
-            glyph,
-            Color::Black,
-            Color::Yellow,
-            view,
-        );
+    let tiles = clipboard.tiles.iter().map(|(x, y, t)| (*x, *y, Looks::from(t)));
+    let objects = clipboard.objects.iter().map(|(x, y, o)| (*x, *y, Looks::from(o)));
+    for (dx, dy, looks) in tiles.chain(objects) {
+        let (x, y) = turned(dx, dy);
+        draw_not_yet(renderer, [(cursor.0 + x, cursor.1 + y)], looks, assets, view);
     }
 }
 
@@ -444,6 +410,20 @@ mod tests {
         view.pixel_to_grid(px as f32, py as f32)
     }
 
+    /// Between two cells there was a dark line, one after every fourth at some sizes.
+    #[test]
+    fn no_line_is_left_between_two_cells_at_any_zoom() {
+        let viewport = UiRect::new(144.0, 64.0, 396.0, 275.0);
+        for zoom in [0.25f32, 0.516, 0.62, 0.83, 1.0, 1.1, 1.331] {
+            let view =
+                CanvasView { cell: (16.0, 16.0), ..CanvasView::new((0.3, 0.0), zoom, viewport) };
+            for n in 0..40 {
+                let (one, next) = (view.cell_rect(n, n), view.cell_rect(n + 1, n + 1));
+                assert_eq!((one.x + one.w, one.y + one.h), (next.x, next.y), "{zoom} {n}");
+            }
+        }
+    }
+
     #[test]
     fn grid_to_pixel_round_trips_through_its_own_inverse_across_scroll_zoom_and_viewport_origin() {
         // E1 was exactly this invariant breaking: the highlight under the mouse
@@ -502,7 +482,6 @@ mod tests {
         let mut view = CanvasView::new((0.0, 0.0), 1.0, UiRect::new(0.0, 0.0, 640.0, 320.0));
         view.cell = (16.0, 16.0);
         assert_eq!(view.grid_to_pixel(1, 1), (16, 16));
-        assert_eq!(view.glyph_size(), [2.0, 1.0]);
         assert_eq!(view.visible_cells(), (40, 20));
         view.zoom = 2.0;
         view.scroll = (3.5, 1.0);

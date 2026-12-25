@@ -41,6 +41,9 @@ When this file passes 20 entries, move the oldest into
   The game's font has the seven signs of the tile page now, and dashes, an ellipsis and quotes. A window is never larger than the screen and in its middle, has the game's name, also in F5, and the editor's comes back where it was, maximised too.
 - **Part 4, decided:** `ctx.log` counts as a line for whoever makes the game, so an exported game does not show it either; no demo used it for players. A game started from a terminal, exported or not, writes errors and warnings there in full. F3 still shows its panel in an exported game, because it only comes when somebody presses it.
   Export says `Exported, but the game has 2 problem(s)` when all files are there and something in them is wrong. A graph or an object with an exit counts; what a script loads by a name it puts together cannot be found.
+- **Part 5, done:** R170, R248, R260, R261. Themes are found beside the program or in the repository (`with_the_program`), and a font that is missing is the built-in one, never the blocky one. The sizes on offer are Auto, 2x, 3x and 4x; one without room is grey, and a line says how
+  large a window it needs. A level is shown whole, in cells of whole pixels, until the user moves the map or its size, if a cell stays at least 8 by 12 pixels. Outside the level it is grey, with a line around it. What is pasted or drawn is shown with its pictures. Coming back to the window looks at the files again.
+- **Part 5, decided:** 1x and 1.5x are gone from the page. They did nothing, and settings that have one mean 2x. At other zooms dark lines ran between the cells; each cell is drawn up to the next one now.
 
 ### Playtest of Phase 1, 2026-12-25, done
 

@@ -261,6 +261,7 @@ pub(super) use area::Clipboard;
 // lives in its own file too (7D-3 checkpoint 7, master plan §5.4) — see
 // `viewport.rs`'s own header comment.
 mod viewport;
+pub(super) use viewport::{LARGEST_ZOOM, SMALLEST_ZOOM};
 
 // Step 8-2: the tileset importer's file side (picker, writing the tileset,
 // palette entries) — see `tileset_edit.rs`'s own header comment.

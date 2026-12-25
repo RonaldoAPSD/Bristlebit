@@ -134,6 +134,7 @@ impl<'a> ApplicationHandler for EventPump<'a> {
         match event {
             WindowEvent::CloseRequested => self.input.quit_requested = true,
             WindowEvent::Focused(false) => self.input.handle_leaving(),
+            WindowEvent::Focused(true) => self.input.handle_coming_back(),
             WindowEvent::ModifiersChanged(mods) => {
                 *self.modifiers = mods.state();
             }

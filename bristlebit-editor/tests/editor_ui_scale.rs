@@ -225,33 +225,6 @@ fn r88_the_status_bars_coordinate_readout_matches_the_real_hovered_cell_when_ui_
     assert_eq!(pos_text, "(5,3)", "the cell that a click at the same place would hit");
 }
 
-/// 7D-4 follow-up (master plan §5.4): `UiScaleChoice::OnePointFive`, added
-/// after live user feedback wanted something between `1x` and `2x`. Picking
-/// it from the real menu must persist, take effect immediately, and — since
-/// `1.5` at the harness's default `render_scale: 2` is exactly the `S/R =
-/// 0.75` ratio no other fixed step reaches — render a full frame without
-/// panicking, the same bar every other `UiScaleChoice` in this file already
-/// clears.
-#[test]
-fn one_point_five_ui_scale_is_selectable_in_editor_settings_and_takes_effect() {
-    let mut h = EditorHarness::new();
-    choose_look(&mut h, "1.5x");
-
-    assert_eq!(
-        h.state.prefs().ui_scale,
-        UiScaleChoice::OnePointFive,
-        "picking UI Scale: 1.5x must persist it to prefs"
-    );
-    assert_eq!(
-        h.state.ui_space().ui_scale(),
-        1.5,
-        "the new scale must take effect on the very next draw"
-    );
-    assert_eq!(h.state.active_menu(), None, "picking a UI Scale entry must close its dropdown");
-
-    h.frame(); // must not panic at S/R = 0.75
-}
-
 /// R89 (§3 in the master plan): `draw_menu_dropdown`'s own call site
 /// (`impl_render/mod.rs`) passed raw LOGICAL `mouse.pixel_x/y` straight
 /// into a function comparing it against POINTS-space row rects — the same

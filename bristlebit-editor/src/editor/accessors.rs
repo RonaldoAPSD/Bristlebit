@@ -56,6 +56,15 @@ impl EditorState {
     /// master plan §5.4) as of the last real draw — see
     /// `EditorState::ui_space`'s own doc comment (field, `mod.rs`) for why
     /// it's captured at draw time and read here, not recomputed on demand.
+    /// The scripts of the project, as its files name them.
+    pub fn project_scripts(&self) -> &[String] {
+        &self.project_scripts
+    }
+    /// Picks a tile of the palette to paint with.
+    pub fn pick_tile(&mut self, n: usize) {
+        self.palette.select(n);
+    }
+
     /// How large the map is shown.
     pub fn zoom(&self) -> f32 {
         self.level.zoom

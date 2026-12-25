@@ -51,7 +51,6 @@ in today's code before fixing it. File and line numbers may have moved too.
 | R75 | S4 | A new glyph re-uploads the whole font texture (partly fixed) | `renderer/text.rs` | 5-6 |
 | R224 | S4 | While a window or a question is open, no tool is lit on the strip above the map | `impl_render/map_strips.rs`, `draw_map_strips` | 5-6 |
 | R225 | S4 | A Sequence node with fewer outputs keeps the wires of those that are gone. They are not drawn and do nothing, and come back when it gets more | `graph_page.rs`, `set_node_value`; `sim/graph/mod.rs` | 5-4 |
-| R170 | S3 | The editor looks for `themes/` in the folder it was started from, so opened from anywhere else its panels are solid magenta. The theme names its font as `bristlebit/assets/fonts/CascadiaMono.ttf` from there too: without that file the letters are the blocky ones, although the font is in the program | `theme_loader.rs`, `Theme::load("themes/…")` | 5-11 |
 
 ## Exported games
 
@@ -71,8 +70,5 @@ Each was done at least twice, the second time after a new start of the editor in
 
 | # | Sev | Problem | Steps | Where (likely) | Step |
 | --- | --- | --- | --- | --- | --- |
-| R248 | S3 | Editor Settings: 1x and 1.5x look exactly like 2x, and nothing says why. At 4x on 1440 by 900 the buttons Map, Graph and Script are gone (F44) | Edit > Editor Settings, choose each size | `impl_render/kit_host.rs`, `fit_kit`: `(ui_scale / 2.0).max(1.0)` | 5-6 |
 | R258 | S4 | Collision Layers: a layer that objects use can be taken away without a word. The Inspector goes on showing it (F46) | An object on `solid`, replace `solid` in the window | `windows/typed.rs` | 3-2 |
 | R259 | S4 | New nodes of a graph are put below each other, soon out of sight, and the view does not follow (F36, seen once) | Click ten nodes in the list | `graph_page.rs` | 5-4 |
-| R260 | S4 | While an area is pasted, or a line drawn, tiles with a picture are shown as letters (F45, both seen once) | Copy Area over sprite tiles, V | `impl_render/map_marks.rs` | 5-6 |
-| R261 | S4 | A `scripts` folder that another program made in a new project is not noticed, also not after coming back to the window. Until Files opens some folder, the row "Script: file (none)" does not react and says nothing (F08, seen once) | New project, make `scripts/a.rhai` outside, come back | `documents/`, when the list of files is read | 5-6 |

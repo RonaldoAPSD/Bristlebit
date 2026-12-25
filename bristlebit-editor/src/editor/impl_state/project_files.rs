@@ -58,6 +58,16 @@ impl EditorState {
         }
     }
 
+    /// The user was in another program and comes back. Whatever that did to the files of
+    /// the project shows at once: a new folder (R261), and a changed file in which
+    /// nothing was changed here.
+    pub(in crate::editor) fn look_outside(&mut self) {
+        self.refresh_project_files();
+        for id in self.documents() {
+            self.refresh_doc(id);
+        }
+    }
+
     /// Keeps the newest messages. After every step, because many places add one.
     pub(in crate::editor) fn trim_console(&mut self) {
         let too_many = self.console_log.len().saturating_sub(CONSOLE_KEEPS);
