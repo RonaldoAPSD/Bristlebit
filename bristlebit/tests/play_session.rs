@@ -598,3 +598,30 @@ fn r249_shift_f5_always_leads_back_and_does_nothing_in_an_exported_game() {
         }
     }
 }
+
+/// Step 1-21: F3 opens the engine's panel while a game is made, and nothing in a finished
+/// one. The game's own scripts hear of the key in both.
+#[test]
+fn f3_belongs_to_the_game_when_it_is_exported() {
+    let dir = project("f3");
+    let script = r#"
+        fn on_update(id, ctx) {
+            if ctx.just_pressed("f3") { ctx.set_global("heard", ctx.get_global("heard") + 1); }
+        }
+        fn on_start(id, ctx) { ctx.set_global("heard", 0); }
+    "#;
+    let start = on_disk(level(&dir, "f3", script));
+    for launch in LAUNCHES {
+        let mut player = Player::start(start.clone(), launch);
+        player.frames(2);
+        for pressed in 1..=2 {
+            player.input.handle_pressed(Key::F3);
+            player.frames(2);
+            player.input.handle_released(Key::F3);
+            player.frames(2);
+            assert_eq!(player.global("heard"), pressed.to_string(), "{launch:?}");
+            let is_open = launch != Launch::ExportedGame && pressed == 1;
+            assert_eq!(player.session.play().shows_debug(), is_open, "{launch:?}");
+        }
+    }
+}

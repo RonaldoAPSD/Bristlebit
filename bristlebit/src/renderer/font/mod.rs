@@ -77,7 +77,9 @@ fn ui_font_for(value: Option<&str>) -> (Box<dyn Font>, f32, UiFontKind) {
 /// See `ui_font_for` — this just supplies it the real `EMBER_UI_FONT`
 /// env var. `Renderer::new` is the one caller.
 pub fn ui_font_from_env() -> (Box<dyn Font>, f32, UiFontKind) {
-    ui_font_for(std::env::var("EMBER_UI_FONT").ok().as_deref())
+    // Only in a build for developers. Nothing on a player's computer changes how a game looks.
+    let asked = cfg!(debug_assertions).then(|| std::env::var("EMBER_UI_FONT").ok());
+    ui_font_for(asked.flatten().as_deref())
 }
 
 /// One glyph's atlas placement and pen-advance metrics, resolved for one

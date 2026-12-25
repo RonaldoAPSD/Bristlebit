@@ -427,7 +427,19 @@ The last line says "the same": single runs were between 953 and 1,170.
 - **The same pictures everywhere.** `IMAGE_EXTENSIONS` lists the four kinds, for the editor, F5 and exported games. A test fails when the decoders that are built in are not those.
 - **It never starts another level than the right one.** The start level is found as Play on the start screen finds it (`start_level.rs`). If that one or `project.ron` is damaged, or there is no game beside the program, a window says what the player can do.
 - **Export looks at the whole game** (step 1-20, `simulation/check.rs`). It compiles every script and every graph and looks for every exit, spawn and script an object names, without playing anything. It says SUCCESS only when nothing is wrong. What a script loads by a name it puts together cannot be checked.
-- **The engine says nothing on the screen of an exported game.** Errors and warnings go to the program's output, where whoever starts it from a terminal sees them. One thing is left: F3 still opens the engine's panel there, until step 1-21.
+- **The engine says nothing on the screen of an exported game.** Errors and warnings go to the program's output, where whoever starts it from a terminal sees them.
+- **What a player can still reach of the engine** in an exported game (step 1-21, looked through one by one):
+
+| What | When | Why it stays |
+| --- | --- | --- |
+| F11 | Always | Fills the screen, and brings the window back |
+| The menu PAUSED, with Resume and Quit Game | Escape, in a game without a `scenes/pause.rhai` of its own | Without it a game could only be left by the X of its window. A game with its own scene never shows it |
+| How menus and dialogue look, and the keys that move in them | `menu_open`, `draw_dialogue` | The game asked for them. Their look is the game's own from 2-6 on |
+| A magenta square | In place of a picture that is missing or damaged | It marks a hole. Export does not look for pictures yet |
+| A box in place of a letter | A letter that the engine's font does not have | It marks a hole |
+| A window of the system | The game can't start, or had to stop | Nothing else could say so |
+
+  F3 and Shift+F5 do nothing there, script files that change are not loaded again, and what is typed after the program's name is ignored. A level started by its name (`bristlebit my.level`) counts as testing.
 - **Export names what does not belong.** Files that an earlier export left in the folder, and saved games in it, are listed and never deleted.
 - **The editor is only a part of the size.** Graphics, scripting, sound and windowing are most of the rest, and every game needs them.
 - **Optional parts could go further.** A game with no sound or no gamepad support could leave those out, but each option is one more version to test. Measure first.

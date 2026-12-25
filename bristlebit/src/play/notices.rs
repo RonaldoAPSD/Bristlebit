@@ -5,7 +5,7 @@
 // `ctx.log`. Everything is in the Console of the editor in full. Here a line is short,
 // begins with what went wrong, and goes away again.
 //
-// An exported game shows none of them (`Launch::shows_notices`, session.rs). They used
+// An exported game shows none of them (`Launch::is_testing`, session.rs). They used
 // to stand over its picture for good, on the title screen too (R184), and of a long
 // one there was only the path to be seen (R250).
 

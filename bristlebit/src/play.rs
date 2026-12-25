@@ -87,7 +87,9 @@ pub use bristlebit_sim::scripting::ShakeState;
 
 pub struct PlayState {
     fps: f32,
-    /// Toggled by F3. Engine chrome (level name, exact position, backend,
+    /// Whether this game is being made (`Launch::is_testing`): not in an exported one.
+    testing: bool,
+    /// Toggled by F3, only while testing. Engine chrome (level name, exact position, backend,
     /// FPS) is a debug tool switched on during play, not permanent
     /// always-on UI — see docs/HANDOFF.md's Step 4g.
     show_debug: bool,
@@ -165,6 +167,7 @@ impl PlayState {
         let (view_w, view_h) = crate::project::view_in_cells(view);
         PlayState {
             fps: 0.0,
+            testing: true,
             show_debug: false,
             sim,
             pending_transition: None,
@@ -220,9 +223,15 @@ impl PlayState {
         self.script_log.push(entry);
     }
 
-    /// Whether the engine's own lines show on the screen (`notices.rs`).
-    pub(crate) fn show_notices(&mut self, on: bool) {
+    /// Whether the engine may draw something of its own on the screen: its lines
+    /// (`notices.rs`) and the panel of F3. Also for the next level of the same game.
+    pub(crate) fn set_testing(&mut self, on: bool) {
+        self.testing = on;
         self.notices.on = on;
+    }
+    /// Whether the panel of F3 is on the screen.
+    pub fn shows_debug(&self) -> bool {
+        self.show_debug
     }
     /// Shows a line for a moment, without logging it.
     pub(crate) fn say(&mut self, text: &str) {
@@ -368,7 +377,8 @@ impl GameState for PlayState {
         if input.just_pressed(Key::Escape) {
             self.sim.request_pause(&mut self.script_log);
         }
-        if input.just_pressed(Key::F3) {
+        // Scripts are told of the key as of any other. In a finished game it is only theirs.
+        if self.testing && input.just_pressed(Key::F3) {
             self.show_debug = !self.show_debug;
         }
 

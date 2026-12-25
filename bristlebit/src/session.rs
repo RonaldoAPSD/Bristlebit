@@ -44,9 +44,10 @@ impl Launch {
         self == Launch::Editor
     }
 
-    /// Whether the engine's own lines show on the screen for a moment. Never for the
-    /// people who play a finished game (R184).
-    fn shows_notices(self) -> bool {
+    /// Whether whoever plays is making the game. Only then does the engine draw
+    /// something on the screen that the game did not ask for: its own lines (R184) and
+    /// the panel of F3 (step 1-21). The screen of a finished game belongs to the game.
+    fn is_testing(self) -> bool {
         self != Launch::ExportedGame
     }
 
@@ -82,7 +83,7 @@ impl Launch {
     /// Whether script files that change are put into the running game. Nobody
     /// edits the scripts of an exported game while playing it.
     fn watches_scripts(self) -> bool {
-        self != Launch::ExportedGame
+        self.is_testing()
     }
 }
 
@@ -190,7 +191,7 @@ fn prepare(play: &mut PlayState, files: &ProjectFiles, settings: &PlaySettings, 
     play.set_files(files.clone());
     play.apply_play_settings(settings);
     play.set_editor_preview(launch.is_preview());
-    play.show_notices(launch.shows_notices());
+    play.set_testing(launch.is_testing());
 }
 
 impl GameState for PlaySession {

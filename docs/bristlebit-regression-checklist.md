@@ -416,6 +416,7 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
       re-litigated live since the automated test is the authoritative
       check for the actual engine-side invariant (7B gate, 2026-09-07)
 - [ ] Bump-to-attack: walking into a tagged "enemy"/"boss" entity attacks instead of moving, and still consumes a turn — not exercised live this pass (floor2's nearest monster wasn't reachable in a short move sequence); covered by `roguelike_combat.rs` (automated)
+- [ ] Step 1-21: in an exported game F3 and Shift+F5 do nothing, and no line of the engine appears. F11 fills the screen. In F5, F3 works as before
 - [✓] F3 toggles a debug overlay (level name, position, backend, FPS) — off by default, not a permanent bar (Step 4g; matches the standing preference that this kind of info be a toggle, not always-on chrome) (7B gate, 2026-09-07 — confirmed `Mode:WGPU AS FPS:75`, also a live sanity check that R23's frame-pacing fix didn't peg FPS to some stale cap)
 - [ ] Camera follows with lerp and clamps at level edges — not exercised;
       floor2's viewport didn't scroll during this pass (7B gate, 2026-09-07)
