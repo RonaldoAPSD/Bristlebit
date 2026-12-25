@@ -23,7 +23,7 @@ function Get-RsFiles($subpath) {
 
 # --- 1. File size: no .rs over 750 lines (CLAUDE.md) ---
 $allRsFiles = @()
-foreach ($crate in @("bristlebit-sim", "bristlebit", "bristlebit-editor", "bristlebit-app")) {
+foreach ($crate in @("bristlebit-sim", "bristlebit", "bristlebit-editor", "bristlebit-app", "bristlebit-player")) {
     $allRsFiles += Get-RsFiles $crate
 }
 foreach ($file in $allRsFiles) {
@@ -115,6 +115,37 @@ try {
         if ($allowedDeps -notcontains $dep) {
             $failures += "cargo tree -p bristlebit-sim --depth 1 shows unexpected dependency '$dep' (allowed: serde, ron, rhai, rand - master plan section 4.2)"
         }
+    }
+} finally {
+    Pop-Location
+}
+
+# --- 3b. The program in every exported game has nothing of the editor in it ---
+# Everything it is built from, not only what it names itself. `arboard`, `chrono` and
+# `dirs` are the editor's own crates: one of them here means that something of the
+# editor moved into a crate that games have.
+Push-Location $root
+try {
+    $playerTree = & cargo tree -p bristlebit-player --features program -e normal --prefix none
+    if ($LASTEXITCODE -ne 0 -or -not ($playerTree -match '^bristlebit v')) {
+        $failures += "cargo tree could not say what bristlebit-player is built from"
+    }
+    foreach ($name in @("bristlebit-editor", "bristlebit-app", "arboard", "chrono", "dirs")) {
+        if ($playerTree -match "^$name v") {
+            $failures += "bristlebit-player depends on $name (forbidden - see bristlebit-player/Cargo.toml)"
+        }
+    }
+    # A script's mistake must not close the game: see the end of Cargo.toml.
+    if (Select-String -Path (Join-Path $root "Cargo.toml") -Pattern '^\s*panic\s*=\s*"abort"') {
+        $failures += "Cargo.toml turns off catching a crash, which Rhai's sort needs"
+    }
+    # Built together with the editor, the player could get the editor's features. So
+    # its program must be left out of a build of everything (scripts/build.ps1).
+    $metadata = & cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
+    $player = $metadata.packages | Where-Object { $_.name -eq "bristlebit-player" }
+    $program = $player.targets | Where-Object { $_.kind -contains "bin" }
+    if (-not $program -or $program."required-features" -notcontains "program" -or $player.features.default) {
+        $failures += "a build of the whole workspace would build bristlebit-player too (its program needs required-features = [""program""], which nothing may turn on by default)"
     }
 } finally {
     Pop-Location

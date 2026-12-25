@@ -13,6 +13,10 @@
 #   bristlebit-app     the thin bin crate (main.rs + app.rs's Editor<->Play
 #                      orchestration) → depends on bristlebit and
 #                      bristlebit-editor.
+#   bristlebit-player  the program inside every exported game (step 1-12)
+#                      → depends on bristlebit and bristlebit-sim, and never
+#                      on bristlebit-editor. `cargo build --workspace` leaves
+#                      its program out: see its own Cargo.toml.
 #
 # This is a "virtual" workspace manifest — no package of its own here, just
 # the member list and the profile settings below (which Cargo requires to
@@ -25,6 +29,7 @@ members = [
     "bristlebit",
     "bristlebit-editor",
     "bristlebit-app",
+    "bristlebit-player",
 ]
 
 # Dependencies compile at full optimization even in a `cargo run`/`cargo test`
@@ -63,3 +68,15 @@ opt-level = 3
 # did before Step 5i's split).
 [profile.dev]
 opt-level = 1
+
+# What people download: the editor, and the player in every exported game (step 1-12).
+# The whole program is optimised as one, which takes minutes to build. It makes the
+# player 12% smaller and its ticks 4 to 9% faster; design.md, "Exported games", has the
+# numbers. Nothing is optimised for size alone, because games come first on old computers.
+#
+# There must be no `panic = "abort"` here, although it would save space. Rhai catches a
+# crash in its `sort`, which happens when a script's comparison contradicts itself.
+# Without that a mistake in a script would close the game. scripts/check.ps1 looks.
+[profile.release]
+lto = "fat"
+codegen-units = 1

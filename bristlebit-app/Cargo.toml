@@ -20,6 +20,9 @@ edition    = "2021"
 license    = "Apache-2.0"
 repository = "https://github.com/RonaldoAPSD/Bristlebit"
 build      = "build.rs"
+# There is a second program in the workspace (`bristlebit-player`), and `cargo run`
+# is to go on starting this one.
+default-run = "bristlebit"
 
 [[bin]]
 name = "bristlebit"

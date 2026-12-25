@@ -15,7 +15,7 @@ while IFS= read -r -d '' file; do
         rel="${file#"$root"/}"
         failures+=("$rel: $lines lines (limit 750)")
     fi
-done < <(find "$root/bristlebit-sim" "$root/bristlebit" "$root/bristlebit-editor" "$root/bristlebit-app" -name '*.rs' -print0)
+done < <(find "$root/bristlebit-sim" "$root/bristlebit" "$root/bristlebit-editor" "$root/bristlebit-app" "$root/bristlebit-player" -name '*.rs' -print0)
 
 # --- 2. bristlebit-sim determinism rules (CLAUDE.md's Determinism section) ---
 # Scoped to bristlebit-sim/src only (not examples/) - bench_sim.rs is a dev
@@ -71,6 +71,24 @@ while IFS= read -r line; do
         *) failures+=("cargo tree -p bristlebit-sim --depth 1 shows unexpected dependency '$dep' (allowed: serde, ron, rhai, rand - master plan §4.2)") ;;
     esac
 done <<< "$tree_output"
+
+# --- 3b. The program in every exported game has nothing of the editor in it ---
+# See check.ps1 section 3b.
+player_tree="$(cargo tree -p bristlebit-player --features program -e normal --prefix none 2>&1)"
+grep -q '^bristlebit v' <<< "$player_tree" \
+    || failures+=("cargo tree could not say what bristlebit-player is built from")
+for name in bristlebit-editor bristlebit-app arboard chrono dirs; do
+    if grep -q "^$name v" <<< "$player_tree"; then
+        failures+=("bristlebit-player depends on $name (forbidden - see bristlebit-player/Cargo.toml)")
+    fi
+done
+if grep -qE '^[[:space:]]*panic[[:space:]]*=[[:space:]]*"abort"' "$root/Cargo.toml"; then
+    failures+=("Cargo.toml turns off catching a crash, which Rhai's sort needs")
+fi
+if ! grep -q '^required-features = \["program"\]' "$root/bristlebit-player/Cargo.toml" \
+    || grep -q '^default *=' "$root/bristlebit-player/Cargo.toml"; then
+    failures+=("a build of the whole workspace would build bristlebit-player too (see check.ps1 section 3b)")
+fi
 
 # --- 4. Doc numbers (7A-6, docs/bristlebit-master-plan.md §5.1) ---
 # No bash port of doc-check.ps1 yet - PowerShell-only for now (Windows is

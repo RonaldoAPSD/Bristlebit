@@ -29,6 +29,9 @@ When this file passes 20 entries, move the oldest into
   The kinds of picture are one list, `IMAGE_EXTENSIONS` (`renderer/texture.rs`): PNG, JPEG, BMP and GIF. The `image` crate is built with those four only, and a test compares the two.
 - **Stopped working, on purpose:** pictures of other kinds (WebP, TGA, TIFF, QOI, ICO, HDR, EXR, DDS, PNM, farbfeld). The Files panel and Import Tileset never offered them, but a script or a tileset written by hand could
   name one, and it was drawn. It is magenta now, and the message says which kinds can be read.
+- **Part 2, done:** `bristlebit-player`, with its messages for people who only play (`lib.rs`), `scripts/build.ps1` and `build.sh`, and two checks in `check.ps1` and `check.sh`: what the player depends on, and that a
+  build of the workspace leaves it out. It is 15.4 MB against 23.7 MB, and as fast or a little faster; the numbers are in design.md. The editor is built in the same way, so a release takes minutes now.
+- **Kept, although it costs space:** catching a crash. Rhai's `sort` needs it for a comparison that contradicts itself, or a mistake in a script would close the game.
 
 ### 1-18 The start screen and New Project, 2026-12-24, done
 

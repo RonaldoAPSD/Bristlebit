@@ -15,16 +15,18 @@ It describes the `claude` branch at `842701f` (v0.5.11). R-numbers refer to [def
 
 ## The engine today
 
-Four crates, about 68,000 lines with tests. An arrow means "depends on", and nothing points back up.
+Five crates, about 68,000 lines with tests. An arrow means "depends on", and nothing points back up.
 
 ```mermaid
 flowchart TD
-  app["bristlebit-app<br/>starts the program, switches editor and play"]
+  app["bristlebit-app<br/>the editor's program, switches editor and play"]
+  player["bristlebit-player<br/>the program in an exported game"]
   editor["bristlebit-editor<br/>level grid, scripts, tilesets, clips, export"]
   engine["bristlebit<br/>main loop, renderer, input, audio, PlaySession"]
   sim["bristlebit-sim<br/>World, Simulation, ScriptEngine, content formats"]
   app --> editor
   app --> engine
+  player --> engine
   editor --> engine
   editor --> sim
   engine --> sim
@@ -382,20 +384,35 @@ Both refuse to connect players whose game versions differ. Both treat everything
 
 ## Exported games
 
-Today an exported game contains the whole editor. Export copies the running Bristlebit program, renames it and adds a marker file that tells it to start as a game.
+Since step 1-12 an exported game holds a program of its own, `bristlebit-player`, and nothing of the editor. Export copies it from beside the editor and names the copy after the game. It plays the project in its own folder and ignores whatever else it is started with.
 
-A trial build with the editor left out shows what can be saved. Sizes are for the program alone, on Linux, before any game files.
+Sizes are for the program alone, on Windows, without debug information. A megabyte is a million bytes. Linux has not been measured since.
 
 | Build | Size | Zipped |
 | --- | --- | --- |
-| Bristlebit, which is what games ship with today | 20.6 MB | 7.8 MB |
-| Game player: editor removed | 18.3 MB | 6.9 MB |
-| Game player: also fully optimised, and reading only PNG and JPEG images | 14.0 MB | 5.7 MB |
+| Before: Bristlebit itself, editor and all | 23.7 MB | 8.9 MB |
+| The player, optimised as before, reading only PNG, JPEG, BMP and GIF | 17.5 MB | 6.4 MB |
+| **The player as it is built now**: the whole program optimised as one | **15.4 MB** | **5.9 MB** |
 
-The roguelike's title screen ran from the smallest build. Sizes exclude debug information, which adds about 7 MB on Linux if it is left in.
+That is 35% smaller. It costs no speed. These are times in release builds on the developer's computer, the middle one of three runs. The benchmark (`bench_sim`) plays the same ticks each time.
 
-- **The editor is only a small part of the size.** Graphics, scripting, sound and windowing are most of it, and every game needs them.
-- **Speed barely changes.** The editor's code does not run during a game, so removing it saves disk space, not processor time.
+| What | Before | Now |
+| --- | --- | --- |
+| One tick of the shooter's stress level, 301 things moving | 2.79 ms | 2.66 ms |
+| One turn in Depths of Ember | 0.082 ms | 0.079 ms |
+| One turn on the old roguelike's second floor | 0.063 ms | 0.058 ms |
+| The running stress level, drawing included: work of the main thread per second, middle one of seven runs | 1,004 million cycles | 1,019 million cycles |
+
+The last line says "the same": single runs were between 953 and 1,170.
+
+- **Speed comes before size,** because games should run well on old computers. Nothing is optimised for size alone. The player got small enough without it.
+- **A crash can still be caught** (`panic`), although turning that off would save space. Rhai's `sort` needs it when a script's comparison contradicts itself, and so do the window and graphics libraries.
+- **Each program is built by itself** (`scripts/build.ps1`, `build.sh`). In one command, Cargo gives the libraries that both use the features that either asks for. So the player's program is left out of `cargo build --workspace`, and `check.ps1` tests that and what it depends on.
+- **The editor knows a player that fits** by a stamp in its file: version, level format, save format and script API (`player_program.rs`). Another one, or none, is refused before anything is written. During development Export also says when the player is older than the editor.
+- **The same pictures everywhere.** `IMAGE_EXTENSIONS` lists the four kinds, for the editor, F5 and exported games. A test fails when the decoders that are built in are not those.
+- **It never starts another level than the right one.** The start level is found as Play on the start screen finds it (`start_level.rs`). If that one or `project.ron` is damaged, or there is no game beside the program, a window says what the player can do.
+- **Export names what does not belong.** Files that an earlier export left in the folder, and saved games in it, are listed and never deleted.
+- **The editor is only a part of the size.** Graphics, scripting, sound and windowing are most of the rest, and every game needs them.
 - **Optional parts could go further.** A game with no sound or no gamepad support could leave those out, but each option is one more version to test. Measure first.
 
 ## Gaps for other kinds of 2D game

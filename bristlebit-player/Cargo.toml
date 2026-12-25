@@ -1,0 +1,33 @@
+# bristlebit-player/Cargo.toml — the program inside every exported game.
+#
+# File > Export Game copies it and names the copy after the game. It plays the
+# project in its own folder, and nothing else. It must never depend on
+# `bristlebit-editor`: scripts/check.ps1 looks.
+
+[package]
+name       = "bristlebit-player"
+version    = "0.5.12"
+edition    = "2021"
+license    = "Apache-2.0"
+repository = "https://github.com/RonaldoAPSD/Bristlebit"
+
+[features]
+# Asks for the program itself. When several packages are built in one command, Cargo
+# gives the libraries they share whatever any of them asks for, so a player that is
+# built together with the editor could get the editor's extras. With this,
+# `cargo build --workspace` leaves the program out, and only a build of the
+# player alone makes it: scripts/build.ps1, or build.sh on Linux. The library
+# half, with the tests, is built with everything else.
+program = []
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "bristlebit-player"
+path = "src/main.rs"
+required-features = ["program"]
+
+[dependencies]
+bristlebit     = { path = "../bristlebit" }
+bristlebit-sim = { path = "../bristlebit-sim" }
