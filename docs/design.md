@@ -412,7 +412,7 @@ Sizes are for the program alone, on Windows, without debug information. A megaby
 | The player, optimised as before, reading only PNG, JPEG, BMP and GIF | 17.5 MB | 6.4 MB |
 | **The player as it is built now**: the whole program optimised as one | **15.4 MB** | **5.9 MB** |
 
-That is 35% smaller. The editor is built in the same way and had 19.0 MB then, 7.4 MB zipped. After step 1-20 the player has 16.0 MB (5.7 MB zipped) and the editor 19.7 MB (7.2 MB zipped). It costs no speed. These are times in release builds on the developer's computer, the middle one of three runs. The benchmark (`bench_sim`) plays the same ticks each time.
+That is 35% smaller. The editor is built in the same way and had 19.0 MB then, 7.4 MB zipped. After step 1-20 the player has 16.0 MB (5.7 MB zipped) and the editor 19.7 MB (7.2 MB zipped), and after 1-21 they have 16.0 and 19.8 MB. It costs no speed. These are times in release builds on the developer's computer, the middle one of three runs. The benchmark (`bench_sim`) plays the same ticks each time.
 
 | What | Before | Now |
 | --- | --- | --- |

@@ -101,7 +101,10 @@ bash scripts/build.sh                                              # the same on
 | Sprite scripting | bristlebit-sim/src/scripting/sprite.rs, bristlebit-sim/src/simulation/sprites.rs, bristlebit/src/play/render.rs (`flipped_src`, y-sort) |
 | Script menus + dialogue | bristlebit-sim/src/ui.rs, bristlebit-sim/src/scripting/widgets.rs, bristlebit/src/play/ui_draw.rs |
 | Script camera | bristlebit-sim/src/scripting/camera.rs; the game's camera and the view: bristlebit-sim/src/simulation/camera.rs; the drawn one: bristlebit/src/play/camera_ctl.rs |
-| View size, fullscreen (F11) | bristlebit/src/project.rs (`view`), bristlebit/src/renderer/view.rs, renderer/geometry.rs (`compute_view_layout`), bristlebit/src/engine/fullscreen.rs |
+| View size and `scaling`, fullscreen (F11) | bristlebit/src/project.rs (`view`, `scaling`), bristlebit/src/renderer/view.rs (`Scaling`, `begin_text`), renderer/geometry.rs (`compute_view_layout`), renderer/backend/shrink.rs, bristlebit/src/engine/fullscreen.rs; tests, pixel by pixel on 13 screens: bristlebit/tests/screen_fill.rs |
+| Drawing without a window (`Renderer::for_picture`), and a screenshot of a level at any size | bristlebit/src/renderer/output.rs; `cargo run --example picture -- <level> out.png 1366x768 30 Enter` |
+| What a character without a background has behind it | bristlebit/src/renderer/behind.rs, for games and the editor's map; tests: bristlebit/tests/characters.rs |
+| The log files and crashes (`report::note`, never `eprintln!`) | bristlebit/src/report.rs, report/terminal.rs |
 | Scene stack | bristlebit-sim/src/scripting/scene.rs (+ builtin_pause.rhai), bristlebit-sim/src/simulation/scenes.rs |
 | World / ECS | bristlebit-sim/src/world.rs |
 | Tilemap (static tiles, Step 8-1) | bristlebit-sim/src/components/tilemap.rs, bristlebit-sim/src/level/bake.rs |
@@ -189,8 +192,8 @@ bash scripts/build.sh                                              # the same on
   code changes, rewrite the comment to match.
 - **Every fixed defect gets a test named after it.** Then delete its row from
   `docs/defects.md`.
-- **Return a `Result` and a diagnostic.** `eprintln!` is allowed in `bristlebit` and
-  `bristlebit-editor`, and forbidden in `bristlebit-sim`.
+- **Return a `Result` and a diagnostic.** `bristlebit` and `bristlebit-editor` say what nobody
+  sees on the screen with `bristlebit::report::note`, which also writes it in the log file. `bristlebit-sim` prints nothing.
 - **A broken script must never crash, hang or close the editor.** No `unwrap` or
   indexing on values from scripts. Setting something on a missing entity does nothing.
 - **Never branch on genre or look.** Add a part that any game can use.

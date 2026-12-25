@@ -22,7 +22,7 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
-### 1-21 How a game looks on the screen, 2026-12-25, in progress
+### 1-21 How a game looks on the screen, 2026-12-25, done
 
 - **The parts,** one commit each: 1 scaling; 2 testing tools; 3 starting the programs; 4 characters without a background, and closing the step.
 - **Part 1, done:** a game fills the screen (`Scaling::Fill`), also one whose `project.ron` says nothing about it. **scaling** in Project Settings > Screen has "Whole numbers only" as the other choice. When no whole number fits, the world is drawn at the next
@@ -39,6 +39,20 @@ When this file passes 20 entries, move the oldest into
 - **Part 4, done:** a character without a background has the colour of the ground under it and hides the sign there, in games and on the editor's map (`renderer/behind.rs`). Between two cells each part has the colour of its own cell. On a picture it stands right on the picture, over a highlight it is
   highlighted, and a background that was chosen stays. The same goes for tiles over other tiles, glyph clips and particles. What lies outside a level has the colour of the bars. A game's window opens as big as fits when twice its size does not (1229x691 on a 1366x768 screen, where it was 640x360).
 - **Part 4, for later:** a better game font is in 2-1, and joined lines and one font for menus and HUD in 2-6.
+- **Decided without asking:**
+  - The bars have the engine's dark grey `#111111`, because a game has no setting for its background. It is also what lies outside a level.
+  - A picture that would leave one or two pixels free stays at the whole number. On 1366x768 it fills both directions, and a third of a pixel is cut off.
+  - The letters of the HUD have edges that are soft by up to one pixel when no whole number fits. With hard edges some of their lines would be thicker than others.
+  - The built-in PAUSED menu and the magenta square for a missing picture stay in exported games.
+  - An editor started from a terminal joins it only for the time of a line. Otherwise Ctrl+C there would end it, with unsaved work.
+  - A crash shows a window in the editor and in games. It was not asked for, but without a console nobody would know why the game is gone.
+  - Tiles over other tiles, glyph clips and particles follow the same rule as objects.
+  - The rule about `eprintln!` in CLAUDE.md is now `report::note`, which also writes the log file.
+- **Checked:** 1412 passed, 0 failed, 1 ignored (1389 before the step); `check.ps1`; replay three times; the recorded games play as before. Clippy was not run. By hand on Windows, in real windows on a desktop that nobody sees: a development build at 1100x700, 500x500, maximised, with F11, F3 and the menu, and F5 from the editor;
+  the release editor without `themes` beside it, with a level that is not there, and with `--help` in a terminal; and Ember Assault with the release player, as it is, with a mistake in a script, and with a damaged level. For those games the player was copied by hand and not by Export. Sizes above 1440x900 were only drawn into pictures, and nobody has watched a game move on a real screen yet.
+- **Try by hand:** 50 to 52 of the list for Phase 1, under 1-17.
+- **Not done:** Linux was not tested. Nothing else is left.
+- **Next chat should know:** closing Phase 1 is next. `tests/screen_fill.rs`, `tests/characters.rs` and one test of the map look at real pixels. On a computer without a graphics driver they say so and pass, so read their output on Linux. A second copy of the repository must not share a `CARGO_TARGET_DIR` with this one: cargo took the one's tests for the other's.
 
 ### 1-20 accepted, and step 1-21 planned, 2026-12-25, done
 
@@ -424,7 +438,7 @@ When this file passes 20 entries, move the oldest into
   17. Roguelike: from New Game. Aim a fireball with the arrows and with the mouse near the bottom, cancel one with Backspace, choose a bonus at a new level. Save right after a monster hits
       you, and Continue, also your old save.
   18. Shooter: move, fire, die, press R, and play the boss. Ember Front: two people at one keyboard, then the Great War map against the computer, with keys and with the mouse.
-  19. Screen (1-8): resize the window during a game, F11 twice, and back to the editor from a full-screen preview. On a 1080p, 1440p or 4K screen F11 leaves no border. During F5, F3 shows the real frame rate.
+  19. Screen (1-8, 1-21): resize the window during a game, F11 twice, and back to the editor from a full-screen preview. The game is always as big as fits. On a 1080p, 1440p or 4K screen F11 leaves no bars, and on others they have the background colour. During F5, F3 shows the real frame rate.
   20. Graphs (1-4, 1-10): a score, a dice roll, and two objects that add to one global (2 a step). Close the level and open it again: the graph is still there.
   21. Export (1-3, 1-9): a demo, and a project with levels in a subfolder. Play it, save, close it, Continue. The game has the plain icon; the editor has the hedgehog on the taskbar, the title
       bar and the file (1-1).
@@ -458,6 +472,9 @@ When this file passes 20 entries, move the oldest into
   47. A larger screen: 4x in Editor Settings, and a game with F11 (with 19).
   48. All the tutorials from start to end, not only the first (28). Their pictures of the map still show it at its own size.
   49. Linux, after 1-21: the tests, `scripts/check.sh`, `scripts/build.sh`, the editor, and an exported game.
+  50. A maximised window (1-21): walk in Emberfall and in a game of your own. Nothing shimmers, and menus and text are sharp. Then the same with **Whole numbers only** in Project Settings. Which do you like better?
+  51. A release (1-21), started with a double click: the editor and an exported game open one window each. The log files: `%APPDATA%\Bristlebit\editor.log`, and `problems.log` beside a game that had a problem.
+  52. Characters (1-21): a game of yours with coloured ground, on the map and in F5. No grey box, also while something moves.
   - **Also asked for by 1-20,** and in the list already: old projects and saves (16, 17, 27, 29), the demos to their ends and Ember Front with two people (16 to 18).
   - **Marks (2026-12-25):** what the playtest did of the first 42, with the results, is a table in [playtest-phase-1.md](playtest-phase-1.md). Not touched at all: 8, 10, 20, 25, 27, 28, 33 to 35, 37, 40 and 42. No number is ticked off completely.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
@@ -856,25 +873,3 @@ When this file passes 20 entries, move the oldest into
 - **Next chat should know:** 1-6 is next. `Engine` no longer has a world: `sim.rs` borrows it through
   `GameState::world_mut` for physics, which 1-6 moves into the simulation. Saving in the middle of a
   step still loses the rest of it (R128). A new value that affects the game goes in `state.rs`.
-
-### 1-4 Node graph bugs, 2026-12-23, done
-
-- **Changed:** graph variables last and are saved (R143). Unset values count as 0 (R144). Several
-  events can lead to one action (R145). Numbers fit whole-number and text inputs (R146, R172).
-- **Found on the way, fixed:** the editor numbered output ports differently from the code, so only
-  the first action of a graph ever ran (R171). A second wire from one output never ran (R173).
-  Saving a level threw its graph away (R174). Math and Compare were stuck on + and > (R175). An
-  object with both a graph and a script file ran neither (R176).
-- **Decided (Pichu):** levels keep their graphs, so the level format is 8. Older levels still open,
-  and still run from their generated `_graph_` files. The demos only had their version number raised.
-- **Also decided:** a random node rolls once per event. Drawing a wire again removes it.
-- **Checked:** 809 tests passed and 1 ignored; replay three times; `check.ps1`. The new tests in
-  `graph_run_tests.rs` fail on the old code. `editor_graph.rs` builds the counter, score and dice
-  with clicks, saves, loads and plays them. On Windows, by screenshot: a saved graph opened, wires
-  drawn and refused, and all three playing with F5. **Linux was not tested.**
-- **Try by hand:** the checklist, section 10. Start with the counter, then close and reopen the level.
-- **Not done:** nothing. Found on the way and left: R177 (Ctrl+Z only works after leaving the graph)
-  and R178 (two objects adding to one global in the same step).
-- **Next chat should know:** 1-5 is next. **R127 now matters more:** graphs in saved levels also stop
-  after loading a saved game. A port number is its place in `ports_for`'s whole list. In
-  `codegen.rs`, `mem` is why a value can be read back in the event that set it.
