@@ -22,6 +22,17 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### Playtest of Phase 1, 2026-12-25, done
+
+- **What:** a whole game made with the release editor of `89bbe30` as a new developer would, played as an exported game from New Game to the credits. The report is [playtest-phase-1.md](playtest-phase-1.md). Only documents changed.
+- **Result:** no crash, no lost work, six saves went on as they should. 28 new defects, R235 to R262: six S2, eleven S3, eleven S4. The S2 ones: renaming a level breaks its exits (R235), Save As with a plain name leaves the project
+  (R236), five keys change the object under the mouse (R237), no pasting into scripts (R238), functions that refuse whole numbers (R239), Rename opening with an n (R240).
+- **Decided without asking:** the steps the new rows are given to. R236, R237 and R240 are small and stand under 5-6, but would be better before Phase 1 is closed. R184 should perhaps be S2: it is the first thing a player of an exported game sees.
+- **Checked:** nothing in the code changed, so no tests were run. `scripts/doc-check.ps1` passed.
+- **Try by hand:** what is left for a person is a short list in the report: sound, a gamepad, a real mouse and touchpad, other screens, old projects, the demos to their ends, and Linux.
+- **Not done:** no defect was fixed. The causes in the register were read, not tried.
+- **Next chat should know:** closing Phase 1 is still next. The game, its notes, 50 screenshots and the exported games are outside the repository, in `Bristlebit Playtest` in Pichu's Documents. Screen control clicks faster than a hand, which is how R241 was found.
+
 ### 1-12 A separate game player, 2026-12-24, done
 
 - **The parts,** one commit each: 1 what both programs use, in the `bristlebit` crate; 2 the player and how it is built; 3 Export; 4 the four demos exported and played, and the documents.
@@ -381,6 +392,7 @@ When this file passes 20 entries, move the oldest into
   40. Rename `bristlebit-player.exe` and choose Export Game: it says what is missing and how to build it, and asks for no folder. Name it back.
   41. Take the levels out of an exported game, and cut one short in Notepad in another: would you understand the message if you had only downloaded the game?
   42. A game you exported before today still plays.
+  - **Marks (2026-12-25):** what the playtest did of these 42, with the results, is a table in [playtest-phase-1.md](playtest-phase-1.md). Not touched at all: 8, 10, 20, 25, 27, 28, 33 to 35, 37, 40 and 42. No number is ticked off completely.
 - **Old tests that needed more than another key or row:** in part 5 the importer's tests are `editor_tilesets.rs` now, r196 and r205 for tilesets
   among them, and two that said names off the grid are dropped say the opposite. In part 4 `r95_the_color_pickers_…` and `r65_…` (the new page), and
   `editing_a_palette_item_…` (there is no Save & Close). In part 3 the first of `editor_project.rs`, written again for the fields. In part 2 `typing_into_the_save_as_…`, `backspace_removes_…`, `enter_commits_…` (the
