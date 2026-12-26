@@ -1,6 +1,6 @@
 # Bristlebit roadmap to 1.0
 
-**Now:** v0.5.12 on `claude`. **Next step:** closing Phase 1 (Phase gate, below), with the test on Linux. All of its steps but 1-14 are done. 1-14 waits for Pichu (the GitHub billing lock) and does not block the phase. **Written:** 2026-12-22.
+**Now:** v0.5.12 on `claude`. **Next step:** closing Phase 1. The Phase gate, below, was gone through on 2026-12-25 (newest entry of [log.md](log.md)), and it waits for what Pichu reports from the list there. All of its steps but 1-14 are done. 1-14 waits for Pichu (the GitHub billing lock) and does not block the phase. **Written:** 2026-12-22.
 
 This file holds what to do next and how far along it is. How the engine is
 built is in [design.md](design.md); open bugs are in [defects.md](defects.md).

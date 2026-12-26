@@ -35,7 +35,7 @@ in today's code before fixing it. File and line numbers may have moved too.
 | --- | --- | --- | --- |
 | R150 | S4 | CI cannot pass on Linux: `ci.yml` does not install the ALSA, D-Bus and udev packages the build needs. Automatic runs are off meanwhile, because a GitHub billing lock stops every job. The test that compared Windows paths was fixed in 1-1 | 1-14 |
 | R47 | S4 | Unused helpers in `bristlebit/tests/common/mod.rs` | 7-7 |
-| R91 | S4 | About 66 lookup-only `HashMap` uses lack the annotation clippy wants | 7-7 |
+| R91 | S4 | About 34 lookup-only `HashMap` uses lack the annotation clippy wants | 7-7 |
 
 ## Drawing and input
 

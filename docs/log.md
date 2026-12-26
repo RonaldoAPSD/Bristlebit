@@ -41,6 +41,24 @@ When this file passes 20 entries, move the oldest into
 - **Found and fixed:** R265, the title of Ember Front and the victory of Depths of Ember ran through their frames, and what the hero wears into the messages. R266, the start screen did not look at the projects again when its window got the keyboard back, so a folder that was put back stayed "not found". R267, its question cut a long path at the end, where the name of the folder is. R269, the best score of Ember Assault was without the 300 points of the last wave.
 - **Found, not fixed:** R268 (2-2), "Game saved" in Emberfall is part of the save.
 - **How it was tested:** the first exports and the first floor in windows in front, with real keys. Then Pichu was using the computer, so the rest ran on a desktop that nobody sees, without sound: the same release programs, but the keys and clicks were handed to the window. So a real mouse, a touchpad and sound are not in it.
+- **The gate, line by line:** 1 builds and tests: passed, 1425 tests, 0 failed, 1 ignored; `build.ps1` makes both programs. 2 clippy: 68 warnings, 183 at v0.5.12, none new. 3 `check.ps1` passes; Linux passed at `8261971` but for the four faults above, and was not tested since. 4 replay three times: passed. 5 the checklist: only partly, see "Not done".
+  6 the demos: three were won, and one match of Ember Front was played to its end. 7 the proof: passed.
+- **For Pichu,** what only a person can judge. Release programs, copies of projects:
+  1. Emberfall in a maximised window, then the same with **Whole numbers only** in Project Settings: which is better? Nothing should shimmer.
+  2. Sound: music and effects in Depths of Ember and Ember Assault, exported and with F5. Not too loud, no crackling, the music goes on in a loop.
+  3. A gamepad: `cargo run --example ui_kit`, F3, and go through the page with it. No demo reads one yet (2-2).
+  4. A real mouse and a touchpad: short taps on lists, buttons and the map; the wheel one notch at a time.
+  5. Dictation (Windows+H) into a name and into a script.
+  6. A larger screen: F11 in a game, 4x in Editor Settings, and another screen scaling than 100%.
+  7. A game of your own with coloured ground: the characters, on the map and in play.
+  8. An old project of yours and a game exported before 1-12: they open, look and play as before.
+  9. Ember Front with two people at one keyboard: is it clear whose turn it is?
+  10. Ember Assault and Depths of Ember for ten minutes each: are they fun, too hard, too easy?
+  11. The first tutorial from start to end, as somebody who has never seen the editor.
+  12. Panels: drag, fold and float them until they suit you, close and open the editor.
+  13. An exported game with its levels taken out, and one with a level cut short: would a player understand the message?
+  14. An exported game on a computer that never had Bristlebit. Does Windows warn?
+  15. Linux again: the tests, then sound, F11 and a gamepad there.
 - **Decided without asking:** `OwnScreen`, `PlayState::save` and `Simulation::locals` are new, for the test. The roguelike's messages begin one column further right. The new clippy warnings since v0.5.12 were fixed, 20 or so.
 - **Not done:** the version, the tag and `main` are as they were; that waits for Pichu. Of the 237 open lines of the checklist, 17 are ticked, those that were done in full here. Many of the others were tried by hand in their own step or have a test, but were not gone through again.
 
