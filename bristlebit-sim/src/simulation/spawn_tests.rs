@@ -83,7 +83,7 @@ fn a_graph_and_script_defining_the_same_lifecycle_fn_fails_to_compile_with_a_log
     // component was attached for the colliding tile's entity (id 1: the
     // player spawns after the tile loop, so the tile itself is entity 1).
     assert!(
-        sim.state.world.scripts.get(&1).is_none(),
+        !sim.state.world.scripts.contains_key(&1),
         "a colliding tile must not attach a script rather than run an ambiguous one"
     );
 }
@@ -105,7 +105,7 @@ fn a_graph_and_script_defining_different_lifecycle_fns_combine_normally() {
         logs.iter().map(|l| &l.text).collect::<Vec<_>>()
     );
     assert!(
-        sim.state.world.scripts.get(&1).is_some(),
+        sim.state.world.scripts.contains_key(&1),
         "the combined script must still attach normally"
     );
 }

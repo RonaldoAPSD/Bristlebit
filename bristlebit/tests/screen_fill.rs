@@ -153,7 +153,7 @@ fn every_pixel_of_the_art_is_as_big_as_every_other() {
         let mut sums = std::collections::BTreeMap::new();
         for x in 0..size.0 {
             let (vx, _) = mapping.physical_to_logical((x as f32 + 0.5, 0.0));
-            if vx >= 0.0 && vx < 640.0 {
+            if (0.0..640.0).contains(&vx) {
                 *sums.entry((vx / 8.0) as u32).or_insert(0.0) += light(x);
             }
         }

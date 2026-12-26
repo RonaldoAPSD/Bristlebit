@@ -52,7 +52,7 @@ pub struct ScriptEngine {
     pub(super) layers: crate::layers::LayerRegistry,
     /// Step 9.6-4: `set_local`'s store — this screen's, never saved
     /// (locals.rs). Every pass's `ScriptState` shares it.
-    pub(super) locals: super::locals::LocalStore,
+    pub(crate) locals: super::locals::LocalStore,
     pub pending_hud_draws: Vec<HudDraw>,
     /// Step 9.6-3: this frame's world-space overlays (overlay.rs) — kept
     /// under a scene like `pending_hud_draws`, but cleared by `run_scripts`:

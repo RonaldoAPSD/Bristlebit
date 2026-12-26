@@ -213,8 +213,8 @@ impl Output {
         let mut picture = Texture::blank(width, height, 0);
         for (line, to) in bytes.chunks(row as usize).zip(picture.pixels.chunks_mut(width as usize))
         {
-            for (pixel, to) in line.chunks_exact(4).zip(to) {
-                *to = u32::from_le_bytes([pixel[0], pixel[1], pixel[2], pixel[3]]);
+            for (pixel, to) in line.as_chunks::<4>().0.iter().zip(to) {
+                *to = u32::from_le_bytes(*pixel);
             }
         }
         Some(picture)

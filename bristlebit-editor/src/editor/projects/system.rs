@@ -5,12 +5,16 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// Answers with the folder that was picked, if one was.
+type PickFolder = dyn FnMut(&str, &Path) -> Option<PathBuf>;
+type Open = dyn FnMut(&Path) -> Result<(), String>;
+
 pub struct System {
     /// A window to pick a folder, with this title and starting there.
-    pub pick_folder: Box<dyn FnMut(&str, &Path) -> Option<PathBuf>>,
-    pub show_folder: Box<dyn FnMut(&Path) -> Result<(), String>>,
+    pub pick_folder: Box<PickFolder>,
+    pub show_folder: Box<Open>,
     /// Opens a page of ours in the browser.
-    pub open_page: Box<dyn FnMut(&Path) -> Result<(), String>>,
+    pub open_page: Box<Open>,
 }
 
 impl System {

@@ -153,7 +153,7 @@ impl StartScreen {
             self.new.to_create |= !ctrl && self.kit.takes_text() && !is_open;
         }
         self.new.steps = self.new.steps.wrapping_add(1);
-        if self.new.steps % LOOK_EVERY == 0 && self.new.look_again() {
+        if self.new.steps.is_multiple_of(LOOK_EVERY) && self.new.look_again() {
             self.fresh = FRESH;
         }
     }

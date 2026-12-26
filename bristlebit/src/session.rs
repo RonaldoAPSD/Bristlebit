@@ -17,7 +17,7 @@ use std::io;
 use crate::engine::{Engine, GameState, RenderContext, Transition, UpdateContext};
 use crate::input::Key;
 use crate::level_source::{ProjectFiles, UnsavedFiles};
-use crate::play::{PlayState, ScriptWatch};
+use crate::play::{OwnScreen, PlayState, ScriptWatch};
 use crate::project::{PlaySettings, ProjectData};
 use crate::renderer::View;
 use bristlebit_sim::event::EventBus;
@@ -152,6 +152,11 @@ impl PlaySession {
     /// The level being played.
     pub fn play(&self) -> &PlayState {
         &self.play
+    }
+
+    /// Gives the running game the screen of another, for a test that compares the two.
+    pub fn set_screen(&mut self, screen: OwnScreen) {
+        self.play.set_screen(screen);
     }
 
     /// Replaces the level being played. `next` has its level and is started

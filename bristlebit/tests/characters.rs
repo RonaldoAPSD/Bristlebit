@@ -127,7 +127,7 @@ fn a_character_stands_right_on_a_picture() {
     let dir = common::test_temp_dir().join("characters");
     std::fs::create_dir_all(&dir).unwrap();
     let (one, two) = ([200, 120, 60], [90, 60, 30]);
-    let pixel = |x: u32, _| image::Rgb(if x % 2 == 0 { one } else { two });
+    let pixel = |x: u32, _| image::Rgb(if x.is_multiple_of(2) { one } else { two });
     image::RgbImage::from_fn(16, 16, pixel).save(dir.join("wood.png")).unwrap();
     let mut level = level((3.0, 3.0), Color::Reset);
     for tile in level.tiles.iter_mut().filter(|t| (t.x, t.y) == (3, 3)) {

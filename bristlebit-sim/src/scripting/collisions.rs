@@ -6,7 +6,7 @@
 // `apply.rs`/`lifecycle.rs` already established — pure relocation, nothing
 // about this method changed, only location.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::state::SimState;
 use crate::world::EntityId;
@@ -24,7 +24,7 @@ impl ScriptEngine {
         log: &mut Vec<LogEntry>,
         args: PassArgs,
     ) -> ScriptUpdateResult {
-        let scripted_paths: HashMap<EntityId, String> =
+        let scripted_paths: BTreeMap<EntityId, String> =
             state.world.scripts.iter().map(|(id, s)| (*id, s.path.clone())).collect();
         let mut calls: Vec<(i64, i64, String)> = Vec::new();
         for &(a, b) in pairs {

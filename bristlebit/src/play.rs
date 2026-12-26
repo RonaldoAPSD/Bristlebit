@@ -85,6 +85,14 @@ pub struct Particle {
 // it out), not something PlayState itself defines the shape of.
 pub use bristlebit_sim::scripting::ShakeState;
 
+/// What belongs to one screen and not to the game: the values scripts keep with
+/// `set_local`, such as a cursor or the row of a menu, and the camera that is drawn.
+#[derive(Clone)]
+pub struct OwnScreen {
+    locals: BTreeMap<String, rhai::Dynamic>,
+    camera: Camera,
+}
+
 pub struct PlayState {
     fps: f32,
     /// Whether this game is being made (`Launch::is_testing`): not in an exported one.
@@ -207,6 +215,18 @@ impl PlayState {
     /// The game being played, whole: what a save of it holds.
     pub fn state(&self) -> &SimState {
         &self.sim.state
+    }
+    /// The same as a save, with the level it is in: what `save_game` writes now.
+    pub fn save(&self) -> SaveState {
+        self.sim.save()
+    }
+    /// What this screen has for itself and no save holds.
+    pub fn screen(&self) -> OwnScreen {
+        OwnScreen { locals: self.sim.locals(), camera: self.camera }
+    }
+    pub(crate) fn set_screen(&mut self, screen: OwnScreen) {
+        self.sim.set_locals(screen.locals);
+        (self.camera, self.camera_placed) = (screen.camera, true);
     }
     /// The same, writable, for tests and tools that set up a situation.
     pub fn state_mut(&mut self) -> &mut SimState {

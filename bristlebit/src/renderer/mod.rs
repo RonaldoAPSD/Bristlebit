@@ -482,10 +482,7 @@ impl Renderer {
                     return Ok(());
                 }
                 wgpu::CurrentSurfaceTexture::Validation => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::Other,
-                        "wgpu surface validation error",
-                    ));
+                    return Err(io::Error::other("wgpu surface validation error"));
                 }
             },
         };

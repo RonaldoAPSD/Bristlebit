@@ -96,6 +96,12 @@ impl Game {
             let file = std::fs::read_to_string(folder.join("saved_game.name")).unwrap();
             std::fs::write(folder.join(file.trim()), save.replace("{folder}", &root)).unwrap();
         }
+        Self::open(folder, level)
+    }
+
+    /// The game in `folder`, as it is there, from its level `level`.
+    pub fn open(folder: PathBuf, level: &str) -> Self {
+        let root = written(&folder);
         let settings = ProjectData::load(&root).expect("project.ron").play_settings();
         let level = LevelData::load(&format!("{root}/{level}")).expect("the first level");
         let mut session = PlaySession::new(level, settings, Launch::ExportedGame);

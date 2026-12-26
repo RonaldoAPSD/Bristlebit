@@ -480,6 +480,16 @@ impl Simulation {
         self.state.step_count as f32 * SIM_DT
     }
 
+    /// What the scripts keep for this screen only (`set_local`): in no save, and gone
+    /// when a level or a saved game begins.
+    pub fn locals(&self) -> BTreeMap<String, rhai::Dynamic> {
+        self.script_engine.locals.borrow().clone()
+    }
+    /// The same screen again, for a test that compares two games.
+    pub fn set_locals(&mut self, locals: BTreeMap<String, rhai::Dynamic>) {
+        *self.script_engine.locals.borrow_mut() = locals;
+    }
+
     pub fn level(&self) -> &LevelData {
         &self.level
     }

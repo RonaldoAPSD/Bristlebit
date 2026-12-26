@@ -6,7 +6,7 @@
 // 600-line hard limit (CLAUDE.md) — Step 3c's clip/animator wiring pushed
 // it over. Pure relocation: nothing here changed behavior, only location.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::rc::Rc;
 
 use crate::color::Color;
@@ -88,7 +88,7 @@ pub struct WorldSnapshot {
     /// step, see 7.5-10's "Landed as" note) that WOULD share one `Rc` across
     /// several maps the way `tags` does — worth revisiting once that index
     /// exists, not before.
-    pub(super) colliders: BTreeMap<i64, (f32, f32, bool, String, CollisionMask, bool, u32)>,
+    pub(super) colliders: BTreeMap<i64, ColliderRead>,
     /// This snapshot's own copy of the level's layer name<->bit table
     /// (Phase 6 Step 7) — what `raycast`/`get_path` fold their incoming
     /// Rhai `mask: Array` argument against, once per call, instead of a
@@ -125,7 +125,7 @@ pub struct WorldSnapshot {
     /// run on the tick this snapshot was taken from — what
     /// `clip_finished(id)` reads. Populated from `Animator::just_finished`,
     /// which is itself only ever true for the one tick that set it.
-    pub(super) clip_finished: HashSet<i64>,
+    pub(super) clip_finished: BTreeSet<i64>,
     /// Read-only per-entity `Actor::speed` snapshot backing `ctx.get_speed`.
     /// Vestigial today — `TurnScheduler` charges every actor the same flat
     /// cost regardless (`scheduler::ALTERNATING_COST`) — but a real,
@@ -335,9 +335,13 @@ impl WorldSnapshot {
     }
 }
 
+/// A collider as scripts see it: width, height, solid, its layer's name, what it hits,
+/// trigger, and its layer as bits.
+pub(super) type ColliderRead = (f32, f32, bool, String, CollisionMask, bool, u32);
+
 /// What `get_frame` and `clip_finished` read: the frame of every animator, and
 /// the ones whose clip has just ended.
-fn clip_reads(world: &World) -> (BTreeMap<i64, usize>, HashSet<i64>) {
+fn clip_reads(world: &World) -> (BTreeMap<i64, usize>, BTreeSet<i64>) {
     let frames = world.animators.iter().map(|(&id, a)| (id as i64, a.frame)).collect();
     let finished = world.animators.iter().filter(|(_, a)| a.just_finished);
     (frames, finished.map(|(&id, _)| id as i64).collect())

@@ -123,7 +123,8 @@ impl OldLevel {
 /// an entity, numbered from 1: in the order of the file, or by layer, row and
 /// column once the file had been baked.
 fn exits_by_number(baked: Option<&Tilemap>, tiles: &[TileRecord]) -> Vec<(EntityId, String)> {
-    let mut order: Vec<((u8, i32, i32), Option<&String>)> = Vec::new();
+    type Place = (u8, i32, i32);
+    let mut order: Vec<(Place, Option<&String>)> = Vec::new();
     if let Some(map) = baked {
         order.extend(map.iter_tiles().map(|(layer, x, y, _)| ((layer, y, x), None)));
     }

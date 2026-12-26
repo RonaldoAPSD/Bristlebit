@@ -33,7 +33,7 @@ impl EditorState {
     /// stays selected when the tile goes away or another layer is chosen.
     pub(in crate::editor) fn select(&mut self, what: HierarchySelection) {
         let ground = matches!(what, HierarchySelection::Ground { .. });
-        self.hierarchy_sel = Some(what).filter(|_| !ground);
+        self.hierarchy_sel = (!ground).then_some(what);
         self.selected_pos = self.place_of(what);
     }
 

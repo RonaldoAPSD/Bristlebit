@@ -106,7 +106,10 @@ impl GamepadState {
         // we just run without gamepad support instead of panicking.
         let gilrs = Gilrs::new().ok();
         if gilrs.is_none() {
-            crate::report::note(&format!("WARN: Gamepad support initialization failed (Gilrs error). Running without controllers."));
+            crate::report::note(
+                "WARN: Gamepad support initialization failed (Gilrs error). \
+                 Running without controllers.",
+            );
         }
 
         GamepadState { gilrs, ..Self::unplugged() }

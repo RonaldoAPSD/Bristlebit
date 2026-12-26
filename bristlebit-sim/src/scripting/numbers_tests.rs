@@ -105,7 +105,9 @@ fn r239_a_whole_number_with_decimals_is_refused_with_its_place_and_a_reason() {
 }
 
 /// `Functions::add` is the only way in. Rhai's own would take one kind of number.
+// The rule about files is for the game. This test reads its own source.
 #[test]
+#[allow(clippy::disallowed_methods)]
 fn r239_no_function_is_registered_past_the_list() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/src/scripting");
     for entry in std::fs::read_dir(folder).unwrap() {
