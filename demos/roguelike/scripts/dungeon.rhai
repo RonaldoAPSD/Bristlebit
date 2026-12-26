@@ -307,7 +307,7 @@ fn draw_log(ctx, row, vw) {
         i -= 1;
     }
     for k in 0..lines.len() {
-        ctx.draw_hud(24, row + k, lines[k][0], lines[k][1], "#0c0c14");
+        ctx.draw_hud(25, row + k, lines[k][0], lines[k][1], "#0c0c14");
     }
 }
 
@@ -346,8 +346,8 @@ fn draw_victory(ctx, vw, vh) {
     let y = vh / 2 - 7;
     ctx.fill_rect(x, y, 50, 9, " ", "White", "#302008");
     ctx.draw_box(x, y, 50, 9, "#ffd040", "#302008");
-    ctx.draw_hud(x + 17, y + 2, "V I C T O R Y", "#ffd040", "#302008");
-    ctx.draw_hud(x + 4, y + 4, "You escaped the Depths with the Amulet of Ember", "White", "#302008");
+    ctx.draw_hud(x + 18, y + 2, "V I C T O R Y", "#ffd040", "#302008");
+    ctx.draw_hud(x + 1, y + 4, "You escaped the Depths with the Amulet of Ember", "White", "#302008");
     let line = "Level " + ctx.get_persistent("level").to_int() + ", " + ctx.get_persistent("kills").to_int() + " monsters slain";
     ctx.draw_hud(x + 25 - line.len() / 2, y + 5, line, "#e0d080", "#302008");
     ctx.draw_hud(x + 8, y + 7, "Press Enter to return to the title", "#c0c0c0", "#302008");

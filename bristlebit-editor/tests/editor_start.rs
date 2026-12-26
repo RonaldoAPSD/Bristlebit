@@ -161,6 +161,33 @@ fn a_folder_that_is_gone_says_so_and_can_be_taken_off_the_list() {
     assert_eq!(h.names(), ["Alpha", "Beta"]);
 }
 
+/// The list was read once, when the program started. A folder that was put back, or a
+/// level that was put right, stayed "not found" until the next start.
+#[test]
+fn r266_coming_back_to_the_window_looks_at_the_projects_again() {
+    let (mut h, folders) = with_projects("again");
+    let (alpha, away) = (PathBuf::from(&folders[0]), h.base.join("away"));
+    let is_found = |h: &StartHarness| h.screen.problem_of(&folders[0]).is_none();
+    std::fs::rename(&alpha, &away).unwrap();
+    h.come_back();
+    assert_eq!(h.said().matches("folder not found").count(), 2, "Alpha and the one that is gone");
+    std::fs::rename(&away, &alpha).unwrap();
+    h.come_back();
+    assert_eq!(h.said().matches("folder not found").count(), 1);
+
+    let level = alpha.join("title.level");
+    let whole = std::fs::read(&level).unwrap();
+    std::fs::write(&level, "(version: 11, name: \"T").unwrap();
+    h.come_back();
+    assert!(!is_found(&h), "a level that was damaged meanwhile");
+    std::fs::write(&level, whole).unwrap();
+    h.come_back();
+    assert!(is_found(&h));
+    h.click(Spot::Row(0));
+    h.click(Spot::Open);
+    assert!(h.opened().is_some(), "and it opens");
+}
+
 #[test]
 fn removing_a_project_never_touches_its_files() {
     let (mut h, folders) = with_projects("remove");
@@ -377,6 +404,28 @@ fn a_folder_that_is_no_project_is_only_written_in_after_a_yes() {
     let names: Vec<_> = files_in(&notes).into_iter().map(|(name, _)| name).collect();
     assert_eq!(names, ["diary.txt", "main.level", "project.ron"]);
     assert_eq!(h.names()[0], "My Notes");
+}
+
+/// The question cut a long path at its end, so it did not say which folder it was about,
+/// and for a folder in a project both paths looked the same.
+#[test]
+fn r267_the_question_shows_the_end_of_a_long_path() {
+    let (mut h, _) = with_projects("long");
+    let deep = h.base.join("a_folder_with_quite_a_long_name/and_one_more_in_it/Notes");
+    let game = h.base.join("a_folder_with_quite_a_long_name/another_long_one/deep/game");
+    std::fs::create_dir_all(&deep).unwrap();
+    project(&game, "Game", &["main.level"]);
+    std::fs::create_dir_all(game.join("scripts")).unwrap();
+    picks(&mut h, deep);
+    h.key(Key::O);
+    let said = h.said().replace('\n', " ");
+    assert!(said.contains("it/Notes is not a Bristlebit project"), "{said}");
+    h.key(Key::Escape);
+    picks(&mut h, game.join("scripts"));
+    h.key(Key::O);
+    let said = h.said().replace('\n', " ");
+    assert!(said.contains("game/scripts is part of the project Game."), "{said}");
+    assert!(said.contains("deep/game."), "{said}");
 }
 
 /// Every kind of folder in a project leads to that project, and never to a new one.

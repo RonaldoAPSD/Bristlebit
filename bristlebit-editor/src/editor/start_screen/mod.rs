@@ -20,7 +20,7 @@ mod home;
 mod new_project;
 mod parts;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bristlebit::engine::{GameState, RenderContext, Transition, UpdateContext};
 use bristlebit::input::{InputManager, Key};
@@ -156,6 +156,8 @@ pub struct StartScreen {
     marked: Option<String>,
     /// What is known about each project, by its folder. Filled one per step.
     about: BTreeMap<String, About>,
+    /// The folders to read about again. Until then the old answer stays on the screen.
+    again: BTreeSet<String>,
     samples: Vec<Sample>,
     new: NewProject,
 
@@ -216,6 +218,7 @@ impl StartScreen {
             page: Page::Home,
             find: String::new(),
             about: BTreeMap::new(),
+            again: BTreeSet::new(),
             question: None,
             asked: None,
             to_list: false,
@@ -269,11 +272,13 @@ impl StartScreen {
             sample.about = Some(about);
             return true;
         }
-        let unread = |folder: &&String| !self.about.contains_key(*folder);
+        let unread =
+            |folder: &&String| !self.about.contains_key(*folder) || self.again.contains(*folder);
         let all = self.list.projects.iter().map(|p| &p.folder);
         let next = self.marked.iter().chain(all).find(unread).cloned();
         let Some(folder) = next else { return false };
         let about = About::read(&folder);
+        self.again.remove(&folder);
         self.about.insert(folder, about);
         true
     }
@@ -287,6 +292,10 @@ impl StartScreen {
                 input.take_text();
             }
             self.carry_out(ask);
+        }
+        // Another program may have moved a folder or put a level right (R266).
+        if input.came_back() {
+            self.again.extend(self.about.keys().cloned());
         }
         if self.read_one_more() {
             self.fresh = FRESH;

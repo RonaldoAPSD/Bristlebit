@@ -61,11 +61,11 @@ fn on_update(id, ctx) {
     let x = vw / 2 - 16;
     ctx.fill_rect(x, 3, 32, 5, " ", "White", "#18100c");
     ctx.draw_box(x, 3, 32, 5, "#e0a040", "#18100c");
-    ctx.draw_hud(x + 9, 4, "E M B E R   F R O N T", "#ffd060", "#18100c");
-    ctx.draw_hud(x + 4, 6, "a tactics game for two armies", "#d0c0b0", "#18100c");
-    ctx.draw_hud(x + 2, 9, "Up/Down to choose, Enter to start", "#a0a0b0", "#101018");
+    ctx.draw_hud(x + 5, 4, "E M B E R   F R O N T", "#ffd060", "#18100c");
+    ctx.draw_hud(x + 1, 6, "a tactics game for two armies", "#d0c0b0", "#18100c");
+    ctx.draw_hud(x - 1, 9, "Up/Down to choose, Enter to start", "#a0a0b0", "#101018");
     if ctx.has_global("tried_continue") {
-        ctx.draw_hud(x + 1, 21, " No saved game yet - start one. ", "Black", "Yellow");
+        ctx.draw_hud(x, 21, " No saved game yet - start one. ", "Black", "Yellow");
     }
     if ctx.has_var(id, "save") {
         ctx.remove_var(id, "save");

@@ -41,7 +41,7 @@ CLAUDE.md's "Workspace"). Since step 1-12 there is a second program,
 - [✓] `cargo run -- --editor path/to.level` opens that level
 - [✓] `cargo run -- path/to.level` plays directly
 - [✓] Bad path prints an error and exits without panicking
-- [ ] Step 1-18: `--editor` with a path that cannot be opened shows the start screen, which says why (R155)
+- [✓] Step 1-18: `--editor` with a path that cannot be opened shows the start screen, which says why (R155) (Phase 1 gate, 2026-12-25)
 - [✓] No args + unrecognised args print usage
 - [✓] `project.ron`'s `world_cell`/`pixels_per_unit` are applied on
       launch (the RPG: square 16x16 cells). The old `visual_style` key is
@@ -56,7 +56,7 @@ CLAUDE.md's "Workspace"). Since step 1-12 there is a second program,
 
 - [ ] Step 1-21: start a release of the editor and an exported game with a double click: one window, no console.
       Start the editor in a terminal with `--help`: the lines come there
-- [ ] Step 1-21: put a script with a mistake in an exported game: `problems.log` appears beside it. Without a mistake there is none
+- [✓] Step 1-21: put a script with a mistake in an exported game: `problems.log` appears beside it. Without a mistake there is none (Phase 1 gate, 2026-12-25)
 - [ ] Step 1-21: rename the folder `themes` and start the editor: it looks as before. Put a letter too much in
       `themes/bristle-clean/theme.ron`: it looks as before, and the Console says why
 - [ ] Step 1-20: start the editor and an exported game: the whole window is on the screen, in its middle. Move the
@@ -66,8 +66,8 @@ CLAUDE.md's "Workspace"). Since step 1-12 there is a second program,
 - [ ] Step 1-8, changed in 1-21: resize the window while a game runs. It always shows the same part
       of the world, as big as fits and never stretched, with bars at two sides in the background
       colour. In a window smaller than the view, all of it is still there
-- [ ] Step 1-21: Project Settings > Screen > scaling. With **Whole numbers only** the bars are on all four
-      sides, and the picture grows in jumps. It works at the next F5, before saving
+- [✓] Step 1-21: Project Settings > Screen > scaling. With **Whole numbers only** the bars are on all four
+      sides, and the picture grows in jumps. It works at the next F5, before saving (Phase 1 gate, 2026-12-25)
 - [ ] Step 1-21: in a maximised window, walk through a level: nothing shimmers, lines stay as thick as they
       are, and menus, dialogue and the HUD are sharp. The mouse hits what it points at, at the edges too
 - [ ] Step 1-8: F11 in a game fills the screen, and again brings the window back.
@@ -106,8 +106,8 @@ Step 1-18, the start screen:
 - [ ] Play runs the saved game. Quit in the game comes back here; the window's X closes the program
 - [ ] Show folder opens the file manager, and the three lines under Learn a page in the browser
 - [ ] Del and Remove from list take a project off the list. Its folder is still there
-- [ ] A folder that was renamed says "folder not found". A level with a letter missing shows "?" and why
-- [ ] Open a folder on a folder with photos asks first. Cancel leaves it as it was
+- [✓] A folder that was renamed says "folder not found". A level with a letter missing shows "?" and why (Phase 1 gate, 2026-12-25)
+- [✓] Open a folder on a folder with photos asks first. Cancel leaves it as it was (Phase 1 gate, 2026-12-25)
 - [ ] Open a folder on a folder inside a project says which project, and opens that one (R232). A folder that
       holds projects says so and cannot become one. A project inside another one still opens
 - [ ] Projects from the old `Projects` folder are listed at the first start
@@ -120,7 +120,7 @@ Step 1-18, New Project:
 - [ ] Empty: an empty level, saved, and nothing else. F5 plays it
 - [ ] A copy of each demo plays, has the typed name, and Continue finds no game from another copy (R230)
 - [ ] Fast typing right after N keeps every letter and capital, and the N is not one of them (R156)
-- [ ] A place inside a project or inside `demos` is refused with the reason, and what is typed stays (R232)
+- [✓] A place inside a project or inside `demos` is refused with the reason, and what is typed stays (R232) (Phase 1 gate, 2026-12-25)
 - [ ] Time, tile and view are in Project Settings afterwards. A tile of 16 x 16 has `one unit` 16
 - [ ] Opening a project whose levels are in subfolders opens one, and its
       `project.ron` is unchanged (R153)
@@ -218,7 +218,7 @@ editor's is checked in §8.)*
       another object of its layer, outside the level or on a locked layer: the frame is red there
 - [ ] Step 1-19: drag onto the map: a picture, a clip and a script from Files, and a tile from the Palette. On the ground
       each makes an object; on an object the first three change it. A script for an object that has one asks first
-- [ ] Step 1-19: right-click a painted wall, Make Object: it looks the same and has a name. Ctrl+Z makes it ground again
+- [✓] Step 1-19: right-click a painted wall, Make Object: it looks the same and has a name. Ctrl+Z makes it ground again (Phase 1 gate, 2026-12-25)
 - [ ] Step 1-19: two objects on two layers in one cell: a second click selects the one behind. The eraser takes neither
 - [ ] Step 1-19: open a level from before 1-19 (the Projects folder has one). It looks and plays as it did, its objects have
       names, and it keeps its old file until it is saved
@@ -354,17 +354,17 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
       says why (R177)
 - [ ] Step 1-17: drag a node, and with the button still down press Ctrl+S, F5 or Escape: it stays where it
       is. While typing a value, Ctrl+S and F5 enter it, and Escape gives it up: the node keeps the old one
-- [ ] Step 1-17: with a graph open, take its object out of the level in another program and press Ctrl+S here: the map,
-      and the reason
+- [✓] Step 1-17: with a graph open, take its object out of the level in another program and press Ctrl+S here: the map,
+      and the reason (Phase 1 gate, 2026-12-25)
 - [ ] Step 1-17: the graph at 2x and 3x in Edit > Editor Settings (R79)
-- [ ] Graph saves into the `.level`; close the level, open it, and the graph is
-      still there to edit (R174)
-- [ ] Generated Rhai runs in play mode
-- [ ] A counter: On Update > Set Variable > Draw HUD, with Get Variable + 1 wired
-      into Set Variable. The number climbs and shows without ".0" (R143, R171, R172)
+- [✓] Graph saves into the `.level`; close the level, open it, and the graph is
+      still there to edit (R174) (Phase 1 gate, 2026-12-25)
+- [✓] Generated Rhai runs in play mode (Phase 1 gate, 2026-12-25)
+- [✓] A counter: On Update > Set Variable > Draw HUD, with Get Variable + 1 wired
+      into Set Variable. The number climbs and shows without ".0" (R143, R171, R172) (Phase 1 gate, 2026-12-25)
 - [ ] A score: Key Press > Set Global, with Get Global + 1. It starts at 0 (R144)
-- [ ] Step 1-10: two objects with the same graph, On Update > Add to Global: the total
-      climbs by 2 a step (R178)
+- [✓] Step 1-10: two objects with the same graph, On Update > Add to Global: the total
+      climbs by 2 a step (R178) (Phase 1 gate, 2026-12-25)
 - [ ] A dice roll: Random Int with number nodes 1 and 6. Show it and store it:
       both get the same number (R146)
 - [ ] Two events wired to one action both run it (R145), and two wires from one
@@ -553,8 +553,8 @@ Visual scripting stays: roadmap step 1-4 fixed its bugs and 5-4 rebuilds it.
 
 - [ ] Export a project with levels in a subfolder and a `notes.txt`. The
       Console says SUCCESS and names `notes.txt`; the game plays (R133)
-- [ ] Step 1-12: export a demo from `target/release` to a folder on another drive or a USB stick. In it
-      are the program, the project and `.standalone`, and nothing of the editor
+- [✓] Step 1-12: export a demo from `target/release` to a folder on another drive or a USB stick. In it
+      are the program, the project and `.standalone`, and nothing of the editor (Phase 1 gate, 2026-12-25)
 - [ ] Step 1-12: rename `bristlebit-player.exe`. Export says that it is missing and how to build it,
       and asks for no folder. With a copy of `bristlebit.exe` under that name it says it is no player
 - [ ] Step 1-12: rename a level and export again to the same place: the old level and your saved
@@ -697,7 +697,7 @@ this step, not on a script explicitly flagging one.
 - [ ] Step 1-8: Ember Front on the Great War map: the view follows the cursor by keys
       and by mouse without running away, goes to a unit while it moves, and stays
       where it is behind the pause menu
-- [ ] Step 1-8: an RPG battle's backdrop covers the whole view from the first moment
+- [✓] Step 1-8: an RPG battle's backdrop covers the whole view from the first moment (Phase 1 gate, 2026-12-25)
 - [ ] Step 1-9: change a level without saving, press F5, and restart or go to another
       level and back: the change is still there. The file is unchanged
 - [ ] Step 1-9: log something in two levels of a preview, then go back to the editor:
@@ -706,8 +706,8 @@ this step, not on a script explicitly flagging one.
       demo's `project.ron`
 - [ ] Step 1-9: edit a script while the game runs from F5: it changes within half a
       second. A mistake in it is reported once. An exported game does not change
-- [ ] Step 1-9: export a demo, play it, save, close it and Continue
-- [ ] Step 1-10: play the RPG and the roguelike from New Game: their scripts share files now
+- [✓] Step 1-9: export a demo, play it, save, close it and Continue (Phase 1 gate, 2026-12-25)
+- [✓] Step 1-10: play the RPG and the roguelike from New Game: their scripts share files now (Phase 1 gate, 2026-12-25)
 - [ ] Step 1-10: while the roguelike runs from F5, change `log.push(m)` in
       `scripts/common.rhai` to `log.push(["! " + m[0], m[1]])` and press G: the new
       message begins with "!". A mistake in that file is reported, and the game goes on
@@ -753,10 +753,10 @@ sufficient proof for that class of change on its own. `tests/common/mod.rs`'s
 simplification, not a behavior change; nothing in this section's checklist
 changes because of it.
 
-- [ ] `cargo test --test replay` passes as 5 independent fresh process runs
+- [✓] `cargo test --test replay` passes as 5 independent fresh process runs
       (not `--test-threads=1` reruns within one process — the point is
       catching anything that could only ever vary *between* processes, e.g.
-      a stray `HashMap` reintroduced somewhere)
+      a stray `HashMap` reintroduced somewhere) (Phase 1 gate, 2026-12-25)
 - [ ] If it fails, the reported checkpoint action number narrows down where
       to look before diffing the full RON dump by hand
 

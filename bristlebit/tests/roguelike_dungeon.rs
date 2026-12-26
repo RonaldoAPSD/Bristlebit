@@ -7,7 +7,7 @@
 mod common;
 
 use bristlebit::prelude::*;
-use bristlebit_sim::scripting::LogLevel;
+use bristlebit_sim::scripting::{HudDraw, LogLevel};
 use common::TurnHarness;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -244,6 +244,57 @@ fn dying_shows_the_death_screen_and_enter_returns_to_the_title() {
     h.frame(Some("enter"));
     h.frame(None);
     assert!(h.take_pending_level().is_some_and(|l| l.path.ends_with("title.level")));
+}
+
+/// Seen when the exported game was won: the longest line of the victory ran through its
+/// frame. And what the hero wears ran into the messages beside it.
+#[test]
+fn r265_the_last_words_stand_in_their_frame_and_the_gear_beside_the_messages() {
+    for (won, hp) in [(true, 10_i64), (false, 0)] {
+        let mut h = floor(7, 20);
+        let p = &mut h.sim.state.persistent;
+        p.insert("hp".into(), hp.into());
+        let line: rhai::Array = vec!["Hello".into(), "White".into()];
+        let log: rhai::Array = vec![line.into()];
+        p.insert("log".into(), log.into());
+        for (slot, name) in [("weapon", "war axe"), ("armour", "leather armour")] {
+            let mut gear = p[slot].clone().cast::<rhai::Map>();
+            gear.insert("name".into(), name.into());
+            p.insert(slot.into(), gear.into());
+        }
+        if won {
+            p.insert("won".into(), true.into());
+        }
+        h.frame(None);
+        let draws = h.sim.pending_hud_draws();
+        let frame = draws.iter().find_map(|d| match d {
+            HudDraw::Box { x, y, w, h, .. } => Some((*x, *y, x + w, y + h)),
+            _ => None,
+        });
+        let (left, top, right, bottom) = frame.expect("a frame around the last words");
+        let texts = draws.iter().filter_map(|d| match d {
+            HudDraw::Text { x, y, text, .. } => {
+                Some((*x, *y, x + text.chars().count() as i64, text))
+            }
+            _ => None,
+        });
+        let (inside, around): (Vec<_>, Vec<_>) =
+            texts.partition(|(_, y, _, _)| (top..bottom).contains(y));
+        assert!(inside.len() >= 3);
+        for (x, _, end, text) in inside {
+            let (before, after) = (x - left, right - end);
+            assert!(before > 0 && after > 0, "{text:?} does not fit");
+            assert!((before - after).abs() <= 1, "{text:?}: {before} before it, {after} after");
+        }
+        let gear = around.iter().find(|(_, _, _, text)| text.starts_with("war axe")).unwrap();
+        let said = around.iter().find(|(_, _, _, text)| *text == "Hello").expect("the message");
+        assert!(
+            gear.2 < said.0,
+            "the gear ends at {} and the messages begin at {}",
+            gear.2,
+            said.0
+        );
+    }
 }
 
 /// The direction key for one step from `a` to `b`.

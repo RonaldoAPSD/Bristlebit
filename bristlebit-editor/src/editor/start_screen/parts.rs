@@ -97,7 +97,13 @@ impl StartScreen {
         let Some(question) = self.question.clone() else { return };
         let style = Style::from_theme(&self.theme);
         let screen = painter.screen();
-        let short = |folder: &str| self.places.short(Path::new(folder));
+        let mut ui =
+            Ui::new(painter, self.font.as_mut(), style, &mut self.kit, "start question", screen);
+        let room = WINDOW - 2.0 * (PAD + 2.0);
+        // Which folder it is stands at the end of its path (R267). The full stop after
+        // it needs a little room too.
+        let mut short =
+            |folder: &str| end_of(&mut ui, &self.places.short(Path::new(folder)), room - 2.0 * GAP);
         let (title, yes, lines) = match &question {
             Question::MakeHere(folder) => (
                 "Not a project yet",
@@ -122,9 +128,6 @@ impl StartScreen {
                 ],
             ),
         };
-        let mut ui =
-            Ui::new(painter, self.font.as_mut(), style, &mut self.kit, "start question", screen);
-        let room = WINDOW - 2.0 * (PAD + 2.0);
         let lines: Vec<String> = lines.iter().flat_map(|line| ui.wrap(line, room)).collect();
         let high = 42.0 + ROW * lines.len() as f32 + 28.0 + BAR;
         let area = ui.middle(WINDOW, high);

@@ -191,6 +191,11 @@ impl StartHarness {
         self.frame();
         self.frame();
     }
+    /// The window gets the keyboard again, after another program had it.
+    pub fn come_back(&mut self) {
+        self.input.handle_coming_back();
+        self.settle();
+    }
     pub fn key(&mut self, key: Key) {
         self.key_with(key, "", FRAME);
     }

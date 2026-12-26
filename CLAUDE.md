@@ -76,7 +76,7 @@ bash scripts/build.sh                                              # the same on
 |------|------|
 | Core engine loop | bristlebit/src/engine.rs |
 | The whole running game, `SimState` | bristlebit-sim/src/state.rs |
-| Saves: `SaveState`, `SAVE_FORMAT_VERSION` (4), older saves | bristlebit-sim/src/save.rs; "goes on as if never saved": bristlebit/tests/save_and_continue.rs |
+| Saves: `SaveState`, `SAVE_FORMAT_VERSION` (4), older saves | bristlebit-sim/src/save.rs; "goes on as if never saved": bristlebit/tests/save_and_continue.rs, and every demo at ten moments: bristlebit/tests/save_at_any_moment.rs |
 | Random numbers | bristlebit-sim/src/random.rs |
 | One tick, in order: `Simulation::tick` | bristlebit-sim/src/simulation/tick.rs; scripts and turns within it: simulation/step.rs |
 | How many ticks a drawn frame runs (`run_frame`, `StepClock`) | bristlebit/src/sim.rs, bristlebit/tests/one_clock.rs |

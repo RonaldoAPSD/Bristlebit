@@ -126,7 +126,7 @@ Since step 1-5 a running game is one struct, `SimState` (`bristlebit-sim/src/sta
   hits the other. In files it is `"everything"`, `"nothing"` or a list, since level format 10 and save format 4. A plain
   empty list, as in scripts and older files, is read as everything, always through `CollisionMask::from_list`. A cell of
   the tilemap has a layer and no mask, so only a tile that hits everything is baked into it.
-- **The check:** `bristlebit/tests/save_and_continue.rs` plays the roguelike and Ember Front on for 500 ticks from a save, next to a game that was never saved, and compares every value.
+- **The check:** `bristlebit/tests/save_and_continue.rs` plays the roguelike and Ember Front on for 500 ticks from a save, next to a game that was never saved, and compares every value. `save_at_any_moment.rs` does it with all four demos and the recorded keys: ten saves in each, and every tick compared. What belongs to one screen is in no save: after Continue the cursor of Ember Front is back at its start and nothing is picked.
 
 A script call reads and writes in two halves:
 
@@ -516,7 +516,7 @@ Each rule names what enforces it. A rule marked with a step is not true yet.
 | Drawing never affects the rules | `TickInput` has no window or camera in it; `bristlebit/tests/camera_script.rs` |
 | A player changes the game only through orders | `scripting/input_pass.rs`, `bristlebit/tests/player_slots.rs` |
 | The game runs at the same speed on every screen | `bristlebit/tests/one_clock.rs` |
-| Every value that affects the game is in `SimState` | `bristlebit/tests/save_and_continue.rs`, review |
+| Every value that affects the game is in `SimState` | `bristlebit/tests/save_and_continue.rs`, `save_at_any_moment.rs`, review |
 
 ### The simulation stands alone
 

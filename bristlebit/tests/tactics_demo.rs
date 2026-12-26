@@ -9,6 +9,7 @@ mod common;
 mod tactics;
 
 use bristlebit::prelude::*;
+use bristlebit_sim::scripting::HudDraw;
 use tactics::*;
 
 #[test]
@@ -245,5 +246,35 @@ fn a_map_painted_with_regions_alone_plays() {
     assert_eq!(h.g("kind_6_0"), "factory");
     mv(&mut h, "blue", (1, 0), (1, 0), 2, None); // capture the city
     assert_eq!(h.num("cap_1_0"), 10);
+    h.clean();
+}
+
+/// Seen in the exported game: the second line of the title ran through its frame, and
+/// none of them stood in the middle.
+#[test]
+fn r265_the_lines_of_the_title_stand_in_the_middle_of_their_frame() {
+    let dir = project("title", true);
+    let mut data = LevelData::load(&format!("{DEMO}/title.level")).unwrap();
+    data.path = dir.join("title.level").to_string_lossy().into_owned();
+    let mut h = H::load(data);
+    h.run(2);
+    let draws = h.sim.pending_hud_draws();
+    let frame = draws.iter().find_map(|d| match d {
+        HudDraw::Box { x, w, .. } => Some((*x, x + w)),
+        _ => None,
+    });
+    let (left, right) = frame.expect("the title has a frame");
+    let mut lines = 0;
+    for draw in draws {
+        let HudDraw::Text { x, text, .. } = draw else { continue };
+        let end = x + text.chars().count() as i64;
+        let (before, after) = (x - left, right - end);
+        assert!(
+            (before - after).abs() <= 1,
+            "{text:?} has {before} cells before it, {after} after"
+        );
+        lines += 1;
+    }
+    assert_eq!(lines, 3);
     h.clean();
 }
