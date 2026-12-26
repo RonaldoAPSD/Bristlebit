@@ -7,9 +7,12 @@
 use bristlebit::level_source::FsLevelSource;
 use bristlebit::prelude::*;
 use bristlebit_sim::command::{GamepadSnapshot, InputSnapshot, MouseSnapshot};
+use bristlebit_sim::level_source::LevelSource;
 use bristlebit_sim::scripting::{LogEntry, LogLevel};
 use bristlebit_sim::simulation::{Simulation, TickInput};
+use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 const ARENA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/shooter/arena.level");
 const STRESS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../demos/shooter/stress.level");
@@ -21,9 +24,13 @@ struct H {
 
 impl H {
     fn load(path: &str) -> Self {
+        Self::load_from(path, Box::new(FsLevelSource))
+    }
+
+    fn load_from(path: &str, files: Box<dyn LevelSource>) -> Self {
         let data = LevelData::load(path).unwrap_or_else(|e| panic!("load {path}: {e}"));
         let mut sim = Simulation::new(data);
-        sim.set_level_source(Box::new(FsLevelSource));
+        sim.set_level_source(files);
         let logs = sim.on_start();
         H { sim, logs }
     }
@@ -225,6 +232,44 @@ fn the_boss_has_an_armoured_ring_and_dies_with_it() {
     h.run(2);
     assert_eq!(h.count("boss_part"), 0, "and its armour with it");
     assert!(h.num("score") >= 1000.0);
+    h.clean();
+}
+
+/// The files of the demo, and a save that is only written here, so that no other test
+/// finds it.
+struct SavesHere(Rc<RefCell<String>>);
+
+impl LevelSource for SavesHere {
+    fn exists(&self, path: &str) -> bool {
+        FsLevelSource.exists(path)
+    }
+    fn read_to_string(&self, path: &str) -> Result<String, String> {
+        FsLevelSource.read_to_string(path)
+    }
+    fn read_save(&self, _: &str) -> Result<String, String> {
+        Err("there is none".to_string())
+    }
+    fn write_save(&self, _: &str, text: &str) -> Result<(), String> {
+        *self.0.borrow_mut() = text.to_string();
+        Ok(())
+    }
+}
+
+/// Seen when the exported game was won: "Final score 10605", and "BEST 10305". What
+/// the last wave pays was not in the best score yet.
+#[test]
+fn r269_the_best_score_has_what_the_last_wave_pays() {
+    let saved = Rc::new(RefCell::new(String::new()));
+    let mut h = H::load_from(ARENA, Box::new(SavesHere(Rc::clone(&saved))));
+    h.run(2);
+    h.set_global("score", 5000);
+    h.set_global("wave", 12);
+    h.set_global("phase_until", 0.0);
+    h.run(3);
+    assert_eq!(h.global("phase").to_string(), "won");
+    assert_eq!(h.num("score"), 5300.0, "25 for each of the twelve waves");
+    assert_eq!(h.num("best"), 5300.0);
+    assert_eq!(saved.borrow().trim().parse::<f64>(), Ok(5300.0));
     h.clean();
 }
 

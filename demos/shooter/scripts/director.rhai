@@ -97,11 +97,11 @@ fn enemies_left(ctx) {
 
 fn next_wave(ctx) {
     let cleared = ctx.get_global("wave");
-    if cleared > 0 { ctx.add_global("score", 25 * cleared); }
+    // What `add_global` gives back has the new points; `get_global` has them next step.
+    let score = ctx.add_global("score", 25 * cleared);
     if cleared >= total_waves() {
         ctx.set_global("phase", "won");
         ctx.set_global("won", true);
-        let score = ctx.get_global("score");
         if score > ctx.get_global("best") {
             ctx.set_global("best", score);
             ctx.save_data("ember_assault_best.sav", score);

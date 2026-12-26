@@ -29,6 +29,20 @@ When this file passes 20 entries, move the oldest into
 - **Fixed, R264:** a path written with `\` in a file of a project was not found on Linux. It was the start level (`acts\one.level`), and also exits, scripts, sounds, `import`, scenes, `set_texture`, the picture of a tileset, and the names of saves. All of them are read with `/` now (`with_slashes`, `level_source.rs`).
 - **Fixed in the tests:** they opened gamepad support, and most also the sound card, anew for every tick, which is what crashed on Linux. They use `GamepadState::unplugged()` and `AudioEngine::silent()` now, which open nothing, and a recorded game keeps one of each. `r236_no_name_of_a_level_leads_out_of_the_project` has a folder of its own.
   `a_folder_that_is_no_project_is_only_written_in_after_a_yes` no longer minds where a line ends; with a path as short as on Linux it failed on Windows too. **These fixes were not run on Linux yet:** there is none on this computer.
+- **The phase's proof,** save and continue, is a test now: `tests/save_at_any_moment.rs` plays the four demos of today with the recorded keys, saves each at ten moments, loads by a script, and compares the game after every one of the next 500 ticks. All 40 are the same.
+  In Ember Front the cursor, the open menu and the view belong to one screen and are in no save, on purpose. After Continue nothing is picked. The test gives the loaded game the same screen (`OwnScreen`).
+- **The screens:** 01, 03 to 07, 09 to 14, 18, 19 and 30, all that exist, were laid beside their pictures again at 1440 by 900. Nothing differs but what this log lists and Pichu accepted.
+- **Played with the release programs,** exported first with File > Export Game to a drive letter, in a folder called `Games & café`:
+  - Emberfall: New Game, sign, elder, shop, inn, five fights, title and Continue, the cyclops, THE END. The cyclops stays gone.
+  - Depths of Ember: won. All 20 floors, 457 monsters, back up with the amulet; 14,053 keys, worked out before by the engine without a window. The numbers on the screen were as planned on every floor. Three times it was saved, left to the title and continued on the way.
+  - Ember Front: one match against the computer, by mouse, with fog and 20 days. Red won: a stronger army at the day limit. R started the next one.
+  - Ember Assault: won, by a small program that looked at the picture of the window and pressed keys. All twelve waves with the boss, `ARENA CLEARED`, 10,605 points; R starts again. Runs before it died in waves 6 to 11: the death screen, R and the best score work too
+- **Numbers of the list below that were done:** 8, 10, 20, 25, 33 to 35, 37, 40 and 50 to 52, on copies of projects.
+- **Found and fixed:** R265, the title of Ember Front and the victory of Depths of Ember ran through their frames, and what the hero wears into the messages. R266, the start screen did not look at the projects again when its window got the keyboard back, so a folder that was put back stayed "not found". R267, its question cut a long path at the end, where the name of the folder is. R269, the best score of Ember Assault was without the 300 points of the last wave.
+- **Found, not fixed:** R268 (2-2), "Game saved" in Emberfall is part of the save.
+- **How it was tested:** the first exports and the first floor in windows in front, with real keys. Then Pichu was using the computer, so the rest ran on a desktop that nobody sees, without sound: the same release programs, but the keys and clicks were handed to the window. So a real mouse, a touchpad and sound are not in it.
+- **Decided without asking:** `OwnScreen`, `PlayState::save` and `Simulation::locals` are new, for the test. The roguelike's messages begin one column further right. The new clippy warnings since v0.5.12 were fixed, 20 or so.
+- **Not done:** the version, the tag and `main` are as they were; that waits for Pichu. Of the 237 open lines of the checklist, 17 are ticked, those that were done in full here. Many of the others were tried by hand in their own step or have a test, but were not gone through again.
 
 ### 1-21 How a game looks on the screen, 2026-12-25, done
 
