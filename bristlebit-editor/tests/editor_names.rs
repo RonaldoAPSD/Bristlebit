@@ -37,7 +37,8 @@ fn project(tag: &str) -> (EditorHarness, PathBuf) {
     common::ensure_workspace_root_cwd();
     let dir = std::env::temp_dir()
         .join(format!("bristlebit-{}", std::process::id()))
-        .join(format!("names_{tag}"));
+        .join(format!("names_{tag}"))
+        .join("proj");
     let _ = std::fs::remove_dir_all(&dir);
     for folder in ["scripts", "scenes", "caves"] {
         std::fs::create_dir_all(dir.join(folder)).unwrap();

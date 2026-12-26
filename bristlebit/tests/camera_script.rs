@@ -161,8 +161,8 @@ fn on_update(id, ctx) {{
         let mut devices = Devices {
             input: &mut InputManager::new(),
             mouse: &mut mouse,
-            gamepad: &mut GamepadState::new(),
-            audio: &mut AudioEngine::new(),
+            gamepad: &mut GamepadState::unplugged(),
+            audio: &mut AudioEngine::silent(),
         };
         bristlebit::sim::step(&mut play, &mut devices, (0, 0));
     }
@@ -206,8 +206,8 @@ fn on_update(id, ctx) {
         let mut devices = Devices {
             input: &mut InputManager::new(),
             mouse: &mut MouseState::new(),
-            gamepad: &mut GamepadState::new(),
-            audio: &mut AudioEngine::new(),
+            gamepad: &mut GamepadState::unplugged(),
+            audio: &mut AudioEngine::silent(),
         };
         bristlebit::sim::run_frame(&mut play, &mut devices, &mut clock, frame, window);
     }

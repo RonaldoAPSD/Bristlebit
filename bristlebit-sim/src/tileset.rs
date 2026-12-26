@@ -70,6 +70,7 @@ pub struct TilesetData {
     pub name: String,
     /// The sheet image, relative to the tileset `.ron` file's own directory
     /// (the importer copies the PNG next to it, so this is a bare filename).
+    #[serde(deserialize_with = "crate::level_source::read_path")]
     pub image: String,
     pub cell_w: u32,
     pub cell_h: u32,
@@ -189,6 +190,16 @@ mod tests {
                 TilesetRegion { name: "tree".to_string(), col: 2, row: 1, w: 2, h: 2 },
             ],
         }
+    }
+
+    #[test]
+    fn r264_the_sheet_of_a_tileset_may_be_written_with_backslashes() {
+        let text = ron::ser::to_string(&TilesetData {
+            image: "sheets\\old\\dungeon.png".to_string(),
+            ..sheet()
+        });
+        let read: TilesetData = ron::de::from_str(&text.unwrap()).unwrap();
+        assert_eq!(read.image, "sheets/old/dungeon.png");
     }
 
     #[test]

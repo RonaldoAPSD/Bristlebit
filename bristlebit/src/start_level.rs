@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use bristlebit_sim::level::LevelData;
+use bristlebit_sim::level_source::with_slashes;
 
 use crate::files::OnDisk;
 use crate::project::ProjectData;
@@ -33,18 +34,15 @@ fn in_order(folder: &str, last: Option<&str>) -> Vec<String> {
         .collect();
     let is_there = |name: &str| {
         // A list and a settings file can be changed by hand: nothing outside.
-        let is_inside = !name.split(['/', '\\']).any(|part| part == "..");
+        let is_inside = !name.split('/').any(|part| part == "..");
         is_inside && !Path::new(name).is_absolute() && Path::new(folder).join(name).is_file()
     };
     // Written with other capitals it is the same level on Windows only, and a
     // project may come from there.
     let find = |name: &str| {
-        let same = || levels.iter().find(|l| l.eq_ignore_ascii_case(name)).cloned();
-        if is_there(name) {
-            Some(name.replace('\\', "/"))
-        } else {
-            same()
-        }
+        let name = with_slashes(name);
+        let same = || levels.iter().find(|l| l.eq_ignore_ascii_case(&name)).cloned();
+        is_there(&name).then(|| name.clone()).or_else(same)
     };
     let start = ProjectData::load(folder).ok().and_then(|p| p.start_level);
     let mut order: Vec<String> = Vec::new();

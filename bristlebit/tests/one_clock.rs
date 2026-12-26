@@ -69,8 +69,8 @@ impl Screen {
             clock: StepClock::new(),
             input: InputManager::new(),
             mouse: MouseState::new(),
-            gamepad: GamepadState::new(),
-            audio: AudioEngine::new(),
+            gamepad: GamepadState::unplugged(),
+            audio: AudioEngine::silent(),
         }
     }
 

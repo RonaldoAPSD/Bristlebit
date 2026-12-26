@@ -109,7 +109,14 @@ impl GamepadState {
             crate::report::note(&format!("WARN: Gamepad support initialization failed (Gilrs error). Running without controllers."));
         }
 
-        GamepadState { buffer: PressBuffer::new(), axes: HashMap::new(), gilrs }
+        GamepadState { gilrs, ..Self::unplugged() }
+    }
+
+    /// Without looking for any gamepad, for a game that nobody plays: a test or a
+    /// picture. `new` starts threads on Linux, and a test that did it for every tick
+    /// ran out of them.
+    pub fn unplugged() -> Self {
+        GamepadState { buffer: PressBuffer::new(), axes: HashMap::new(), gilrs: None }
     }
 
     /// Pull buffered presses into this simulation step's just-pressed set.

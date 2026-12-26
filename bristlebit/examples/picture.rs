@@ -50,8 +50,8 @@ fn main() -> Result<(), String> {
     let mut session = PlaySession::new(level, settings, Launch::ExportedGame);
     let mut renderer = Renderer::for_picture(w, h)?;
     renderer.set_view(session.view());
-    let (mut input, mut audio) = (InputManager::new(), AudioEngine::new());
-    let (mut mouse, mut gamepad) = (MouseState::new(), GamepadState::new());
+    let (mut input, mut audio) = (InputManager::new(), AudioEngine::silent());
+    let (mut mouse, mut gamepad) = (MouseState::new(), GamepadState::unplugged());
     let mut clock = StepClock::new();
     let mut frames = |n: u32, session: &mut PlaySession, input: &mut InputManager| {
         for _ in 0..n {

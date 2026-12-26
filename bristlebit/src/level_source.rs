@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use bristlebit_sim::level::LevelData;
-use bristlebit_sim::level_source::LevelSource;
+use bristlebit_sim::level_source::{with_slashes, LevelSource};
 use bristlebit_sim::save::SaveState;
 
 use crate::files::{file_key, read_text, write_file, OnDisk};
@@ -103,7 +103,7 @@ impl ProjectFiles {
     /// Where a save called `path` goes: a script's `"game.sav"` is in the
     /// project's folder. A full path stays what it is.
     fn save_path(&self, path: &str) -> PathBuf {
-        self.folder.join(path)
+        self.folder.join(with_slashes(path))
     }
 
     /// Whether a save in the old place can be from this project (R230). Every
@@ -174,5 +174,18 @@ impl LevelSource for ProjectFiles {
 
     fn write_save(&self, path: &str, text: &str) -> Result<(), String> {
         write_file(self.save_path(path), text).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Looked at as it is written: Windows would find the file either way.
+    #[test]
+    fn r264_a_save_named_with_backslashes_is_the_same_save() {
+        let files = ProjectFiles::of_level("game/town.level");
+        let written = files.save_path("slots\\one.sav").to_string_lossy().into_owned();
+        assert!(written.ends_with("slots/one.sav"), "{written}");
     }
 }

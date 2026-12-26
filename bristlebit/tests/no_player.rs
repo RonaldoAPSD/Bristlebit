@@ -59,8 +59,8 @@ impl Game {
             let mut devices = Devices {
                 input: &mut self.input,
                 mouse: &mut self.mouse,
-                gamepad: &mut GamepadState::new(),
-                audio: &mut AudioEngine::new(),
+                gamepad: &mut GamepadState::unplugged(),
+                audio: &mut AudioEngine::silent(),
             };
             step(&mut self.session, &mut devices, VIEW);
             assert!(self.session.take_transition().is_none(), "the game ended");

@@ -78,7 +78,7 @@ impl Player {
         Player {
             session,
             input: InputManager::new(),
-            audio: AudioEngine::new(),
+            audio: AudioEngine::silent(),
             clock: StepClock::new(),
         }
     }
@@ -94,7 +94,7 @@ impl Player {
         let mut devices = Devices {
             input: &mut self.input,
             mouse: &mut MouseState::new(),
-            gamepad: &mut GamepadState::new(),
+            gamepad: &mut GamepadState::unplugged(),
             audio: &mut self.audio,
         };
         run_frame(&mut self.session, &mut devices, &mut self.clock, seconds, VIEW);

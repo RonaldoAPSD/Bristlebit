@@ -76,8 +76,14 @@ impl AudioEngine {
                 None
             }
         };
+        AudioEngine { manager, ..Self::silent() }
+    }
+
+    /// Without a sound card, for a game that nobody hears: a test or a picture. `new`
+    /// opens the card, which takes time and a thread.
+    pub fn silent() -> Self {
         AudioEngine {
-            manager,
+            manager: None,
             music_handle: None,
             current_music_path: None,
             sound_cache: HashMap::new(),

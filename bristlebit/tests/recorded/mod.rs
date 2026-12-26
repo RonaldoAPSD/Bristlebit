@@ -78,6 +78,7 @@ pub struct Game {
     pub folder: PathBuf,
     input: InputManager,
     mouse: MouseState,
+    gamepad: GamepadState,
     audio: AudioEngine,
     before: Pressed,
     pub ended: bool,
@@ -104,7 +105,8 @@ impl Game {
             folder,
             input: InputManager::new(),
             mouse: MouseState::new(),
-            audio: AudioEngine::new(),
+            gamepad: GamepadState::unplugged(),
+            audio: AudioEngine::silent(),
             before: Pressed::default(),
             ended: false,
         }
@@ -149,7 +151,7 @@ impl Game {
         let mut devices = Devices {
             input: &mut self.input,
             mouse: &mut self.mouse,
-            gamepad: &mut GamepadState::new(),
+            gamepad: &mut self.gamepad,
             audio: &mut self.audio,
         };
         step(&mut self.session, &mut devices, VIEW);

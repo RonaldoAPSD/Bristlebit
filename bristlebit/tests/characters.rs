@@ -55,8 +55,8 @@ fn drawn(level: LevelData, size: (u32, u32)) -> Option<Texture> {
     let mut devices = Devices {
         input: &mut InputManager::new(),
         mouse: &mut MouseState::new(),
-        gamepad: &mut GamepadState::new(),
-        audio: &mut AudioEngine::new(),
+        gamepad: &mut GamepadState::unplugged(),
+        audio: &mut AudioEngine::silent(),
     };
     step(&mut play, &mut devices, (80, 24));
     renderer.clear();

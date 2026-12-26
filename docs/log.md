@@ -22,6 +22,14 @@ When this file passes 20 entries, move the oldest into
 
 ## Entries
 
+### Closing Phase 1, 2026-12-25, waiting for Pichu
+
+- **Linux,** tested with `8261971` (Rust 1.97, a graphics driver in software): 1400 tests passed, 3 failed, and one test program crashed. All 9 recordings pass there one at a time, as do `check.sh`, three replays and `build.sh`. The release editor and an exported Emberfall start.
+  Sound, F11 and a gamepad were not tried on Linux.
+- **Fixed, R264:** a path written with `\` in a file of a project was not found on Linux. It was the start level (`acts\one.level`), and also exits, scripts, sounds, `import`, scenes, `set_texture`, the picture of a tileset, and the names of saves. All of them are read with `/` now (`with_slashes`, `level_source.rs`).
+- **Fixed in the tests:** they opened gamepad support, and most also the sound card, anew for every tick, which is what crashed on Linux. They use `GamepadState::unplugged()` and `AudioEngine::silent()` now, which open nothing, and a recorded game keeps one of each. `r236_no_name_of_a_level_leads_out_of_the_project` has a folder of its own.
+  `a_folder_that_is_no_project_is_only_written_in_after_a_yes` no longer minds where a line ends; with a path as short as on Linux it failed on Windows too. **These fixes were not run on Linux yet:** there is none on this computer.
+
 ### 1-21 How a game looks on the screen, 2026-12-25, done
 
 - **The parts,** one commit each: 1 scaling; 2 testing tools; 3 starting the programs; 4 characters without a background, and closing the step.

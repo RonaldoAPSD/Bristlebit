@@ -355,7 +355,9 @@ fn a_folder_that_is_no_project_is_only_written_in_after_a_yes() {
     picks(&mut h, notes.clone());
     for no in [true, false] {
         h.key(Key::O);
-        assert!(h.said().contains("is not a Bristlebit project"));
+        // Where its line ends depends on how long the folder's path is.
+        let said = h.said().replace('\n', " ");
+        assert!(said.contains("is not a Bristlebit project"), "{said}");
         assert_eq!(files_in(&notes), before, "asking writes nothing");
         // The keys and buttons of the page do nothing now.
         h.key(Key::N);

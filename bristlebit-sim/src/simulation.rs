@@ -90,14 +90,18 @@ pub fn resolve_exit_path(
     current_level_path: &str,
     exists: &dyn Fn(&str) -> bool,
 ) -> String {
-    if Path::new(next).is_absolute() || current_level_path.is_empty() {
+    if Path::new(next).is_absolute() {
         return next.to_string();
+    }
+    let next = crate::level_source::with_slashes(next);
+    if current_level_path.is_empty() {
+        return next;
     }
     let level_dir = Path::new(current_level_path).parent().filter(|d| *d != Path::new(""));
     let mut dir = level_dir;
     for _ in 0..PROJECT_ROOT_SEARCH_DEPTH {
         let Some(d) = dir else { break };
-        let candidate = d.join(next).to_string_lossy().into_owned();
+        let candidate = d.join(&next).to_string_lossy().into_owned();
         if exists(&candidate) {
             return candidate;
         }
@@ -106,14 +110,14 @@ pub fn resolve_exit_path(
         }
         dir = d.parent().filter(|p| *p != Path::new(""));
     }
-    if exists(next) {
-        return next.to_string();
+    if exists(&next) {
+        return next;
     }
     // Found nowhere: name the place it was expected, beside the level, so
     // the "not found" error points somewhere useful.
     match level_dir {
-        Some(d) => d.join(next).to_string_lossy().into_owned(),
-        None => next.to_string(),
+        Some(d) => d.join(&next).to_string_lossy().into_owned(),
+        None => next,
     }
 }
 

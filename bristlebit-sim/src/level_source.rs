@@ -43,6 +43,28 @@ pub fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
+/// `path`, from a file of a project, with `/` between its folders (R264). Windows takes
+/// `acts\one.level` too, so it can stand in a level, a script or `project.ron`. On every
+/// other system `\` is a letter like any other, and the file would not be found.
+/// Whatever reads a path from a file of a project passes it through here.
+pub fn with_slashes(path: &str) -> String {
+    path.replace('\\', "/")
+}
+
+/// The same for a path in a file that serde reads: `deserialize_with = "read_path"`.
+pub fn read_path<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    <String as serde::Deserialize>::deserialize(from).map(|path| with_slashes(&path))
+}
+
+/// And for one that can be missing.
+pub fn read_path_if_any<'de, D>(from: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let path = <Option<String> as serde::Deserialize>::deserialize(from)?;
+    Ok(path.map(|path| with_slashes(&path)))
+}
+
 /// `Simulation`'s default: finds nothing and saves nothing.
 pub struct NullLevelSource;
 

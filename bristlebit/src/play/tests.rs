@@ -163,8 +163,8 @@ pub(super) fn tick(play: &mut PlayState, view: (usize, usize)) {
     let mut devices = Devices {
         input: &mut InputManager::new(),
         mouse: &mut MouseState::new(),
-        gamepad: &mut GamepadState::new(),
-        audio: &mut AudioEngine::new(),
+        gamepad: &mut GamepadState::unplugged(),
+        audio: &mut AudioEngine::silent(),
     };
     crate::sim::step(play, &mut devices, view);
 }

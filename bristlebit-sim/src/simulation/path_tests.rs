@@ -69,3 +69,21 @@ fn absolute_paths_and_levels_without_a_path_are_left_alone() {
     assert_eq!(resolve_exit_path(abs, "game/town.level", &exists), abs);
     assert_eq!(resolve_exit_path("a.rhai", "", &exists), "a.rhai");
 }
+
+/// R264: a level, a script or a sound that was written with `\`, by hand on Windows. On
+/// other systems that is a letter like any other, and the file was not found. The answer
+/// is looked at as it is, because Windows itself takes both.
+#[test]
+fn r264_a_path_written_with_backslashes_is_the_same_path() {
+    let exists = fs(&["game/project.ron", "game/scripts/deep/a.rhai", "acts/old.level"]);
+    let find = |named: &str, level: &str| resolve_exit_path(named, level, &exists);
+    for level in ["game/town.level", "game/levels/cave.level"] {
+        let found = find("scripts\\deep\\a.rhai", level);
+        assert_eq!(found, find("scripts/deep/a.rhai", level));
+        assert!(found.ends_with("scripts/deep/a.rhai"), "{found}");
+    }
+    assert_eq!(find("acts\\old.level", "game/town.level"), "acts/old.level");
+    let gone = find("acts\\gone.level", "game/town.level");
+    assert!(gone.ends_with("acts/gone.level"), "{gone}");
+    assert_eq!(find("acts\\one.level", ""), "acts/one.level");
+}

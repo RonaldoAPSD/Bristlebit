@@ -121,7 +121,7 @@ impl StartHarness {
             base: base.to_path_buf(),
             input: InputManager::new(),
             mouse: MouseState::new(),
-            audio: AudioEngine::new(),
+            audio: AudioEngine::silent(),
             size: (1440, 900),
             ops: Vec::new(),
         };
@@ -148,7 +148,7 @@ impl StartHarness {
         let mut devices = Devices {
             input: &mut self.input,
             mouse: &mut self.mouse,
-            gamepad: &mut GamepadState::new(),
+            gamepad: &mut GamepadState::unplugged(),
             audio: &mut self.audio,
         };
         run_frame(&mut self.screen, &mut devices, &mut StepClock::new(), seconds, (80, 24));

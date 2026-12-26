@@ -59,7 +59,10 @@ pub struct ProjectData {
     pub gameplay_loop: GameplayLoop,
 
     /// The default level to load when opening this project.
-    #[serde(default = "default_start_level")]
+    #[serde(
+        default = "default_start_level",
+        deserialize_with = "bristlebit_sim::level_source::read_path_if_any"
+    )]
     pub start_level: Option<String>,
 
     /// Source-texture pixels per world unit, for a `Sprite` whose `size` is
@@ -492,6 +495,17 @@ mod tests {
         assert_eq!(folder("x.level", &base.join("loose")), ".");
         assert_eq!(folder("", &base), ".");
         let _ = fs::remove_dir_all(&base);
+    }
+
+    /// The name goes to everything that asks for it, the start screen and the settings
+    /// page too, so it is set right where the file is read.
+    #[test]
+    fn r264_a_start_level_may_be_written_with_backslashes() {
+        let read = |line: &str| ProjectData::from_ron(&format!("(name: \"Old\"{line})")).unwrap();
+        let named = read(r#", start_level: Some("acts\\one.level")"#);
+        assert_eq!(named.start_level.as_deref(), Some("acts/one.level"));
+        assert_eq!(read(", start_level: None").start_level, None);
+        assert_eq!(read("").start_level.as_deref(), Some("main.level"), "as before");
     }
 
     #[test]

@@ -206,8 +206,8 @@ pub fn play_tick(play: &mut PlayState, input: &mut InputManager, view: (usize, u
     let mut devices = Devices {
         input,
         mouse: &mut MouseState::new(),
-        gamepad: &mut GamepadState::new(),
-        audio: &mut AudioEngine::new(),
+        gamepad: &mut GamepadState::unplugged(),
+        audio: &mut AudioEngine::silent(),
     };
     bristlebit::sim::step(play, &mut devices, view)
 }
